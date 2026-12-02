@@ -1,4 +1,5 @@
 import { seeded, seedOf } from "../seeded.js";
+import { MAX_EVENTS } from "../program.js";
 import { noteName, noteValue } from "../meter.js";
 import { syntax } from "./syntax.js";
 import { parseFree } from "./free.js";
@@ -444,7 +445,7 @@ export function waveValues(shape, n, range) {
     const laid = (x) => (range ? range[0] + ((range[1] - range[0]) * (1 + x)) / 2 : x);
     return Array.from({ length: n }, (_, i) => +laid(at(i / n)).toFixed(6) + 0);
 }
-export const NOISE_MAX = 65536;
+export const NOISE_MAX = MAX_EVENTS;
 const parseNoise = (color) => (s, start) => {
     const args = color === 'brown' ? 'n, step' : 'n';
     const form = `${color}(${args}) or ${color}(${args}, lo..hi)`;

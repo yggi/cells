@@ -6,6 +6,10 @@ import e31 from '../../fixtures/jambot-e31.json';
 import { FORM_OPERATORS, HARMONY_OPERATORS, variations, varied, type Variation } from './vary';
 import { resolveSeed } from '../repository/library';
 import { seedFragments } from '../repository/seed';
+import { compileSource } from './compile';
+import { plan } from './realize';
+import { codeShifts } from './program';
+import { levelSeries } from './series';
 
 describe('what the engine costs', () => {
   // (as `vary/rhythm.test.ts` counts their compiles: all eight of E31's bars, their variations and a draw on each, five
@@ -56,6 +60,34 @@ describe('what the engine costs', () => {
 });
 
 /** The median of 7 runs of `run`, in milliseconds: a garbage collection or a loaded machine stalls one run, not the median. */
+// (#929: a long table read by the step, a radio's station of 4,096 sections or a cell's most, 50,000: a second of it, as
+// styleAt and a moving parameter read; by binary search over its events, where a read was a scan of every event)
+describe('a long table is read by its step (#929)', () => {
+  const reads = (n: number, map: string) => {
+    const r = compileSource(
+      `&bar meter("4/4") step=104bpm\n&s ${map}seed=3 step=1m/8 brown(${n}, .06, 0..1)\n&v s=saw loop=C3 lpf=0..1000 * &s\n&t step=1m 0\n&out map=sample [&t * &v]`,
+    );
+    const p = plan(r, codeShifts(r), r.off);
+    const series = p.voiceParams.get('v')!.lpf!.series[0]!;
+    const lap = n * 8 * (60 / 104) * 4;
+    levelSeries(p, series, 0, 1);
+    // (a hundred seconds across the lap, each read once)
+    return (
+      medianMs(() => {
+        for (let i = 0; i < 100; i++) levelSeries(p, series, (i * 7919.37) % lap, ((i * 7919.37) % lap) + 1);
+      }) / 100
+    );
+  };
+  it('a second of a 4,096-value table in under 0.1 ms, a line and a ramp, the median of 7 runs of 100 reads', () => {
+    expect(reads(4096, '')).toBeLessThan(0.1);
+    expect(reads(4096, 'map=lin ')).toBeLessThan(0.1);
+  });
+  it('and of 50,000 values, the most a cell holds, in under 0.2 ms', () => {
+    expect(reads(50000, '')).toBeLessThan(0.2);
+    expect(reads(50000, 'map=lin ')).toBeLessThan(0.2);
+  });
+});
+
 function medianMs(run: () => unknown): number {
   const times = Array.from({ length: 7 }, () => {
     const t0 = performance.now();

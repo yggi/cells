@@ -111,9 +111,38 @@ export function heldAt(p, m, at) {
     const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate;
     return inForce(m, Number.isFinite(c) ? c : 0);
 }
+const INDEXES = new WeakMap();
+function stepIndex(events) {
+    const known = INDEXES.get(events);
+    if (known)
+        return known;
+    const byStep = [...events].sort((a, b) => a.step - b.step);
+    const starts = [...new Map(events.map((e) => [e.step, e])).values()].sort((a, b) => a.step - b.step);
+    const index = {
+        byStep,
+        steps: Float64Array.from(byStep, (e) => e.step),
+        longest: byStep.reduce((a, e) => Math.max(a, e.duration), 0),
+        starts,
+        startSteps: Float64Array.from(starts, (e) => e.step),
+    };
+    INDEXES.set(events, index);
+    return index;
+}
+function firstFrom(xs, x) {
+    let lo = 0;
+    let hi = xs.length;
+    while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (xs[mid] < x)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
 function rampedSeries(p, m, from, to, valueOf) {
     const tm = clocking(p.result, p.statics).map(m.clock);
-    const starts = [...new Map(m.events.map((e) => [e.step, e])).values()].sort((a, b) => a.step - b.step);
+    const { starts, startSteps } = stepIndex(m.events);
     const at = (c) => tm.q(c / m.rate);
     const value = (e, lap, time) => {
         const d = drawnOf(m, e, lap);
@@ -122,10 +151,10 @@ function rampedSeries(p, m, from, to, valueOf) {
     const valueAt = (c) => {
         const lap = lapOf(c, m.period);
         const local = c - lap * m.period;
-        let i = starts.length - 1;
-        for (let k = 0; k < starts.length; k++)
-            if (starts[k].step <= local + EPS)
-                i = k;
+        let after = firstFrom(startSteps, local + EPS);
+        while (after < starts.length && starts[after].step <= local + EPS)
+            after++;
+        const i = after === 0 ? starts.length - 1 : after - 1;
         const a = starts[i];
         const aStep = a.step > local + EPS ? a.step - m.period : a.step;
         const va = value(a, aStep < 0 ? lap - 1 : lap, at(lap * m.period + aStep));
@@ -142,12 +171,15 @@ function rampedSeries(p, m, from, to, valueOf) {
     if (!Number.isFinite(c1))
         c1 = c0;
     const out = [{ at: from, v: valueAt(c0), ramp: false }];
-    for (let lap = Math.floor(c0 / m.period); lap * m.period < c1; lap++)
-        for (const e of starts) {
-            const c = lap * m.period + e.step;
+    for (let lap = Math.floor(c0 / m.period); lap * m.period < c1; lap++) {
+        const base = lap * m.period;
+        for (let k = firstFrom(startSteps, c0 - base); k < starts.length && starts[k].step + base < c1; k++) {
+            const e = starts[k];
+            const c = base + e.step;
             if (c > c0 + EPS && c < c1 - EPS)
                 out.push({ at: at(c), v: value(e, lap, at(c)), ramp: e !== starts[0] });
         }
+    }
     out.push({ at: to, v: valueAt(c1 - 1e-6), ramp: true });
     return out;
 }
@@ -179,11 +211,13 @@ export function levelSeries(p, m, from, to, written, signed = false) {
         c0 = 0;
     if (!Number.isFinite(c1))
         c1 = c0;
+    const { byStep, steps, longest } = stepIndex(m.events);
     const levelAt = (c) => {
         const lap = lapOf(c, m.period);
         const local = c - lap * m.period;
         let best = none;
-        for (const e of m.events) {
+        for (let k = firstFrom(steps, local - longest - EPS); k < byStep.length && steps[k] <= local + EPS; k++) {
+            const e = byStep[k];
             if (!(local >= e.step - EPS && local < e.step + e.duration - EPS))
                 continue;
             const d = drawnOf(m, e, lap);
@@ -195,11 +229,15 @@ export function levelSeries(p, m, from, to, written, signed = false) {
     const w = written === undefined ? NaN : clocking(p.result, p.statics).written(m.clock).stepAt(Math.max(0, written)) * m.rate;
     const out = [{ at: from, level: levelAt(Number.isFinite(w) ? w : c0) }];
     const edges = new Set();
-    for (let lap = Math.floor(c0 / m.period); lap * m.period < c1; lap++)
-        for (const e of m.events)
-            for (const s of [lap * m.period + e.step, lap * m.period + e.step + e.duration])
+    for (let lap = Math.floor(c0 / m.period); lap * m.period < c1; lap++) {
+        const base = lap * m.period;
+        for (let k = firstFrom(steps, c0 - base - longest - EPS); k < byStep.length && steps[k] + base < c1; k++) {
+            const e = byStep[k];
+            for (const s of [base + e.step, base + e.step + e.duration])
                 if (s > c0 + EPS && s < c1 - EPS)
                     edges.add(s);
+        }
+    }
     for (const s of [...edges].sort((a, b) => a - b)) {
         const level = levelAt(s + EPS * 10);
         if (level !== out[out.length - 1].level)
