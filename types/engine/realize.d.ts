@@ -1,6 +1,12 @@
 import { type CompileResult, type Output, type Shifts } from './program';
 import { type StepEvent } from './flatten';
 import { type ParamTrack, type Series, type VoiceParam } from './series';
+/**
+ * Silence, decision 070's: an amplitude below −100 dB is none. An event whose level stays below it everywhere is no event
+ * (#943), whatever wrote the level: a level line at 0, or a sum that comes to a hair above it (`.9 + &bar * -.3` on a
+ * 7/8's eighths, 1e-16). A note whose level rises from 0 is kept: it is its loudest point that is read.
+ */
+export declare const SILENT = 0.00001;
 export interface Played {
     /** Absolute start in seconds at the code's rates. */
     readonly at: number;

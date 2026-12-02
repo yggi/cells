@@ -142,11 +142,10 @@ describe('the counts', () => {
     const r = compileSource(lines(bar('7/8'), '&accent from click &bar', '&hh from gm_kit', '&hat step=pulse &hh', '&out map=sample [&hat * &accent]'), undefined, {
       resolve: resolveSeed,
     });
-    // (the eighths are at the accent 0, .9 - 3 × .3 to the float: silent)
-    const played = eventsBetween(plan(r, codeShifts(r), r.off), 0, barOf('7/8') - 1e-6)
-      .filter((e) => e.levels[0]!.level > 1e-6)
-      .map((e) => [e.at]);
-    expect(played.map(([t]) => Math.round(t / (barOf('7/8') / 7)))).toEqual([0, 3, 5]);
+    // (the eighths are at the accent 0, .9 - 3 × .3 to the float, 1e-16: below silence, no event, #943)
+    const played = eventsBetween(plan(r, codeShifts(r), r.off), 0, barOf('7/8') - 1e-6).map((e) => [e.at, e.levels[0]!.level]);
+    expect(played.map(([t]) => Math.round(t! / (barOf('7/8') / 7)))).toEqual([0, 3, 5]);
+    expect(played.map(([, level]) => +level!.toFixed(6))).toEqual([0.9, 0.6, 0.6]);
   });
 
   it('the click through the piece, unplaced, is a metronome: every bar', () => {

@@ -14,7 +14,7 @@
  */
 import { compileSource } from './compile';
 import { codeShifts, type CompileOptions } from './program';
-import { eventsBetween, plan } from './realize';
+import { eventsBetween, plan, SILENT } from './realize';
 import { flatten } from './flatten';
 import { pieceTime } from './duration';
 import { CELL_PARAMS } from './attributes';
@@ -56,7 +56,7 @@ export const SAMENESS_SECONDS = 60;
  *    1993; a gap in noise about 2 to 3 ms: Fitzgibbons & Wightman 1982).
  *  - `silent`: an amplitude below −100 dB is none.
  */
-export const HEARD = { cents: 0.5, db: 0.1, seconds: 0.00025, silent: 1e-5 } as const;
+export const HEARD = { cents: 0.5, db: 0.1, seconds: 0.00025, silent: SILENT } as const;
 
 /** A frequency ratio of `HEARD.cents`: how far apart two numbers inside an event or a voice's sound may be, relatively. */
 const RELATIVE = 2 ** (HEARD.cents / 1200) - 1;
