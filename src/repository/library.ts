@@ -41,6 +41,7 @@ const FOLDERS = [
   'styles',
   'modules',
   'laws',
+  'codes',
 ];
 
 /** Every seed fragment, a template's sets of arguments each a fragment of its own, folder by folder (`FOLDERS`). */

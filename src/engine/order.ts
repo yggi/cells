@@ -43,6 +43,7 @@ export const ORDER = [
   'echotape',
   'worn',
   'dtmf',
+  'telegraph',
   'daytime',
   'gate',
   'play-in',
