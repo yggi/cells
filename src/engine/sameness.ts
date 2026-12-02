@@ -9,6 +9,8 @@
  *    the whole piece (`wholeWindow`): what the tools check a rewrite by. `samePiece` is S1 over the first minute, kept for the tests of equal spellings and its public subpath.
  *  - S2 `playsSameNotes`: every event's voice (as S1 reads it), onset, length and pitch alike to the ear, gains and the rest free.
  *  - S3 `sameNotes`: the named cells' flattened steps alike.
+ *  - `residual`: where S2 fails, the notes each text plays that the other doesn't (#967), read by the same matcher, so
+ *    `playsSameNotes(a, b)` is `residual(a, b)` empty.
  */
 import { compileSource } from './compile';
 import { codeShifts, type CompileOptions } from './program';
@@ -89,6 +91,8 @@ const NOISES: ReadonlySet<string> = new Set(['white', 'pink', 'brown']);
  */
 interface Heard {
   readonly voice: number;
+  /** The voice's name in its own text, for a residual to say (no comparison reads it). */
+  readonly name: string;
   readonly at: number;
   readonly dur: number;
   /** Its pitch, or null for a noise. */
@@ -159,60 +163,81 @@ function soundOf(r: Result): (voice: string) => unknown {
 /** How two lists of events are compared: all of each (S1), or the notes they play (S2: voice, onset, length, pitch). */
 type Reading = 'whole' | 'note';
 
+/**
+ * Two texts heard side by side, read as `reading` says, from 0 to `until` seconds: whether the exact pass already finds them
+ * alike, and each one's events as heard (computed when asked). Null where either doesn't compile.
+ */
+function hearBoth(
+  a: string,
+  b: string,
+  until: number | ((ra: Result, rb: Result) => number),
+  reading: Reading,
+  options: CompileOptions = {},
+): { readonly exact: boolean; readonly a: () => Heard[]; readonly b: () => Heard[] } | null {
+  const ra = compileSource(a, undefined, options);
+  const rb = compileSource(b, undefined, options);
+  if (!ra.ok || !rb.ok) return null;
+  const to = typeof until === 'number' ? until : until(ra, rb);
+  const played = (r: Result) => {
+    const events = eventsBetween(plan(r, codeShifts(r), r.off), 0, to, true);
+    // (each voice heard read as what it sounds like, not by its name or place: two voices alike are one, decision 057;
+    // and, sent on a MIDI card, what MIDI out sends: its entry's output slot and channel, and a kit member's drum note,
+    // its name's, which its output tells; #273)
+    const route = router(r, channelTable(r));
+    const sent = (e: Event) =>
+      routesOf(e.midi ? route(e) : null)
+        .map((x) => {
+          const m = midiNote(e, x);
+          return m ? `${x?.port ?? 1}:${m.channel}:${m.note}` : '-';
+        })
+        .join(',');
+    return { r, events, sent: events.map(sent), sound: soundOf(r) };
+  };
+  const pa = played(ra);
+  const pb = played(rb);
+  // (the voices alike to the ear across both texts, numbered: each the first sound it is alike to)
+  const sounds: unknown[] = [];
+  const classOf = new Map<string, number>();
+  const voiceOf = (p: typeof pa, side: string) => (voice: string) => {
+    const key = `${side}${voice}`;
+    let k = classOf.get(key);
+    if (k === undefined) {
+      const s = p.sound(voice);
+      k = sounds.findIndex((t) => alike(t, s));
+      if (k < 0) k = sounds.push(s) - 1;
+      classOf.set(key, k);
+    }
+    return k;
+  };
+  // (first the exact pass, as the snapshot reads numbers: most rewrites play the same numbers, and it is quick)
+  const exact = (p: typeof pa, side: string) => {
+    const voice = voiceOf(p, side);
+    return p.events
+      .map((e, i) => {
+        const v = `${voice(e.voice)} ${p.sent[i]}`;
+        const n = `${v} ${e.at.toFixed(5)} ${e.dur.toFixed(5)} ${e.freq.toFixed(3)}`;
+        return reading === 'note' ? n : `${n} ${e.gains.map((g) => g.toFixed(5)).join(',')} ${JSON.stringify([e.bends, e.levels, e.params ?? null, e.env ?? null], nine)}`;
+      })
+      .sort()
+      .join('\n');
+  };
+  // (an onset within a threshold of where the listening stops is in one text and past it in the other: neither is heard)
+  const within = (h: Heard) => h.at < to - HEARD.seconds;
+  return {
+    exact: exact(pa, 'a') === exact(pb, 'b'),
+    a: () => heard(pa, voiceOf(pa, 'a'), reading).filter(within),
+    b: () => heard(pb, voiceOf(pb, 'b'), reading).filter(within),
+  };
+}
+
 /** Do two texts compile and play the same events to the ear, read as `reading` says, from 0 to `until` seconds? Their `from` lines read through `options`. */
 function sameEvents(a: string, b: string, until: number | ((ra: Result, rb: Result) => number), reading: Reading, options: CompileOptions = {}): boolean {
   try {
-    const ra = compileSource(a, undefined, options);
-    const rb = compileSource(b, undefined, options);
-    if (!ra.ok || !rb.ok) return false;
-    const to = typeof until === 'number' ? until : until(ra, rb);
-    const played = (r: Result) => {
-      const events = eventsBetween(plan(r, codeShifts(r), r.off), 0, to, true);
-      // (each voice heard read as what it sounds like, not by its name or place: two voices alike are one, decision 057;
-      // and, sent on a MIDI card, what MIDI out sends: its entry's output slot and channel, and a kit member's drum note,
-      // its name's, which its output tells; #273)
-      const route = router(r, channelTable(r));
-      const sent = (e: Event) =>
-        routesOf(e.midi ? route(e) : null)
-          .map((x) => {
-            const m = midiNote(e, x);
-            return m ? `${x?.port ?? 1}:${m.channel}:${m.note}` : '-';
-          })
-          .join(',');
-      return { r, events, sent: events.map(sent), sound: soundOf(r) };
-    };
-    const pa = played(ra);
-    const pb = played(rb);
-    // (the voices alike to the ear across both texts, numbered: each the first sound it is alike to)
-    const sounds: unknown[] = [];
-    const classOf = new Map<string, number>();
-    const voiceOf = (p: typeof pa, side: string) => (voice: string) => {
-      const key = `${side}${voice}`;
-      let k = classOf.get(key);
-      if (k === undefined) {
-        const s = p.sound(voice);
-        k = sounds.findIndex((t) => alike(t, s));
-        if (k < 0) k = sounds.push(s) - 1;
-        classOf.set(key, k);
-      }
-      return k;
-    };
-    // (first the exact pass, as the snapshot reads numbers: most rewrites play the same numbers, and it is quick)
-    const exact = (p: typeof pa, side: string) => {
-      const voice = voiceOf(p, side);
-      return p.events
-        .map((e, i) => {
-          const v = `${voice(e.voice)} ${p.sent[i]}`;
-          const n = `${v} ${e.at.toFixed(5)} ${e.dur.toFixed(5)} ${e.freq.toFixed(3)}`;
-          return reading === 'note' ? n : `${n} ${e.gains.map((g) => g.toFixed(5)).join(',')} ${JSON.stringify([e.bends, e.levels, e.params ?? null, e.env ?? null], nine)}`;
-        })
-        .sort()
-        .join('\n');
-    };
-    if (exact(pa, 'a') === exact(pb, 'b')) return true;
-    // (an onset within a threshold of where the listening stops is in one text and past it in the other: neither is heard)
-    const within = (h: Heard) => h.at < to - HEARD.seconds;
-    return sameHeard(heard(pa, voiceOf(pa, 'a'), reading).filter(within), heard(pb, voiceOf(pb, 'b'), reading).filter(within), reading);
+    const both = hearBoth(a, b, until, reading, options);
+    if (!both) return false;
+    if (both.exact) return true;
+    const [ha, hb] = [both.a(), both.b()];
+    return ha.length === hb.length && unmatched(ha, hb, reading).a.length === 0;
   } catch {
     return false;
   }
@@ -226,6 +251,7 @@ function heard(p: { r: Result; events: readonly Event[]; sent: readonly string[]
     const noise = NOISES.has(String(p.r.cells.get(e.voice)?.params.s));
     const h: Heard = {
       voice: voice(e.voice),
+      name: e.voice,
       at: e.at,
       dur: e.dur,
       freq: noise ? null : e.freq,
@@ -254,26 +280,26 @@ const sameBut = (x: Heard, y: Heard) =>
   (x.freq === null ? y.freq === null : y.freq !== null && samePitch(x.freq, y.freq)) &&
   alike(x.rest, y.rest);
 
-/** Does every event of one list have its own in the other, alike to the ear (each taken once, the first in time that is)? */
-function sameHeard(a: readonly Heard[], b: readonly Heard[], reading: Reading): boolean {
-  if (a.length !== b.length) return false;
+/**
+ * The events of each list with none of their own in the other, alike to the ear: each event of `a` takes the first in time
+ * of `b` alike to it and not yet taken; what is left on either side, by index. Two lists are alike when both are empty.
+ */
+function unmatched(a: readonly Heard[], b: readonly Heard[], reading: Reading): { readonly a: number[]; readonly b: number[] } {
   const taken = new Uint8Array(b.length);
+  const lost: number[] = [];
   let from = 0;
-  for (const x of a) {
-    while (from < b.length && b[from]!.at < x.at - HEARD.seconds) {
-      if (!taken[from]) return false;
-      from++;
-    }
+  a.forEach((x, i) => {
+    while (from < b.length && b[from]!.at < x.at - HEARD.seconds) from++;
     let found = -1;
     for (let j = from; j < b.length && b[j]!.at <= x.at + HEARD.seconds; j++)
       if (!taken[j] && sameBut(x, b[j]!) && (reading === 'note' || (sameLevel(x.gains[0], b[j]!.gains[0]) && sameLevel(x.gains[1], b[j]!.gains[1])))) {
         found = j;
         break;
       }
-    if (found < 0) return false;
-    taken[found] = 1;
-  }
-  return true;
+    if (found < 0) lost.push(i);
+    else taken[found] = 1;
+  });
+  return { a: lost, b: [...taken.keys()].filter((j) => !taken[j]) };
 }
 
 /** Does the whole piece play the same notes (voice, onset, length, pitch, level per channel, bends, volumes, moving parameters, envelope) in both, for its first minute? */
@@ -308,4 +334,30 @@ export function soundsIdentical(a: string, b: string, until?: number, options?: 
 /** S2, **plays the same notes** (#180): every event's voice, onset, length and pitch alike, its gains and the rest free, over the whole piece or to `until`. */
 export function playsSameNotes(a: string, b: string, until?: number, options?: CompileOptions): boolean {
   return sameEvents(a, b, until ?? wholeWindow, 'note', options);
+}
+
+/** A note of a residual: its voice's name in its own text, where it starts and how long it lasts (seconds), its pitch in Hz (null for a noise). */
+export interface ResidualNote {
+  readonly voice: string;
+  readonly at: number;
+  readonly dur: number;
+  readonly freq: number | null;
+}
+
+/**
+ * The notes one text plays and the other doesn't (#967): `missing`, what `heard` plays that `model` doesn't, and `extra`,
+ * what `model` plays that `heard` doesn't, each in time order. A note is read as S2 reads it (its voice by its sound,
+ * decision 057; its onset, length and pitch within decision 070's thresholds), and the two are matched by S2's own
+ * matcher, so the residual is empty exactly where `playsSameNotes` holds. Notes alike in all but their channels count once,
+ * as S2 hears them. Over the whole piece (`wholeWindow`), or to `until` seconds; `from` lines read through `options`.
+ * Throws where either text doesn't compile.
+ */
+export function residual(heard: string, model: string, until?: number, options?: CompileOptions): { readonly missing: ResidualNote[]; readonly extra: ResidualNote[] } {
+  const both = hearBoth(heard, model, until ?? wholeWindow, 'note', options);
+  if (!both) throw new Error('residual: both texts must compile');
+  if (both.exact) return { missing: [], extra: [] };
+  const [ha, hb] = [both.a(), both.b()];
+  const lost = unmatched(ha, hb, 'note');
+  const note = (h: Heard): ResidualNote => ({ voice: h.name, at: h.at, dur: h.dur, freq: h.freq });
+  return { missing: lost.a.map((i) => note(ha[i]!)), extra: lost.b.map((j) => note(hb[j]!)) };
 }

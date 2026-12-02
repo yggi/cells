@@ -4,7 +4,8 @@ import { compileSource as compileAlone } from './compile';
 import { EXAMPLES } from './examples';
 import { codeShifts } from './program';
 import { eventsBetween, plan } from './realize';
-import { HEARD, playsSameNotes, samePiece, SAMENESS_SECONDS, soundsIdentical, wholeWindow, WHOLE_PIECE_LIMIT } from './sameness';
+import { HEARD, playsSameNotes, residual, samePiece, SAMENESS_SECONDS, soundsIdentical, wholeWindow, WHOLE_PIECE_LIMIT } from './sameness';
+import { ORDER } from './order';
 import { resolveSeed } from '../repository/library';
 /** As Cell studio compiles an example: its `use` lines read the seed library (#196); a text with none compiles as it would without. */
 const compileSource: typeof compileAlone = (text, env, options) => compileAlone(text, env, { resolve: resolveSeed, ...options });
@@ -225,5 +226,42 @@ describe('S1 hears as a listener does (decision 070, #483)', () => {
     expect(s1(noise('&v s=white'), noise('&v s=pink'))).toBe(false);
     expect(s1(noise('&v s=white lpf=2000'), noise('&v s=white lpf=4000'))).toBe(false);
     expect(s1(noise('&v s=white gain=.5'), noise(`&v s=white gain=${db(0.5)}`))).toBe(false);
+  });
+});
+
+describe('the residual: the notes one text plays and the other does not (#967)', () => {
+  const piece = (line: string, voice = 'v') => `&bar meter("4/4") step=120bpm\n&t step=4n ${line}\n&${voice} s=tri loop=C4\n&out map=sample [&t * &${voice} * .4]`;
+  const R = { resolve: resolveSeed };
+  it('is empty for a text and itself, and for a voice renamed (its voice read by its sound)', () => {
+    expect(residual(piece('0 2 4 7'), piece('0 2 4 7'))).toEqual({ missing: [], extra: [] });
+    expect(residual(piece('0 2 4 7'), piece('0 2 4 7', 'lead'))).toEqual({ missing: [], extra: [] });
+  });
+  it('a changed note is one missing and one extra, each with its voice, onset, length and pitch', () => {
+    const r = residual(piece('0 2 4 7'), piece('0 2 5 7'), 2);
+    expect(r.missing).toEqual([{ voice: 'v', at: 1, dur: 0.5, freq: expect.closeTo(261.6256 * 2 ** (4 / 12), 3) }]);
+    expect(r.extra).toEqual([{ voice: 'v', at: 1, dur: 0.5, freq: expect.closeTo(261.6256 * 2 ** (5 / 12), 3) }]);
+  });
+  it('a note dropped is missing alone; a note added, extra alone; a level is no note', () => {
+    expect(residual(piece('0 2 4 7'), piece('0 2 ~ 7'), 2)).toMatchObject({ missing: [{ at: 1 }], extra: [] });
+    expect(residual(piece('0 2 ~ 7'), piece('0 2 4 7'), 2)).toMatchObject({ missing: [], extra: [{ at: 1 }] });
+    expect(residual(piece('0 2 4 7'), piece('0 2 4 7').replace('* .4', '* .2'))).toEqual({ missing: [], extra: [] });
+  });
+  it('is empty exactly where S2 holds, over each example against itself and against the next in the library (first 20 s)', () => {
+    const keys = ORDER.filter((k) => EXAMPLES[k]);
+    let differ = 0;
+    keys.forEach((k, i) => {
+      const a = EXAMPLES[k]!.source;
+      const b = EXAMPLES[keys[(i + 1) % keys.length]!]!.source;
+      expect(residual(a, a, 20, R), k).toEqual({ missing: [], extra: [] });
+      const r = residual(a, b, 20, R);
+      const empty = r.missing.length === 0 && r.extra.length === 0;
+      expect(empty, `${k} against the next`).toBe(playsSameNotes(a, b, 20, R));
+      if (!empty) differ++;
+    });
+    // (so the agreement is not only of empties: neighbours in the library play other notes)
+    expect(differ).toBeGreaterThan(keys.length / 2);
+  });
+  it('says so where a text does not compile', () => {
+    expect(() => residual(piece('0 2 4 7'), '&v lpf=')).toThrow(/both texts must compile/);
   });
 });

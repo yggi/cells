@@ -590,6 +590,21 @@ function readParam(s: LineScanner, b: Body, key: string): void {
   const v = s.match(/-?[A-Za-z0-9_.]+/y);
   if (v === null) s.fail(`Expected a value after ${key}=`);
   const value = /^-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(v) ? parseFloat(v) : v;
+  // a knob plus an attenuated CV, lpf=800 + 0..2000 * &lfo (#431): the range from the knob says it, as decision 067 §4's cable does
+  const knob = typeof value === 'number' ? s.text.slice(s.i).match(/^\s*\+\s*(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))\.\.(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))/) : null;
+  if (knob && typeof value === 'number') {
+    const at = (x: string) => +(value + parseFloat(x)).toFixed(12);
+    const by =
+      s.text
+        .slice(s.i + knob[0].length)
+        .match(/^(?:\s*\*\s*&[A-Za-z_]\w*)+/)?.[0]
+        .replace(/\s*\*\s*/g, ' * ') ?? ' * &lfo';
+    s.fail(
+      `${key}=${v} + ${knob[1]}..${knob[2]}: a knob plus a CV is the range from the knob (decision 079) — ${key}=${at(knob[1]!)}..${at(knob[2]!)}${by}`,
+      vs,
+      s.i + knob[0].length - vs,
+    );
+  }
   // (ftype= given superdough's number for a model is that model, decision 074: ftype=2 is ftype=24db)
   b.params[key] = key === 'ftype' && typeof value === 'number' ? (filterModel(value) ?? value) : value;
   b.paramSpans[key] = s.span(vs);
@@ -601,6 +616,7 @@ function readParam(s: LineScanner, b: Body, key: string): void {
  */
 function readMoving(s: LineScanner, key: string, vs: number): ParamCells | null {
   const range = readRange(s, key);
+  if (s.peek() === '(') sumInParens(s, key, range, vs);
   if (s.peek() !== '&' && !range) return null;
   const factors: Ref[] = [];
   if (!range) factors.push(s.cellRef(`a cell after ${key}=`, `in ${key}=`));
@@ -613,11 +629,28 @@ function readMoving(s: LineScanner, key: string, vs: number): ParamCells | null 
     }
     s.i++;
     s.skipSpace();
+    if (s.peek() === '(') sumInParens(s, key, range, vs);
     factors.push(s.cellRef(`a cell after *, like ${key}=200..3000 * &fenv`, `in ${key}=`));
   }
   if (range && factors.length === 0) s.fail(`${key}=${s.text.slice(vs, s.i)}: a range is scaled by cells — ${key}=${s.text.slice(vs, s.i)} * &fenv`, vs, s.i - vs);
   if (!range && factors.length > 1) s.fail(`${key}=: several cells multiply a range — ${key}=200..3000 * &a * &b`, vs, s.i - vs);
   return { range, factors, span: s.span(vs) };
+}
+
+/**
+ * `lpf=200..3000 * (&a + &b)`, a CV sum in parentheses (#431): no expressions inside a parameter (decision 079's why-not);
+ * a sum of values is a cell, named or inline, read as any factor is and held to 0…1. Fails, saying so.
+ */
+function sumInParens(s: LineScanner, key: string, range: readonly [number, number] | null, vs: number): never {
+  const close = s.text.indexOf(')', s.i);
+  const inner = (close < 0 ? s.text.slice(s.i + 1) : s.text.slice(s.i + 1, close)).trim();
+  // (what is written before the parentheses kept, or a range given where none is: a sum of 0…1 values is a share)
+  const before = range ? s.text.slice(vs, s.i) : '200..3000 * ';
+  s.fail(
+    `${key}=: a sum of cells is a cell of its own (decision 079), inline or named — ${key}=${before}&([${inner}]), or &cv [${inner}] then ${key}=${before}&cv`,
+    s.i,
+    close < 0 ? 1 : close + 1 - s.i,
+  );
 }
 
 /** Keys that are gone, and what says the same now (the retired parameters are in dough-params.ts). */
