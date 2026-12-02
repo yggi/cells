@@ -54,11 +54,11 @@ describe('a cell’s jacks', () => {
 });
 
 describe('patch and unpatch: one line rewritten', () => {
-  it('into a voice’s pan= (#743): that cell where none is written, playing as pan=&cell written by hand; a factor where one is; out, the line back', () => {
+  it('into a voice’s pan= (#743): at zero depth at the centre where none is written, so nothing moves yet; a factor where one is; out, the line back', () => {
     const text = lines(BASE, '&v s=saw loop=C2 # a voice', '&out map=sample [&tune * &v]');
     expect(jacksOf(text, 'v').find((j) => j.port === 'pan')).toEqual({ port: 'pan', kind: 'attribute', band: 'cv', patched: [], knob: null });
     const patched = patch(text, 'v', 'pan', 'lfo');
-    const byHand = lines(BASE, '&v pan=&lfo s=saw loop=C2 # a voice', '&out map=sample [&tune * &v]');
+    const byHand = lines(BASE, '&v pan=.5...5 * &lfo s=saw loop=C2 # a voice', '&out map=sample [&tune * &v]');
     expect(patched).toBe(byHand);
     expect(diagnostics(patched)).toEqual([]);
     const pans = (src: string) => {
@@ -66,8 +66,11 @@ describe('patch and unpatch: one line rewritten', () => {
       // (a note's place is its gains, left and right)
       return eventsBetween(plan(r, codeShifts(r), new Set()), 0, 4, true).map((e) => [e.at, e.gains]);
     };
-    expect(pans(patched)).not.toEqual(pans(text));
+    // (opened at zero, it plays where the voice played without it: the sound doesn't jump, decision 067 §4)
+    expect(pans(patched)).toEqual(pans(text));
     expect(pans(patched)).toEqual(pans(byHand));
+    const opened = patched.replace('pan=.5...5', 'pan=0..1');
+    expect(pans(opened)).not.toEqual(pans(text));
     expect(jacksOf(patched, 'v').find((j) => j.port === 'pan')!.patched).toEqual(['lfo']);
     expect(unpatch(patched, 'v', 'pan', 'lfo')).toBe(text);
     // (a place written: the cable a factor of it, at zero depth where it is one value, as lpf= is)

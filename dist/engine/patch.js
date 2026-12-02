@@ -6,6 +6,7 @@ export class PatchError extends Error {
 }
 export const MOVING = ['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'room', 'delay', 'pan'];
 const VOICE_ONLY = new Set(['pan']);
+const CENTRE = '.5...5';
 const CELL = ['pitch', 'env', 'fm'];
 const NAME = /^&([A-Za-z_][A-Za-z0-9_]*)$/;
 const refName = (term) => NAME.exec(term)?.[1] ?? null;
@@ -164,7 +165,7 @@ function attributeCode(code, cell, jack, from, way) {
     }
     if (way === 'in') {
         if (!v && jack.port === 'pan')
-            return set(ref);
+            return set(writeValue(CENTRE, [ref]));
         if (!v)
             throw new PatchError(`&${cell} has no ${jack.port}= written: write its value first (${jack.port}=…), a knob for the cable to move`);
         if (refName(v.base))
@@ -179,6 +180,8 @@ function attributeCode(code, cell, jack, from, way) {
     const factors = v.factors.filter((f) => refName(f) !== from);
     if (factors.length)
         return set(writeValue(v.base, factors));
+    if (jack.port === 'pan' && v.base === CENTRE)
+        return set(null);
     return set(v.base.split('..')[0]);
 }
 function moduleCode(code, form, jack, from, way) {

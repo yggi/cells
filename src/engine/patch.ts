@@ -6,7 +6,8 @@
  * - A voice's jacks are its moving sound parameters, `pitch=`, `env=` and `fm=`; an instrument's, its linear parameters
  *   (decision 067 §1), `pan=` not among them (a mix has no place of its own: #743). A cable into a moving parameter is a
  *   factor (`lpf=70..4800 * &eg * &lfo`); into a fixed one, at zero depth (`lpf=800..800 * &lfo`: decision 067 §4); into
- *   `pitch=`, `env=` or `fm=`, that cell; into a `pan=` not written, that cell (`pan=&space`: a share is a place).
+ *   `pitch=`, `env=` or `fm=`, that cell; into a `pan=` not written, at zero depth at its centre (`pan=.5...5 * &lfo`,
+ *   the place it plays without one), pulled out again, the line as it was.
  * - A module's jacks (a cell a `from` line takes from a fragment with a signature: decision 065) are its optional
  *   parameters, a cable its argument (`lowpass(cutoff=&lfo)`), none its knob (the parameter's default); and its main
  *   parameter, an input, a cable a reference in its mix (`[&saw, &sub]`).
@@ -46,6 +47,8 @@ export class PatchError extends Error {}
 export const MOVING = ['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'room', 'delay', 'pan'] as const;
 /** The moving parameters a voice offers and an instrument doesn't. */
 const VOICE_ONLY: ReadonlySet<string> = new Set(['pan']);
+/** A `pan=` not written, as a range of zero width: the centre (`pan=.5`, as without it). */
+const CENTRE = '.5...5';
 /** The jacks that take one cell, as written (`env=&pluck`), or, for `pitch=`, a range scaled by cells as a moving parameter. */
 const CELL = ['pitch', 'env', 'fm'] as const;
 
@@ -207,8 +210,8 @@ function attributeCode(code: string, cell: string, jack: Jack, from: string, way
     return set(ref);
   }
   if (way === 'in') {
-    // (a place not written: the cell's share is the place, 0 left to 1 right, as `pan=&space` is written by hand)
-    if (!v && jack.port === 'pan') return set(ref);
+    // (a place not written is the centre: the cable opens there at zero depth, as into a fixed one, so nothing moves yet)
+    if (!v && jack.port === 'pan') return set(writeValue(CENTRE, [ref]));
     if (!v) throw new PatchError(`&${cell} has no ${jack.port}= written: write its value first (${jack.port}=…), a knob for the cable to move`);
     if (refName(v.base))
       throw new PatchError(`&${cell}'s ${jack.port}= is one cell, &${refName(v.base)}: two cells multiply a range (${jack.port}=lo..hi * &a * &b), or add (a sum)`);
@@ -220,7 +223,9 @@ function attributeCode(code: string, cell: string, jack: Jack, from: string, way
   if (refName(v.base) === from && !v.factors.length) return set(null);
   const factors = v.factors.filter((f) => refName(f) !== from);
   if (factors.length) return set(writeValue(v.base, factors));
-  // (no cable left: the range's foot, the value it played at a share of 0; lo..lo is lo)
+  // (no cable left: the range's foot, the value it played at a share of 0; lo..lo is lo; a place at the centre, none
+  // written, as before the cable went in)
+  if (jack.port === 'pan' && v.base === CENTRE) return set(null);
   return set(v.base.split('..')[0]!);
 }
 
