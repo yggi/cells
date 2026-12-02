@@ -34,4 +34,4 @@ The owner (2026-11-24, on #929): "walk() will be a worthwhile addition to the la
 - `white`, `pink` and `brown` are generators (`GENERATORS`), a braid kind `noise` beside `wave`, one reference entry and one form on tier 6 ("Sound and tuning"), taught by the example `noises`.
 - `seeded.ts` holds the seeded generator the noise voices and the noise tables share.
 - No example moves.
-- Left for #929's follow-ups: the station written with `brown` and measured against Jambot's walk by `npm run radio`; an index by step in `series.ts`, so a table of 4,096 values is read in 0.1 ms; a step that may be a cell or a slider.
+- Left for #929's follow-ups: the station written with `brown` and measured against Jambot's walk by `npm run radio`; an index by step in `series.ts`, so a table of 4,096 values is read in 0.1 ms; a step that may be a cell or a slider *(done on #929: n and the step may each be a cell that is one number, filled as the piece is built, 101; the step a slider, `free(.06, .01..0.3)`, its place `noiseStep`)*.
