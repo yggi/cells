@@ -459,7 +459,8 @@ const parseNoise = (color) => (s, start) => {
             s.fail(`${form}: a walk's step after its values, a share of its range, as in brown(${n}, .06)`, start, s.i - start);
         s.i++;
         s.skipSpace();
-        const st = s.match(num);
+        const free = s.freeNumber(NUMBER_PLACES.noiseStep, 'step');
+        const st = free === null ? s.match(num) : String(free);
         if (st === null)
             s.fail(`${form}: a walk's step after its values, a share of its range, as in brown(${n}, .06)`, start, s.i - start);
         step = parseFloat(st);
@@ -705,6 +706,9 @@ export const VALUE_ARGS = {
     square: { 0: 'number' },
     meter: { 0: 'text', 1: 'number' },
     spell: { 0: 'text', 2: 'text' },
+    white: { 0: 'number' },
+    pink: { 0: 'number' },
+    brown: { 0: 'number', 1: 'number' },
 };
 export function parseGeneratorCall(s, name, start) {
     const values = VALUE_ARGS[name];
