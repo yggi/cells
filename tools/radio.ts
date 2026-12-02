@@ -112,8 +112,12 @@ export function radioText(start: Point, drift: Drift, reach: Point, seed: number
   return lines.join('\n');
 }
 
-/** A station's lap, in sections: at least 4,096 (21 hours at 104 bpm), so its bridge never closes inside a run, at most a cell's 50,000. */
-const lapOf = (sections: number) => Math.min(50000, Math.max(4096, 2 * sections));
+/**
+ * A station's lap, in sections: eight times the run, so its bridge (decision 109) has taken out at most an eighth of the
+ * walk's drift by the run's end (4,688 for 3 hours); at most a cell's 50,000. A lap no longer than the run would bring
+ * the walk home at its end.
+ */
+const lapOf = (sections: number) => Math.min(50000, Math.max(64, 8 * sections));
 
 /**
  * The radio as a walk (decision 109, #929): every axis a `brown` walk of Jambot's step at entropy 0.3, a step a section.
