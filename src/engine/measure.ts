@@ -64,6 +64,7 @@ function braidLeaves(braid: Braid, lines: readonly string[]): number {
     case 'blank':
       return 0;
     case 'wave':
+    case 'noise':
       return 1;
     case 'scan': {
       const { line, col, len } = braid.span;
