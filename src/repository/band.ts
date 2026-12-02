@@ -144,12 +144,15 @@ export function resolveBand(score: string, resolve: Resolve = resolveSeed): Reso
 
 /**
  * The line a score ends in (decision 075, #560 rung 3c–e): `* from band(…)`, passing each of the band's optional
- * parameters the score defines a cell of its name for (`bassline=&bassline`, `style=&style`, …). The band reads only
+ * parameters the score defines a cell of its name for, written or taken by a from line (`bassline=&bassline`,
+ * `style=&style`, …). The band reads only
  * what it declares: a part the score doesn't pass rests, a tacet (decision 063 §4), and a style it doesn't pass is the
  * centre. `band` is the band's text (the seed library's by default).
  */
 export function bandLine(score: string, band: string = resolveSeed('band')!): string {
-  const defined = new Set(parse(score).cells.map((c) => c.name));
+  // (a part the score writes as a line, or takes from the library by a from line, `&bassline from octave_bass`)
+  const parsed = parse(score);
+  const defined = new Set([...parsed.cells.map((c) => c.name), ...(parsed.takes ?? []).flatMap((t) => (t.names ?? []).map((n) => n.slice(1)))]);
   const passed = (signatureOf(band)?.optional ?? []).map((p) => p.slice(1)).filter((p) => defined.has(p));
   return passed.length ? `* from band(${passed.map((p) => `${p}=&${p}`).join(', ')})` : '* from band';
 }
