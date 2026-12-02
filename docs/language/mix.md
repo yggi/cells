@@ -57,7 +57,7 @@ The law is about pitches, so it doesn't apply to `12` in `12 * &lead`, which is 
 
 ## A sum of values: a mix with no voice
 
-A mix of cells with no voice in it, no sound to sum, is the sum of their values ([decision 079](https://github.com/yggi/cells/blob/main/docs/decisions/079-a-sum-of-cells-and-a-window.md)): each cell's value at each moment, times its gain, its weight, and any number added.
+A mix of cells with no voice in it, no sound to sum, is the sum of their values ([decision 079](https://github.com/yggi/cells/blob/main/docs/decisions/079-a-sum-of-cells-and-a-window.md)): each cell's value at each moment, times its gain, its weight, and any number added. A term may be a generated table that steps, a noise or a wave (`&w seed=3 step=1m/8 brown(4096, .03, 0..1)`, then `[&w + -.2]`); one that turns at audio rate, `loop=`, is an oscillator, a sound (#929).
 It is a line like any other, read where a moving parameter, a style's axis or a pick reads a cell, held to 0…1 as a factor's share is.
 Lines at several rates, summed, drift as music's slow fluctuations do, the weights how much they move at each:
 

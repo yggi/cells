@@ -86,6 +86,9 @@ export function isValueLine(name: string, decls: ReadonlyMap<string, CellDecl>, 
   if (!d || d.gate || d.over || Object.keys(d.params).some((k) => VOICE_MAKERS.has(k)) || seen.size > MAX_SPLICE_DEPTH) return false;
   if (chordOf(d)) return valueSumOf(name, decls, seen) !== null;
   if (d.map && d.map.kind !== 'lin' && d.map.kind !== 'amp' && d.map.kind !== 'db') return false;
+  // (a generated table that steps, a noise or a wave, is a line of the numbers it plays; one that turns, loop=, is an
+  // oscillator, a sound, as before: decision 109, #929)
+  if (d.braid.kind === 'noise' || d.braid.kind === 'wave') return !!d.step && !d.step.whole;
   const inner = new Set([...seen, name]);
   return d.braid.kind === 'list' && d.braid.tokens.length > 0 && d.braid.tokens.every((t) => valueAtom(t.atom, decls, inner));
 }
