@@ -112,6 +112,37 @@ export function radioText(start: Point, drift: Drift, reach: Point, seed: number
   return lines.join('\n');
 }
 
+/** A station's lap, in sections: at least 4,096 (21 hours at 104 bpm), so its bridge never closes inside a run, at most a cell's 50,000. */
+const lapOf = (sections: number) => Math.min(50000, Math.max(4096, 2 * sections));
+
+/**
+ * The radio as a walk (decision 109, #929): every axis a `brown` walk of Jambot's step at entropy 0.3, a step a section.
+ * - `window`: the walk laid in the preset's window, `bite=.55 ± .35 * &bbite` (#929's sketch): it starts at the preset
+ *   and folds at the window's ends, held to the axis where the window reaches past it.
+ * - `held`: the walk moved to start at the preset, `[&bbite + .05]`, folding half an axis either side of it and held
+ *   at 0 and 1 (decision 079's sum).
+ * A walk starts at its range's middle (decision 109), and a window lies within its axis, so neither folds at 0 and 1
+ * from the preset as Jambot's walk does.
+ */
+export function stationText(start: Point, kind: 'window' | 'held', reach: Point, seed: number, sections: number): string {
+  const lines = ['&bar meter("4/4") step=104bpm'];
+  const axes: string[] = [];
+  const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
+  AXES.forEach((axis, i) => {
+    const step = 0.3 * STEP[axis];
+    const walker = (share: number) => `&b${axis} seed=${seed * 1000 + i * 10 + 9} step=1m/${SECTION_BARS} brown(${lapOf(sections)}, ${r6(Math.min(1, share))}, 0..1)`;
+    if (kind === 'window') {
+      lines.push(walker(step / (2 * reach[axis])));
+      axes.push(`${axis}=${start[axis]} ± ${reach[axis]} * &b${axis}`);
+    } else {
+      lines.push(walker(step), `&d${axis} [&b${axis} + ${r6(start[axis] - 0.5)}]`);
+      axes.push(`${axis}=0..1 * &d${axis}`);
+    }
+  });
+  lines.push(`&mine map=style ${axes.join(' ')}`, '&style style=&mine');
+  return lines.join('\n');
+}
+
 /** A cells radio's style at each section's start (its first half second: a value held clear of the step's edge). */
 export function trajectory(text: string, sections: number): Point[] {
   const out: Point[] = [];
@@ -235,6 +266,8 @@ export function models(reach: number): Model[] {
     { name: 'the walk, entropy 1', run: (s, seed, n) => walk(s, n, seed, 1) },
     { name: EXAMPLE_DRIFT.name, run: text(EXAMPLE_DRIFT) },
     { name: OCTAVES_DRIFT.name, run: text(OCTAVES_DRIFT) },
+    { name: 'the station, brown in the window (#929)', run: (s, seed, n) => trajectory(stationText(s, 'window', window, seed, n), n) },
+    { name: 'the station, brown from the preset, held at the ends', run: (s, seed, n) => trajectory(stationText(s, 'held', window, seed, n), n) },
   ];
 }
 
@@ -243,11 +276,12 @@ export function measure(model: Model, hours: number, seeds: number): Columns {
   // (one section more than the hours hold, so the last minute asked for is read)
   const sections = Math.floor((hours * 3600) / SECTION_SECONDS) + 1;
   const runs: Point[][] = [];
-  for (const id of PRESET_IDS) {
+  PRESET_IDS.forEach((id, j) => {
     const p = stylePoint(id);
     const start = Object.fromEntries(AXES.map((a) => [a, p[a]!])) as Point;
-    for (let seed = 1; seed <= seeds; seed++) runs.push(model.run(start, seed, sections));
-  }
+    // (every run its own draws, the seed counted across the presets: with the same seeds at each preset, 40 runs were 5 walks, #929)
+    for (let k = 1; k <= seeds; k++) runs.push(model.run(start, j * seeds + k, sections));
+  });
   return columns(runs);
 }
 
