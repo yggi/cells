@@ -1,6 +1,6 @@
 # 109 · A noise is a table: `white(n)`, `pink(n)`, `brown(n, step)`, drawn from the cell's seed, the walk bridged
 
-**Date:** 2026-12-02 · **Status:** accepted in its four rulings (the owner on #929, 2026-12-02: the family together; the seed the cell's; a bridge at the seam; a step uniform in ±step); the rest proposed with its pull request · Issues: #929, #576, #571, #51 · Read with [031](031-chance-keyed-on-time.md) (chance keyed on time), [067](067-a-module-after-its-voices.md) §5 (a wave is written in the range it is read in), [068](068-the-core-grammar.md) (the core grammar), [098](098-a-seed-the-cell-writes.md) and [106](106-one-identity-the-cells.md) (a seed the cell writes; one identity)
+**Date:** 2026-12-02 · **Status:** accepted (the owner on #929, 2026-12-02: the family together; the seed the cell's; a bridge at the seam; a step uniform in ±step; and, after #970, points 5 to 7) · Issues: #929, #576, #571, #51 · Read with [031](031-chance-keyed-on-time.md) (chance keyed on time), [067](067-a-module-after-its-voices.md) §5 (a wave is written in the range it is read in), [068](068-the-core-grammar.md) (the core grammar), [098](098-a-seed-the-cell-writes.md) and [106](106-one-identity-the-cells.md) (a seed the cell writes; one identity)
 
 ## Context
 
