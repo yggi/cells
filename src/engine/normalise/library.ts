@@ -21,7 +21,7 @@ import { isWordId, leftOf, readFrom, topTokens } from '../parser/use';
 /** A line that takes names from a fragment by name: a `from` line with no argument (decision 065). */
 function taking(code: string): { readonly id: string; readonly names: readonly string[] | null; readonly takes: readonly string[] | null } | null {
   const f = readFrom(code.trim());
-  return f?.kind === 'use' && !f.args && f.main === null && !f.head.length ? { id: f.id, names: f.names, takes: f.takes } : null;
+  return f?.kind === 'use' && !f.args && f.main === null && !f.head.length && !f.each ? { id: f.id, names: f.names, takes: f.takes } : null;
 }
 
 /** Such a line, written: `&a, &b from id` (`&kick=bd` where it renames), or `* from id` for every name. */

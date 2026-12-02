@@ -2,14 +2,15 @@
  * A given cell taken into the piece (#639, rung C2 of yggi/cell-studio#621): before a frontend edits a cell a `from` line
  * gave, the cell's line has to be the piece's own, written where an edit can reach it. What that means depends on how
  * the cell was given (decision 065):
- *  - **the piece's own cell, or the head of a `from` line that takes one head:** nothing to write; an edit reaches it as
- *    it is (an attribute of a head goes before `from`, 065 §4: `setAttr` and `setShift` write it there);
+ *  - **the piece's own cell, or a head of a template's `from` line:** nothing to write; an edit reaches it as it is (an
+ *    attribute of a head goes after its name, before its comma or `from`, 065 §4 and #684: `setAttr` and `setShift`
+ *    write it there);
  *  - **a collection's cell** (`&bd, &sd from gm_kit`, `* from gm_kit`): its line, as the expansion writes it, becomes the
  *    piece's, and a line that named it stops asking for it (the piece's own line wins over a collection's, 059);
  *  - **a template's head that `*` takes** (`* from band(…)`): its line becomes the piece's, which `*` leaves to the piece,
  *    and what the line reads of the copy stays given (#636);
- *  - **a head among several that one line takes, or a cell a copy keeps to itself** (`&bar_meter`): no line of the
- *    piece's can stand for it without changing what the copy reads, so it says why instead.
+ *  - **a cell a copy keeps to itself** (`&bar_meter`): no line of the piece's can stand for it without changing what
+ *    the copy reads, so it says why instead.
  * It replaces Cell studio's `withUsedLine` (cell-studio#610). Pure.
  */
 import { compileSource } from './compile';
@@ -25,17 +26,12 @@ export type TakenIn = { readonly text: string } | { readonly why: string };
 export function takeIn(text: string, name: string, options: CompileOptions = {}): TakenIn {
   if (declLine(text, name) >= 0) return { text };
   const lines = text.split('\n');
-  // (a head of the piece's own from line: one head is edited on that line; several can't each carry their attributes)
+  // (a head of the piece's own from line of a template: edited on that line, after its name)
   for (const raw of lines) {
     const f = readFrom(splitComment(raw)[0].trim());
     if (f?.kind !== 'use' || !f.names?.includes(`&${name}`)) continue;
     const theirs = options.resolve?.(f.id) ?? null;
-    if (theirs !== null && signatureOf(theirs) !== null) {
-      if (f.names.length === 1) return { text };
-      return {
-        why: `&${name} is one of ${f.names.join(', ')}, which one line takes from ${f.id}: an attribute before from is one head's, so write it on a line of the head's own`,
-      };
-    }
+    if (theirs !== null && signatureOf(theirs) !== null) return { text };
   }
   const x = expansion(text, options);
   const origin = x.origins.get(name);

@@ -1,6 +1,6 @@
 # 065 · Fragments take arguments: `&key from harmonic_minor D`, `&bar from swung_4_4(swing=8n:.64) &tempo`; a signature declares them, one main and the rest optional; `use` retires
 
-**Date:** 2026-10-30 · **Status:** accepted (owner, 2026-10-30: "we drop use and keep the parentheses for named arguments", "keep &key", "only for declared parameters, with a distinction between required/no-default and optional/with default … there may be one required argument, the main argument. all named parameters are optional"; then, on the signature, a single reference and a step on an argument: "accepted as suggested") · Amends [047](047-fragments-are-files.md) (points 1–3: what a fragment reads is declared, not only derived), [054](054-instruments-and-use.md), [059](059-named-use.md) and [060](060-the-key-is-named.md) (§3, the interface names) · Issues: #387, #81, #290, #296, #354
+**Date:** 2026-10-30 · **Status:** accepted (owner, 2026-10-30: "we drop use and keep the parentheses for named arguments", "keep &key", "only for declared parameters, with a distinction between required/no-default and optional/with default … there may be one required argument, the main argument. all named parameters are optional"; then, on the signature, a single reference and a step on an argument: "accepted as suggested") · Amends [047](047-fragments-are-files.md) (points 1–3: what a fragment reads is declared, not only derived), [054](054-instruments-and-use.md), [059](059-named-use.md) and [060](060-the-key-is-named.md) (§3, the interface names) · Issues: #387, #81, #290, #296, #354; amended by #684
 
 ## Context
 
@@ -61,6 +61,7 @@ A `from` line with no id, in a fragment, is its signature:
 
 - **Before `from`:** the head's. They override what the fragment's head line sets, the rest inherited, as `base=` does (decision 026): `&bassline legato=.5 from walking_bass &harm`.
 - **After the id:** the main argument, its attributes and its braid one cell: the tonic's label is its slider's, `step=1m/8 D F` steps it (decision 060).
+- *Amended (#684, 2026-12-02):* **a line that takes several heads writes each one's attributes after its name, before its comma or `from`**: `&drums, &drumsOut show=mix from drums_performer &drumlines` sets `show=mix` on `&drumsOut` alone, and `&drums label="kit", &drumsOut from …` on `&drums`. A line of one head is the case of one: what goes before `from` is the head's. It was an error ("write them on each head's own line"), with no such line to write: a second `from` line took a second copy, and a line of the piece's own collided with the head. The owner's option (a) of three; a head's own attribute line (b) and two lines sharing one copy (c) were not taken. `setAttr` and `setOff` write a head's attributes there, and `takeIn` leaves such a head as it is.
 
 ### 5. An argument is a cell
 

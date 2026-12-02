@@ -18,8 +18,10 @@ export interface Reference {
   readonly names: readonly string[] | null;
   /** What each of `names` takes from the fragment, in the same order (`&bd` of `&kick=bd`; the name itself where the line renames none), or null for `*`. */
   readonly takes: readonly string[] | null;
-  /** The head's attributes, written before `from` (`label="my key"`, the flag `off`), as written. */
+  /** The attributes written before `from` (`label="my key"`, the flag `off`), as written: the head's, or among several the last one's. */
   readonly head: readonly string[];
+  /** Each name's attributes, in the order of `names`, where the line takes several and some carry any (#684). */
+  readonly each?: readonly (readonly string[])[];
   /** The named arguments, in parentheses (`swing=8n:.64`), as written; null where there are none. */
   readonly args: readonly { readonly name: string; readonly value: string }[] | null;
   /** The main argument as written (`&key`, `D`), or null. */
@@ -47,6 +49,7 @@ export function references(text: string): Reference[] {
         names: form.names,
         takes: form.takes,
         head: form.head,
+        ...(form.each ? { each: form.each } : {}),
         args: form.args,
         main: form.main,
       },
@@ -55,18 +58,18 @@ export function references(text: string): Reference[] {
 }
 
 /** What a `from` line says, as `fromLine` writes it: a reference without its place in a text, everything but the id and the names optional. */
-export type FromLine = Pick<Reference, 'id' | 'names'> & Partial<Pick<Reference, 'takes' | 'head' | 'args' | 'main'>>;
+export type FromLine = Pick<Reference, 'id' | 'names'> & Partial<Pick<Reference, 'takes' | 'head' | 'each' | 'args' | 'main'>>;
 
 /** An id as a `from` line writes it: a word bare (`gm_kit`), any other in double quotes (`"funk_drums~2"`). */
 const idOf = (id: string): string => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(id) ? id : `"${id}"`);
 
 /**
  * A `from` line written (#714), the inverse of `references`: the names, renamed where they take another
- * (`&kick=bd`), or `*`; the head's attributes; the id; the named arguments in parentheses; the main argument.
+ * (`&kick=bd`), or `*`, each with its attributes (#684); the id; the named arguments in parentheses; the main argument.
  * `references(fromLine(r))` reads `r` back, its span aside, for every `from` line a text writes. A frontend writes
  * what it took so, `&bassline from funk_bass &harm`, rather than the lines written out. Pure.
  */
-export function fromLine({ names, takes = names, head = [], id, args = null, main = null }: FromLine): string {
+export function fromLine({ names, takes = names, head = [], each, id, args = null, main = null }: FromLine): string {
   const written = args?.length ? `(${args.map((a) => `${a.name}=${a.value}`).join(', ')})` : '';
-  return [leftOf(names, takes), ...head, 'from', `${idOf(id)}${written}`, ...(main ? [main] : [])].join(' ');
+  return [leftOf(names, takes, each), ...head, 'from', `${idOf(id)}${written}`, ...(main ? [main] : [])].join(' ');
 }

@@ -218,10 +218,15 @@ describe('editor operations', () => {
     expect(events(meter.replace('&bar from bar &tempo', '&bar off meter("4/4") step=&tempo'))).toHaveLength(0);
   });
 
-  it('says why it can’t switch off a head among several, a collection’s cell, or a cell the piece hasn’t (#686)', () => {
+  it('switches off a head among several after its name, before its comma or from (#684)', () => {
     const several = '&bass, &bassOut from bass_performer &bassline';
-    expect(setOff(several, 'bassOut', true)).toBe(several);
-    expect(offProblem(several, 'bassOut')).toMatch(/^&bassOut is one of &bass, &bassOut, which one line takes from bass_performer: off before from would be every head's/);
+    expect(setOff(several, 'bassOut', true)).toBe('&bass, &bassOut off from bass_performer &bassline');
+    expect(setOff(several, 'bass', true)).toBe('&bass off, &bassOut from bass_performer &bassline');
+    expect(setOff(setOff(several, 'bass', true), 'bass', false)).toBe(several);
+    expect(offProblem(several, 'bassOut')).toBeNull();
+  });
+
+  it('says why it can’t switch off a collection’s cell, or a cell the piece hasn’t (#686)', () => {
     expect(offProblem('&bd from gm_kit\n&k step=8n &bd', 'bd')).toMatch(/^&bd is gm_kit's cell, given by a from line: take it in first/);
     expect(offProblem(src, 'nope')).toBe("&nope is no cell of this piece's to switch off");
     expect(offProblem(src, 'theme')).toBeNull();

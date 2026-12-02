@@ -29,7 +29,10 @@ export function topTokens(text) {
 function listIn(text) {
     if (!text.startsWith('(') || !text.endsWith(')'))
         return null;
-    const inner = text.slice(1, -1);
+    const out = commaSplit(text.slice(1, -1));
+    return out.length === 1 && out[0] === '' ? [] : out;
+}
+function commaSplit(inner) {
     const out = [];
     let depth = 0;
     let quoted = false;
@@ -48,10 +51,11 @@ function listIn(text) {
         else if (!quoted && ')]}'.includes(c))
             depth--;
     }
-    return out.length === 1 && out[0] === '' ? [] : out;
+    return out;
 }
 const TAKEN = `${NAME}(?:=[A-Za-z_][A-Za-z0-9_]*)?`;
-const LEFT = new RegExp(`^\\s*(\\*|${TAKEN}(?:\\s*,\\s*${TAKEN})*)(?=\\s|$)`);
+const TAKEN_ALONE = new RegExp(`^${TAKEN}$`);
+const LEFT = new RegExp(`^\\s*(\\*|${TAKEN})(?=[\\s,]|$)`);
 const NAME_ALONE = new RegExp(`^${NAME}$`);
 const WORD_ID = /^[A-Za-z_][A-Za-z0-9_]*/;
 const QUOTED_ID = /^"[^"]*\S[^"]*"/;
@@ -76,7 +80,10 @@ export function readFrom(code) {
     if (from < 0)
         return undefined;
     const all = left[1] === '*';
-    const pairs = all ? null : left[1].split(',').map((n) => n.trim().split('='));
+    const segments = all ? null : commaSplit(code.slice(0, tokens[from].at)).map((part) => topTokens(part).map((t) => t.text));
+    if (segments && segments.some((seg) => !seg.length || !TAKEN_ALONE.test(seg[0])))
+        return null;
+    const pairs = segments ? segments.map((seg) => seg[0].split('=')) : null;
     const taken = pairs?.map(([n, t]) => [n, t === undefined ? n : `&${t}`]) ?? null;
     const once = (xs) => new Set(xs).size === xs.length;
     if (taken && pairs.some(([, t]) => t !== undefined) && !(once(taken.map(([n]) => n)) && once(taken.map(([, t]) => t))))
@@ -84,15 +91,19 @@ export function readFrom(code) {
     const unique = taken ? [...new Map(taken)] : null;
     const names = unique ? unique.map(([n]) => n) : null;
     const takes = unique ? unique.map(([, t]) => t) : null;
-    const head = tokens.filter((t, i) => t.at >= leftEnd && i < from).map((t) => t.text);
-    if (head.some((t) => !isAttribute(t) && !HEAD_FLAGS.has(t)) || (all && head.length))
+    const attrs = segments ? segments.map((seg) => seg.slice(1)) : [tokens.filter((t, i) => t.at >= leftEnd && i < from).map((t) => t.text)];
+    if (attrs.flat().some((t) => !isAttribute(t) && !HEAD_FLAGS.has(t)) || (all && attrs[0].length))
         return null;
+    if (taken && unique && unique.length < taken.length && attrs.some((a) => a.length))
+        return null;
+    const head = attrs.at(-1);
+    const each = attrs.length > 1 && attrs.some((a) => a.length) ? attrs : null;
     const rest = code.slice(tokens[from].at + 4).trim();
     const restTokens = topTokens(rest).map((t) => t.text);
     if (all && !head.length && declarationOnly(restTokens))
         return { kind: 'declaration', attributes: restTokens };
     if (rest === '' || rest.startsWith('(') || rest.startsWith('&') || declarationOnly(restTokens)) {
-        if (!names || head.length || takes.some((t, i) => t !== names[i]))
+        if (!names || head.length || each || takes.some((t, i) => t !== names[i]))
             return null;
         const after = restTokens;
         const optional = after[0]?.startsWith('(') ? listIn(after[0]) : [];
@@ -130,8 +141,8 @@ export function readFrom(code) {
     else if (tail && !/^\s/.test(tail))
         return null;
     const main = tail.trim();
-    return { kind: 'use', id: idOf(idText), names, takes, head, args, main: main || null };
+    return { kind: 'use', id: idOf(idText), names, takes, head, ...(each ? { each } : {}), args, main: main || null };
 }
-export const leftOf = (names, takes = names) => names ? names.map((n, i) => (takes && takes[i] !== n ? `${n}=${takes[i].slice(1)}` : n)).join(', ') : '*';
-export const FROM_FORM = 'A from line says where its cells come from: &key from harmonic_minor D, &bar from swung_4_4(swing=8n:.64) &tempo, &bd, &sd from gm_kit, &kick=bd from gm_kit (the piece’s &kick, the kit’s bd), * from gm_kit; the head’s attributes go before from (&key label="…" from …), the named arguments in parentheses; with no id, a fragment’s signature: &bar from (&swing) &tempo';
+export const leftOf = (names, takes = names, each) => names ? names.map((n, i) => [takes && takes[i] !== n ? `${n}=${takes[i].slice(1)}` : n, ...(i < names.length - 1 ? (each?.[i] ?? []) : [])].join(' ')).join(', ') : '*';
+export const FROM_FORM = 'A from line says where its cells come from: &key from harmonic_minor D, &bar from swung_4_4(swing=8n:.64) &tempo, &bd, &sd from gm_kit, &kick=bd from gm_kit (the piece’s &kick, the kit’s bd), * from gm_kit; the head’s attributes go before from (&key label="…" from …), each head’s after its name where a line takes several (&drums, &drumsOut show=mix from …), the named arguments in parentheses; with no id, a fragment’s signature: &bar from (&swing) &tempo';
 export const USE_RETIRED = 'use is retired (decision 065): a line says where its cells come from, &bd, &sd from gm_kit (a collection, by name) or &key from diatonic(mode=dorian) D (a template, with its arguments)';

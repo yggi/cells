@@ -56,6 +56,10 @@ describe('fromLine', () => {
     expect(fromLine({ names: ['&kick', '&sd'], takes: ['&bd', '&sd'], head: ['off'], id: 'gm_kit' })).toBe('&kick=bd, &sd off from gm_kit');
     expect(fromLine({ names: ['&drumlines'], id: 'funk_drums~2' })).toBe('&drumlines from "funk_drums~2"');
     expect(fromLine({ names: ['&tw'], takes: ['&wonder'], id: 'kinderlied', main: '&key' })).toBe('&tw=wonder from kinderlied &key');
+    // (each head's attributes after its name, #684; the last one's are the head)
+    const each = { names: ['&drums', '&drumsOut'], head: ['show=mix'], each: [['label="kit"'], ['show=mix']], id: 'drums_performer', main: '&drumlines' };
+    expect(fromLine(each)).toBe('&drums label="kit", &drumsOut show=mix from drums_performer &drumlines');
+    expect(references(fromLine(each))[0]).toMatchObject({ head: ['show=mix'], each: [['label="kit"'], ['show=mix']] });
   });
 
   it('is read back as it was written: every from line of every example and seed file, its span aside', () => {

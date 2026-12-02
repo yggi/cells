@@ -21,8 +21,17 @@ export type FromForm = {
      * writes no `=`, decision 075 §3a); null for `*`. The fragment's name is a word of the line, as a keyword is.
      */
     readonly takes: readonly string[] | null;
-    /** The head's attributes, written before `from` (`label="my key"`), each a `key=value` as written, or the flag `off` (#686). */
+    /**
+     * The attributes written before `from` (`label="my key"`), each a `key=value` as written, or the flag `off` (#686):
+     * the head's, where the line takes one; where it takes several, the last one's (`&drums, &drumsOut show=mix from …`).
+     */
     readonly head: readonly string[];
+    /**
+     * Each name's attributes, in the order of `names`, written after it and before its comma or `from` (#684, decision
+     * 065 §4): `&drums label="kit", &drumsOut show=mix from …`. Only where the line takes several names and some carry
+     * attributes; the last one's are `head`.
+     */
+    readonly each?: readonly (readonly string[])[];
     /** The named arguments, in parentheses (`swing=8n:.64`), as written; null where there are none. */
     readonly args: readonly {
         readonly name: string;
@@ -60,9 +69,9 @@ export declare const HEAD_FLAGS: ReadonlySet<string>;
  */
 export declare function readFrom(code: string): FromForm | null | undefined;
 /** A `from` line's left side, written: `&kick=bd, &sd`, or `*` for every name. */
-export declare const leftOf: (names: readonly string[] | null, takes?: readonly string[] | null) => string;
+export declare const leftOf: (names: readonly string[] | null, takes?: readonly string[] | null, each?: readonly (readonly string[])[]) => string;
 /** What a malformed `from` line is told. */
-export declare const FROM_FORM = "A from line says where its cells come from: &key from harmonic_minor D, &bar from swung_4_4(swing=8n:.64) &tempo, &bd, &sd from gm_kit, &kick=bd from gm_kit (the piece\u2019s &kick, the kit\u2019s bd), * from gm_kit; the head\u2019s attributes go before from (&key label=\"\u2026\" from \u2026), the named arguments in parentheses; with no id, a fragment\u2019s signature: &bar from (&swing) &tempo";
+export declare const FROM_FORM = "A from line says where its cells come from: &key from harmonic_minor D, &bar from swung_4_4(swing=8n:.64) &tempo, &bd, &sd from gm_kit, &kick=bd from gm_kit (the piece\u2019s &kick, the kit\u2019s bd), * from gm_kit; the head\u2019s attributes go before from (&key label=\"\u2026\" from \u2026), each head\u2019s after its name where a line takes several (&drums, &drumsOut show=mix from \u2026), the named arguments in parentheses; with no id, a fragment\u2019s signature: &bar from (&swing) &tempo";
 /**
  * What a `use` line is told (decision 065, #588): it is retired, and the line says where its cells come from. It names no
  * `from` line of its own, since only the fragment says whether that is a collection's (`&bd, &sd from gm_kit`) or a

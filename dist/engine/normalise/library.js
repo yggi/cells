@@ -4,7 +4,7 @@ import { parse } from "../parser/index.js";
 import { isWordId, leftOf, readFrom, topTokens } from "../parser/use.js";
 function taking(code) {
     const f = readFrom(code.trim());
-    return f?.kind === 'use' && !f.args && f.main === null && !f.head.length ? { id: f.id, names: f.names, takes: f.takes } : null;
+    return f?.kind === 'use' && !f.args && f.main === null && !f.head.length && !f.each ? { id: f.id, names: f.names, takes: f.takes } : null;
 }
 const writeTaking = (id, names, takes = names) => `${leftOf(names, takes)} from ${isWordId(id) ? id : JSON.stringify(id)}`;
 const codeOf = (line) => splitComment(line)[0].trim().replace(/\s+/g, ' ');

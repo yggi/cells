@@ -15,8 +15,10 @@ export interface Reference {
     readonly names: readonly string[] | null;
     /** What each of `names` takes from the fragment, in the same order (`&bd` of `&kick=bd`; the name itself where the line renames none), or null for `*`. */
     readonly takes: readonly string[] | null;
-    /** The head's attributes, written before `from` (`label="my key"`, the flag `off`), as written. */
+    /** The attributes written before `from` (`label="my key"`, the flag `off`), as written: the head's, or among several the last one's. */
     readonly head: readonly string[];
+    /** Each name's attributes, in the order of `names`, where the line takes several and some carry any (#684). */
+    readonly each?: readonly (readonly string[])[];
     /** The named arguments, in parentheses (`swing=8n:.64`), as written; null where there are none. */
     readonly args: readonly {
         readonly name: string;
@@ -28,11 +30,11 @@ export interface Reference {
 /** Every `from` line of a text that takes from a fragment, in the order written. */
 export declare function references(text: string): Reference[];
 /** What a `from` line says, as `fromLine` writes it: a reference without its place in a text, everything but the id and the names optional. */
-export type FromLine = Pick<Reference, 'id' | 'names'> & Partial<Pick<Reference, 'takes' | 'head' | 'args' | 'main'>>;
+export type FromLine = Pick<Reference, 'id' | 'names'> & Partial<Pick<Reference, 'takes' | 'head' | 'each' | 'args' | 'main'>>;
 /**
  * A `from` line written (#714), the inverse of `references`: the names, renamed where they take another
- * (`&kick=bd`), or `*`; the head's attributes; the id; the named arguments in parentheses; the main argument.
+ * (`&kick=bd`), or `*`, each with its attributes (#684); the id; the named arguments in parentheses; the main argument.
  * `references(fromLine(r))` reads `r` back, its span aside, for every `from` line a text writes. A frontend writes
  * what it took so, `&bassline from funk_bass &harm`, rather than the lines written out. Pure.
  */
-export declare function fromLine({ names, takes, head, id, args, main }: FromLine): string;
+export declare function fromLine({ names, takes, head, each, id, args, main }: FromLine): string;

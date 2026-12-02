@@ -698,8 +698,16 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   syntax(
     'line',
     '&x from id(name=…) … · &a, &b from id · * from id',
-    "Where a line's cells come from (decision 065): a fragment by its id, the id a word or in double quotes, the host's resolver finding it. A template (a fragment with a signature) gives a copy, its head named as the line names it, its named arguments in parentheses and its main one the rest of the line; attributes before `from` are the head's. A collection gives the cells it names by their names, or every line (`*`). `&new=old` takes the fragment's `old` under the piece's name, a collection's cell or one of a template's heads (decision 075). With no id, a fragment's signature: its head, its optional parameters in parentheses, its main one after them. `use &a, &b from id` is retired: an error, which Migrate rewrites (#387).",
-    ['&key from harmonic_minor D', '&bar swing=8n:.64 from bar 120bpm', '&bd, &sd from gm_kit', '&kick=bd, &snare=sd from gm_kit', '* from gm_kit', '&bar from (&swing) &tempo'],
+    "Where a line's cells come from (decision 065): a fragment by its id, the id a word or in double quotes, the host's resolver finding it. A template (a fragment with a signature) gives a copy, its head named as the line names it, its named arguments in parentheses and its main one the rest of the line; attributes before `from` are the head's, each head's after its name where the line takes several (#684). A collection gives the cells it names by their names, or every line (`*`). `&new=old` takes the fragment's `old` under the piece's name, a collection's cell or one of a template's heads (decision 075). With no id, a fragment's signature: its head, its optional parameters in parentheses, its main one after them. `use &a, &b from id` is retired: an error, which Migrate rewrites (#387).",
+    [
+      '&key from harmonic_minor D',
+      '&bar swing=8n:.64 from bar 120bpm',
+      '&drums, &drumsOut show=mix from drums_performer &drumlines',
+      '&bd, &sd from gm_kit',
+      '&kick=bd, &snare=sd from gm_kit',
+      '* from gm_kit',
+      '&bar from (&swing) &tempo',
+    ],
     'use.md',
   ),
   syntax(
