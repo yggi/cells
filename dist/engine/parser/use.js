@@ -143,10 +143,6 @@ export function readFrom(code) {
     const main = tail.trim();
     return { kind: 'use', id: idOf(idText), names, takes, head, ...(each ? { each } : {}), args, main: main || null };
 }
-export const leftOf = (names, takes = names, each) => names
-    ? names
-        .map((n, i) => [takes && takes[i] !== n ? `${n}=${takes[i].slice(1)}` : n, ...(i < names.length - 1 ? (each?.[i] ?? []) : [])].join(' '))
-        .join(', ')
-    : '*';
+export const leftOf = (names, takes = names, each) => names ? names.map((n, i) => [takes && takes[i] !== n ? `${n}=${takes[i].slice(1)}` : n, ...(i < names.length - 1 ? (each?.[i] ?? []) : [])].join(' ')).join(', ') : '*';
 export const FROM_FORM = 'A from line says where its cells come from: &key from harmonic_minor D, &bar from swung_4_4(swing=8n:.64) &tempo, &bd, &sd from gm_kit, &kick=bd from gm_kit (the piece’s &kick, the kit’s bd), * from gm_kit; the head’s attributes go before from (&key label="…" from …), each head’s after its name where a line takes several (&drums, &drumsOut show=mix from …), the named arguments in parentheses; with no id, a fragment’s signature: &bar from (&swing) &tempo';
 export const USE_RETIRED = 'use is retired (decision 065): a line says where its cells come from, &bd, &sd from gm_kit (a collection, by name) or &key from diatonic(mode=dorian) D (a template, with its arguments)';
