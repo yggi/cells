@@ -162,7 +162,7 @@ Written in place they hang as petals of the voice; named, one envelope serves se
 
 ## Volume streams
 
-`map=db` takes decibels: 0 full, −6 about half. A cell with **`map=amp`** in a product is a volume, not a pitch: its values multiply the level while notes sound (1 full, 0 silent; a rest is silence). `&accent map=amp step=&bar*2 1 .3 .6 .3` accents eighths; `&env map=amp loop=&theme 1 .7 .5 .3 0` is an envelope — one shape per note. With no moving pitch, a volume with `step=` starts the notes itself (a gate): `&mix [&hats * &hh]` plays a hi-hat on its steps, at their levels. (Planned: `gate(&rhythm) * …` to articulate explicitly; see [../roadmap.md](https://github.com/yggi/cell-studio/blob/main/docs/roadmap.md).)
+`map=db` takes decibels: 0 full, −6 about half. A cell with **`map=amp`** in a product is a volume, not a pitch: its values multiply the level while notes sound (1 full, 0 silent; a rest is silence). A note whose level stays below silence, −100 dB, from start to end is no note at all, whatever wrote the level: a level of 0, or a sum that comes to a hair above it (`[.9 + &bar * -.3]` on a 7/8's eighths); nothing is sent, on a MIDI card either ([#943](https://github.com/yggi/cells/issues/943), decision 070's silence). A note whose level rises from 0 sounds. `&accent map=amp step=&bar*2 1 .3 .6 .3` accents eighths; `&env map=amp loop=&theme 1 .7 .5 .3 0` is an envelope — one shape per note. With no moving pitch, a volume with `step=` starts the notes itself (a gate): `&mix [&hats * &hh]` plays a hi-hat on its steps, at their levels. (Planned: `gate(&rhythm) * …` to articulate explicitly; see [../roadmap.md](https://github.com/yggi/cell-studio/blob/main/docs/roadmap.md).)
 
 ## map=lin everywhere
 

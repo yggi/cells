@@ -13,6 +13,8 @@ import { heldAt, levelSeries, modulation, paramAt, paramTracks, pitchOf, valueTh
 import { warpOf } from "./physics.js";
 import { tapShare } from "./meter.js";
 import { mod } from "../theory/modes.js";
+export const SILENT = 1e-5;
+const heardLevel = (levels) => levels.some((l) => l.level >= SILENT);
 export const HELD = 600;
 const NO_SERIES = { sign: 1, lin: false, db: false, clock: null, rate: 0, period: 1, events: [] };
 export function endOf(result, statics, o) {
@@ -721,7 +723,7 @@ function plainEvents(p, from, to, outputs) {
             const heard = memberPan(heardGains(t.output, p.muted));
             const gains = [heard[0] * ml * pl, heard[1] * mr * pr];
             const midi = t.output.midi ? liveMidi(t.output, p.muted) : [];
-            if (!(freq > 0 && freq < 20000 && level.some((l) => l.level > 0)))
+            if (!(freq > 0 && freq < 20000 && heardLevel(level)))
                 return null;
             return {
                 at,
@@ -906,7 +908,7 @@ function droneEvents(p, from, to, outputs, held) {
                 ? merged(d.levels.map((m) => levelSeries(p, m, at, at + dur)), (x) => x.level, (a, b) => a * b, 1).map((x) => ({ at: x.at, level: x.value, ...(x.ramp ? { ramp: true } : {}) }))
                 : [{ at, level: 1 }];
             const freq = voice.freq * Math.pow(2, (o.offset + start) / 12);
-            if (!(freq > 0 && freq < 20000) || !levels.some((l) => l.level > 0))
+            if (!(freq > 0 && freq < 20000) || !heardLevel(levels))
                 continue;
             const [ml, mr] = movingPan(p, [o.voice, ...o.through], at);
             const heard = heardGains(o, p.muted);
