@@ -67,6 +67,15 @@ describe('sound', () => {
     expect(events(r, 0, 4).map((e) => +e.freq.toFixed(2))).toEqual([261.63, 392, 523.26, 130.81]);
   });
 
+  it('a chord held under the line that starts notes is a chord on each of them (#978), in either order', () => {
+    const head = '&m step=1\n&c step=&m/4 [0,4,7]\n&s step=&m 0 12 0 0\n' + VOICE;
+    for (const sum of ['(&c + &s)', '(&s + &c)']) {
+      const r = compileSource(head + `&mix_ [${sum} * &v]\n&out_ loop=44k map=sample &mix_`);
+      const notes = events(r, 0, 2).map((e) => `${e.at} ${Math.round(12 * Math.log2(e.freq / 261.63))}`);
+      expect(notes, sum).toEqual(['0 0', '0 4', '0 7', '1 12', '1 16', '1 19']);
+    }
+  });
+
   it('kits take the number as an index into their voices', () => {
     const r = compileSource('&m step=1\n&d over=&kit step=&m 0 1 2 3\n&bd s=sine loop=55\n&sd s=white\n&kit &bd &sd\n&mix loop=SAMPLE_RATE map=sample [&d]');
     expect(events(r, 0, 4).map((e) => [e.voice, e.freq])).toEqual([

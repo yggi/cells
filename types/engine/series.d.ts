@@ -69,11 +69,17 @@ export declare function pitchOf(p: Plan, e: StepEvent, at: number): number;
  * (hold between steps). Rests hold the previous value; a static term holds
  * its first.
  */
-export declare function modulation(p: Plan, m: Series, from: number, to: number): {
+export declare function modulation(p: Plan, m: Series, from: number, to: number, pick?: number): {
     at: number;
     semis: number;
     ramp?: boolean;
 }[];
+/**
+ * How many entries the chord a held pitch term holds at a time has (#978): a chord held under the term that starts notes
+ * voices each note once an entry, as Strudel's `add` does (`n("[0,4,7]").add("<0 12>")` plays the chord on each step).
+ * A step alone, a ramped term (it reads a chord's first entry) and an empty one: 1.
+ */
+export declare function chordSizeAt(p: Plan, m: Series, at: number): number;
 /**
  * A held series' step in force at a time (a kit read under the term that starts notes: the number that picks the
  * member, decision 029); a static one holds its first.

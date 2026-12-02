@@ -16,7 +16,7 @@ description: A flute recorded onto a worn tape loop and played back by two heads
 
 &tune over=&key step=8n 0 ~ 4 ~ 7 ~!3 6 ~ 4 ~ 2 ~!3 0 ~ 1 2 4 ~!3
 
-&flute s=tri loop=D4 env=&(map=adsr .02 .4 .3 .4)
+&flute s=tri loop=C4 env=&(map=adsr .02 .4 .3 .4)
 &dry [&tune * &flute * .3]
 &tape step=&reel write=&dry length=4 erase=.35 tone=2600 drive=.4 hiss=.005 print=.03 printgap=.6 dropout=.2
 &near play=&tape at=1

@@ -10,7 +10,7 @@ effects  266 notes  notes 20946c4ba3533afd  events f8430851ad1b5d00  values 9179
 band-pass  181 notes  notes 6e2eccc597ebf3d3  events 411fe226af987a1d  values 1b4dd548aa0ff6c1
 transpose  56 notes  notes c57f554a57c452a3  events 598bdfcd55451367  values 8727787934a9649d
 twinkle  88 notes  notes d155bb9ef41b1673  events 2b5728cb222dff65  values 3eae0b53d2b85b88
-chords  78 notes  notes 02b06a379ce4f55e  events 64ff993eca96e425  values 1f865881af6d8a3a
+chords  202 notes  notes 6ae93781f7640c9e  events cf2027510e5ec54e  values 1f865881af6d8a3a
 rhythm  386 notes  notes e5aa6d3aa954b097  events ff6bd25c3ab7d5f0  values 7629a0547d0fd2e4
 drums  297 notes  notes 68b8b03450fb9706  events c597e2f208b3d6db  values 0848c38940cd240a
 swing  717 notes  notes ef330eef8f364350  events 463b77a9be1ec0de  values 7e15c276159d90b6
@@ -18,7 +18,7 @@ advanced-meter  402 notes  notes f4beb653c97b4e2b  events 81c1a41e620824d9  valu
 strudel  237 notes  notes 503d32ca7c764c34  events 4984d3ec578854a9  values 1644008ffc86c9af
 breve  200 notes  notes 597912bbbe91209b  events a6dabd8dcd7d4731  values e7a7cfb7ad6f6c57
 canon  320 notes  notes 375d44f193024265  events f521280b943e2c85  values 26684dfdf23494ea
-mirrors  183 notes  notes 23c9bebcd9eb2f34  events 9d647cd903bc8779  values 41f10efcb62aa13c
+mirrors  183 notes  notes ed2b6ad39c614f73  events 443ef4d3f52f9879  values 41f10efcb62aa13c
 variations  144 notes  notes c9bc5a525f3c6d55  events 9bf35b03b0ce4ab1  values f7b32701f64e1488
 chance  442 notes  notes 4f046f7cc12a4c39  events c10e5ef5bfd455b8  values 4e8d7deb8a679fb8
 fifths  65 notes  notes c338371cdcec0309  events 0a0b836bbe21e877  values 16443fa1dd266fca
@@ -35,10 +35,10 @@ fm  96 notes  notes a357e7f6250b6df0  events deb17b877796ed64  values 9272933ef5
 musicbox  206 notes  notes 8c476f455e80c631  events c7d1fd5fd8047448  values 98de7913039aa5a3
 automaton  390 notes  notes ecb46b8fb4f46d0d  events 7bff89bb49f17451  values 47609be9f83fdf31
 kalimba  77 notes  notes 167f920a14a95df7  events 3f1928e6bc9e4b4c  values dbace165831f4fdd
-sympathy  27 notes  notes 7cc5be9a85f71cfc  events b0dac675d4291780  values 606d7f82c360dbdd
+sympathy  27 notes  notes 37b53be82075784b  events c7bf4aaf7cc0b5a4  values 606d7f82c360dbdd
 harmonograph  14 notes  notes 3f0b901849d91d9f  events 94be82bbf07eeb4f  values 8be79a29d14a42c3
 echotape  446 notes  notes f8d8b2d59ece32c5  events 6a8821e87e7a7a1f  values eea1f70ac872851c
-worn  40 notes  notes 6412ba2d362fc84e  events 4cb0aec34e27ecd9  values 0097b78e229766b2
+worn  40 notes  notes a99d140cf05eb8aa  events 6fd82234f310439f  values 0097b78e229766b2
 dtmf  212 notes  notes a41810e3d88fdf1f  events 3bd1397bdcb95d5a  values e841fd628bff2071
 daytime  171 notes  notes f202a59b6df3d90e  events 10a4f5eae2d6020b  values 10cce8dfa33da9a9
 gate  384 notes  notes 938454806e0cb2ca  events d3c4f0e3f4ed44f5  values f9af19827cfd7209
@@ -48,7 +48,7 @@ lullaby  52 notes  notes 7bd4bd55efe1623d  events 1a888f73f2003915  values fe5bd
 jazz  416 notes  notes 45909a9ce8510f80  events c0a53b8b78d87ac0  values 9f1e992e29f3e653
 funk  766 notes  notes a507f2d86a86d73f  events b67254d59e4b955a  values 2bd768d3fbf90294
 drumtrack  124 notes  notes f68b0b82a0cb8f48  events 0ff437767c1b5666  values df9faeb576896a33
-ending  112 notes  notes 9b885a8d55cfd953  events 225a2690fdd61851  values 9c9f81c7b8824108
+ending  112 notes  notes ae5a2b7475f56462  events 93ae54820afe3da3  values 9c9f81c7b8824108
 twelve  590 notes  notes b47cc9eb4c84061e  events 1ff2e019ab062a53  values ab0a7301ee2e8572
 five  745 notes  notes f8e072b47e98f3cf  events db4451aa40505221  values 14eda5563704830f
 aksak  569 notes  notes ff6aae22b4c23b5b  events 0e8d4d91b82999b6  values 279070b0d08568e4

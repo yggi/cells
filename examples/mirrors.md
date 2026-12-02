@@ -18,7 +18,7 @@ description: One motif heard forwards, backwards, higher, upside down, and taken
 &tune over=&key step=8n &m &m[::-1] &m^$7 &m[0:4]!2 &m[-1]@4
 &answer over=&key step=8n inverse(&m) degree(inverse(&m), 4) inverse(&m) degree(inverse(&m), 4) 0@8
 
-&flute s=tri loop=D4 env=&swell
-&cello s=saw loop=D3 lpf=1200 env=&swell
+&flute s=tri loop=C4 env=&swell
+&cello s=saw loop=C3 lpf=1200 env=&swell
 &out map=sample postgain=4.22 [&tune * &flute * .35, &answer * &cello * .25]
 ```

@@ -18,7 +18,7 @@ description: Four chords in A minor, struck on the beat, and the bass that follo
 &strike step=4n 0 0 12 0                                           # on the beat, an octave up on three
 &roots over=&key step=1m 0 3 4 0
 
-&keys s=tri loop=A3 env=&(map=adsr .01 .5 .3 .3)
-&bass s=sine loop=A3 env=&(map=adsr .01 .6 .6 .2)
+&keys s=tri loop=C3 env=&(map=adsr .01 .5 .3 .3)
+&bass s=sine loop=C3 env=&(map=adsr .01 .6 .6 .2)
 &out map=sample postgain=2.99 [(&chords + &strike) * &keys * .15, (&roots - 24) * &bass * .5]
 ```

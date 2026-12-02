@@ -42,13 +42,17 @@ export function pitchOf(p, e, at) {
     const r = e.transpose ? { ...found, position: found.position + e.transpose } : found;
     return semitones(p.result, r.root, r.position);
 }
-export function modulation(p, m, from, to) {
+export function modulation(p, m, from, to, pick) {
     if (m.events.length === 0)
         return [{ at: from, semis: 0 }];
     if (!m.clock)
-        return [{ at: from, semis: m.sign * pitchOf(p, m.events[0], from) }];
+        return [{ at: from, semis: m.sign * pitchOf(p, entryOf(m, m.events[0], pick), from) }];
     if (m.lin)
         return rampedSeries(p, m, from, to, (e, at) => m.sign * pitchOf(p, e, at)).map((x) => ({ at: x.at, semis: x.v, ramp: x.ramp }));
+    if (pick !== undefined) {
+        const firsts = m.events.filter((e, i) => m.events.findIndex((x) => x.step === e.step) === i);
+        return modulation(p, { ...m, events: firsts.map((e) => entryOf(m, e, pick)) }, from, to);
+    }
     const tm = clocking(p.result, p.statics).map(m.clock);
     let c0 = tm.stepAt(Math.max(0, from)) * m.rate;
     let c1 = tm.stepAt(Math.max(0, to)) * m.rate;
@@ -85,6 +89,19 @@ function inForce(m, c) {
             break;
     }
     return last;
+}
+const chordOf = (m, e) => m.events.filter((x) => Math.abs(x.step - e.step) < EPS);
+const entryOf = (m, e, pick) => {
+    if (pick === undefined)
+        return e;
+    const chord = chordOf(m, e);
+    return chord[pick % chord.length];
+};
+export function chordSizeAt(p, m, at) {
+    if (m.lin)
+        return 1;
+    const e = heldAt(p, m, at);
+    return e ? chordOf(m, e).length : 1;
 }
 export function heldAt(p, m, at) {
     if (m.events.length === 0)

@@ -170,6 +170,6 @@ Values ramp to the next instead of holding: a voice's waveform (round its cycle)
 
 ## Articulation
 
-Among the pitches acting on a voice, the one with `step=` timing starts notes; `loop=` terms bend them while they sound (vibrato); terms that don't move transpose. Of several with `step=` timing, the finest starts notes and the coarser ones hold under it, as a melody moves over its harmony: `(&walk + &changes) * &bass` with `&walk step=&bar` and `&changes step=&bar/4 0 0 5 0` walks a bar at a time, each bar transposed by its change. Two at the same rate are an error (which one starts the notes?).
+Among the pitches acting on a voice, the one with `step=` timing starts notes; `loop=` terms bend them while they sound (vibrato); terms that don't move transpose. Of several with `step=` timing, the finest starts notes and the coarser ones hold under it, as a melody moves over its harmony: `(&walk + &changes) * &bass` with `&walk step=&bar` and `&changes step=&bar/4 0 0 5 0` walks a bar at a time, each bar transposed by its change. Two at the same rate are an error (which one starts the notes?). A chord held under the one that starts notes is a chord on each of its notes (#978), as Strudel's `add` is: `(&chords + &strike) * &keys` with `&chords step=1m [0,2,4]` strikes the triad on each of `&strike`'s steps, and two chords held cross (each entry of one with each of the other).
 
 Filters are one per voice (as on a monosynth): overlapping notes share the last envelope; see [../limits.md](https://github.com/yggi/cell-studio/blob/main/docs/limits.md).

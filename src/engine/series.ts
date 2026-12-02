@@ -101,10 +101,15 @@ export function pitchOf(p: Plan, e: StepEvent, at: number): number {
  * (hold between steps). Rests hold the previous value; a static term holds
  * its first.
  */
-export function modulation(p: Plan, m: Series, from: number, to: number): { at: number; semis: number; ramp?: boolean }[] {
+export function modulation(p: Plan, m: Series, from: number, to: number, pick?: number): { at: number; semis: number; ramp?: boolean }[] {
   if (m.events.length === 0) return [{ at: from, semis: 0 }];
-  if (!m.clock) return [{ at: from, semis: m.sign * pitchOf(p, m.events[0], from) }];
+  if (!m.clock) return [{ at: from, semis: m.sign * pitchOf(p, entryOf(m, m.events[0], pick), from) }];
   if (m.lin) return rampedSeries(p, m, from, to, (e, at) => m.sign * pitchOf(p, e, at)).map((x) => ({ at: x.at, semis: x.v, ramp: x.ramp }));
+  if (pick !== undefined) {
+    // (one entry of each chord, the pick-th, wrapping where a chord has fewer: #978)
+    const firsts = m.events.filter((e, i) => m.events.findIndex((x) => x.step === e.step) === i);
+    return modulation(p, { ...m, events: firsts.map((e) => entryOf(m, e, pick)) }, from, to);
+  }
   const tm = clocking(p.result, p.statics).map(m.clock);
   let c0 = tm.stepAt(Math.max(0, from)) * m.rate;
   let c1 = tm.stepAt(Math.max(0, to)) * m.rate;
@@ -144,6 +149,27 @@ function inForce(m: Series, c: number): StepEvent | null {
     if (last) break;
   }
   return last;
+}
+
+/** The entries of the chord a step belongs to (a step alone: itself), in the order written. */
+const chordOf = (m: Series, e: StepEvent): StepEvent[] => m.events.filter((x) => Math.abs(x.step - e.step) < EPS);
+
+/** A chord's pick-th entry, wrapping (no pick: the step itself). */
+const entryOf = (m: Series, e: StepEvent, pick?: number): StepEvent => {
+  if (pick === undefined) return e;
+  const chord = chordOf(m, e);
+  return chord[pick % chord.length];
+};
+
+/**
+ * How many entries the chord a held pitch term holds at a time has (#978): a chord held under the term that starts notes
+ * voices each note once an entry, as Strudel's `add` does (`n("[0,4,7]").add("<0 12>")` plays the chord on each step).
+ * A step alone, a ramped term (it reads a chord's first entry) and an empty one: 1.
+ */
+export function chordSizeAt(p: Plan, m: Series, at: number): number {
+  if (m.lin) return 1;
+  const e = heldAt(p, m, at);
+  return e ? chordOf(m, e).length : 1;
 }
 
 /**

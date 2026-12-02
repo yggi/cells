@@ -9,7 +9,7 @@ import { cellId } from "./ids.js";
 import { refsOf, stepsPerSecond } from "./readers.js";
 import { VOICE_PARAMS } from "./attributes.js";
 import { drawSeedOf } from "./drawkey.js";
-import { heldAt, levelSeries, modulation, paramAt, paramTracks, pitchOf, valueThen } from "./series.js";
+import { chordSizeAt, heldAt, levelSeries, modulation, paramAt, paramTracks, pitchOf, valueThen } from "./series.js";
 import { warpOf } from "./physics.js";
 import { tapShare } from "./meter.js";
 import { mod } from "../theory/modes.js";
@@ -646,7 +646,21 @@ function plainEvents(p, from, to, outputs) {
                 return [1, 1];
             return balance(typeof l === 'number' ? l : paramAt(p, { range: l.range, series: l.series, env: null }, at));
         };
-        const make = (s, e, upto, bound = Infinity) => {
+        const voicings = (s, e) => {
+            if (!t.mods.length)
+                return [undefined];
+            const at = tm.q(s / t.rate, divisionOf(s, e.duration) / t.rate);
+            if (!Number.isFinite(at))
+                return [undefined];
+            const sizes = t.mods.map((m) => chordSizeAt(p, m, at));
+            if (sizes.every((n) => n <= 1))
+                return [undefined];
+            let picks = [[]];
+            for (const n of sizes)
+                picks = picks.flatMap((pk) => Array.from({ length: n }, (_, i) => [...pk, i]));
+            return picks;
+        };
+        const make = (s, e, upto, bound = Infinity, picks) => {
             const grid = divisionOf(s, e.duration) / t.rate;
             const at = tm.q(s / t.rate, grid);
             if (!Number.isFinite(at))
@@ -667,7 +681,7 @@ function plainEvents(p, from, to, outputs) {
             let semis = selects || t.output.gate ? t.output.offset : t.sign * pitchOf(p, e, at) + t.output.offset;
             const bends = [];
             if (t.mods.length) {
-                const series = t.mods.map((m) => modulation(p, m, at, at + dur));
+                const series = t.mods.map((m, k) => modulation(p, m, at, at + dur, picks?.[k]));
                 const start = series.reduce((a, s) => a + s[0].semis, 0);
                 semis += start;
                 const times = [...new Set(series.flatMap((s) => s.slice(1).map((x) => x.at)))].sort((a, b) => a - b);
@@ -763,6 +777,15 @@ function plainEvents(p, from, to, outputs) {
         const emit = (s, e, upto, i = -1, lap = 0, base = 0, minLap = 0, bound = Infinity, notBefore = -Infinity) => {
             if (i >= 0 && tied(i, lap, minLap, base, notBefore))
                 return;
+            const voiced = voicings(s, e);
+            if (voiced.length > 1) {
+                for (const picks of voiced) {
+                    const one = make(s, e, upto, bound, picks);
+                    if (one)
+                        out.push(one);
+                }
+                return;
+            }
             const first = make(s, e, upto, bound);
             if (!first)
                 return;
@@ -777,7 +800,7 @@ function plainEvents(p, from, to, outputs) {
                 if (sj >= bound - EPS || !tied(j, jl, minLap, base, notBefore))
                     break;
                 const r = thrown(result, t, t.events[j], jl);
-                const next = r && make(sj, r, sj + t.events[j].duration, bound);
+                const next = r && voicings(sj, r).length === 1 && make(sj, r, sj + t.events[j].duration, bound);
                 if (!next)
                     break;
                 const cents = 1200 * Math.log2(next.freq / run.freq);
