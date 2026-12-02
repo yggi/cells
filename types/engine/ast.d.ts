@@ -287,6 +287,19 @@ export type Braid = {
     readonly n: number;
     readonly range?: readonly [number, number];
     readonly span: Span;
+}
+/**
+ * n values of a noise, drawn from the cell's seed= (decision 109): white(n) each its own draw, pink(n) the sum of draws held for
+ * octave-spaced runs (Voss and McCartney), brown(n, step) a reflected walk of uniform steps of ±step (a share of its range),
+ * bridged so its lap's end meets its start; −1 … 1, or laid within a range after the arguments, as a wave is.
+ */
+ | {
+    readonly kind: 'noise';
+    readonly color: NoiseColor;
+    readonly n: number;
+    readonly step?: number;
+    readonly range?: readonly [number, number];
+    readonly span: Span;
 };
 /** `even(k, n, phase)`'s arguments, each a number or a cell that is one number, filled as the piece is built (decision 093). */
 export interface EvenArgs {
@@ -296,6 +309,8 @@ export interface EvenArgs {
 }
 /** The waveforms a braid can be written as (sin(n), saw(n), tri(n), square(n)). */
 export type WaveShape = 'sin' | 'saw' | 'tri' | 'square';
+/** The noises a braid can be written as (white(n), pink(n), brown(n, step)): the control-rate twins of `s=white|pink|brown` (decision 109). */
+export type NoiseColor = 'white' | 'pink' | 'brown';
 /**
  * How a cell moves. `step=` counts single steps, `loop=` whole turns of the braid:
  *

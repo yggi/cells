@@ -236,6 +236,7 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       // waveforms
       'sort wave: a braid turning at an audio rate',
       'generator sin(n)',
+      'generator white(n)',
       'map map=lin',
       'sort plain: map=lin',
       'map map=&table',
@@ -385,6 +386,10 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
     ['saw', 'sin(n)'],
     ['tri', 'sin(n)'],
     ['square', 'sin(n)'],
+    // (the noises are one form: pink(n), brown(n, step) beside white(n), decision 109)
+    ['white', 'white(n)'],
+    ['pink', 'white(n)'],
+    ['brown', 'white(n)'],
     ['meter', 'meter("sig")'],
     ['spell', 'spell("text", &table, "names")'],
     ['scale', 'scale(name)'],
