@@ -39,15 +39,29 @@ function canonicalOf(text) {
         .map((code) => code.replace(NAME, (written, name) => (index.has(name) ? `&#${index.get(name)}` : written)))
         .join('\n');
 }
-const linesAlone = (text) => answered(text)
+const linesAlone = (text) => kept(alone, text, () => answered(text)
     .split('\n')
     .filter((l) => readFrom(splitComment(l)[0].trim()) === undefined)
-    .join('\n');
+    .join('\n'));
+function kept(cache, text, read) {
+    const held = cache.get(text);
+    if (held !== undefined)
+        return held;
+    const value = read();
+    if (cache.size >= KEPT)
+        cache.clear();
+    cache.set(text, value);
+    return value;
+}
+const KEPT = 4096;
+const alone = new Map();
+const identities = new Map();
+const freeIdentity = (text) => kept(identities, text, () => identityOf(text, 'free'));
 export function sameText(a, b) {
     if (!signatureOf(a) && signatureOf(b))
         return sameText(a, linesAlone(b));
-    const x = identityOf(a, 'free');
-    const y = identityOf(b, 'free');
+    const x = freeIdentity(a);
+    const y = freeIdentity(b);
     if (x.hash !== y.hash)
         return null;
     const left = new Map();
