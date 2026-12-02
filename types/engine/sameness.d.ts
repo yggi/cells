@@ -9,6 +9,8 @@
  *    the whole piece (`wholeWindow`): what the tools check a rewrite by. `samePiece` is S1 over the first minute, kept for the tests of equal spellings and its public subpath.
  *  - S2 `playsSameNotes`: every event's voice (as S1 reads it), onset, length and pitch alike to the ear, gains and the rest free.
  *  - S3 `sameNotes`: the named cells' flattened steps alike.
+ *  - `residual`: where S2 fails, the notes each text plays that the other doesn't (#967), read by the same matcher, so
+ *    `playsSameNotes(a, b)` is `residual(a, b)` empty.
  */
 import { compileSource } from './compile';
 import { type CompileOptions } from './program';
@@ -58,4 +60,23 @@ export declare function wholeWindow(a: Result, b: Result): number;
 export declare function soundsIdentical(a: string, b: string, until?: number, options?: CompileOptions): boolean;
 /** S2, **plays the same notes** (#180): every event's voice, onset, length and pitch alike, its gains and the rest free, over the whole piece or to `until`. */
 export declare function playsSameNotes(a: string, b: string, until?: number, options?: CompileOptions): boolean;
+/** A note of a residual: its voice's name in its own text, where it starts and how long it lasts (seconds), its pitch in Hz (null for a noise). */
+export interface ResidualNote {
+    readonly voice: string;
+    readonly at: number;
+    readonly dur: number;
+    readonly freq: number | null;
+}
+/**
+ * The notes one text plays and the other doesn't (#967): `missing`, what `heard` plays that `model` doesn't, and `extra`,
+ * what `model` plays that `heard` doesn't, each in time order. A note is read as S2 reads it (its voice by its sound,
+ * decision 057; its onset, length and pitch within decision 070's thresholds), and the two are matched by S2's own
+ * matcher, so the residual is empty exactly where `playsSameNotes` holds. Notes alike in all but their channels count once,
+ * as S2 hears them. Over the whole piece (`wholeWindow`), or to `until` seconds; `from` lines read through `options`.
+ * Throws where either text doesn't compile.
+ */
+export declare function residual(heard: string, model: string, until?: number, options?: CompileOptions): {
+    readonly missing: ResidualNote[];
+    readonly extra: ResidualNote[];
+};
 export {};

@@ -188,12 +188,24 @@ describe('a text of from lines alone (#941)', () => {
 });
 
 describe('filing', () => {
-  it('a filed fragment is found first at its point, at distance 0: at 200 points, and at each preset’s, where a seed fragment sits at 0 too', () => {
-    for (const point of [...drawn(200, 'filed'), ...PRESETS]) {
-      const { layer, id } = fileFragment(library, EMPTY_LAYER, filing(point));
-      const [first] = library.query(point, 1, {}, { facet: 'meter', layer });
-      expect([first!.fragment.id, first!.distance]).toEqual([id, 0]);
-    }
+  // (each point files into a fresh layer and asks it once, about 45 ms a point: the 200 points and the presets together ran
+  // past the 20 s timeout on CI's runner, #961, so they are cut in quarters, as the pull test was cut in eighths)
+  const filedAt = [...drawn(200, 'filed'), ...PRESETS];
+  const QUARTERS = 4;
+  it.each(Array.from({ length: QUARTERS }, (_, q) => q))(
+    'a filed fragment is found first at its point, at distance 0: at 200 points, and at each preset’s, where a seed fragment sits at 0 too (quarter %i)',
+    (q) => {
+      const size = Math.ceil(filedAt.length / QUARTERS);
+      for (const point of filedAt.slice(q * size, (q + 1) * size)) {
+        const { layer, id } = fileFragment(library, EMPTY_LAYER, filing(point));
+        const [first] = library.query(point, 1, {}, { facet: 'meter', layer });
+        expect([first!.fragment.id, first!.distance]).toEqual([id, 0]);
+      }
+    },
+  );
+
+  it('files and asks every point of those quarters: 200 drawn and each preset’s', () => {
+    expect(filedAt).toHaveLength(200 + PRESETS.length);
   });
 
   it('gives it one point, at the query’s point, of weight 0.1, its facet, and `source` and `created`', () => {

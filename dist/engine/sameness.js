@@ -80,55 +80,66 @@ function soundOf(r) {
     };
     return (voice) => of(voice, new Set());
 }
+function hearBoth(a, b, until, reading, options = {}) {
+    const ra = compileSource(a, undefined, options);
+    const rb = compileSource(b, undefined, options);
+    if (!ra.ok || !rb.ok)
+        return null;
+    const to = typeof until === 'number' ? until : until(ra, rb);
+    const played = (r) => {
+        const events = eventsBetween(plan(r, codeShifts(r), r.off), 0, to, true);
+        const route = router(r, channelTable(r));
+        const sent = (e) => routesOf(e.midi ? route(e) : null)
+            .map((x) => {
+            const m = midiNote(e, x);
+            return m ? `${x?.port ?? 1}:${m.channel}:${m.note}` : '-';
+        })
+            .join(',');
+        return { r, events, sent: events.map(sent), sound: soundOf(r) };
+    };
+    const pa = played(ra);
+    const pb = played(rb);
+    const sounds = [];
+    const classOf = new Map();
+    const voiceOf = (p, side) => (voice) => {
+        const key = `${side}${voice}`;
+        let k = classOf.get(key);
+        if (k === undefined) {
+            const s = p.sound(voice);
+            k = sounds.findIndex((t) => alike(t, s));
+            if (k < 0)
+                k = sounds.push(s) - 1;
+            classOf.set(key, k);
+        }
+        return k;
+    };
+    const exact = (p, side) => {
+        const voice = voiceOf(p, side);
+        return p.events
+            .map((e, i) => {
+            const v = `${voice(e.voice)} ${p.sent[i]}`;
+            const n = `${v} ${e.at.toFixed(5)} ${e.dur.toFixed(5)} ${e.freq.toFixed(3)}`;
+            return reading === 'note' ? n : `${n} ${e.gains.map((g) => g.toFixed(5)).join(',')} ${JSON.stringify([e.bends, e.levels, e.params ?? null, e.env ?? null], nine)}`;
+        })
+            .sort()
+            .join('\n');
+    };
+    const within = (h) => h.at < to - HEARD.seconds;
+    return {
+        exact: exact(pa, 'a') === exact(pb, 'b'),
+        a: () => heard(pa, voiceOf(pa, 'a'), reading).filter(within),
+        b: () => heard(pb, voiceOf(pb, 'b'), reading).filter(within),
+    };
+}
 function sameEvents(a, b, until, reading, options = {}) {
     try {
-        const ra = compileSource(a, undefined, options);
-        const rb = compileSource(b, undefined, options);
-        if (!ra.ok || !rb.ok)
+        const both = hearBoth(a, b, until, reading, options);
+        if (!both)
             return false;
-        const to = typeof until === 'number' ? until : until(ra, rb);
-        const played = (r) => {
-            const events = eventsBetween(plan(r, codeShifts(r), r.off), 0, to, true);
-            const route = router(r, channelTable(r));
-            const sent = (e) => routesOf(e.midi ? route(e) : null)
-                .map((x) => {
-                const m = midiNote(e, x);
-                return m ? `${x?.port ?? 1}:${m.channel}:${m.note}` : '-';
-            })
-                .join(',');
-            return { r, events, sent: events.map(sent), sound: soundOf(r) };
-        };
-        const pa = played(ra);
-        const pb = played(rb);
-        const sounds = [];
-        const classOf = new Map();
-        const voiceOf = (p, side) => (voice) => {
-            const key = `${side}${voice}`;
-            let k = classOf.get(key);
-            if (k === undefined) {
-                const s = p.sound(voice);
-                k = sounds.findIndex((t) => alike(t, s));
-                if (k < 0)
-                    k = sounds.push(s) - 1;
-                classOf.set(key, k);
-            }
-            return k;
-        };
-        const exact = (p, side) => {
-            const voice = voiceOf(p, side);
-            return p.events
-                .map((e, i) => {
-                const v = `${voice(e.voice)} ${p.sent[i]}`;
-                const n = `${v} ${e.at.toFixed(5)} ${e.dur.toFixed(5)} ${e.freq.toFixed(3)}`;
-                return reading === 'note' ? n : `${n} ${e.gains.map((g) => g.toFixed(5)).join(',')} ${JSON.stringify([e.bends, e.levels, e.params ?? null, e.env ?? null], nine)}`;
-            })
-                .sort()
-                .join('\n');
-        };
-        if (exact(pa, 'a') === exact(pb, 'b'))
+        if (both.exact)
             return true;
-        const within = (h) => h.at < to - HEARD.seconds;
-        return sameHeard(heard(pa, voiceOf(pa, 'a'), reading).filter(within), heard(pb, voiceOf(pb, 'b'), reading).filter(within), reading);
+        const [ha, hb] = [both.a(), both.b()];
+        return ha.length === hb.length && unmatched(ha, hb, reading).a.length === 0;
     }
     catch {
         return false;
@@ -141,6 +152,7 @@ function heard(p, voice, reading) {
         const noise = NOISES.has(String(p.r.cells.get(e.voice)?.params.s));
         const h = {
             voice: voice(e.voice),
+            name: e.voice,
             at: e.at,
             dur: e.dur,
             freq: noise ? null : e.freq,
@@ -166,17 +178,13 @@ const sameBut = (x, y) => x.voice === y.voice &&
     Math.abs(x.at + x.dur - (y.at + y.dur)) <= HEARD.seconds &&
     (x.freq === null ? y.freq === null : y.freq !== null && samePitch(x.freq, y.freq)) &&
     alike(x.rest, y.rest);
-function sameHeard(a, b, reading) {
-    if (a.length !== b.length)
-        return false;
+function unmatched(a, b, reading) {
     const taken = new Uint8Array(b.length);
+    const lost = [];
     let from = 0;
-    for (const x of a) {
-        while (from < b.length && b[from].at < x.at - HEARD.seconds) {
-            if (!taken[from])
-                return false;
+    a.forEach((x, i) => {
+        while (from < b.length && b[from].at < x.at - HEARD.seconds)
             from++;
-        }
         let found = -1;
         for (let j = from; j < b.length && b[j].at <= x.at + HEARD.seconds; j++)
             if (!taken[j] && sameBut(x, b[j]) && (reading === 'note' || (sameLevel(x.gains[0], b[j].gains[0]) && sameLevel(x.gains[1], b[j].gains[1])))) {
@@ -184,10 +192,11 @@ function sameHeard(a, b, reading) {
                 break;
             }
         if (found < 0)
-            return false;
-        taken[found] = 1;
-    }
-    return true;
+            lost.push(i);
+        else
+            taken[found] = 1;
+    });
+    return { a: lost, b: [...taken.keys()].filter((j) => !taken[j]) };
 }
 export function samePiece(a, b, until = SAMENESS_SECONDS) {
     return sameEvents(a, b, until, 'whole');
@@ -202,4 +211,15 @@ export function soundsIdentical(a, b, until, options) {
 }
 export function playsSameNotes(a, b, until, options) {
     return sameEvents(a, b, until ?? wholeWindow, 'note', options);
+}
+export function residual(heard, model, until, options) {
+    const both = hearBoth(heard, model, until ?? wholeWindow, 'note', options);
+    if (!both)
+        throw new Error('residual: both texts must compile');
+    if (both.exact)
+        return { missing: [], extra: [] };
+    const [ha, hb] = [both.a(), both.b()];
+    const lost = unmatched(ha, hb, 'note');
+    const note = (h) => ({ voice: h.name, at: h.at, dur: h.dur, freq: h.freq });
+    return { missing: lost.a.map((i) => note(ha[i])), extra: lost.b.map((j) => note(hb[j])) };
 }
