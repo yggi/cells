@@ -5,16 +5,14 @@ import { flatten } from "./flatten.js";
 import { pieceTime } from "./duration.js";
 import { CELL_PARAMS } from "./attributes.js";
 import { channelTable, midiNote, router, routesOf } from "./midi.js";
+const stepsOf = (r, name) => flatten(r, name, codeShifts(r)).map((e) => `${e.step.toFixed(6)}:${e.duration.toFixed(6)}:${e.value + e.alter + (e.transpose ?? 0)}:${e.table}`);
 export function sameNotes(a, b, names, options = {}) {
     try {
         const ra = compileSource(a, undefined, options);
         const rb = compileSource(b, undefined, options);
         if (!rb.ok)
             return false;
-        const notes = (r, n) => flatten(r, n, codeShifts(r))
-            .map((e) => `${e.step.toFixed(6)}:${e.duration.toFixed(6)}:${e.value + e.alter + (e.transpose ?? 0)}:${e.table}`)
-            .join(' ');
-        return names.every((n) => notes(ra, n) === notes(rb, n));
+        return names.every((n) => stepsOf(ra, n).join(' ') === stepsOf(rb, n).join(' '));
     }
     catch {
         return false;
@@ -222,4 +220,40 @@ export function residual(heard, model, until, options) {
     const lost = unmatched(ha, hb, 'note');
     const note = (h) => ({ voice: h.name, at: h.at, dur: h.dur, freq: h.freq });
     return { missing: lost.a.map((i) => note(ha[i])), extra: lost.b.map((j) => note(hb[j])) };
+}
+export function soundResidual(heard, model, until, options) {
+    const both = hearBoth(heard, model, until ?? wholeWindow, 'whole', options);
+    if (!both)
+        throw new Error('soundResidual: both texts must compile');
+    if (both.exact)
+        return { missing: [], extra: [] };
+    const [ha, hb] = [both.a(), both.b()];
+    const lost = unmatched(ha, hb, 'whole');
+    const event = (h) => ({ voice: h.name, at: h.at, dur: h.dur, freq: h.freq, gains: h.gains, rest: h.rest });
+    return { missing: lost.a.map((i) => event(ha[i])), extra: lost.b.map((j) => event(hb[j])) };
+}
+export function stepsResidual(heard, model, names, options = {}) {
+    const ra = compileSource(heard, undefined, options);
+    const rb = compileSource(model, undefined, options);
+    if (!ra.ok || !rb.ok)
+        throw new Error('stepsResidual: both texts must compile');
+    const steps = (r, n) => (r.cells.has(n) ? stepsOf(r, n) : []);
+    const missing = [];
+    const extra = [];
+    for (const cell of names) {
+        const [a, b] = [steps(ra, cell), steps(rb, cell)];
+        const taken = new Uint8Array(b.length);
+        let from = 0;
+        for (const step of a) {
+            const j = b.indexOf(step, from);
+            if (j < 0)
+                missing.push({ cell, step });
+            else {
+                taken[j] = 1;
+                from = j + 1;
+            }
+        }
+        b.forEach((step, j) => taken[j] || extra.push({ cell, step }));
+    }
+    return { missing, extra };
 }

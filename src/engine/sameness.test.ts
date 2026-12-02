@@ -4,7 +4,7 @@ import { compileSource as compileAlone } from './compile';
 import { EXAMPLES } from './examples';
 import { codeShifts } from './program';
 import { eventsBetween, plan } from './realize';
-import { HEARD, playsSameNotes, residual, samePiece, SAMENESS_SECONDS, soundsIdentical, wholeWindow, WHOLE_PIECE_LIMIT } from './sameness';
+import { HEARD, playsSameNotes, residual, sameNotes, samePiece, SAMENESS_SECONDS, soundResidual, soundsIdentical, stepsResidual, wholeWindow, WHOLE_PIECE_LIMIT } from './sameness';
 import { ORDER } from './order';
 import { resolveSeed } from '../repository/library';
 /** As Cell studio compiles an example: its `use` lines read the seed library (#196); a text with none compiles as it would without. */
@@ -264,5 +264,82 @@ describe('the residual: the notes one text plays and the other does not (#967)',
   });
   it('says so where a text does not compile', () => {
     expect(() => residual(piece('0 2 4 7'), '&v lpf=')).toThrow(/both texts must compile/);
+  });
+});
+
+describe('S1’s residual: the events one text plays and the other does not, as S1 hears them (#985)', () => {
+  const piece = (line: string, voice = 'v') => `&bar meter("4/4") step=120bpm\n&t step=4n ${line}\n&${voice} s=tri loop=C4\n&out map=sample [&t * &${voice} * .4]`;
+  const R = { resolve: resolveSeed };
+  const none = { missing: [], extra: [] };
+  it('is empty for a text and itself, and for a voice renamed', () => {
+    expect(soundResidual(piece('0 2 4 7'), piece('0 2 4 7'))).toEqual(none);
+    expect(soundResidual(piece('0 2 4 7'), piece('0 2 4 7', 'lead'))).toEqual(none);
+  });
+  it('a level S2 lets pass is a missing and an extra here, each with its gains', () => {
+    const r = soundResidual(piece('0 2 4 7'), piece('0 2 4 7').replace('* .4', '* .2'), 2);
+    expect(r.missing.length).toBe(4);
+    expect(r.extra.length).toBe(4);
+    expect(r.missing[0]!.gains[0]).toBeCloseTo(2 * r.extra[0]!.gains[0], 6);
+    expect(residual(piece('0 2 4 7'), piece('0 2 4 7').replace('* .4', '* .2'), 2)).toEqual(none);
+  });
+  it('a level within a listener’s threshold is no difference', () => {
+    expect(soundResidual(piece('0 2 4 7'), piece('0 2 4 7').replace('* .4', '* .4001'), 2)).toEqual(none);
+  });
+  // law L25
+  it('is empty exactly where S1 holds, over each example against itself and against the next in the library (first 20 s)', () => {
+    const keys = ORDER.filter((k) => EXAMPLES[k]);
+    let differ = 0;
+    keys.forEach((k, i) => {
+      const a = EXAMPLES[k]!.source;
+      const b = EXAMPLES[keys[(i + 1) % keys.length]!]!.source;
+      expect(soundResidual(a, a, 20, R), k).toEqual(none);
+      const r = soundResidual(a, b, 20, R);
+      const empty = r.missing.length === 0 && r.extra.length === 0;
+      expect(empty, `${k} against the next`).toBe(soundsIdentical(a, b, 20, R));
+      if (!empty) differ++;
+    });
+    expect(differ).toBeGreaterThan(keys.length / 2);
+  });
+  it('says so where a text does not compile', () => {
+    expect(() => soundResidual(piece('0 2 4 7'), '&v lpf=')).toThrow(/both texts must compile/);
+  });
+});
+
+describe('S3’s residual: the steps one text writes in a named cell and the other does not (#985)', () => {
+  const piece = (line: string) => `&bar meter("4/4") step=120bpm\n&t step=4n ${line}\n&v s=tri loop=C4\n&out map=sample [&t * &v * .4]`;
+  const R = { resolve: resolveSeed };
+  const none = { missing: [], extra: [] };
+  it('is empty for a cell written alike, however its voice sounds', () => {
+    expect(stepsResidual(piece('0 2 4 7'), piece('0 2 4 7').replace('s=tri', 's=saw'), ['t'])).toEqual(none);
+  });
+  it('a changed step is one missing and one extra, each with its cell', () => {
+    expect(stepsResidual(piece('0 2 4 7'), piece('0 2 5 7'), ['t'])).toEqual({
+      missing: [{ cell: 't', step: expect.stringMatching(/:4:/) }],
+      extra: [{ cell: 't', step: expect.stringMatching(/:5:/) }],
+    });
+  });
+  it('a cell one text doesn’t define has no steps there', () => {
+    expect(stepsResidual(piece('0 2'), piece('0 2').replace(/&t\b/g, '&u'), ['t']).missing.length).toBe(2);
+  });
+  // law L26
+  it('is empty exactly where S3 holds, over each example against itself and, on the cells both define, the next in the library', () => {
+    const keys = ORDER.filter((k) => EXAMPLES[k]);
+    const own = new Map(keys.map((k) => [k, [...compileSource(EXAMPLES[k]!.source).cells.keys()].filter((n) => !n.startsWith('λ'))] as const));
+    let differ = 0;
+    keys.forEach((k, i) => {
+      const next = keys[(i + 1) % keys.length]!;
+      const [a, b] = [EXAMPLES[k]!.source, EXAMPLES[next]!.source];
+      expect(stepsResidual(a, a, own.get(k)!, R), k).toEqual(none);
+      const shared = own.get(k)!.filter((n) => own.get(next)!.includes(n));
+      const r = stepsResidual(a, b, shared, R);
+      const empty = r.missing.length === 0 && r.extra.length === 0;
+      expect(empty, `${k} against ${next}, on ${shared.join(' ')}`).toBe(sameNotes(a, b, shared, R));
+      if (!empty) differ++;
+    });
+    // (the agreement is not only of empties: neighbours write other steps in cells of one name)
+    expect(differ).toBeGreaterThan(keys.length / 4);
+  });
+  it('says so where a text does not compile', () => {
+    expect(() => stepsResidual(piece('0 2 4 7'), '&v lpf=', ['t'])).toThrow(/both texts must compile/);
   });
 });

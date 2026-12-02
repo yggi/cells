@@ -19,7 +19,7 @@ The owner (2026-11-24, on #929): "walk() will be a worthwhile addition to the la
 4. **The walk is bridged:** the line from its start to where its n-th step would land is taken out before the fold, so the lap's end meets its start and a looping walk doesn't jump. Its last value is within a step and the lap's drift over n of its first (at most two steps; over 200 seeds at n = 586, 1.03 at worst).
 5. **Written in the range it is read in** (067 §5): from −1 to 1, or laid within a range after the arguments, `brown(4096, .06, 0..1)`; each value to six places.
 6. **A step is a share of the range,** more than 0 and at most 1, so a walk is as rough in any range it is laid in.
-7. **n is whole, 2 to 65,536**; n may be a slider (078), as a wave's is; the step a number for now.
+7. **n is whole, 2 to 50,000**, the most a cell holds (`MAX_EVENTS`); n may be a slider (078), as a wave's is; the step a number for now. *(Amended on #929: it said 65,536, past what a cell holds, so a table that long parsed and then failed to compile.)*
 
 ## Why
 
@@ -34,4 +34,4 @@ The owner (2026-11-24, on #929): "walk() will be a worthwhile addition to the la
 - `white`, `pink` and `brown` are generators (`GENERATORS`), a braid kind `noise` beside `wave`, one reference entry and one form on tier 6 ("Sound and tuning"), taught by the example `noises`.
 - `seeded.ts` holds the seeded generator the noise voices and the noise tables share.
 - No example moves.
-- Left for #929's follow-ups: the station written with `brown` and measured against Jambot's walk by `npm run radio`; an index by step in `series.ts`, so a table of 4,096 values is read in 0.1 ms; a step that may be a cell or a slider.
+- Left for #929's follow-ups: the station written with `brown` and measured against Jambot's walk by `npm run radio`; an index by step in `series.ts`, so a table of 4,096 values is read in 0.1 ms; a step that may be a cell or a slider *(done on #929: n and the step may each be a cell that is one number, filled as the piece is built, 101; the step a slider, `free(.06, .01..0.3)`, its place `noiseStep`)*.

@@ -9,6 +9,14 @@ export function narrowestFroms(source, resolve) {
     const lines = source.split('\n');
     const codes = lines.map((l) => splitComment(l)[0]);
     const own = new Set(codes.flatMap((c) => (readFrom(c.trim()) === undefined ? [HEAD.exec(c)?.[1] ?? ''] : [])).filter(Boolean));
+    const byDefault = new Set(codes.flatMap((c) => {
+        const f = readFrom(c.trim());
+        if (!f || f.kind !== 'use')
+            return [];
+        const text = resolve(f.id);
+        const sig = text === null ? null : signatureOf(text);
+        return sig ? sig.optional.map((o) => o.slice(1)).filter((o) => !f.args?.some((a) => a.name === o)) : [];
+    }));
     return lines.flatMap((raw, i) => {
         const [code, comment] = splitComment(raw);
         const f = readFrom(code.trim());
@@ -19,7 +27,7 @@ export function narrowestFroms(source, resolve) {
             return [];
         const heads = [...new Set(text.split('\n').flatMap((l) => HEAD.exec(splitComment(l)[0])?.[1] ?? []))];
         const asked = f.names?.map((n, k) => [n, f.takes[k]]) ?? heads.map((h) => [`&${h}`, `&${h}`]);
-        const read = (h) => !own.has(h) && codes.some((c, j) => j !== i && refersTo(h).test(c));
+        const read = (h) => !own.has(h) && (codes.some((c, j) => j !== i && refersTo(h).test(c)) || byDefault.has(h));
         const used = asked.filter(([n]) => read(n.slice(1)));
         if (!used.length)
             return [];

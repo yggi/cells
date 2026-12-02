@@ -80,7 +80,8 @@ export function resolveBand(score, resolve = resolveSeed) {
     return (id, hash) => (id === 'band' ? text : resolve(id, hash));
 }
 export function bandLine(score, band = resolveSeed('band')) {
-    const defined = new Set(parse(score).cells.map((c) => c.name));
+    const parsed = parse(score);
+    const defined = new Set([...parsed.cells.map((c) => c.name), ...(parsed.takes ?? []).flatMap((t) => (t.names ?? []).map((n) => n.slice(1)))]);
     const passed = (signatureOf(band)?.optional ?? []).map((p) => p.slice(1)).filter((p) => defined.has(p));
     return passed.length ? `* from band(${passed.map((p) => `${p}=&${p}`).join(', ')})` : '* from band';
 }

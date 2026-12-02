@@ -74,3 +74,28 @@ describe('a noise is a table (decision 109)', () => {
     expect(msg('&a pink(8, 0..)')).toContain('a range after the n');
   });
 });
+
+describe('a noise’s n and its step may be cells or sliders (#929)', () => {
+  const units = (text: string) => {
+    const r = compileSource(`&bar meter("4/4") step=120bpm\n&v s=saw loop=C3 lpf=0..1000 * &w\n&t step=1m 0\n&out map=sample [&t * &v]\n${text}`);
+    expect(r.diagnostics.map((d) => d.message)).toEqual([]);
+    return r.cells.get('w')!.units.map((u) => (u.atom.kind === 'note' ? u.atom.value : null));
+  };
+  const walk = noiseValues('brown', 64, 3, 0.06, [0, 1]);
+  it('a step from a cell, or a slider, plays the walk the number plays', () => {
+    expect(units('&k .06\n&w seed=3 step=1m/8 brown(64, &k, 0..1)')).toEqual(walk);
+    expect(units('&w seed=3 step=1m/8 brown(64, free(.06, .01..0.3), 0..1)')).toEqual(walk);
+  });
+  it('n from a cell', () => {
+    expect(units('&n 64\n&w seed=3 step=1m/8 white(&n, 0..1)')).toEqual(noiseValues('white', 64, 3, 0.06, [0, 1]));
+  });
+  it('a cell’s step out of its range is the step’s error, the call as filled', () => {
+    expect(
+      compileSource('&bar meter("4/4") step=120bpm\n&k 2\n&w seed=3 step=1m/8 brown(64, &k, 0..1)')
+        .diagnostics.filter((d) => d.severity === 'error')
+        .map((d) => d.message),
+    ).toEqual([
+      'brown(64, &k, 0..1), filled as brown(64, 2, 0..1): brown(n, step) or brown(n, step, lo..hi): a step is a share of the range, more than 0 and at most 1 (brown(64, .06))',
+    ]);
+  });
+});

@@ -57,8 +57,8 @@ type Generator = (s: LineScanner, start: number) => Braid;
  * a square −1 for the first half and 1 for the second.
  */
 export declare function waveValues(shape: WaveShape, n: number, range?: readonly [number, number]): number[];
-/** The most values a noise is written as (decision 109): 65,536, a lap of 4,096 sections sixteen times over. */
-export declare const NOISE_MAX = 65536;
+/** The most values a noise is written as (decision 109, amended on #929): the most a cell holds, `MAX_EVENTS`, 50,000. */
+export declare const NOISE_MAX = 50000;
 /**
  * A noise's n values from a seed (decision 109), each to six places: drawn in 0 … 1, then laid on −1 … 1 or the range.
  * - white: each value its own uniform draw.
