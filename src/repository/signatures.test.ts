@@ -5,7 +5,8 @@
 import { seedFragments } from './seed';
 import { describe, expect, it } from 'vitest';
 import { compileSource } from '../engine/compile';
-import { signatureOf } from '../engine/use';
+import { expand, signatureOf } from '../engine/use';
+import { parse } from '../engine/parser';
 import { LIBRARY, resolveSeed } from './library';
 
 const RHYTHM_FRAGMENTS = seedFragments('rhythms');
@@ -17,6 +18,11 @@ const quoted = (id: string) => (/^[A-Za-z_][A-Za-z0-9_]*(\(.*\))?$/.test(id) ? i
 const METER = '&bar meter("4/4") step=120bpm';
 const KEY = '&key scale(dorian, D)';
 const SOUND = lines('&v s=sine loop=C4', '&out [&heard * &v]');
+/** The copy heard as it is, at its own step (#973: spliced into a line of another step, it would be an error). */
+const HEARD = (cell: string) => lines('&v s=sine loop=C4', `&out [${cell} * &v]`);
+/** A copy's first head heard: one with a step of its own as it is, a table (a scale, no step) spliced into a line of eighths. */
+const heardHead = (text: string, head: string) =>
+  parse(expand(text, resolveSeed)).cells.some((d) => `&${d.name}` === head && d.step) ? HEARD(head) : lines(`&heard step=8n ${head}`, SOUND);
 
 /** A workbench for a template, by its main parameter: what it reads, given, and a line that plays the copy. */
 const WORKBENCH: Record<string, (head: string, use: string) => string> = {
@@ -26,10 +32,13 @@ const WORKBENCH: Record<string, (head: string, use: string) => string> = {
   // (a count, #720: the meter it clicks, and its click heard)
   '&bar': (head, use) => lines(METER, `${head} from ${use} &bar`, `&out map=sample [${head.split(',')[0]}]`),
   // (a template of several heads, an ending's, #720: its first played)
-  '&key': (head, use) => lines(METER, KEY, `${head} from ${use} &key`, `&heard step=8n ${head.split(',')[0]}`, SOUND),
-  '&harm': (head, use) => lines(METER, KEY, '&harm over=&key step=1m [0,2,4] [3,5,7]', `${head} from ${use} &harm`, '&heard step=8n &x', SOUND),
-  '&call': (head, use) => lines(METER, KEY, '&m over=&key step=8n 0 2 4 7', `${head} from ${use} &m`, '&heard step=8n &x', SOUND),
-  '&a': (head, use) => lines(METER, KEY, '&m over=&key step=8n 0 2 4 7', `${head} from ${use} &m`, '&heard step=8n &x', SOUND),
+  '&key': (head, use) => {
+    const text = lines(METER, KEY, `${head} from ${use} &key`);
+    return lines(text, heardHead(text, head.split(',')[0]!));
+  },
+  '&harm': (head, use) => lines(METER, KEY, '&harm over=&key step=1m [0,2,4] [3,5,7]', `${head} from ${use} &harm`, HEARD('&x')),
+  '&call': (head, use) => lines(METER, KEY, '&m over=&key step=8n 0 2 4 7', `${head} from ${use} &m`, HEARD('&x')),
+  '&a': (head, use) => lines(METER, KEY, '&m over=&key step=8n 0 2 4 7', `${head} from ${use} &m`, HEARD('&x')),
   // (a law, decision 085: the day it reads, and a voice it plays on)
   '&day': (head, use) => lines('&day scan(1!24) loop=1d', `${head} from ${use} &day`, '&glass s=tri loop=C4', `&out map=sample [${head} * &glass * .3]`),
   // (a section kind, #810: the song's intensity in, its own read where a moving parameter reads a value)

@@ -4,10 +4,46 @@ import { BODIES, CV_LAPS, isMidiCard, ROOT } from '../program';
 import { notesCells, sortOfCells } from './sorts';
 import { FILTER_MODELS, filterModel, MOVING_PARAMS } from '../attributes';
 import { DOUGH_SOURCES } from '../dough-params';
-import { refsOf } from '../readers';
+import { ownRate, refsOf } from '../readers';
+import type { Clock, ResolvedCell } from '../program';
 import { leaves } from '../subseq';
-import type { CellDecl } from '../ast';
+import type { CellDecl, StepSpec } from '../ast';
 import type { Cells, Ctx } from './context';
+
+/**
+ * A spliced cell that steps otherwise than the line that splices it (#973, the owner 2026-12-02): it would play at the
+ * line's step, its own step= unread, so it is an error, which keeps honouring its own step open as an additive change.
+ * Steps are compared by what they are, steps a second through their clocks, so `beat/2` in 4/4 and `8n` are one step;
+ * a cell with no step= of its own splices anywhere.
+ */
+export function checkSplices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells: Cells, clocks: ReadonlyMap<string, Clock>): void {
+  const perSecond = (c: ResolvedCell) => (c.clock ? (clocks.get(c.clock)?.perSecond ?? null) : null);
+  const rate = (c: ResolvedCell) => {
+    const p = perSecond(c);
+    return p === null ? null : p * ownRate(c);
+  };
+  for (const d of decls.values()) {
+    const host = cells.get(d.name);
+    if (!d.step || d.step.whole || !host?.clock || host.loops || d.braid.kind !== 'list') continue;
+    const at = rate(host);
+    if (at === null) continue;
+    const seen = new Set<string>();
+    for (const t of d.braid.tokens)
+      for (const a of leaves(t.atom)) {
+        if (a.kind !== 'ref' || seen.has(a.name)) continue;
+        seen.add(a.name);
+        const s = decls.get(a.name);
+        const c = cells.get(a.name);
+        if (!s?.step || s.step.whole || !c?.clock || c.loops) continue;
+        const own = rate(c);
+        if (own === null || Math.abs(own - at) <= 1e-9 * Math.max(own, at)) continue;
+        ctx.error(
+          `&${a.name} step=${stepWritten(s.step)}: spliced into &${d.name}, which steps at ${stepWritten(d.step)}, it would play at that step: write step=${stepWritten(d.step)} on &${a.name}, or no step= (#973)`,
+          s.step.span,
+        );
+      }
+  }
+}
 
 export function checkCells(
   ctx: Ctx,
@@ -317,4 +353,13 @@ export function ratioText(r: number): string {
     if (Math.abs(p / q - r) < 1e-6) return `${p}/${q}`;
   }
   return String(r);
+}
+
+/** A step as written, from its parts: `8n`, `&m:beat*2`, `&bar/2`, `cycle(&x)`, `84` (a rate in steps a second), for a message. */
+function stepWritten(st: StepSpec): string {
+  const chain = (ops: readonly { readonly op: '×' | '÷'; readonly n: number }[]) => ops.map((o) => `${o.op === '×' ? '*' : '/'}${o.n}`).join('');
+  if (st.kind === 'tap') return `${st.meter ? `&${st.meter.name}:` : ''}${st.tap.written}${chain(st.chain)}`;
+  if (st.kind === 'driven') return `${st.cycle ? `cycle(&${st.driver.name})` : `&${st.driver.name}`}${chain(st.chain)}`;
+  if (st.kind === 'rate') return `${st.perSecond}`;
+  return st.name;
 }

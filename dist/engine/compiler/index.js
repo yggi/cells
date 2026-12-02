@@ -5,7 +5,7 @@ import { sortOfCells, sorts } from "./sorts.js";
 import { resolveCells } from "./resolve.js";
 import { bindVoices } from "./bindings.js";
 import { clockCells } from "./clocks.js";
-import { checkCells } from "./checks.js";
+import { checkCells, checkSplices } from "./checks.js";
 import { outputsOf } from "./outputs.js";
 import { displayCells } from "./display.js";
 import { checkRoles } from "./roles.js";
@@ -31,6 +31,7 @@ export function compile(written, env, used = new Set()) {
     const timed = clockCells(ctx, decls, bound.cells);
     const { clocks } = timed;
     checkCells(ctx, decls, timed.cells, declared.sections, bands);
+    checkSplices(ctx, decls, timed.cells, clocks);
     checkBands(ctx, decls, timed.cells, bands);
     const made = outputsOf(ctx, decls, timed.cells, clocks, bound);
     const { returns, resonances } = made;
