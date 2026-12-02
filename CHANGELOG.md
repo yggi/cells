@@ -10,6 +10,72 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.32.0 — 2026-12-02
+
+### Added
+
+- **Each head of a from line carries its own attributes** (#684, decision 065 §4 amended): a line that takes several heads writes each one's after its name, before its comma or `from`. `&drums, &drumsOut show=mix from drums_performer &drumlines` shows `&drumsOut` as a mix and leaves `&drums` as it is; `&drums label="kit", &drumsOut off from …` labels one and switches the other off. It was an error, with no line a head's attributes could go on instead. `setAttr` and `setOff` write a head's attributes there, so `offProblem` no longer refuses a head among several, and `takeIn` leaves such a head as it is (a text, not a reason). `readFrom` and `references` give each head's attributes as `each` (the last one's are `head`, as before), and `fromLine` writes them. **What a frontend sees at its next pin:** Electroswing's, Kinderlied's and Spooky's `&drumsOut` can be shown, labelled or switched off on their own; nothing that compiled plays otherwise.
+
+- A voice offers `pan=` as a jack (`MOVING` lists `pan`, #743). Patching a cell into a `pan=` that isn't written opens it at zero depth at the centre, `pan=.5...5 * &cell`, so nothing moves until the range is opened (decision 067 §4); pulled out, the line is as it was. Where a place is written, the cable is a factor, as for `lpf=` (`pan=.2..1 * &lfo`, or `pan=.2...2 * &lfo` at zero depth). An instrument doesn't offer it, because a mix refuses `pan=`. Cell studio's patch view shows the jack from its next pin. No piece plays differently: offering a jack writes nothing.
+
+- A noise's n and a walk's step may each be a cell that is one number, filled as the piece is built (`brown(&n, &rough, 0..1)`, decision 101), and the step a slider, `brown(64, free(.06, .01..0.3), 0..1)` (#929).
+
+- `white(n)`, `pink(n)` and `brown(n, step)`: n values of a noise as a braid, drawn from the cell's `seed=`, −1…1 or laid within a range after the arguments (`brown(4096, .06, 0..1)`); brown is a walk whose lap ends where it starts. The control-rate twins of `s=white|pink|brown`, taught by the new example `noises` on tier 6 (decision 109, #929). No existing piece changes.
+
+- **The click is a member of the default band** (#964, decision 110): `band(…, clickline=&clickline, clickLevel=&clickLevel)`.
+  - A score passes the count it takes, `&clickline=count from click &bar`. The band plays it at its level (.8 where the score passes none, as every level) through `&clickOut`, on the MIDI card's channel 16.
+  - It stays outside `&band`'s table, which a form arranges, so it sounds through every section. It stays outside the feel, so it plays as written and the hub's feel contract is unchanged.
+  - It stays off the sound card: a click is routed apart, to the players.
+  - **What a frontend sees at its next pin:** nothing moves. A score that passes no click line has its tacet, as every part, and no example passes one. The band has one more head, `&clickOut`, and two more optional parameters. A frontend that sounds the click itself reads channel 16 (yggi/jambot#765: a mixer row, off by default).
+
+- `hashIs` on `@yggi/cells/repository` and `@yggi/cells`, beside `fragmentHash`: whether a recorded hash (`e1:`, `e2:` or `e3:`) is a text's, as it was recorded (#965). A frontend that imported it from `@yggi/cells/engine/use` imports it from an entry point.
+- `Recording` on `@yggi/cells/edit` is a value as well as a type: `new Recording(length)` starts a recording, as `engine/capture`'s `Take` did by its module path (#830).
+
+- `residual(heard, model, until?, options?)`: the notes one text plays and the other doesn't, `{ missing, extra }`, each note its voice, onset, length and pitch, read and matched as S2 (`playsSameNotes`) reads them, so it is empty exactly where S2 holds (#967). For a fold's loss, a review's "what changed", or any comparison of what two texts play.
+
+- The library's `morse`: International Morse code as a table `spell(…)` reads, `&morse, &morseNames from morse`, then `spell("SOS/", &morse, &morseNames)`, keyed at the ITU's timing (a dit one step, a dah three, gaps of 1, 3 and 7), in a new facet `code`; and the example `telegraph` on tier 8 (#968). No language change: a table of cells already spells each character at its own length.
+
+- `soundResidual(heard, model, until?, options?)` and `stepsResidual(heard, model, names, options?)` on `@yggi/cells/engine/sameness`, beside `residual` (#985). They are S1's and S3's remainders, as `residual` is S2's. `soundResidual` gives the events one text plays and the other doesn't, `{ missing, extra }`, each event with its voice, onset, length, pitch, gains and the rest S1 hears; it is read and matched as `soundsIdentical` reads them. `stepsResidual` gives, cell by cell, the steps one text writes in the named cells and the other doesn't, matched in order as `sameNotes` reads them. Each is empty exactly where its rung holds (laws L25 and L26). **What a frontend sees at its next pin:** two new functions; no rung's answer changes.
+
+### Changed
+
+- A CV sum written in parentheses, `lpf=200..3000 * (&env + &lfo)`, and a knob plus a range, `lpf=800 + 0..2000 * &lfo`, are still errors, but each now writes what says it: a sum cell, `lpf=200..3000 * &([&env + &lfo])` or `&cv [&env + &lfo]` (decision 079), and the range from the knob, `lpf=800..2800 * &lfo` (#431). Nothing a piece plays changes.
+
+- A long line is read by its step: a moving parameter, a level or a style axis read from a table of thousands of values (a `brown(4096, …)` station) visits only the steps near the moment read, by binary search, where it scanned every step. A second of a 4,096-value table reads in about 0.003 ms (0.19 ms before; 0.69 ms with `map=lin`), and of 50,000 in about 0.003 ms (7.6 ms before with `map=lin`) (#929). Nothing a piece plays changes.
+
+- **`scale()` plays a turned table as its mode** (#942): `scale(&blues[<<1], C)`, with `&blues scan(3 2 1 1 3 2)`, played the table unturned (C E♭ F F♯ …) and said nothing; it plays the mode from that step now, its intervals turned and the tonic kept, as `[<<n]` turns any table: the major blues from C (C D E♭ E G A). A diatonic mode turns the same way, `scale(&mode[<<1], D)` with `&mode dorian` is D phrygian. A pick, `scale(&blues[2], …)`, was ignored as well and is an error now; a stepped mode turned is one too, not yet a form. The `major_blues` fragment is written so, the blues turned once; it plays as it did. **What a frontend sees at its next pin:** a text that turns `scale()`'s table plays the turn; no example's events move.
+
+- A stepped line that splices a cell whose own `step=` differs (`&a step=16n 0 0` in `&s step=8n &a`) is now an error that says what to write: the line's step on the cell, or none. It played at the line's step before, its own `step=` unread and unsaid. No example and no seed fragment writes it. A frontend that puts a part written at another step into a form (the forms step at `8n`) now finds that it doesn't fit (`fitsAs`) rather than hearing it at the form's step (#973).
+
+- **The vibrato and the 24 instruments of one voice are templates** (#988): each declares its voice as its one head (`&leadV from style=…`, the declaration's attributes unchanged), where it was a collection (`* from style=…`). A piece's `&leadV from clarinet` and `&vibrato from vibrato` play as they did; a use can now set the voice or the clock before `from` (`&leadV loop=D4 from clarinet`, `&vibrato loop=6 from vibrato`), and can take it under another name (`&horn from clarinet`). Each fragment's identity moves with its first line (`seed.generated.ts`). Nothing plays otherwise: every example's notes and events are as they were; six examples' snapshot `values` hashes moved, by the names of anonymous cells alone. A frontend that tells an instrument by its being a collection (no signature) reads the facet `instrument` instead.
+
+### Fixed
+
+- **A line of hits splices into another as its hits** (#318, decision 097's drum case): `&ref step=16n &hat`, `&hat[:4] ~ &hat[5:]` or `&hh &hat[1:]`, where `&hat` is a stepped line of hits, was the error "&ref has no voice"; it plays the hits the line written out plays now, on a card and through a gate. A drum motif may be stepped: a splice plays what the cell spliced is, in its step, its own `step=` aside, as a pitched line's splice always did. **And a spliced cell of rests is rests** (#342): `&fill step=16n &rest ~@13 &sd:0:.2 …` with `&rest ~@16` played its snares as picks of the kit through a gate (36, 37, 38) and was the same error on a card; it plays three snares at their levels now, as written out. **What a frontend sees at its next pin:** texts that splice lines of hits compile and play where they were errors, and a drummer's line that splices a bar of rest plays its own drums; no example's events move.
+- **The alpha check reads what a name gave** (#944): where a line's name gave a role or a part, its value gives the same; where only its value gives one (a taken fragment's inner drum line, renamed `finaleDrums_kick`, or Electro swing drums' `clap`), that is more, not a difference, so an example may take a fragment whose inner drum lines carry roles. Electro swing, the one exception, is no longer one.
+
+- **Filing a fragment reads the library once again, not once a filing** (#842): `sameText`, which `fileFragment` asks of every fragment the library holds, has read identities since decision 106 (#949), and re-read each held text's identity and a template's lines alone at every ask, where #867 had kept their canonical forms. Both are kept per text now, as `canonicalText` is. **What a frontend sees at its next pin:** `fileFragment` and `sameText` take about a fifth of the time over the seed library (the learned layer's filing test, 224 filings, 11.1 s → 2.1 s here); no answer changes.
+
+- **Normalise reaches one text where two taken templates share an optional drum** (#898): with `&kick, &backbeat, &ghost, &hat from funk_drums` and `&fill from snare_run`, both taking `&sd` from the kit by default, the kit's from line came out `&bd, &sd, &hh, &oh from gm_kit` in some orders of its rewrites and `&sd from gm_kit` in others. A template's from line reads each optional parameter it isn't given by name, and the narrowest `from` now counts that as a use, so every order reaches the first. Nothing plays otherwise; no example's normal form moves.
+
+- `white(n)`, `pink(n)` and `brown(n, step)` take n up to 50,000, the most a cell holds; decision 109 said 65,536, so a longer table parsed and then failed to compile (#929).
+
+- A style axis may move by a generated table, a noise or a wave, read as the numbers it plays: `bite=.55 ± .35 * &station` with `&station seed=3 step=1m/8 brown(4096, .04, 0..1)`, or an LFO `sin(8, 0..1)`. It was refused ("an axis moves by a line of numbers") (#929).
+- A sum of values may sum a generated table that steps: `[&w + -.2]` over a `brown(…)` line. It was read as a mix of sounds ("has no voice"); a wave turning at audio rate (`loop=`) is a sound, as before (#929).
+
+- **A note below silence is no note** (#943): an event whose level stays below −100 dB from its start to its end (decision 070's silence) is left out, whatever wrote the level. A level of 0 was left out already; a sum that comes to a hair above it was not: `&accent [.9 + &bar * -.3]` gives a 7/8's eighths 1e-16, and the hats played at it sent a note on each, struck at velocity 1 on a MIDI card. It plays the bar's three accents now and sends nothing between them. A note whose level rises from 0 still sounds. **What a frontend sees at its next pin:** no event under −100 dB, live or on a card; no example's events move.
+
+- **`bandLine` passes a part a score takes by a from line** (#964): `&bassline from octave_bass` or `&clickline=count from click &bar` defines the part as a written line does, and the band now gets it (`bassline=&bassline`). Before, a part a score took from the library was left out of `* from band(…)` and rested. A frontend whose score writes its parts as lines, Jambot's among them, sends the same band line as before.
+
+- `lockChanges` names no change for a lockfile entry recorded at an earlier rung (`e1:` or `e2:`) that still checks, as compiling a piece already did (#965, decision 106).
+
+- **A chord held in a pitch sum is a chord on each note** (#978): `(&chords + &strike) * &keys`, where `&chords` holds `[0,2,4]` under `&strike`'s steps, played only the chord's top note on each step; it strikes the whole chord now, as Strudel's `add` does (decision 027), and two chords held cross. **What a frontend sees at its next pin:** a piece that holds a chord under a melody plays more notes; of the examples, `chords` (78 notes in its first 40 s → 202), as its own text says it does.
+- **Five examples played a key a step or a sixth away from the one they name** (#978): a voice at `loop=A3` under `&tonic A` added the tonic twice and played F♯ minor. `chords`, `ending`, `mirrors`, `sympathy` (its flute) and `worn` set their voices at a C, as the other examples do, and play in the key their text names: each voice moved by a whole number of semitones, nothing else.
+
+### Repository
+
+- `npm run radio` measures two stations written with `brown` beside Jambot's walk, and draws every run its own walk: with the same seeds at each preset, its 40 runs were 5 walks (#929).
+
 ## v0.31.0 — 2026-11-24
 
 ### Added
