@@ -1026,6 +1026,30 @@ describe('sound parameters that move', () => {
       [1, 0.5, 1, 0.25].map((a) => ({ kind: 'env', from: 200, peak: 200 + 3000 * a, attack: 0.005, decay: 0.2, sustain: 0.1, release: 0.1 })),
     );
   });
+  it('a CV sum (#431, decision 079): a sum cell as a factor, named or inline, held at the range’s top above 1', () => {
+    const lpf = (src: string) =>
+      play(base + '&a step=&bar .2 .5 .8 1\n&b step=&bar .3 .3 .6 1\n' + src + mix).map((x) => (x.params!.lpf.kind === 'points' ? x.params!.lpf.points[0].value : null));
+    const sums = [0.5, 0.8, 1.4, 2].map((x) => 200 + 2800 * Math.min(1, x));
+    expect(lpf('&cv [&a + &b]\n&v s=saw lpf=200..3000 * &cv')).toEqual(sums.map((x) => expect.closeTo(x, 6)));
+    expect(lpf('&v s=saw lpf=200..3000 * &([&a + &b])')).toEqual(sums.map((x) => expect.closeTo(x, 6)));
+  });
+  it('a knob plus an attenuated CV (#431) is the range from the knob; opened at zero, the knob alone', () => {
+    const lpf = (src: string) => play(base + '&lfo step=&bar 0 .25 .5 1\n' + src + mix).map((x) => (x.params!.lpf.kind === 'points' ? x.params!.lpf.points[0].value : null));
+    expect(lpf('&v s=saw lpf=800..2800 * &lfo')).toEqual([800, 1300, 1800, 2800]);
+    expect(lpf('&v s=saw lpf=800..800 * &lfo')).toEqual([800, 800, 800, 800]);
+  });
+  it('a sum in parentheses, or a knob plus a range, says how it is written (#431)', () => {
+    const msg = (s: string) =>
+      parse(s)
+        .diagnostics.map((d) => d.message)
+        .join(' | ');
+    expect(msg('&v s=saw lpf=200..3000 * (&a + &b)')).toContain(
+      'a sum of cells is a cell of its own (decision 079), inline or named — lpf=200..3000 * &([&a + &b]), or &cv [&a + &b] then lpf=200..3000 * &cv',
+    );
+    expect(msg('&v s=saw lpf=200..3000 * &k * (&a + &b)')).toContain('lpf=200..3000 * &k * &([&a + &b])');
+    expect(msg('&v s=saw lpf=800 + 0..2000 * &lfo')).toContain('a knob plus a CV is the range from the knob (decision 079) — lpf=800..2800 * &lfo');
+    expect(msg('&v s=saw lpf=800 ± 200 * &lfo')).toBe('');
+  });
   it('several parameters at once, and resonance too', () => {
     const e = play(base + '&q step=&bar 2 12 2 12\n&v s=saw lpf=200..3200 * &(map=adsr .005 .2 .1 .1) lpq=&q' + mix);
     expect(Object.keys(e[0].params!).sort()).toEqual(['lpf', 'lpq']);
