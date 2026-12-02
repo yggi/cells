@@ -19,6 +19,7 @@ import { structureOf } from './measure';
 import { normalisations } from './normalise';
 import { rewriteAll, ROUNDS, type Find } from './rewrite';
 import { shortenAll } from './shorten';
+import { soundsIdentical } from './sameness';
 import { LIBRARY, resolveSeed } from '../repository/library';
 
 const O = { resolve: resolveSeed, library: LIBRARY };
@@ -80,6 +81,31 @@ describe('Normalise is confluent: its rewrites, in any order, reach one text (#6
     ];
     const second: Find = (s, r) => [...first(s, r)].reverse();
     expect(rewriteAll(text, first, 1).source).not.toBe(rewriteAll(text, second, 1).source);
+  });
+});
+
+// (#898: two templates that take one optional drum from the kit by default, &sd: the kit's from line was narrowed or not by
+// whether a line on the way named &sd, `snare_run(sd=&sd)`, which another rule then dropped. No example shares an optional
+// drum, so the text is a fixture. A template's from line reads its optional parameters by name, so the kit line keeps them)
+const SHARED_DRUM = [
+  '&bar meter("4/4") step=&tempo laps=9',
+  '&tempo step=104bpm',
+  '&kick, &backbeat, &ghost, &hat from funk_drums',
+  '&beat [&kick, &backbeat, &ghost, &hat]',
+  '&fill from snare_run',
+  '&out map=sample [&beat, &fill]',
+].join('\n');
+
+describe('Normalise is confluent where two taken fragments share an optional drum (#898)', () => {
+  const text = written(SHARED_DRUM, { resolve: resolveSeed });
+  const texts = new Set([normalised(text), ...Array.from({ length: 12 }, (_, i) => normalised(text, 7919 * (i + 1)))]);
+
+  it('reaches one text in every order: the kit line with every drum funk_drums reads by name', () => {
+    expect([...texts]).toEqual([SHARED_DRUM.replace('&beat [', '&bd, &sd, &hh, &oh from gm_kit\n&beat [')]);
+  });
+
+  it('plays what the text written out plays (S1)', () => {
+    for (const t of texts) expect(soundsIdentical(text, t, undefined, O)).toBe(true);
   });
 });
 

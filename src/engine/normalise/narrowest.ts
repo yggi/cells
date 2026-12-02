@@ -6,7 +6,9 @@
  * the rest kept in the order written, which is the author's. A cell the piece defines
  * itself is the piece's (its lines win), so it isn't taken. A line the piece reads nothing of is left as it is (a band of
  * performers plays by itself), and every rewrite is checked to play the same (S1), so a `*` that brings lines which
- * sound on their own stays. A template's copy (`&key from dorian D`) names its heads already.
+ * sound on their own stays. A template's copy (`&key from dorian D`) names its heads already. A template's from line
+ * reads, by name, each optional parameter it isn't given (`&kick from funk_drums` reads the piece's &sd), so that cell is
+ * used though no line names it (#898: else the kit line is narrowed or not by whether another line names it on the way).
  */
 import { splitComment } from '../edit';
 import { isWordId, leftOf, readFrom } from '../parser/use';
@@ -24,6 +26,17 @@ export function narrowestFroms(source: string, resolve: Resolve | undefined): Re
   const codes = lines.map((l) => splitComment(l)[0]);
   // (the piece's own cells: a name it defines is its own, not the fragment's)
   const own = new Set(codes.flatMap((c) => (readFrom(c.trim()) === undefined ? [HEAD.exec(c)?.[1] ?? ''] : [])).filter(Boolean));
+  // (a template's optional parameter it isn't given reads the piece's cell of that name, shared by name as its default
+  // is, #898: `&kick from funk_drums` reads the piece's &bd, &sd, &hh and &oh though it names none of them)
+  const byDefault = new Set(
+    codes.flatMap((c) => {
+      const f = readFrom(c.trim());
+      if (!f || f.kind !== 'use') return [];
+      const text = resolve(f.id);
+      const sig = text === null ? null : signatureOf(text);
+      return sig ? sig.optional.map((o) => o.slice(1)).filter((o) => !f.args?.some((a) => a.name === o)) : [];
+    }),
+  );
   return lines.flatMap((raw, i) => {
     const [code, comment] = splitComment(raw);
     const f = readFrom(code.trim());
@@ -33,7 +46,7 @@ export function narrowestFroms(source: string, resolve: Resolve | undefined): Re
     const heads = [...new Set(text.split('\n').flatMap((l) => HEAD.exec(splitComment(l)[0])?.[1] ?? []))];
     // (each name the line binds, with the fragment's it takes: `&kick=bd` keeps its name, decision 075 §3a)
     const asked = f.names?.map((n, k) => [n, f.takes![k]!] as const) ?? heads.map((h) => [`&${h}`, `&${h}`] as const);
-    const read = (h: string) => !own.has(h) && codes.some((c, j) => j !== i && refersTo(h).test(c));
+    const read = (h: string) => !own.has(h) && (codes.some((c, j) => j !== i && refersTo(h).test(c)) || byDefault.has(h));
     const used = asked.filter(([n]) => read(n.slice(1)));
     if (!used.length) return [];
     const before = code.trim();
