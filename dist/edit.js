@@ -1,6 +1,6 @@
 export { addCell, attrValue, attrsOf, declLine, declWords, deleteCell, nameProblem, offProblem, renameCell, setAttr, setBraid, setFree, setOff, setShift, setTiming, spansLines, splitComment, splitToken, splitWords, usersOf, } from "./engine/edit.js";
 export { freeIndex, freeList, withHeld } from "./engine/held.js";
-export { recordTarget, tableReader } from "./engine/capture.js";
+export { recordTarget, tableReader, Take as Recording } from "./engine/capture.js";
 export { jacksOf, MOVING, patch, PatchError, unpatch } from "./engine/patch.js";
 export { anchorsOf, drawn, PITCHED_OPERATORS, readVariations, RHYTHM_OPERATORS, varied, variations, } from "./engine/vary/index.js";
 export { linesOf, tapWhole } from "./engine/vary/lines.js";
