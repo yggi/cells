@@ -15,8 +15,11 @@ export interface Jack {
 /** A patch the text can't take: why, in words. */
 export declare class PatchError extends Error {
 }
-/** The moving sound parameters a voice offers as jacks; an instrument's are the linear ones among them (decision 067 §1). */
-export declare const MOVING: readonly ["lpf", "lpq", "hpf", "hpq", "bpf", "bpq", "room", "delay"];
+/**
+ * The moving sound parameters a voice offers as jacks; an instrument's are the linear ones among them (decision 067 §1),
+ * all but `pan` (#743: a mix refuses it, the voices it holds are placed).
+ */
+export declare const MOVING: readonly ["lpf", "lpq", "hpf", "hpq", "bpf", "bpq", "room", "delay", "pan"];
 /** The jacks &cell offers, patched or not (see the module's comment); none for a cell that is no voice, instrument or module. */
 export declare function jacksOf(source: string, cell: string, resolve?: Resolve): Jack[];
 /** &cell's line with a cable from &from patched into `port` (see the module's comment). */
