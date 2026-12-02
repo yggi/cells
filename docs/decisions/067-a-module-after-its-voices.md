@@ -33,12 +33,12 @@ Both renderers already play one chain per voice cell (grit, filters, pan, gain),
 - **A module is a fragment with a signature** (065): its optional parameters its input jacks, each one's line its default, the knob's place when nothing is patched; its main parameter its audio input; its head its output. A cable is an argument: a reference argument is the piece's own cell (065 §5), so a slider on it keeps working through the module.
 - **The names are the language's**, as the attributes and the seed library's words are: `osc`, `lowpass`, `highpass`, `amp`, and `lfo` and `sh` (sample and hold), which have no plainer words. One fragment a filter's kind, since a kind is a word and a parameter is a cell. The patch's vocabulary (`vco`, `vcf`, `vca`) is for the repository's association, so a query for a `vcf` finds `lowpass`.
 - **`osc` is minimal**: its jacks (`&pitch`, a vibrato's or a drift's input, and `&fm`), its wave and register the head's attributes, `&sub s=square loop=C1 from osc(pitch=&drift)` (065 §4).
-- **A CV sum is part of the language**: `lpf=200..3000 * (&a + &b)`, an offset plus a modulation, as a panel mixes its CV inputs (#431).
+- **A CV sum is part of the language**: `lpf=200..3000 * (&a + &b)`, an offset plus a modulation, as a panel mixes its CV inputs (#431). *(Spelled by decision 079, #431: a sum of values is a cell, `lpf=200..3000 * &([&a + &b])` or a named `&cv [&a + &b]`; no expression inside a parameter.)*
 
 ### 4. A cable patched into a fixed parameter opens at zero
 
 An edit that patches `&lfo` into `lpf=800` writes `lpf=800..800 * &lfo`: the cable is in and its depth is zero, so nothing moves until the range is opened (in the graph, on the jack), as an attenuator turned down. No depth is made up, and the sound doesn't jump.
-Once the CV sum is built (§3), the edit writes the panel's own shape, the knob plus an attenuated CV, `lpf=800 + 0..0 * &lfo` (its spelling settled with the sum).
+Once the CV sum is built (§3), the edit writes the panel's own shape, the knob plus an attenuated CV, `lpf=800 + 0..0 * &lfo` (its spelling settled with the sum). *(Settled by #431: the knob plus an attenuated CV is the range from the knob, so `lpf=800..800 * &lfo` already is that shape, and the edit keeps writing it.)*
 
 ### 5. A wave is laid in the range it is read as: `sin(12, 0..1)` *(amended by #884; it was "a wave is laid in the range it is read as, sin(12, 0..1)")*
 
