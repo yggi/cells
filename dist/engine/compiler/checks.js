@@ -3,8 +3,38 @@ import { BODIES, CV_LAPS, isMidiCard, ROOT } from "../program.js";
 import { notesCells, sortOfCells } from "./sorts.js";
 import { FILTER_MODELS, filterModel, MOVING_PARAMS } from "../attributes.js";
 import { DOUGH_SOURCES } from "../dough-params.js";
-import { refsOf } from "../readers.js";
+import { ownRate, refsOf } from "../readers.js";
 import { leaves } from "../subseq.js";
+export function checkSplices(ctx, decls, cells, clocks) {
+    const perSecond = (c) => (c.clock ? (clocks.get(c.clock)?.perSecond ?? null) : null);
+    const rate = (c) => {
+        const p = perSecond(c);
+        return p === null ? null : p * ownRate(c);
+    };
+    for (const d of decls.values()) {
+        const host = cells.get(d.name);
+        if (!d.step || d.step.whole || !host?.clock || host.loops || d.braid.kind !== 'list')
+            continue;
+        const at = rate(host);
+        if (at === null)
+            continue;
+        const seen = new Set();
+        for (const t of d.braid.tokens)
+            for (const a of leaves(t.atom)) {
+                if (a.kind !== 'ref' || seen.has(a.name))
+                    continue;
+                seen.add(a.name);
+                const s = decls.get(a.name);
+                const c = cells.get(a.name);
+                if (!s?.step || s.step.whole || !c?.clock || c.loops)
+                    continue;
+                const own = rate(c);
+                if (own === null || Math.abs(own - at) <= 1e-9 * Math.max(own, at))
+                    continue;
+                ctx.error(`&${a.name} step=${stepWritten(s.step)}: spliced into &${d.name}, which steps at ${stepWritten(d.step)}, it would play at that step: write step=${stepWritten(d.step)} on &${a.name}, or no step= (#973)`, s.step.span);
+            }
+    }
+}
 export function checkCells(ctx, decls, cells, sections = new Map(), bands = new Map()) {
     const { error, warn, unknownCell } = ctx;
     for (const d of decls.values()) {
@@ -289,4 +319,14 @@ export function ratioText(r) {
             return `${p}/${q}`;
     }
     return String(r);
+}
+function stepWritten(st) {
+    const chain = (ops) => ops.map((o) => `${o.op === '×' ? '*' : '/'}${o.n}`).join('');
+    if (st.kind === 'tap')
+        return `${st.meter ? `&${st.meter.name}:` : ''}${st.tap.written}${chain(st.chain)}`;
+    if (st.kind === 'driven')
+        return `${st.cycle ? `cycle(&${st.driver.name})` : `&${st.driver.name}`}${chain(st.chain)}`;
+    if (st.kind === 'rate')
+        return `${st.perSecond}`;
+    return st.name;
 }

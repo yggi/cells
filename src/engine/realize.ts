@@ -23,6 +23,15 @@ import { warpOf } from './physics';
 import { tapShare } from './meter';
 import { mod } from '../theory/modes';
 
+/**
+ * Silence, decision 070's: an amplitude below −100 dB is none. An event whose level stays below it everywhere is no event
+ * (#943), whatever wrote the level: a level line at 0, or a sum that comes to a hair above it (`.9 + &bar * -.3` on a
+ * 7/8's eighths, 1e-16). A note whose level rises from 0 is kept: it is its loudest point that is read.
+ */
+export const SILENT = 1e-5;
+/** A note's levels reach above silence somewhere. */
+const heardLevel = (levels: readonly { readonly level: number }[]): boolean => levels.some((l) => l.level >= SILENT);
+
 export interface Played {
   /** Absolute start in seconds at the code's rates. */
   readonly at: number;
@@ -1007,7 +1016,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       const heard = memberPan(heardGains(t.output, p.muted));
       const gains: [number, number] = [heard[0] * ml * pl, heard[1] * mr * pr];
       const midi = t.output.midi ? liveMidi(t.output, p.muted) : [];
-      if (!(freq > 0 && freq < 20000 && level.some((l) => l.level > 0))) return null;
+      if (!(freq > 0 && freq < 20000 && heardLevel(level))) return null;
       return {
         at,
         dur,
@@ -1236,7 +1245,7 @@ function droneEvents(p: Plan, from: number, to: number, outputs: boolean, held: 
           ).map((x) => ({ at: x.at, level: x.value, ...(x.ramp ? { ramp: true } : {}) }))
         : [{ at, level: 1 }];
       const freq = voice.freq * Math.pow(2, (o.offset + start) / 12);
-      if (!(freq > 0 && freq < 20000) || !levels.some((l) => l.level > 0)) continue;
+      if (!(freq > 0 && freq < 20000) || !heardLevel(levels)) continue;
       const [ml, mr] = movingPan(p, [o.voice, ...o.through], at);
       const heard = heardGains(o, p.muted);
       const gains: [number, number] = [heard[0] * ml, heard[1] * mr];

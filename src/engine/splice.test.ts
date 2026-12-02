@@ -45,7 +45,7 @@ describe('a splice plays what the cell spliced is, a value its value (decision 0
   });
 
   it('a level spliced (map=amp) plays its levels, a line of values that splices one carries it on', () => {
-    expect(near(read(['&acc map=amp step=2n .2 .4', '&x step=1m &acc .9']))).toEqual([0.2, 0.4, 0.9, 0.2, 0.4, 0.9, 0.2, 0.4]);
+    expect(near(read(['&acc map=amp .2 .4', '&x step=1m &acc .9']))).toEqual([0.2, 0.4, 0.9, 0.2, 0.4, 0.9, 0.2, 0.4]);
     expect(near(read(['&g .7', '&inner step=1m &g .3', '&x step=1m &inner .1']))).toEqual([0.7, 0.3, 0.1, 0.7, 0.3, 0.1, 0.7, 0.3]);
   });
 
@@ -85,9 +85,9 @@ describe('a splice plays what the cell spliced is, a value its value (decision 0
 
   it('a plain line of numbers carries no sort of its own: a line that splices plain lines alone stays a pattern, as it was', () => {
     // (a melody of phrases, `&tune &a &b`, is no line of values: a voiceless sum of it is refused, as before)
-    expect(errors(['&a step=2n .2 .4', '&tune step=1m &a .9', '&d [&tune * .5 + .5]'], '&out map=sample [&line * &v * &d]')).not.toEqual([]);
+    expect(errors(['&a .2 .4', '&tune step=1m &a .9', '&d [&tune * .5 + .5]'], '&out map=sample [&line * &v * &d]')).not.toEqual([]);
     // (and it plays as notes where a voice plays it)
-    expect(errors(['&a step=4n 0 2', '&tune step=1m &a 4'], '&out map=sample [&tune * &v]')).toEqual([]);
+    expect(errors(['&a 0 2', '&tune step=1m &a 4'], '&out map=sample [&tune * &v]')).toEqual([]);
   });
 
   it('a line that splices a sum of values has no notes to play: as a melody or in a pitch sum it says so', () => {

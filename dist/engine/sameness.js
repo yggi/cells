@@ -1,6 +1,6 @@
 import { compileSource } from "./compile.js";
 import { codeShifts } from "./program.js";
-import { eventsBetween, plan } from "./realize.js";
+import { eventsBetween, plan, SILENT } from "./realize.js";
 import { flatten } from "./flatten.js";
 import { pieceTime } from "./duration.js";
 import { CELL_PARAMS } from "./attributes.js";
@@ -21,7 +21,7 @@ export function sameNotes(a, b, names, options = {}) {
     }
 }
 export const SAMENESS_SECONDS = 60;
-export const HEARD = { cents: 0.5, db: 0.1, seconds: 0.00025, silent: 1e-5 };
+export const HEARD = { cents: 0.5, db: 0.1, seconds: 0.00025, silent: SILENT };
 const RELATIVE = 2 ** (HEARD.cents / 1200) - 1;
 const near = (a, b) => a === b || Math.abs(a - b) <= HEARD.seconds + RELATIVE * Math.max(Math.abs(a), Math.abs(b));
 function alike(a, b) {

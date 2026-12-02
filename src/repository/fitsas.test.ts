@@ -98,9 +98,10 @@ const benches: Readonly<Record<string, readonly string[]>> = {
   '&tonic': [METER, '&tonic D'],
   '&key': KEYED,
   '&harm': [...KEYED, '&harm over=&key step=1m [0,2,4] [3,5,7]'],
-  // (a phrase short enough that the form it makes comes round at a bar: a form says no cycle=, so its lap is a bar)
-  '&call': [...KEYED, '&call over=&key step=16n 0 2'],
-  '&a': [...KEYED, '&a over=&key step=16n 0 2'],
+  // (a phrase short enough that the form it makes comes round at a bar: a form says no cycle=, so its lap is a bar; at
+  // the forms' own step, 8n, since a call of another step spliced into a form is an error, #973)
+  '&call': [...KEYED, '&call over=&key step=8n 0 2'],
+  '&a': [...KEYED, '&a over=&key step=8n 0 2'],
   '&in': [METER, '&in s=saw loop=C3'],
   '&drumlines': [METER, STYLE, '&drumlines step=8n 0 ~ 0 ~'],
   '&bassline': [...KEYED, STYLE, '&bassline over=&key step=4n 0 2 4 2'],
