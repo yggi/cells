@@ -28,6 +28,7 @@ arrangement  124 notes  notes 128b16a317226848  events e6331c929bcf5737  values 
 stereo  56 notes  notes d23210bd260e6335  events e9c10974daf63589  values 0b1806e962cefbbc
 waveforms  152 notes  notes af98ebebf3624177  events 6bb60131bc6a7a78  values e0c91fb23763a53a
 moving  247 notes  notes 19baf812baae7e0d  events 2dcfc6b9534c6c40  values e0f414e405d9a38c
+noises  152 notes  notes 63088427815130b3  events b17b3e6cbbb96d92  values 10a6708836fd9cdd
 style  150 notes  notes 55b0c191a3c60d9a  events a13990a3f5ef0f71  values 33de45b018c5e205
 grids  123 notes  notes c48b619498fae94e  events d4a05490c582e2a3  values 551a2eec1eff9669
 metronome  67 notes  notes 56b7210ad4f883c9  events 7a421fb8829b74c0  values 2d25d1d75eac48ac
@@ -40,6 +41,7 @@ harmonograph  14 notes  notes 3f0b901849d91d9f  events 94be82bbf07eeb4f  values 
 echotape  446 notes  notes f8d8b2d59ece32c5  events 6a8821e87e7a7a1f  values eea1f70ac872851c
 worn  40 notes  notes a99d140cf05eb8aa  events 6fd82234f310439f  values 0097b78e229766b2
 dtmf  212 notes  notes a41810e3d88fdf1f  events 3bd1397bdcb95d5a  values e841fd628bff2071
+telegraph  103 notes  notes d692a5af63b0fea9  events dfefc24c918fe7fc  values 8e1f2b0f31b56ef1
 daytime  171 notes  notes f202a59b6df3d90e  events 10a4f5eae2d6020b  values 10cce8dfa33da9a9
 gate  384 notes  notes 938454806e0cb2ca  events d3c4f0e3f4ed44f5  values f9af19827cfd7209
 play-in  224 notes  notes 4b7d011642b35a7c  events d24c928bdecf8725  values f08a5ad5a8aea130

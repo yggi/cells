@@ -1,5 +1,6 @@
-/** Generators: a braid written as a rule — scan(…), even(…), euclid(…), sin(…) saw(…) tri(…) square(…), scale(…), fifths(…), meter(…), spell(…). */
-import type { Braid, EvenArgs, Ref, Span, WaveShape } from '../ast';
+/** Generators: a braid written as a rule — scan(…), even(…), euclid(…), sin(…) saw(…) tri(…) square(…), white(…) pink(…) brown(…), scale(…), fifths(…), meter(…), spell(…). */
+import type { Braid, EvenArgs, NoiseColor, Ref, Span, WaveShape } from '../ast';
+import { seeded, seedOf } from '../seeded';
 import { noteName, noteValue, type Signature } from '../meter';
 import { syntax, type Syntax } from './syntax';
 import type { LineScanner } from './scanner';
@@ -533,6 +534,88 @@ export function waveValues(shape: WaveShape, n: number, range?: readonly [number
   return Array.from({ length: n }, (_, i) => +laid(at(i / n)).toFixed(6) + 0);
 }
 
+/** The most values a noise is written as (decision 109): 65,536, a lap of 4,096 sections sixteen times over. */
+export const NOISE_MAX = 65536;
+
+/**
+ * white(n), pink(n), brown(n, step), each with a range after its arguments (decision 109): n values of a noise drawn from
+ * the cell's seed=, −1 … 1 or laid within the range, as a wave is (067 §5). brown's step is a share of its range, 0 to 1.
+ */
+const parseNoise =
+  (color: NoiseColor): Generator =>
+  (s, start) => {
+    const args = color === 'brown' ? 'n, step' : 'n';
+    const form = `${color}(${args}) or ${color}(${args}, lo..hi)`;
+    s.i++; // (
+    s.skipSpace();
+    const n = s.int(`the values of ${color}(…)`, NUMBER_PLACES.args, color);
+    s.skipSpace();
+    const num = /-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)/y;
+    let step: number | undefined;
+    if (color === 'brown') {
+      if (s.peek() !== ',') s.fail(`${form}: a walk's step after its values, a share of its range, as in brown(${n}, .06)`, start, s.i - start);
+      s.i++;
+      s.skipSpace();
+      const st = s.match(num);
+      if (st === null) s.fail(`${form}: a walk's step after its values, a share of its range, as in brown(${n}, .06)`, start, s.i - start);
+      step = parseFloat(st!);
+      s.skipSpace();
+    }
+    let range: [number, number] | undefined;
+    if (s.peek() === ',') {
+      s.i++;
+      s.skipSpace();
+      const lo = s.match(num);
+      if (lo === null || !s.text.startsWith('..', s.i))
+        s.fail(`${form}: a range after the ${args}, as in ${color}(${color === 'brown' ? `${n}, ${step}` : n}, 0..1)`, start, s.i - start);
+      s.i += 2;
+      const hi = s.match(num);
+      if (hi === null) s.fail(`${form}: a range after the ${args}, as in ${color}(${color === 'brown' ? `${n}, ${step}` : n}, 0..1)`, start, s.i - start);
+      range = [parseFloat(lo!), parseFloat(hi!)];
+      s.skipSpace();
+    }
+    s.expect(')', `')' to close ${color}(…)`);
+    const span = s.span(start);
+    if (!s.atBoundary()) s.fail(`Unexpected '${s.peek()}'`);
+    if (n < 2 || n > NOISE_MAX) s.fail(`${form}: n values, 2 to ${NOISE_MAX.toLocaleString('en')}`, start, span.len);
+    if (step !== undefined && !(step > 0 && step <= 1)) s.fail(`${form}: a step is a share of the range, more than 0 and at most 1 (brown(${n}, .06))`, start, span.len);
+    return { kind: 'noise', color, n, ...(step !== undefined ? { step } : {}), ...(range ? { range } : {}), span };
+  };
+
+/**
+ * A noise's n values from a seed (decision 109), each to six places: drawn in 0 … 1, then laid on −1 … 1 or the range.
+ * - white: each value its own uniform draw.
+ * - pink: Voss and McCartney, the mean of ⌈log2 n⌉ rows, row j a draw held for 2^j values, so each octave carries alike.
+ * - brown: a walk from the middle, each step uniform in ±step, bridged (the line from its start to where its n-th step
+ *   would land taken out, so the lap's end meets its start), then folded back at 0 and 1.
+ * The draws are the seed's and the colour's alone (`white|3`), so a white and a brown on one seed don't draw alike.
+ */
+export function noiseValues(color: NoiseColor, n: number, seed: number, step = 0.06, range?: readonly [number, number]): number[] {
+  const draw = seeded(seedOf(`${color}|${seed}`));
+  let unit: number[];
+  if (color === 'white') unit = Array.from({ length: n }, () => draw());
+  else if (color === 'pink') {
+    const rows = Math.max(1, Math.ceil(Math.log2(n)));
+    const held = Array.from({ length: rows }, () => draw());
+    unit = Array.from({ length: n }, (_, i) => {
+      // (row j draws again where i is a multiple of 2^j: every row at 0, row 0 at every value)
+      for (let j = 0; j < rows; j++) if (i > 0 && i % 2 ** j === 0) held[j] = draw();
+      return held.reduce((a, b) => a + b, 0) / rows;
+    });
+  } else {
+    const walk = [0.5];
+    for (let i = 1; i <= n; i++) walk.push(walk[i - 1]! + (2 * draw() - 1) * step);
+    const drift = walk[n]! - walk[0]!;
+    const fold = (x: number) => {
+      const m = ((x % 2) + 2) % 2;
+      return m <= 1 ? m : 2 - m;
+    };
+    unit = Array.from({ length: n }, (_, i) => fold(walk[i]! - (drift * i) / n));
+  }
+  const [lo, hi] = range ?? [-1, 1];
+  return unit.map((x) => +(lo + (hi - lo) * x).toFixed(6) + 0);
+}
+
 /** A tonic as a note name: C, F#, Bb (a pitch class). */
 const TONICS: Readonly<Record<string, number>> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
@@ -690,6 +773,15 @@ const WAVE_SYNTAX = syntax(
   'braid.md',
 );
 
+/** The noises share one entry of the reference (decision 109): the control-rate twins of `s=white|pink|brown`. */
+const NOISE_SYNTAX = syntax(
+  'generator',
+  'white(n) · pink(n) · brown(n, step) · brown(n, step, lo..hi)',
+  "n values of a noise, drawn from the cell's seed= (0 where it writes none), from −1 to 1 or laid within a range after the arguments, as a wave is: white(n) each value its own draw; pink(n) the mean of draws held for runs of 1, 2, 4 … values (Voss and McCartney), so slow and fast move alike; brown(n, step) a walk from the middle by uniform steps of ±step, a share of its range, folded back at its ends and bridged so the lap's end meets its start (decision 109). The control-rate twins of s=white, s=pink, s=brown: a drift, a wander, a radio's walk.",
+  ['&jitter map=lin step=16n seed=1 white(16, 0..1)', '&drift map=lin step=1m seed=2 pink(64, 0..1)', '&station map=lin step=1m seed=3 brown(4096, .06, 0..1)'],
+  'braid.md',
+);
+
 /** The generators: a braid written as a rule. The parser reads a cell's braid through this table. */
 export const GENERATORS: Readonly<Record<string, { readonly parse: Generator; readonly syntax: Syntax }>> = {
   scan: {
@@ -726,6 +818,9 @@ export const GENERATORS: Readonly<Record<string, { readonly parse: Generator; re
   saw: { parse: parseWave('saw'), syntax: WAVE_SYNTAX },
   tri: { parse: parseWave('tri'), syntax: WAVE_SYNTAX },
   square: { parse: parseWave('square'), syntax: WAVE_SYNTAX },
+  white: { parse: parseNoise('white'), syntax: NOISE_SYNTAX },
+  pink: { parse: parseNoise('pink'), syntax: NOISE_SYNTAX },
+  brown: { parse: parseNoise('brown'), syntax: NOISE_SYNTAX },
   scale: {
     // (read by the cell itself, which takes the key it brings: parseScale)
     parse: (s, start) => s.fail('scale(…) is read by its cell', start, 5),

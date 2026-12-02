@@ -43,7 +43,7 @@ describe('the main meter', () => {
       const r = compileSource(source, undefined, { resolve: resolveSeed });
       if (r.ok && !mainMeter(r)) none.push(key);
     }
-    expect(none).toEqual(['cellscape2', 'daytime', 'dtmf', 'fiveto12', 'oscillator', 'rests', 'semitones', 'steps', 'tone', 'twovoices']);
+    expect(none).toEqual(['cellscape2', 'daytime', 'dtmf', 'fiveto12', 'oscillator', 'rests', 'semitones', 'steps', 'telegraph', 'tone', 'twovoices']);
   });
 });
 

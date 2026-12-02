@@ -1,5 +1,5 @@
-/** Generators: a braid written as a rule — scan(…), even(…), euclid(…), sin(…) saw(…) tri(…) square(…), scale(…), fifths(…), meter(…), spell(…). */
-import type { Braid, EvenArgs, Ref, Span, WaveShape } from '../ast';
+/** Generators: a braid written as a rule — scan(…), even(…), euclid(…), sin(…) saw(…) tri(…) square(…), white(…) pink(…) brown(…), scale(…), fifths(…), meter(…), spell(…). */
+import type { Braid, EvenArgs, NoiseColor, Ref, Span, WaveShape } from '../ast';
 import { type Signature } from '../meter';
 import { type Syntax } from './syntax';
 import type { LineScanner } from './scanner';
@@ -57,6 +57,17 @@ type Generator = (s: LineScanner, start: number) => Braid;
  * a square −1 for the first half and 1 for the second.
  */
 export declare function waveValues(shape: WaveShape, n: number, range?: readonly [number, number]): number[];
+/** The most values a noise is written as (decision 109): 65,536, a lap of 4,096 sections sixteen times over. */
+export declare const NOISE_MAX = 65536;
+/**
+ * A noise's n values from a seed (decision 109), each to six places: drawn in 0 … 1, then laid on −1 … 1 or the range.
+ * - white: each value its own uniform draw.
+ * - pink: Voss and McCartney, the mean of ⌈log2 n⌉ rows, row j a draw held for 2^j values, so each octave carries alike.
+ * - brown: a walk from the middle, each step uniform in ±step, bridged (the line from its start to where its n-th step
+ *   would land taken out, so the lap's end meets its start), then folded back at 0 and 1.
+ * The draws are the seed's and the colour's alone (`white|3`), so a white and a brown on one seed don't draw alike.
+ */
+export declare function noiseValues(color: NoiseColor, n: number, seed: number, step?: number, range?: readonly [number, number]): number[];
 /** The start of the name of the key a `scale(…)` declares (`key:λ3_8`): a cell whose `over=` names one reads its own scale(…). */
 export declare const SCALE_KEY = "key:\u03BB";
 /**
