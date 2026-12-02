@@ -11,13 +11,8 @@ export function takeIn(text, name, options = {}) {
         if (f?.kind !== 'use' || !f.names?.includes(`&${name}`))
             continue;
         const theirs = options.resolve?.(f.id) ?? null;
-        if (theirs !== null && signatureOf(theirs) !== null) {
-            if (f.names.length === 1)
-                return { text };
-            return {
-                why: `&${name} is one of ${f.names.join(', ')}, which one line takes from ${f.id}: an attribute before from is one head's, so write it on a line of the head's own`,
-            };
-        }
+        if (theirs !== null && signatureOf(theirs) !== null)
+            return { text };
     }
     const x = expansion(text, options);
     const origin = x.origins.get(name);

@@ -44,8 +44,22 @@ describe('takeIn', () => {
     expect(plays(all, hh)).toBe(true);
   });
 
-  it('says why for a head among several on one line, and for a cell a copy keeps to itself', () => {
-    expect(takeIn(EXAMPLES.electroswing.source, 'drumsOut', O)).toEqual({ why: expect.stringMatching(/^&drumsOut is one of &drums, &drumsOut/) });
+  // (#684: a head among several carries its attributes after its name, before its comma or `from`)
+  it('leaves a head among several on one line as it is: an edit writes its attribute after its name (Electroswing’s &drumsOut)', () => {
+    const src = EXAMPLES.electroswing.source;
+    expect(written(takeIn(src, 'drumsOut', O))).toBe(src);
+    const shown = setAttr(src, 'drumsOut', 'show', 'mix');
+    expect(shown).toBe(src.replace('&drums, &drumsOut from', '&drums, &drumsOut show=mix from'));
+    expect(plays(src, shown)).toBe(true);
+    // (the first head's, before its comma; and both, each its own)
+    const first = setAttr(shown, 'drums', 'show', 'braid');
+    expect(first).toBe(src.replace('&drums, &drumsOut from', '&drums show=braid, &drumsOut show=mix from'));
+    expect(plays(src, first)).toBe(true);
+    expect(compileSource(first, undefined, O).diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    expect(setAttr(setAttr(first, 'drums', 'show', null), 'drumsOut', 'show', null)).toBe(src);
+  });
+
+  it('says why for a cell a copy keeps to itself', () => {
     expect(takeIn(EXAMPLES.clock.source, 'bar_meter', O)).toEqual({ why: expect.stringMatching(/copy's own/) });
     expect(takeIn('&a 0 2', 'b', O)).toEqual({ why: expect.stringMatching(/not a cell this piece is given/) });
   });

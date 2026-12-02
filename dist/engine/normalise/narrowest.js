@@ -12,7 +12,7 @@ export function narrowestFroms(source, resolve) {
     return lines.flatMap((raw, i) => {
         const [code, comment] = splitComment(raw);
         const f = readFrom(code.trim());
-        if (!f || f.kind !== 'use' || f.args || f.main || f.head.length)
+        if (!f || f.kind !== 'use' || f.args || f.main || f.head.length || f.each)
             return [];
         const text = resolve(f.id);
         if (text === null || signatureOf(text))

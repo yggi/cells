@@ -45,23 +45,44 @@ function sectionLine(lines: readonly string[], name: string): number {
  * one, under its table's (`&keysBar off`); a section's line left with nothing but its name goes again.
  */
 /**
- * The line that takes &name from a template, as its one head (decision 065: `&gypsy from gypsy &key`), and where its
- * `from` is, or null: the only line an attribute of the head can be written on, before `from`. A line that takes several
- * heads, or none of its arguments (`&bd from gm_kit`, maybe a collection, which takes none), has no head of its own.
+ * The line that takes &name from a template as a head (decision 065: `&gypsy from gypsy &key`), and the span its
+ * attributes are written in, or null: the head's name to `from`, or, among several heads, to its comma (#684:
+ * `&drums, &drumsOut show=mix from …`). A line that takes none of its arguments (`&bd from gm_kit`, maybe a collection,
+ * which takes none) has no head of its own.
  */
-function copyHead(lines: readonly string[], name: string): { line: number; from: number } | null {
+function copyHead(lines: readonly string[], name: string): { line: number; start: number; end: number } | null {
   for (let i = 0; i < lines.length; i++) {
     const code = splitComment(lines[i]!.replace(/\r$/, ''))[0];
     const form = readFrom(code);
-    if (!form || form.kind !== 'use' || form.names?.length !== 1 || form.names[0] !== `&${name}`) continue;
+    if (!form || form.kind !== 'use' || !form.names?.includes(`&${name}`)) continue;
     if (form.args === null && form.main === null) return null;
     // (where `from` is: the first word that is it, outside quotes and brackets)
     let at = 0;
+    let from = -1;
     for (const w of splitWords(code)) {
       at = code.indexOf(w, at);
-      if (w === 'from') return { line: i, from: at };
+      if (w === 'from') {
+        from = at;
+        break;
+      }
       at += w.length;
     }
+    if (from < 0) return null;
+    // (the left side's top-level commas, outside quotes and brackets: the k-th head's span is between the k-th two)
+    const bounds = [0];
+    let depth = 0;
+    let quoted = false;
+    for (let j = 0; j < from; j++) {
+      const c = code[j]!;
+      if (c === '"') quoted = !quoted;
+      else if (!quoted && '([{'.includes(c)) depth++;
+      else if (!quoted && ')]}'.includes(c)) depth--;
+      else if (c === ',' && !quoted && depth === 0) bounds.push(j + 1);
+    }
+    bounds.push(from + 1);
+    const k = form.names.indexOf(`&${name}`);
+    if (bounds.length !== form.names.length + 1) return null;
+    return { line: i, start: bounds[k]!, end: bounds[k + 1]! - 1 };
   }
   return null;
 }
@@ -82,8 +103,10 @@ function editDecl(source: string, name: string, f: (code: string, head: RegExp) 
     if (copy) {
       const cr = lines[copy.line]!.endsWith('\r') ? '\r' : '';
       const line = cr ? lines[copy.line]!.slice(0, -1) : lines[copy.line]!;
-      const before = line.slice(0, copy.from).replace(/\s+$/, '');
-      lines[copy.line] = `${f(before, headOf(name))} ${line.slice(copy.from)}${cr}`;
+      const lead = /^\s*/.exec(line.slice(copy.start))![0];
+      const span = line.slice(copy.start + lead.length, copy.end).replace(/\s+$/, '');
+      const rest = line.slice(copy.end);
+      lines[copy.line] = `${line.slice(0, copy.start)}${lead}${f(span, headOf(name))}${rest.startsWith(',') ? '' : ' '}${rest}${cr}`;
       return lines.join('\n');
     }
   }
@@ -229,19 +252,15 @@ export function setShift(source: string, name: string, shift: number): string {
 export const setOff = (source: string, name: string, off: boolean) => setFlag(source, name, 'off', off);
 
 /**
- * Why `setOff` can't switch &name off or on, or null where it can (#686): a head among several that one `from` line takes
- * (`off` before `from` is one head's, #684), or a collection's cell, has no line of its own to carry it until `takeIn`
- * writes one. A frontend asks before it toggles, so a toggle that can't is said, not silently dropped.
+ * Why `setOff` can't switch &name off or on, or null where it can (#686): a collection's cell has no line of its own to
+ * carry it until `takeIn` writes one. A template's head, alone on its line or among several, carries it after its name
+ * (#684: `&drums, &drumsOut off from …`). A frontend asks before it toggles, so a toggle that can't is said, not silently dropped.
  */
 export function offProblem(source: string, name: string): string | null {
   if (setOff(source, name, true) !== source || setOff(source, name, false) !== source) return null;
   for (const raw of source.split('\n')) {
     const form = readFrom(splitComment(raw)[0]);
     if (form?.kind !== 'use' || !(form.names?.includes(`&${name}`) ?? true)) continue;
-    if (form.names && form.names.length > 1)
-      return spoken(
-        `&${name} is one of ${form.names.join(', ')}, which one line takes from ${form.id}: off before from would be every head's, so take &${name} in first (its own line) and switch that off`,
-      );
     return spoken(`&${name} is ${form.id}'s cell, given by a from line: take it in first (its own line) and switch that off`);
   }
   return spoken(`&${name} is no cell of this piece's to switch off`);
