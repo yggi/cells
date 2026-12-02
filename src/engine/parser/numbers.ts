@@ -210,6 +210,14 @@ export const NUMBER_PLACES = {
     cell: '`&k`, a cell that is one number, filled as the piece is built (decisions 093, 101)',
     example: '&hits euclid(free(3, 0..8), 8) step=8',
   }),
+  noiseStep: place({
+    form: 'brown(n, step) (its step)',
+    name: 'step',
+    min: 0,
+    max: 1,
+    cell: '`&s`, a cell that is one number, filled as the piece is built (decisions 101, 109)',
+    example: '&walk step=1m/8 seed=3 brown(64, free(.06, .01..0.3), 0..1)',
+  }),
   evenArg: place({
     form: 'even(k, n, phase) (an argument)',
     name: 'arg',
