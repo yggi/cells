@@ -48,7 +48,7 @@ export const unitsOf = (decls: ReadonlyMap<string, CellDecl>, d: CellDecl): Unit
     }));
   if (b.kind === 'scan') return scanOf(b.steps).positions.map(note);
   if (b.kind === 'wave') return waveValues(b.shape, b.n, b.range).map(note);
-  if (b.kind === 'noise') return noiseValues(b.color, b.n, d.seed ?? 0, b.step, b.range).map(note);
+  if (b.kind === 'noise') return noiseValues(b.color, b.n, d.seed ?? 0, b.step, b.range, b.from).map(note);
   // blank: the identity of the table below — entry i is index i
   return Array.from({ length: lengthOf(decls, o) }, (_, i) => note(i));
 };

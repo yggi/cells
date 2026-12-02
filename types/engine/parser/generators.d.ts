@@ -67,7 +67,7 @@ export declare const NOISE_MAX = 50000;
  *   would land taken out, so the lap's end meets its start), then folded back at 0 and 1.
  * The draws are the seed's and the colour's alone (`white|3`), so a white and a brown on one seed don't draw alike.
  */
-export declare function noiseValues(color: NoiseColor, n: number, seed: number, step?: number, range?: readonly [number, number]): number[];
+export declare function noiseValues(color: NoiseColor, n: number, seed: number, step?: number, range?: readonly [number, number], from?: number): number[];
 /** The start of the name of the key a `scale(…)` declares (`key:λ3_8`): a cell whose `over=` names one reads its own scale(…). */
 export declare const SCALE_KEY = "key:\u03BB";
 /**

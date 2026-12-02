@@ -71,6 +71,7 @@ export declare const NUMBER_PLACES: {
     readonly geo: NumberPlace;
     readonly args: NumberPlace;
     readonly noiseStep: NumberPlace;
+    readonly noiseFrom: NumberPlace;
     readonly evenArg: NumberPlace;
     readonly fifths: NumberPlace;
     readonly meter: NumberPlace;
