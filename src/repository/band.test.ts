@@ -146,6 +146,11 @@ describe('the default band (#391)', () => {
     expect(sent(score('&(map=style sync=.5 harm=.5 bite=.5 mood=.5)', four))).toEqual(sent(score('&(map=style sync=.5 harm=.5 bite=.5 mood=.5)', four, ['&leadline step=1m ~'])));
   });
 
+  it('passes each part a score defines, whether it writes the line or takes it from the library by a from line (#964)', () => {
+    const text = ['&bar meter("4/4") step=120bpm', '&bassline from octave_bass', '&clickline=count from click &bar', '&leadline step=4n 0'].join('\n');
+    expect(bandLine(text)).toBe('* from band(bassline=&bassline, leadline=&leadline, clickline=&clickline)');
+  });
+
   it('plays a score that passes no style at the centre of style space: its &style a parameter, its default the centre (#560)', () => {
     const lines = score('&(map=style sync=.5 harm=.5 bite=.5 mood=.5)').split('\n');
     const text = [
@@ -283,5 +288,62 @@ describe('an instrument reaches as far as a fragment is found (#540)', () => {
     expect(instrumentsAt({ sync: 0.45, harm: 0.05, bite: 0.85, mood: 0.35 }, tb303).bass?.id).toBe('tb303');
     // (at Spooky's point the 303, Acid's, is the only bass in the list, and far: before #540 it was played there)
     expect(instrumentsAt(SPOOKY, tb303)).toEqual({});
+  });
+});
+
+describe('the click, a member of the band outside its table (decision 110, #964)', () => {
+  const CENTRE_STYLE = '&(map=style sync=.5 harm=.5 bite=.5 mood=.5)';
+  /** The click's notes a score sends: `note velocity at` on channel 16, in order. */
+  const clicked = (text: string) =>
+    sent(text)
+      .filter((n) => n.startsWith('16 '))
+      .map((n) => n.split(' ').slice(1, 4).map(Number))
+      .sort((a, b) => a[2]! - b[2]!);
+
+  it('rests where the score passes no click line, as every part does: nothing on channel 16, every other part as it was', () => {
+    expect(clicked(score(CENTRE_STYLE))).toEqual([]);
+    expect(band.split('\n').filter((l) => /^&click(line|Level) /.test(l))).toEqual(['&clickLevel map=amp .8', '&clickline step=1m ~']);
+  });
+
+  it('plays the count a score passes as its click line on channel 16, one a beat, the downbeat the strongest', () => {
+    const text = score(CENTRE_STYLE, undefined, ['&clickline=count from click &bar']);
+    expect(compileSource(text, undefined, { resolve: resolveSeed }).diagnostics).toEqual([]);
+    expect(text.split('\n').at(-1)).toMatch(/clickline=&clickline/);
+    const clicks = clicked(text);
+    // (4/4 at 120 bpm: a beat each half second, the meter's accents .9 .3 .6 .3 at the band's level .8)
+    expect(clicks.map((c) => c[2])).toEqual([0, 0.5, 1, 1.5]);
+    expect(new Set(clicks.map((c) => c[0])).size).toBe(1);
+    expect(Math.max(...clicks.map((c) => c[1]!))).toBe(clicks[0]![1]);
+    // (and every other part sends what it sent without the click)
+    expect(sent(text).filter((n) => !n.startsWith('16 '))).toEqual(sent(score(CENTRE_STYLE)));
+  });
+
+  it('takes the score’s click level where it writes one, and its own .8 where it doesn’t, as every level', () => {
+    const at = (more: readonly string[]) => clicked(score(CENTRE_STYLE, undefined, ['&clickline=count from click &bar', ...more]))[0]![1]!;
+    expect(at(['&clickLevel map=amp .4'])).toBeLessThan(at([]));
+    expect(clicked(score(CENTRE_STYLE, undefined, ['&clickline=count from click &bar', '&clickLevel map=amp 0']))).toEqual([]);
+  });
+
+  it('plays every count as its click line, in every meter cells names: a click each beat on one note, the downbeat the strongest (finite: 4 counts × 13 meters)', () => {
+    const METERS = ['2/4', '3/4', '4/4', '5/4', '6/8', '9/8', '12/8', '3/8', '2/2', '3/2', '5/8', '7/8', '10/8'];
+    for (const count of ['click', 'stick_count', 'hat_count', 'clave_count'])
+      for (const meter of METERS) {
+        const text = score(CENTRE_STYLE, undefined, [`&clickline=count from ${count} &bar`]).replace('&bar meter("4/4") step=120bpm', `&bar meter("${meter}") step=120bpm`);
+        const clicks = clicked(text);
+        expect(clicks.length, `${count} ${meter}`).toBeGreaterThan(0);
+        expect(new Set(clicks.map((c) => c[0])).size, `${count} ${meter}`).toBe(1);
+        expect(clicks[0]![2], `${count} ${meter}`).toBe(0);
+        expect(Math.max(...clicks.map((c) => c[1]!)), `${count} ${meter}`).toBe(clicks[0]![1]);
+      }
+  });
+
+  it('plays through a form that rests every performer: it is placed by its own line, not by the band’s table', () => {
+    const text = score(CENTRE_STYLE, undefined, ['&clickline=count from click &bar', '&form over=&band step=1m ~']);
+    expect(compileSource(text, undefined, { resolve: resolveSeed }).diagnostics).toEqual([]);
+    expect(bodyOf(band).split('\n')[0]).toBe('&band &drums &bass &pad &stab &lead');
+    expect(clicked(text)).toHaveLength(4);
+    // (it fires: the form rests every performer, so nothing but the click is sent)
+    expect(sent(text).filter((n) => !n.startsWith('16 '))).toEqual([]);
+    expect(sent(score(CENTRE_STYLE)).length).toBeGreaterThan(0);
   });
 });

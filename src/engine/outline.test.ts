@@ -53,7 +53,8 @@ describe('outlineOf', () => {
     ]);
     expect(part('4')).toMatchObject({ heads: ['&bassline'], args: { harm: '&harm' }, within: null, reads: ['1', '3'] });
     expect(part('8/4')).toMatchObject({ heads: ['&bassOut', '&bass'], within: '8' });
-    expect(part('8').heads).toEqual(['&band', '&sound', '&midi']);
+    // (the click's gate a head of the band beside its cards, outside its table of performers: decision 110)
+    expect(part('8').heads).toEqual(['&band', '&clickOut', '&sound', '&midi']);
     expect(part('5')).toMatchObject({ heads: ['&leadline'], id: null });
   });
 
