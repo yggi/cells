@@ -22,7 +22,7 @@
 import type { FragmentFile, Meta } from './files';
 import { declarations } from './fit';
 import { byId, fragmentProblems, pointDistance, pointsOf, type LearnedLayer, type Repository, type StylePoint, type UsedPair, type WeightedPoint } from './fragments';
-import { identityOf, signatureOf } from '../engine/use';
+import { identityOf, signatureOf, type Identity } from '../engine/use';
 import { readFrom } from '../engine/parser/use';
 import { counts } from '../engine/core/desugar';
 import { splitComment } from '../engine/edit';
@@ -146,10 +146,31 @@ function canonicalOf(text: string): string {
  * read its parameters by their names (a groove's `&bd`, decision 075, #637). What a host's text of the same lines is.
  */
 const linesAlone = (text: string): string =>
-  answered(text)
-    .split('\n')
-    .filter((l) => readFrom(splitComment(l)[0].trim()) === undefined)
-    .join('\n');
+  kept(alone, text, () =>
+    answered(text)
+      .split('\n')
+      .filter((l) => readFrom(splitComment(l)[0].trim()) === undefined)
+      .join('\n'),
+  );
+
+/**
+ * A value of a text, kept: filing compares a text with every fragment of the library (`sameText`), and the library's
+ * texts don't change between filings, so each one's lines alone and its identity are read once (#842; #867 kept
+ * `canonicalText` so, until decision 106 read identities instead). Bounded: a library's worth of texts, then started afresh.
+ */
+function kept<T>(cache: Map<string, T>, text: string, read: () => T): T {
+  const held = cache.get(text);
+  if (held !== undefined) return held;
+  const value = read();
+  if (cache.size >= KEPT) cache.clear();
+  cache.set(text, value);
+  return value;
+}
+const KEPT = 4096;
+const alone = new Map<string, string>();
+const identities = new Map<string, Identity>();
+/** A text's identity with its names free (`identityOf`, decision 106), kept per text. */
+const freeIdentity = (text: string): Identity => kept(identities, text, () => identityOf(text, 'free'));
 
 /**
  * Whether text `a` is text `b` after renaming: then its own names to `b`'s, those that differ (`&bd` → `&kick`); else
@@ -158,8 +179,8 @@ const linesAlone = (text: string): string =>
  */
 export function sameText(a: string, b: string): ReadonlyMap<string, string> | null {
   if (!signatureOf(a) && signatureOf(b)) return sameText(a, linesAlone(b));
-  const x = identityOf(a, 'free');
-  const y = identityOf(b, 'free');
+  const x = freeIdentity(a);
+  const y = freeIdentity(b);
   if (x.hash !== y.hash) return null;
   // (the cells paired by their identities, in the order each text declares them; those alike are one whichever is which)
   const left = new Map<string, string[]>();

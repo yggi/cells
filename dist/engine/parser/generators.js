@@ -1,3 +1,4 @@
+import { seeded, seedOf } from "../seeded.js";
 import { noteName, noteValue } from "../meter.js";
 import { syntax } from "./syntax.js";
 import { parseFree } from "./free.js";
@@ -443,6 +444,80 @@ export function waveValues(shape, n, range) {
     const laid = (x) => (range ? range[0] + ((range[1] - range[0]) * (1 + x)) / 2 : x);
     return Array.from({ length: n }, (_, i) => +laid(at(i / n)).toFixed(6) + 0);
 }
+export const NOISE_MAX = 65536;
+const parseNoise = (color) => (s, start) => {
+    const args = color === 'brown' ? 'n, step' : 'n';
+    const form = `${color}(${args}) or ${color}(${args}, lo..hi)`;
+    s.i++;
+    s.skipSpace();
+    const n = s.int(`the values of ${color}(…)`, NUMBER_PLACES.args, color);
+    s.skipSpace();
+    const num = /-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)/y;
+    let step;
+    if (color === 'brown') {
+        if (s.peek() !== ',')
+            s.fail(`${form}: a walk's step after its values, a share of its range, as in brown(${n}, .06)`, start, s.i - start);
+        s.i++;
+        s.skipSpace();
+        const st = s.match(num);
+        if (st === null)
+            s.fail(`${form}: a walk's step after its values, a share of its range, as in brown(${n}, .06)`, start, s.i - start);
+        step = parseFloat(st);
+        s.skipSpace();
+    }
+    let range;
+    if (s.peek() === ',') {
+        s.i++;
+        s.skipSpace();
+        const lo = s.match(num);
+        if (lo === null || !s.text.startsWith('..', s.i))
+            s.fail(`${form}: a range after the ${args}, as in ${color}(${color === 'brown' ? `${n}, ${step}` : n}, 0..1)`, start, s.i - start);
+        s.i += 2;
+        const hi = s.match(num);
+        if (hi === null)
+            s.fail(`${form}: a range after the ${args}, as in ${color}(${color === 'brown' ? `${n}, ${step}` : n}, 0..1)`, start, s.i - start);
+        range = [parseFloat(lo), parseFloat(hi)];
+        s.skipSpace();
+    }
+    s.expect(')', `')' to close ${color}(…)`);
+    const span = s.span(start);
+    if (!s.atBoundary())
+        s.fail(`Unexpected '${s.peek()}'`);
+    if (n < 2 || n > NOISE_MAX)
+        s.fail(`${form}: n values, 2 to ${NOISE_MAX.toLocaleString('en')}`, start, span.len);
+    if (step !== undefined && !(step > 0 && step <= 1))
+        s.fail(`${form}: a step is a share of the range, more than 0 and at most 1 (brown(${n}, .06))`, start, span.len);
+    return { kind: 'noise', color, n, ...(step !== undefined ? { step } : {}), ...(range ? { range } : {}), span };
+};
+export function noiseValues(color, n, seed, step = 0.06, range) {
+    const draw = seeded(seedOf(`${color}|${seed}`));
+    let unit;
+    if (color === 'white')
+        unit = Array.from({ length: n }, () => draw());
+    else if (color === 'pink') {
+        const rows = Math.max(1, Math.ceil(Math.log2(n)));
+        const held = Array.from({ length: rows }, () => draw());
+        unit = Array.from({ length: n }, (_, i) => {
+            for (let j = 0; j < rows; j++)
+                if (i > 0 && i % 2 ** j === 0)
+                    held[j] = draw();
+            return held.reduce((a, b) => a + b, 0) / rows;
+        });
+    }
+    else {
+        const walk = [0.5];
+        for (let i = 1; i <= n; i++)
+            walk.push(walk[i - 1] + (2 * draw() - 1) * step);
+        const drift = walk[n] - walk[0];
+        const fold = (x) => {
+            const m = ((x % 2) + 2) % 2;
+            return m <= 1 ? m : 2 - m;
+        };
+        unit = Array.from({ length: n }, (_, i) => fold(walk[i] - (drift * i) / n));
+    }
+    const [lo, hi] = range ?? [-1, 1];
+    return unit.map((x) => +(lo + (hi - lo) * x).toFixed(6) + 0);
+}
 const TONICS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 export const SCALE_KEY = 'key:λ';
 export function parseScale(s, start) {
@@ -563,6 +638,7 @@ export function parseFifths(s, start) {
     return { braid: { kind: 'list', tokens, span }, shift };
 }
 const WAVE_SYNTAX = syntax('generator', 'sin(n) · saw(n) · tri(n) · square(n) · sin(n, lo..hi)', "One cycle of a waveform in n steps, from −1 to 1, as Strudel's bipolar signals (sine2, saw2, tri2, square2) at each step: a sine from 0, a saw rising from −1, a triangle rising from −1 to 1 at the half and falling back, a square −1 then 1. A waveform, or a slow swell. A range after the steps lays the wave within it, `sin(12, 0..1)` (Strudel's `sine.range(0, 1)`): a share a factor reads, as a wave below 0 is cut off at 0.", ['&sine loop=220 sin(12)', '&ramp loop=220 saw(8)', '&swell map=lin loop=.25 tri(4)', '&pulse loop=110 square(2)', '&lfo map=lin loop=.5 sin(12, 0..1)'], 'braid.md');
+const NOISE_SYNTAX = syntax('generator', 'white(n) · pink(n) · brown(n, step) · brown(n, step, lo..hi)', "n values of a noise, drawn from the cell's seed= (0 where it writes none), from −1 to 1 or laid within a range after the arguments, as a wave is: white(n) each value its own draw; pink(n) the mean of draws held for runs of 1, 2, 4 … values (Voss and McCartney), so slow and fast move alike; brown(n, step) a walk from the middle by uniform steps of ±step, a share of its range, folded back at its ends and bridged so the lap's end meets its start (decision 109). The control-rate twins of s=white, s=pink, s=brown: a drift, a wander, a radio's walk.", ['&jitter map=lin step=16n seed=1 white(16, 0..1)', '&drift map=lin step=1m seed=2 pink(64, 0..1)', '&station map=lin step=1m seed=3 brown(4096, .06, 0..1)'], 'braid.md');
 export const GENERATORS = {
     scan: {
         parse: parseScan,
@@ -580,6 +656,9 @@ export const GENERATORS = {
     saw: { parse: parseWave('saw'), syntax: WAVE_SYNTAX },
     tri: { parse: parseWave('tri'), syntax: WAVE_SYNTAX },
     square: { parse: parseWave('square'), syntax: WAVE_SYNTAX },
+    white: { parse: parseNoise('white'), syntax: NOISE_SYNTAX },
+    pink: { parse: parseNoise('pink'), syntax: NOISE_SYNTAX },
+    brown: { parse: parseNoise('brown'), syntax: NOISE_SYNTAX },
     scale: {
         parse: (s, start) => s.fail('scale(…) is read by its cell', start, 5),
         syntax: syntax('generator', 'scale(name) · scale(name, tonic) · scale("tonic:name")', `A scale by name over the 12, turned to its tonic (a note name, a number, a cell holding one, or free(…); C if left out): the scan of its steps over a key of its own. Its name may be a cell holding a diatonic mode (&mode dorian, its phase from the darkest: locrian 0 … lydian 6), or a table: even(k, n, phase) or scan(…), its arguments numbers or cells that are one (decision 093), so any necklace is a key and the names its sugar (scale(dorian) is scale(even(7, 12, 3))). Its shift= walks its modes; the tonic transposes. The names: ${Object.keys(SCALES).join(' ')}. Strudel's spelling reads the same: scale("D:minor"), its words after colons (scale("F#:harmonic:minor")), with every scale tonal knows (${Object.keys(TONAL_SCALES).length} names: whole:tone, diminished, bebop:major, chromatic …); the octave is the voice's, not the scale's.`, [

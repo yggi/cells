@@ -29,6 +29,7 @@ export const ORDER = [
     'stereo',
     'waveforms',
     'moving',
+    'noises',
     'style',
     'grids',
     'metronome',

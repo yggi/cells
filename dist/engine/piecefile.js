@@ -87,7 +87,7 @@ export function withLockfile(file, takes) {
 }
 export const textLockfile = (text, resolve) => lockedOf(expansion(text, { resolve }).takes, []);
 export function lockChanges(text, locked, resolve) {
-    const named = new Map(expansion(text, { resolve }).takes.flatMap((u) => [[u.part ? `${u.id}/${u.part}` : u.id, u.hash]]));
+    const named = new Map(expansion(text, { resolve, locked }).takes.flatMap((u) => [[u.part ? `${u.id}/${u.part}` : u.id, u.hash]]));
     return locked.flatMap(({ id, hash }) => {
         if (!named.has(id))
             return [];

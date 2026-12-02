@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { compileSource } from './compile';
+import { parse } from './parser';
+import { NOISE_MAX, noiseValues } from './parser/generators';
+import { unitsOf } from './compiler/tables';
+import { soundsIdentical } from './sameness';
+import { structureOf } from './measure';
+
+/** Lag-1 autocorrelation: about 0 for white, near 1 for a walk. */
+const lag1 = (v: readonly number[]) => {
+  const m = v.reduce((a, b) => a + b, 0) / v.length;
+  let num = 0;
+  let den = 0;
+  v.forEach((x, i) => {
+    den += (x - m) ** 2;
+    if (i) num += (x - m) * (v[i - 1]! - m);
+  });
+  return num / den;
+};
+
+describe('a noise is a table (decision 109)', () => {
+  it('the same seed and colour draw the same values; another seed or colour, others', () => {
+    expect(noiseValues('white', 64, 3)).toEqual(noiseValues('white', 64, 3));
+    expect(noiseValues('white', 64, 3)).not.toEqual(noiseValues('white', 64, 4));
+    expect(noiseValues('white', 64, 3)).not.toEqual(noiseValues('brown', 64, 3));
+  });
+  it('−1 … 1, or laid within its range', () => {
+    for (const c of ['white', 'pink', 'brown'] as const) {
+      const v = noiseValues(c, 4096, 7);
+      expect(Math.min(...v)).toBeGreaterThanOrEqual(-1);
+      expect(Math.max(...v)).toBeLessThanOrEqual(1);
+      const laid = noiseValues(c, 4096, 7, 0.06, [200, 300]);
+      expect(Math.min(...laid)).toBeGreaterThanOrEqual(200);
+      expect(Math.max(...laid)).toBeLessThanOrEqual(300);
+    }
+  });
+  it('white has no memory, pink some, brown much', () => {
+    expect(Math.abs(lag1(noiseValues('white', 4096, 3)))).toBeLessThan(0.05);
+    expect(lag1(noiseValues('pink', 4096, 3))).toBeGreaterThan(0.5);
+    expect(lag1(noiseValues('brown', 4096, 3))).toBeGreaterThan(0.95);
+  });
+  it('brown starts in the middle, moves at most a step and the drift over n, and its lap ends within two steps of its start', () => {
+    for (let seed = 0; seed < 200; seed++) {
+      const v = noiseValues('brown', 586, seed, 0.06, [0, 1]);
+      expect(v[0]).toBe(0.5);
+      for (let i = 1; i < v.length; i++) expect(Math.abs(v[i]! - v[i - 1]!)).toBeLessThanOrEqual(2 * 0.06 + 1e-6);
+      expect(Math.abs(v.at(-1)! - v[0]!)).toBeLessThanOrEqual(2 * 0.06 + 1e-6);
+    }
+  });
+  it('a cell plays its values, drawn from its seed= (0 where it writes none)', () => {
+    const values = (text: string) => {
+      const decls = new Map(parse(text).cells.map((d) => [d.name, d]));
+      return unitsOf(decls, decls.get('n')!).map((u) => (u.atom.kind === 'note' ? u.atom.value : null));
+    };
+    expect(values('&n seed=3 brown(16, .1, 0..1)')).toEqual(noiseValues('brown', 16, 3, 0.1, [0, 1]));
+    expect(values('&n pink(16)')).toEqual(noiseValues('pink', 16, 0));
+  });
+  it('S1 holds between a walk and its table written out (n = 586), and the walk is one leaf', () => {
+    const piece = (braid: string) =>
+      `&bar meter("4/4") step=120bpm\n&s map=lin step=16n seed=5 ${braid}\n&v s=saw loop=110 lpf=200..3000 * &s\n&t step=1m 0\n&out map=sample [&t * &v]`;
+    const written = noiseValues('brown', 586, 5, 0.06, [0, 1]).join(' ');
+    expect(soundsIdentical(piece('brown(586, .06, 0..1)'), piece(written))).toBe(true);
+    const leaves = (text: string) => structureOf(text).leaves;
+    expect(leaves(piece(written)) - leaves(piece('brown(586, .06, 0..1)'))).toBe(585);
+  });
+  it('says what it needs', () => {
+    const msg = (s: string) =>
+      compileSource(s)
+        .diagnostics.map((d) => d.message)
+        .join(' | ');
+    expect(msg('&a white(1)')).toContain(`n values, 2 to ${NOISE_MAX.toLocaleString('en')}`);
+    expect(msg('&a brown(8)')).toContain("a walk's step after its values");
+    expect(msg('&a brown(8, 2)')).toContain('a step is a share of the range');
+    expect(msg('&a pink(8, 0..)')).toContain('a range after the n');
+  });
+});

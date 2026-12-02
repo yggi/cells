@@ -474,4 +474,12 @@ describe('the lockfile of a plain text (#714)', () => {
     const lost: Resolve = (id) => (id === 'gm_kit' ? null : resolveSeed(id));
     expect(lockChanges(text, locked, lost)).toEqual([{ id: 'gm_kit', was: kit.hash, now: null }]);
   });
+
+  it('names no change for a hash recorded at an earlier rung that still checks (#965, decision 106)', () => {
+    // (diatonic's lock as v0.30.0 wrote it, an e2:)
+    expect(lockChanges('&key from diatonic(mode=ionian) C', [{ id: 'diatonic', hash: 'e2:308a28028d1fba38' }], resolveSeed)).toEqual([]);
+    expect(lockChanges('&key from diatonic(mode=ionian) C', [{ id: 'diatonic', hash: 'e2:0000000000000000' }], resolveSeed)).toEqual([
+      { id: 'diatonic', was: 'e2:0000000000000000', now: textLockfile('&key from diatonic(mode=ionian) C', resolveSeed)[0]!.hash },
+    ]);
+  });
 });

@@ -31,7 +31,7 @@ export {
   usersOf,
 } from './engine/edit';
 export { freeIndex, freeList, withHeld } from './engine/held';
-export { recordTarget, tableReader, type RecordTarget, type Take as Recording, type Written } from './engine/capture';
+export { recordTarget, tableReader, type RecordTarget, Take as Recording, type Written } from './engine/capture';
 export { jacksOf, MOVING, patch, PatchError, unpatch, type Jack } from './engine/patch';
 export {
   anchorsOf,

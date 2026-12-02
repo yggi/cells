@@ -24,6 +24,7 @@
   "mirrors": {"kept":true,"score":214,"back":1,"of":3},
   "variations": {"kept":true,"score":241,"back":6,"of":6},
   "chance": {"kept":true,"score":188,"back":0,"of":2},
+  "noises": {"kept":true,"score":108,"back":1,"of":1},
   "fifths": {"kept":true,"score":326,"back":1,"of":1},
   "cycle": {"kept":true,"score":172,"back":0,"of":0},
   "circle": {"kept":true,"score":455,"back":0,"of":1},
