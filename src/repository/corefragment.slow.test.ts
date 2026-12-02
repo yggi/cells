@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { coreFragment } from './corefragment';
 import { LIBRARY, resolveSeed } from './library';
-import { FAMILIES } from '../engine/core';
+import { FAMILIES, toCore } from '../engine/core';
 import { EXAMPLES } from '../engine/examples';
 import { soundsIdentical } from '../engine/sameness';
-import { signatureOf } from '../engine/use';
+import { identityOf, signatureOf } from '../engine/use';
 
 // #590's bounds over the seed: every fragment with a signature cored up to it, its signature line unchanged, its own
 // core; and every example that uses one, the cored fragments in their places, plays the same.
@@ -28,5 +28,20 @@ describe('every example, the cored fragments in their places, plays the same (#5
   const using = Object.entries(EXAMPLES).filter(([, p]) => [...p.source.matchAll(/\bfrom ([a-z_0-9]+)/g)].some((m) => cored.has(m[1]!)));
   it.each(using)('%s', (_, p) => {
     expect(soundsIdentical(written(p.source, O), written(p.source, { ...O, resolve }), undefined, O)).toBe(true);
+  });
+});
+
+// law L22
+// Coring commutes with composition (#632 rung 5, the start of a renormalization): a piece whose fragments are cored
+// first, written in and cored, is the piece written in and cored, cell for cell: one core, up to its names and the
+// order of its lines (decision 106's identity, L19). #590's test above says it plays the same; this, that it is the same.
+describe('coring commutes with composition: the fragments cored first, the piece cored, one core (L22)', () => {
+  const resolve = (id: string) => cored.get(id)?.source ?? resolveSeed(id);
+  const using = Object.entries(EXAMPLES).filter(([, p]) => [...p.source.matchAll(/\bfrom ([a-z_0-9]+)/g)].some((m) => cored.has(m[1]!)));
+  const cells = (text: string) => identityOf(text, 'free').hash;
+  it.each(using)('%s', (_, p) => {
+    const whole = toCore(written(p.source, O), O).source;
+    const parts = toCore(written(p.source, { ...O, resolve }), O).source;
+    expect(cells(parts)).toBe(cells(whole));
   });
 });
