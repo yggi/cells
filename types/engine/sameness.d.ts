@@ -10,7 +10,9 @@
  *  - S2 `playsSameNotes`: every event's voice (as S1 reads it), onset, length and pitch alike to the ear, gains and the rest free.
  *  - S3 `sameNotes`: the named cells' flattened steps alike.
  *  - `residual`: where S2 fails, the notes each text plays that the other doesn't (#967), read by the same matcher, so
- *    `playsSameNotes(a, b)` is `residual(a, b)` empty.
+ *    `playsSameNotes(a, b)` is `residual(a, b)` empty (law L22).
+ *  - `soundResidual` and `stepsResidual` do the same for S1 and S3 (#985): each rung's remainder, empty exactly where the
+ *    rung holds (laws L25, L26).
  */
 import { compileSource } from './compile';
 import { type CompileOptions } from './program';
@@ -78,5 +80,39 @@ export interface ResidualNote {
 export declare function residual(heard: string, model: string, until?: number, options?: CompileOptions): {
     readonly missing: ResidualNote[];
     readonly extra: ResidualNote[];
+};
+/** An event of S1's residual: a note of the residual, and what else S1 hears of it: its level per channel, and its bends, levels, moving parameters and envelope. */
+export interface ResidualEvent extends ResidualNote {
+    readonly gains: readonly [number, number];
+    readonly rest: unknown;
+}
+/**
+ * S1's remainder (#985): `missing`, the events `heard` plays that `model` doesn't, and `extra`, those `model` plays that
+ * `heard` doesn't, each in time order. Each event is read as S1 reads it (voice by its sound, onset, length, pitch, levels
+ * per channel within decision 070's thresholds, bends, volumes, moving parameters, envelope; a noise by its colour and
+ * level; events alike but for their channels summed, the silent left out) and matched by S1's own matcher. So it is empty
+ * exactly where `soundsIdentical` holds (law L25): a note heard otherwise is one missing and one extra. Over the whole
+ * piece (`wholeWindow`), or to `until` seconds; `from` lines read through `options`. Throws where either text doesn't
+ * compile.
+ */
+export declare function soundResidual(heard: string, model: string, until?: number, options?: CompileOptions): {
+    readonly missing: ResidualEvent[];
+    readonly extra: ResidualEvent[];
+};
+/** A step of S3's residual: the cell it is in, and the step as S3 reads it (`place:length:value:table`). */
+export interface ResidualStep {
+    readonly cell: string;
+    readonly step: string;
+}
+/**
+ * S3's remainder (#985): for each named cell, the steps `heard` writes that `model` doesn't (`missing`) and those `model`
+ * writes that `heard` doesn't (`extra`). A step is read as S3 reads it (its place, its length, its value moved, the table
+ * it reads), and the two lists are matched in order: each step of `heard` takes the next of `model` alike to it, so a step
+ * moved in the order counts, as S3 counts it. So it is empty exactly where `sameNotes` holds (law L26). A name a text
+ * doesn't define has no steps in it. `from` lines read through `options`. Throws where either text doesn't compile.
+ */
+export declare function stepsResidual(heard: string, model: string, names: readonly string[], options?: CompileOptions): {
+    readonly missing: ResidualStep[];
+    readonly extra: ResidualStep[];
 };
 export {};
