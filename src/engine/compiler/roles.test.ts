@@ -21,7 +21,7 @@ describe('the roles an attribute acts on, over every example (#782)', () => {
     }
     expect(Object.fromEntries([...count].sort())).toMatchInlineSnapshot(`
       {
-        "(none)": 955,
+        "(none)": 959,
         "card": 96,
         "card + clock": 1,
         "carrier + voice": 12,
@@ -30,7 +30,7 @@ describe('the roles an attribute acts on, over every example (#782)', () => {
         "clock + driven + motor": 3,
         "clock + law": 6,
         "clock + motor": 5,
-        "driven": 442,
+        "driven": 444,
         "driven + section": 70,
         "driven + selector": 14,
         "driven + tape": 6,
