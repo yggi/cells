@@ -5,7 +5,7 @@ lifted: yggi/cells examples/ghosts.md @ a8de625f
 ---
 
 ```cells
-* from style=&darkAmbient * .125
+&leadV from style=&darkAmbient * .125
 &leadV s=tri loop=C4 lpf=3000 room=.45 env=&(map=adsr .002 1.6 0 1.8) pitch=&(map=lin loop=.19 0 .05 0 -.05 0)
 ```
 

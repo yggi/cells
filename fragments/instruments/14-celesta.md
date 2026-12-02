@@ -5,7 +5,7 @@ lifted: yggi/cells examples/spooky.md @ 6d1bfa7
 ---
 
 ```cells
-* from style=(&spooky * .125 | &baroque * .125)
+&keysV from style=(&spooky * .125 | &baroque * .125)
 &keysV s=sine loop=C3 env=&(map=adsr .002 .7 0 .5)
 ```
 
