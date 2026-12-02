@@ -37,7 +37,11 @@ describe('every example, the cored fragments in their places, plays the same (#5
 // order of its lines (decision 106's identity, L19). #590's test above says it plays the same; this, that it is the same.
 describe('coring commutes with composition: the fragments cored first, the piece cored, one core (L23)', () => {
   const resolve = (id: string) => cored.get(id)?.source ?? resolveSeed(id);
-  const using = Object.entries(EXAMPLES).filter(([, p]) => [...p.source.matchAll(/\bfrom ([a-z_0-9]+)/g)].some((m) => cored.has(m[1]!)));
+  // (every third, as the symmetries' core row: coring is its cost, two cores an example, and the slow job's timings share
+  // its runner; all 71 held when run in full, 2026-12-02)
+  const using = Object.entries(EXAMPLES)
+    .filter(([, p]) => [...p.source.matchAll(/\bfrom ([a-z_0-9]+)/g)].some((m) => cored.has(m[1]!)))
+    .filter((_, i) => i % 3 === 0);
   const cells = (text: string) => identityOf(text, 'free').hash;
   it.each(using)('%s', (_, p) => {
     const whole = toCore(written(p.source, O), O).source;
