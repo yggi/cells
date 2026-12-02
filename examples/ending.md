@@ -27,9 +27,9 @@ The song and its ending are two sections of one plan (decision 016): `&parts` na
 &cadence, &finaleBass, &finalePad, &finaleLead from finale(half=&endHalf) &key
 &land step=&endHalf*8 &pulse ~!7 [&pulse, &snap] ~!23
 
-&bassV s=tri loop=D2 env=&(map=adsr .01 .3 .5 .2)
-&padV s=saw loop=D3 lpf=900 gain=.5 env=&(map=adsr .2 .4 .7 .8)
-&leadV s=square loop=D4 lpf=2000 env=&(map=adsr .01 .2 .6 .3)
+&bassV s=tri loop=C2 env=&(map=adsr .01 .3 .5 .2)
+&padV s=saw loop=C3 lpf=900 gain=.5 env=&(map=adsr .2 .4 .7 .8)
+&leadV s=square loop=C4 lpf=2000 env=&(map=adsr .01 .2 .6 .3)
 
 &out map=sample postgain=1.4 [&bassline * &bassV * .6, &finaleBass * &bassV * .6, &padline * &padV * .25, &finalePad * &padV * .25, &tune * &leadV * .3, &finaleLead * &leadV * .3, &beat * &playing * .5, &land * .5]
 ```

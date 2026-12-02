@@ -34,6 +34,8 @@ Each law below names its test, tagged in the test's file as `// law L<n>`, and w
 | L20 | **Every cell has one kind:** the first of the ordered rules that holds, the last holding for any cell; each rule's example is a cell of its kind (#782). | `src/engine/kinds.test.ts` | every example, every cell; each rule's example | quick | type theory: a tagged sum; a decision list | law |
 | L21 | **A cell's sort is its kind's:** what a cell is in a mix follows from what it is, but for a read head (its tape's), a fill (what its fragment's code writes), a card and a meter (#782). | `src/engine/kinds.test.ts` | every example, every cell; each rule's example | quick | type theory: a function between two classifications | law |
 | L22 | **The residual is S2's remainder:** two texts play the same notes (S2) exactly where the residual of one against the other is empty; it has no matcher of its own (#967). | `src/engine/sameness.test.ts` | every example against itself and against the next in the library | quick | multisets: the symmetric difference | law |
+| L23 | **Coring commutes with composition:** a piece whose fragments are cored first, written in and cored, is the piece written in and cored, cell for cell (decision 106's identity: names and the order of lines free). | `src/repository/corefragment.slow.test.ts` | every example that takes a fragment with a signature (every third; all 71 held, run in full once) | slow | renormalization: a coarse-graining's semigroup law | law |
+| L24 | **Inversion:** a text whose pitch terms are negated plays every frequency mirrored about its voice's own (f as v²/f), at the same times and lengths, where the action reaches its pitches. | `src/engine/inversion.slow.test.ts` | every example, but 18 out of reach | slow | music theory: the T/I group | law |
 
 L6 to L10 are checked over texts written for them, not every example; #632 widens each.
 
@@ -58,12 +60,25 @@ Five transformations are checked against each: compile (the events), writing in 
 - **Out of reach:** an action reaches the lines a text writes, so a `from` line whose fragment writes its own voice or clock, rather than taking one, is moved only once written in (11 examples for transposition, 27 for time scaling). The tools' rows act on the text written in, and L13 and L14 state those rows, not writing in.
 The core's test (L2, L3, L5) covers every `from` line written in too, so it checks L9 over every example as part of the core.
 
+### Inversion (L24)
+
+Inversion is transposition's other half of the T/I group (`src/engine/inversion.slow.test.ts`, #632). The action negates every pitch term a mix reads: `&tune * &lead` becomes `(0 - &tune) * &lead`, and `(&tune + &walk - 12)` becomes `(0 - &tune - &walk + 12)`. On the events, every frequency f becomes v²/f, mirrored about its voice's own frequency v, at the same times and lengths. A degree is negated after its scale reads it, so the inversion is chromatic. It holds over every example with its `from` lines written in, but 18 the action doesn't reach, each listed by name:
+
+- **A voice's own `pitch=`** (10): a vibrato or a drum's sweep is the sound's, kept as L14 keeps a length the sound holds.
+- **A tape's varispeed** (2): a motor's speed bends what the tape plays, and no pitch the text writes moves it.
+- **A gate's `play=` line** (2) and **a pitch line in a mix with no voice** (4): the action reaches only what a mix reads, and negated in a voiceless mix, a line is no longer a line.
+
+Whether the tools commute with inversion, as L13 states for transposition, is not checked yet.
+
+### Coring and composition (L23)
+
+A piece's fragments cored first (`coreFragment`, up to their signatures, #590), written in and cored, give the piece written in and cored, cell for cell. This holds over every example that takes a fragment with a signature. Cell for cell means decision 106's identity, the one a fragment's hash reads: names and the order of lines are free. Up to renaming alone, 9 of the 71 differ only in the order of their lines, which L19 says is no difference. It is the semigroup law of a coarse-graining: coring a part, then the whole, is coring the whole. #632's renormalization thread starts here.
+
 ## Conjectures
 
 A conjecture is a statement with no test yet. It leaves this list with a test that passes, as a law, or with a counterexample, as a finding.
-The renormalization thread (C6) is speculative and labelled so until something measures it.
+The renormalization thread is measured by L23 (coring commutes with composition) and C7 (the conversion is a projection, its fixed points the texts it writes).
 
 | Conjecture | Statement | Field | Where |
 |---|---|---|---|
-| C4 | **Inversion:** a text inverted about a pitch plays its notes inverted, where no line holds an absolute pitch (transposition, the other half of the T/I group, is L13). | music theory: the T/I group | #632 |
-| C6 | **Coring commutes with composition:** a piece cored with its fragments cored first is the piece cored (speculative: the start of a renormalization). | renormalization | #632 rung 5 |
+| C7 | **The conversion is a projection:** R(P) = Shorten(Fold(realize(P))), the piece saved as MIDI, opened and folded, run on its own output writes the same cells (decision 106's identity): R(R(P)) ≡ R(P). Its fixed points, R(P) ≡ P, are the texts R writes (#46's quine-form); R(P) ≡ P for every P is false, since texts that play alike (L2, L11) aren't alike as cells. Checked by `src/engine/fold/projection.slow.test.ts` over every example the fold ratchet folds: 78 of 94 hold, the 16 others listed with #980. | renormalization: a projection onto fixed points; PLT: a decompiler's round trip | #632, #980 |

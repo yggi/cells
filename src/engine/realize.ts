@@ -18,7 +18,7 @@ import { cellId } from './ids';
 import { refsOf, stepsPerSecond } from './readers';
 import { VOICE_PARAMS } from './attributes';
 import { drawSeedOf } from './drawkey';
-import { heldAt, levelSeries, modulation, paramAt, paramTracks, pitchOf, valueThen, type ParamTrack, type Series, type VoiceParam } from './series';
+import { chordSizeAt, heldAt, levelSeries, modulation, paramAt, paramTracks, pitchOf, valueThen, type ParamTrack, type Series, type VoiceParam } from './series';
 import { warpOf } from './physics';
 import { tapShare } from './meter';
 import { mod } from '../theory/modes';
@@ -912,7 +912,19 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     // a note at step s, held until step `upto` as written, sounding its share of those steps (legato=, #120: Strudel's
     // reading, the share taken before the swing), its end then placed by the time map as its onset is: past the bar line,
     // into the next note, wherever it reaches; only a selector's window (`bound`, a step) and the line's end cut it
-    const make = (s: number, e: StepEvent, upto: number, bound = Infinity): Played | null => {
+    // a chord held in a pitch sum voices the note once an entry, each held chord's entries crossed (#978); picks[k] is
+    // the entry of the k-th held term (none: the note as one)
+    const voicings = (s: number, e: StepEvent): (readonly number[] | undefined)[] => {
+      if (!t.mods.length) return [undefined];
+      const at = tm.q(s / t.rate, divisionOf(s, e.duration) / t.rate);
+      if (!Number.isFinite(at)) return [undefined];
+      const sizes = t.mods.map((m) => chordSizeAt(p, m, at));
+      if (sizes.every((n) => n <= 1)) return [undefined];
+      let picks: number[][] = [[]];
+      for (const n of sizes) picks = picks.flatMap((pk) => Array.from({ length: n }, (_, i) => [...pk, i]));
+      return picks;
+    };
+    const make = (s: number, e: StepEvent, upto: number, bound = Infinity, picks?: readonly number[]): Played | null => {
       // (a part of a step is a division of its length: a swing places it where a tap of that division plays)
       const grid = divisionOf(s, e.duration) / t.rate;
       const at = tm.q(s / t.rate, grid);
@@ -937,7 +949,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       // modulation: the sum at the start sets the pitch; later changes become bends
       const bends: { at: number; cents: number; ramp?: boolean }[] = [];
       if (t.mods.length) {
-        const series = t.mods.map((m) => modulation(p, m, at, at + dur));
+        const series = t.mods.map((m, k) => modulation(p, m, at, at + dur, picks?.[k]));
         const start = series.reduce((a, s) => a + s[0].semis, 0);
         semis += start;
         const times = [...new Set(series.flatMap((s) => s.slice(1).map((x) => x.at)))].sort((a, b) => a - b);
@@ -1050,6 +1062,15 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     // emit: a note, or (glide) the run it starts, up to `bound` (its window's end; `base` the window's first step)
     const emit = (s: number, e: StepEvent, upto: number, i = -1, lap = 0, base = 0, minLap = 0, bound = Infinity, notBefore = -Infinity) => {
       if (i >= 0 && tied(i, lap, minLap, base, notBefore)) return;
+      const voiced = voicings(s, e);
+      if (voiced.length > 1) {
+        // (a chord held under it: each entry its note, none tied into a run)
+        for (const picks of voiced) {
+          const one = make(s, e, upto, bound, picks);
+          if (one) out.push(one);
+        }
+        return;
+      }
       const first = make(s, e, upto, bound);
       if (!first) return;
       if (i < 0 || !tie || !single(i)) return void out.push(first);
@@ -1061,7 +1082,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
         const sj = base + jl * t.period + t.events[j].step;
         if (sj >= bound - EPS || !tied(j, jl, minLap, base, notBefore)) break;
         const r = thrown(result, t, t.events[j], jl);
-        const next = r && make(sj, r, sj + t.events[j].duration, bound);
+        const next = r && voicings(sj, r).length === 1 && make(sj, r, sj + t.events[j].duration, bound);
         if (!next) break;
         const cents = 1200 * Math.log2(next.freq / run.freq);
         // (from where it was, held to the next note, then a slide there, at most the note's length)

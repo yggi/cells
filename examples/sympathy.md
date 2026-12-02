@@ -18,7 +18,7 @@ description: A struck fork sets its twin singing, and a harp's strings answer a 
 
 &forkA body=fork loop=A4 ring=8 hard=.35 board=none couple=&forkB coupling=.08 0
 &forkB body=fork loop=A4 ring=8 hard=.35 board=none 0
-&flute s=tri loop=A4 env=&(map=adsr .05 .3 .6 .4)
+&flute s=tri loop=C4 env=&(map=adsr .05 .3 .6 .4)
 &played [&tune * &flute * .2]
 &strings body=wire loop=A2 ring=4 board=none excite=&played 0 7 12 19
 
