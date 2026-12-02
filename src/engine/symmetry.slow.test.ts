@@ -22,10 +22,12 @@ import { setTiming } from './edit';
 import { EXAMPLES } from './examples';
 import { normalise } from './normalise';
 import { parse } from './parser';
+import { isAttribute, leftOf, readFrom, topTokens } from './parser/use';
 import { codeShifts } from './program';
 import { eventsBetween, plan } from './realize';
 import { soundsIdentical } from './sameness';
 import { shortenAll } from './shorten';
+import { signatureOf } from './use';
 import { LIBRARY, resolveSeed } from '../repository/library';
 
 const O = { resolve: resolveSeed };
@@ -98,6 +100,68 @@ function timeScaled(text: string, r = R): string {
   );
 }
 
+const keyOf = (attribute: string) => attribute.slice(0, attribute.indexOf('='));
+/** A line with these attributes set, its own of the same keys dropped (as a use's head attributes set its head's, decision 065 §4). */
+const withAttributes = (line: string, attributes: readonly string[]) => {
+  const keys = new Set(attributes.map(keyOf));
+  const [name, ...rest] = topTokens(line).map((t) => t.text);
+  return [name!, ...rest.filter((t) => !(isAttribute(t) && keys.has(keyOf(t)))), ...attributes].join(' ');
+};
+/** The attributes `after` writes that `before` doesn't. */
+const added = (before: string, after: string) => {
+  const had = new Set(topTokens(before).map((t) => t.text));
+  return topTokens(after)
+    .map((t) => t.text)
+    .filter((t) => isAttribute(t) && !had.has(t));
+};
+const definedBy = (line: string) => /^&([A-Za-z_][A-Za-z0-9_]*)/.exec(line)?.[1];
+
+/**
+ * An action on a text's `from` lines (#988): it reaches what a use takes as its heads and its parameters, as it reaches
+ * the cells the text writes. The action acts on the fragment's own lines (each head as the use sets it before `from`),
+ * and what it changes the use writes: a head's attributes before `from`, a parameter's as a named argument
+ * (`osc(pitch=&(…))`). A collection takes neither (decision 065 §2), so what it writes is out of the action's reach.
+ */
+function onFrom(text: string, act: (text: string) => string): string {
+  return text
+    .split('\n')
+    .flatMap((line) => {
+      const form = readFrom(line.trim());
+      const fragment = form?.kind === 'use' && form.names ? resolveSeed(form.id) : null;
+      const signature = fragment && signatureOf(fragment);
+      if (form?.kind !== 'use' || !form.names || !fragment || !signature) return [line];
+      // (each head the line takes, and the fragment's name for it: a template's one head takes the line's name)
+      const one = signature.names.length === 1 && form.names.length === 1;
+      const heads = form.names.map((n, i) => ({ n, takes: form.takes![i]!, head: (one ? signature.names[0]! : form.takes![i]!).slice(1) }));
+      const own = form.head.filter(isAttribute);
+      const before = fragment.split('\n').map((l) => (own.length && one && definedBy(l) === heads[0]!.head ? withAttributes(l, own) : l));
+      const after = act(before.join('\n')).split('\n');
+      // (an action that writes a line of its own in the fragment, a voice's timing on a line of its own: not yet reached)
+      if (after.length !== before.length) return [line];
+      const changed = new Map(before.flatMap((l, i) => (definedBy(l) && l !== after[i] ? [[definedBy(l)!, added(l, after[i]!)] as const] : [])));
+      const args = (form.args ?? []).map((a) => `${a.name}=${a.value}`);
+      for (const p of signature.optional) {
+        const add = changed.get(p.slice(1));
+        if (add?.length && !form.args?.some((a) => a.name === p.slice(1))) args.push(`${p.slice(1)}=&(${add.join(' ')})`);
+      }
+      const id = /^[A-Za-z_][A-Za-z0-9_]*$/.test(form.id) ? form.id : `"${form.id}"`;
+      const tail = `from ${id}${args.length ? `(${args.join(', ')})` : ''}${form.main ? ` ${form.main}` : ''}`;
+      const indent = /^\s*/.exec(line)![0];
+      const moved = heads.filter((h) => changed.get(h.head)?.length);
+      // (a line of several heads, one of them moved: a line each, since the attributes before `from` are one head's)
+      const lines = moved.length && heads.length > 1 ? heads.map((h) => [h]) : [heads];
+      return lines.map((hs) => {
+        const set = hs.length === 1 ? (changed.get(hs[0]!.head) ?? []) : [];
+        const head = set.length ? [...form.head.filter((a) => !set.some((x) => isAttribute(a) && keyOf(x) === keyOf(a))), ...set] : form.head;
+        return `${indent}${leftOf(
+          hs.map((h) => h.n),
+          hs.map((h) => h.takes),
+        )} ${[...head, tail].join(' ')}`;
+      });
+    })
+    .join('\n');
+}
+
 type Event = { at: number; dur: number; freq: number; voice: string };
 
 /** The events of the first `seconds`, ordered by onset, then voice and frequency (simultaneous events have no order; a transposition keeps this one). */
@@ -110,7 +174,9 @@ function events(text: string, seconds = SECONDS): Event[] {
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
-const ACTIONS = { renaming: renamed, transposition: transposed, 'time scaling': (t: string) => timeScaled(t) } as const;
+const transposedAll = (text: string): string => onFrom(transposed(text), transposedAll);
+const timeScaledAll = (text: string): string => onFrom(timeScaled(text), timeScaledAll);
+const ACTIONS = { renaming: renamed, transposition: transposedAll, 'time scaling': timeScaledAll } as const;
 type Action = keyof typeof ACTIONS;
 
 const TOOLS = {
@@ -135,8 +201,10 @@ const SECONDS_HELD: Record<string, string> = {
 };
 
 /**
- * The expand row's exceptions: an action reaches the lines a text writes, so a `from` line whose fragment writes its own
- * voice or clock (not one it takes) is out of its reach until written in, by name.
+ * The expand row's exceptions: an action reaches the lines a text writes and what its `from` lines take (`onFrom`), so a
+ * `from` line whose fragment writes a voice or a clock it doesn't take (a collection's, a default's default) is out of
+ * its reach until written in, by name. Time scaling's twelve came in reach with the vibrato and the instruments of one
+ * voice taking theirs (#988); transposition's wait on the kit and the band's defaults.
  */
 const OUT_OF_REACH: Record<Exclude<Action, 'renaming'>, readonly string[]> = {
   transposition: [
@@ -150,14 +218,13 @@ const OUT_OF_REACH: Record<Exclude<Action, 'renaming'>, readonly string[]> = {
     'ending',
     'twelve',
     'aksak',
-    'patchbay',
     'electroswing',
     'spooky',
     'kinderlied',
     'radio',
     'song',
   ],
-  'time scaling': ['aksak', 'royal', 'pertonos', 'ricercar', 'bossa', 'pachelbel', 'pop', 'alpha', 'bwv847', 'onemore', 'electroswing', 'spooky'],
+  'time scaling': [],
 };
 
 /** Each tool's exceptions per action, by example, with why (none known). */

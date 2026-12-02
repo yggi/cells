@@ -4,7 +4,7 @@ source: seed
 ---
 
 ```cells
-* from
+&vibrato from
 &vibrato map=lin loop=5 0 .1 0 -.1 0
 ```
 

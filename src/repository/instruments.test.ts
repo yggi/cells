@@ -129,7 +129,7 @@ const hosted = (...fragments: string[]) => [setTiming(meterText('bar'), 'bar', '
 const undeclared = (text: string) =>
   text
     .split('\n')
-    .filter((l) => !(l.startsWith('*') && isDeclaration(l)))
+    .filter((l) => !(l.startsWith('*') && isDeclaration(l)) && readFrom(l)?.kind !== 'signature')
     .join('\n');
 /** A text's lines as name → line, in the order written (a collection's declaration aside). */
 const linesOf = (text: string) =>

@@ -5,7 +5,7 @@ lifted: yggi/cells examples/sailor.md @ 014c4c73
 ---
 
 ```cells
-* from style=(&seaShanty * .125 | &(map=style sync=0 harm=.7 bite=.4 mood=.9) * .5)
+&leadV from style=(&seaShanty * .125 | &(map=style sync=0 harm=.7 bite=.4 mood=.9) * .5)
 &leadV s=saw loop=C4 lpf=3000 env=&(map=adsr .01 .15 .5 .1)
 ```
 

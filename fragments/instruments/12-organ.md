@@ -5,7 +5,7 @@ lifted: yggi/cells examples/spooky.md @ 6d1bfa7
 ---
 
 ```cells
-* from style=(&spooky * .125 | &bluesShuffle * .125)
+&padV from style=(&spooky * .125 | &bluesShuffle * .125)
 &padV s=square loop=C3 lpf=1100 env=&(map=adsr .25 .2 .8 .6)
 ```
 

@@ -5,7 +5,7 @@ lifted: yggi/cells examples/zell.md @ 014c4c73
 ---
 
 ```cells
-* from style=(&elektro * .125 | &chiptune * .125)
+&bassV from style=(&elektro * .125 | &chiptune * .125)
 &bassV s=square loop=C2 lpf=600 env=&(map=adsr .005 .15 .5 .05)
 ```
 

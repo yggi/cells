@@ -5,7 +5,7 @@ lifted: yggi/cells examples/prelude.md @ a8de625f
 ---
 
 ```cells
-* from style=&baroque * .125
+&leadV from style=&baroque * .125
 &leadV s=saw loop=C4 lpf=1600 lpq=7 env=&(map=adsr .002 .3 .4 .25)
 ```
 
