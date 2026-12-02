@@ -70,7 +70,7 @@ export { jacksOf, patch, unpatch, PatchError, type Jack } from './engine/patch';
 export { codeShifts, pickedUnits } from './engine/program';
 export { resetPhysics } from './engine/physics';
 export type { AudioTape, CompileOptions, CompileResult, Env, Locked, Origin, Output, Performer, Resolve, ResolvedCell, Shifts, Take, Unit } from './engine/program';
-export { bodyOf, expand, fragmentHash, signatureOf } from './engine/use';
+export { bodyOf, expand, fragmentHash, hashIs, signatureOf } from './engine/use';
 export { fromLine, references, type FromLine, type Reference } from './engine/references';
 export { formOf, readsOf, type Read, type RefAtom } from './engine/reads';
 export { outlineOf, type Outline, type OutlineNode, type OutlineOptions, type OutlinePart } from './engine/outline';

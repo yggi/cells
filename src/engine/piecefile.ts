@@ -205,7 +205,9 @@ export interface LockChange {
  * longer takes it. Empty where the text plays what the lockfile recorded.
  */
 export function lockChanges(text: string, locked: readonly Locked[], resolve: Resolve): LockChange[] {
-  const named = new Map(expansion(text, { resolve }).takes.flatMap((u) => [[u.part ? `${u.id}/${u.part}` : u.id, u.hash] as const]));
+  // (read with its lockfile: a hash recorded at an earlier rung, `e1:` or `e2:`, that still checks is the take's as
+  // recorded, so no change, decision 106, #965)
+  const named = new Map(expansion(text, { resolve, locked }).takes.flatMap((u) => [[u.part ? `${u.id}/${u.part}` : u.id, u.hash] as const]));
   return locked.flatMap(({ id, hash }) => {
     if (!named.has(id)) return [];
     const now = named.get(id)!;

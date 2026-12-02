@@ -22,7 +22,7 @@ export { extract, type ExtractOptions, type Extraction, type NoExtraction } from
 export { audition, headsOf, playedHeadsOf, type Audition, type AuditionOptions } from './repository/audition';
 export { catalogue, type CatalogueEntry } from './repository/catalogue';
 export { coreFragment, type FragmentCore } from './repository/corefragment';
-export { bodyOf, expand, expansion, fragmentHash, hasFrom, partOf, partsOf, signatureOf } from './engine/use';
+export { bodyOf, expand, expansion, fragmentHash, hashIs, hasFrom, partOf, partsOf, signatureOf } from './engine/use';
 export { readFrom } from './engine/parser/use';
 export { fromLine, references, type FromLine, type Reference } from './engine/references';
 export { takeIn, type TakenIn } from './engine/takein';

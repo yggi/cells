@@ -24,7 +24,7 @@ export { fileLine, readLiterate, rewrite } from "./engine/literate.js";
 export { jacksOf, patch, unpatch, PatchError } from "./engine/patch.js";
 export { codeShifts, pickedUnits } from "./engine/program.js";
 export { resetPhysics } from "./engine/physics.js";
-export { bodyOf, expand, fragmentHash, signatureOf } from "./engine/use.js";
+export { bodyOf, expand, fragmentHash, hashIs, signatureOf } from "./engine/use.js";
 export { fromLine, references } from "./engine/references.js";
 export { formOf, readsOf } from "./engine/reads.js";
 export { outlineOf } from "./engine/outline.js";
