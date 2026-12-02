@@ -5,6 +5,7 @@ import { codeShifts } from './program';
 import { eventsBetween, plan } from './realize';
 import { CENTRE } from './style';
 import { styleAt as styleAlone } from './styleat';
+import { noiseValues, waveValues } from './parser/generators';
 import { resolveSeed } from '../repository/library';
 
 const compileSource: typeof compileAlone = (text, env, options) => compileAlone(text, env, { resolve: resolveSeed, ...options });
@@ -72,5 +73,28 @@ describe('styleAt: the style a piece plays at a time (#576 rung 5)', () => {
     const sections = Array.from({ length: 8 }, (_, k) => styleAt(text, k * 8 * barSeconds + 0.01)!);
     expect(new Set(sections.map((p) => p[2])).size).toBeGreaterThan(1);
     for (const p of sections) expect(p.slice(0, 2)).toEqual([0.3, 0.45]);
+  });
+});
+
+describe('an axis moved by a generated table, or a sum over one (#929)', () => {
+  const SECTION = (8 * 4 * 60) / 104;
+  const read = (text: string, k: number) => styleAt(`&bar meter("4/4") step=104bpm\n${text}\n&style style=&mine`, k * SECTION + 0.5)!;
+  const walk = noiseValues('brown', 64, 5, 0.03, [0, 1]);
+  it('a brown walk moves an axis as the numbers it plays', () => {
+    const text = '&w seed=5 step=1m/8 brown(64, .03, 0..1)\n&mine map=style sync=0..1 * &w harm=.5 bite=.5 mood=.5';
+    for (const k of [0, 1, 7, 30]) expect(read(text, k)[0]).toBeCloseTo(walk[k]!, 6);
+  });
+  it('a wave too, an LFO laid within its window', () => {
+    const wave = waveValues('sin', 8, [0, 1]);
+    const text = '&w step=1m/8 sin(8, 0..1)\n&mine map=style sync=.2..0.6 * &w harm=.5 bite=.5 mood=.5';
+    for (const k of [0, 2, 5]) expect(read(text, k)[0]).toBeCloseTo(0.2 + 0.4 * wave[k]!, 6);
+  });
+  it('a sum of values over a stepped walk is the walk moved, held to the axis', () => {
+    const text = '&w seed=5 step=1m/8 brown(64, .03, 0..1)\n&d [&w + .2]\n&mine map=style sync=0..1 * &d harm=.5 bite=.5 mood=.5';
+    for (const k of [0, 7, 30]) expect(read(text, k)[0]).toBeCloseTo(Math.min(1, walk[k]! + 0.2), 6);
+  });
+  it('a wave that turns at audio rate stays a sound: in a voiceless sum it is no value', () => {
+    const r = compileSource('&w loop=220 sin(8)\n&d [&w + .2]\n&mine map=style sync=0..1 * &d harm=.5 bite=.5 mood=.5\n&style style=&mine');
+    expect(r.diagnostics.some((d) => d.severity === 'error')).toBe(true);
   });
 });

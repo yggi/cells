@@ -1,6 +1,7 @@
 import { parse } from "./parser/index.js";
 import { AXES, CENTRE, STYLE } from "./style.js";
 import { valueSumOf } from "./valuesum.js";
+import { unitsOf } from "./compiler/tables.js";
 const valuesOf = (d) => {
     if (!d || d.braid.kind !== 'list')
         return null;
@@ -166,9 +167,11 @@ export function readStyles(parsed, scope) {
                     return null;
                 return sumCell(name, terms, a * (1 - w) + (b - a) * sum.constant);
             }
-            const f = decls.get(cell);
-            if (!f)
+            const written = decls.get(cell);
+            if (!written)
                 return null;
+            const g = written.braid;
+            const f = g.kind === 'noise' || g.kind === 'wave' ? { ...written, braid: { kind: 'list', tokens: unitsOf(decls, written).map((u) => ({ ...u, span: g.span })) } } : written;
             if (f.braid.kind !== 'list') {
                 error(`${axis}=… * &${f.name}: an axis moves by a line of numbers from 0 to 1, like &${f.name} step=1m*8 [0|.25|.5|.75|1], or a sum of them`, span);
                 return null;

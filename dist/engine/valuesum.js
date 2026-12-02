@@ -49,6 +49,8 @@ export function isValueLine(name, decls, seen = new Set()) {
         return valueSumOf(name, decls, seen) !== null;
     if (d.map && d.map.kind !== 'lin' && d.map.kind !== 'amp' && d.map.kind !== 'db')
         return false;
+    if (d.braid.kind === 'noise' || d.braid.kind === 'wave')
+        return !!d.step && !d.step.whole;
     const inner = new Set([...seen, name]);
     return d.braid.kind === 'list' && d.braid.tokens.length > 0 && d.braid.tokens.every((t) => valueAtom(t.atom, decls, inner));
 }

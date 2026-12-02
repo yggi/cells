@@ -16,6 +16,7 @@ import type { CellDecl, Diagnostic, Expr, ParamCells, ParseResult, Ref, StylePoi
 import { parse } from './parser';
 import { AXES, CENTRE, STYLE } from './style';
 import { valueSumOf } from './valuesum';
+import { unitsOf } from './compiler/tables';
 
 /** The span a glide runs over: the piece's meter and its steps over the piece, or seconds where it has no meter. */
 export type Scope = { readonly bars: number } | { readonly seconds: number };
@@ -204,8 +205,12 @@ export function readStyles(parsed: ParseResult, scope: Scope | null): { parsed: 
         // (a + (b − a)·(Σ wₖvₖ + c) = Σ wₖ(a + (b − a)vₖ) + a(1 − Σ wₖ) + (b − a)c)
         return sumCell(name, terms as { cell: string; weight: number }[], a * (1 - w) + (b - a) * sum.constant);
       }
-      const f = decls.get(cell);
-      if (!f) return null; // (an unknown cell: compile says so)
+      const written = decls.get(cell);
+      if (!written) return null; // (an unknown cell: compile says so)
+      // (a generated table, a noise or a wave, read as the numbers it plays, as its cell plays them: decision 109, #929)
+      const g = written.braid;
+      const f: CellDecl =
+        g.kind === 'noise' || g.kind === 'wave' ? { ...written, braid: { kind: 'list', tokens: unitsOf(decls, written).map((u) => ({ ...u, span: g.span })) } } : written;
       if (f.braid.kind !== 'list') {
         error(`${axis}=… * &${f.name}: an axis moves by a line of numbers from 0 to 1, like &${f.name} step=1m*8 [0|.25|.5|.75|1], or a sum of them`, span);
         return null;

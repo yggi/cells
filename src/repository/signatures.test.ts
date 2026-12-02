@@ -55,11 +55,11 @@ const templates = LIBRARY.filter((f) => signatureOf(f.text) && !f.association.so
 const NOTHING_PLAYS = 'Nothing plays yet — write a sound: a voice alone plays its own pitch (&a loop=A4), a melody plays on one ([&melody * &a])';
 
 describe('the seed library’s signatures', () => {
-  it('212 templates (#947: four harmonies; #902: the meters twelve; #720: the six endings, and three section kinds and a song form of a style’s own; #718 and #720: the eight fills and the four counts; #719: the melodic scales, the pentatonic two; #799: the metric accent and the breathing pulse; #810: the nine section kinds and the seven song forms; #772: the law five_to_twelve; #572: ten more, two stabs, three bass lines, a harmony and four motifs; #542: ten more, three harmonies, three bass lines and four motifs, then eleven more, four beats, four bass lines, a harmony and two motifs; #540: five harmonies; #637: the 26 rhythms, now 32 with #646’s two): the meters, modes, harmonies, bass lines, motifs, forms, section kinds, song forms, the stabs, the performers, the four instruments that read a style, the band and the rhythms; the rest collections', () => {
-    expect(templates).toHaveLength(212);
+  it('237 templates (#947: four harmonies; #902: the meters twelve; #720: the six endings, and three section kinds and a song form of a style’s own; #718 and #720: the eight fills and the four counts; #719: the melodic scales, the pentatonic two; #799: the metric accent and the breathing pulse; #810: the nine section kinds and the seven song forms; #772: the law five_to_twelve; #572: ten more, two stabs, three bass lines, a harmony and four motifs; #542: ten more, three harmonies, three bass lines and four motifs, then eleven more, four beats, four bass lines, a harmony and two motifs; #540: five harmonies; #637: the 26 rhythms, now 32 with #646’s two): the meters, modes, harmonies, bass lines, motifs, forms, section kinds, song forms, the stabs, the performers, the four instruments that read a style, the band and the rhythms; #988: the vibrato and the 24 instruments of one voice, whose use sets its voice and its clock before from; the rest collections', () => {
+    expect(templates).toHaveLength(237);
     const collections = LIBRARY.filter((f) => !signatureOf(f.text)).map((f) => f.id);
     expect(collections).toContain('gm_kit');
-    expect(collections).toContain('upright_bass');
+    expect(collections).not.toContain('upright_bass');
     expect(collections).toContain('envelopes');
   });
 
@@ -73,9 +73,13 @@ describe('the seed library’s signatures', () => {
     // (a fill: its drums optional, #718)
     for (const f of LAYER_FRAGMENTS) expect(signatureOf(f.text)!.main, f.id).toBeNull();
     const rhythms = new Set([...RHYTHM_FRAGMENTS, ...LAYER_FRAGMENTS].map((f) => f.id));
+    // (an instrument of one voice, and the vibrato: a head alone, no parameter, #988)
+    const alone = templates.filter((f) => f.id === 'vibrato' || (f.association.some((wp) => wp.facet === 'instrument') && !instruments.includes(f.id)));
+    expect(alone).toHaveLength(25);
+    for (const f of alone) expect(signatureOf(f.text), f.id).toMatchObject({ optional: [], main: null });
     // (a built-in braid fill: its arguments all optional, #799)
     expect(signatureOf(LIBRARY.find((f) => f.id === 'metric_accent')!.text)!.main).toBeNull();
-    for (const f of templates.filter((t) => !instruments.includes(t.id) && t.id !== 'band' && t.id !== 'metric_accent' && !rhythms.has(t.id)))
+    for (const f of templates.filter((t) => !instruments.includes(t.id) && !alone.includes(t) && t.id !== 'band' && t.id !== 'metric_accent' && !rhythms.has(t.id)))
       expect(signatureOf(f.text)!.main, f.id).toMatch(/^&(bar|tempo|tonic|key|harm|call|a|drumlines|bassline|padline|stabline|leadline|day|song)$/);
   });
 
@@ -88,13 +92,15 @@ describe('the seed library’s signatures', () => {
         ? lines(METER, KEY, '&bassline over=&key step=4n 0 2', '* from band(bassline=&bassline)')
         : [...RHYTHM_FRAGMENTS, ...LAYER_FRAGMENTS].some((f) => f.id === id)
           ? lines(METER, `* from ${quoted(id)}`, `&out map=sample [${names.at(-1)}]`)
-          : id === 'metric_accent'
-            ? lines(METER, KEY, '&line over=&key step=16n 0 2 4 2', `&x from ${quoted(id)}`, '&v s=sine loop=C4', '&out map=sample [&line * &x * &v]')
-            : main === null
-              ? lines(METER, KEY, '&line over=&key step=8n 0 2 4', `&x from ${quoted(id)}`, '&out map=sample [&line * &x]')
-              : /line(s)?$/.test(main)
-                ? PERFORMER(head, quoted(id), main)
-                : WORKBENCH[main]!(head, quoted(id));
+          : id === 'vibrato'
+            ? lines('&x from vibrato', '&v s=sine loop=C4 pitch=&x', '&out map=sample [&v]')
+            : id === 'metric_accent'
+              ? lines(METER, KEY, '&line over=&key step=16n 0 2 4 2', `&x from ${quoted(id)}`, '&v s=sine loop=C4', '&out map=sample [&line * &x * &v]')
+              : main === null
+                ? lines(METER, KEY, '&line over=&key step=8n 0 2 4', `&x from ${quoted(id)}`, '&out map=sample [&line * &x]')
+                : /line(s)?$/.test(main)
+                  ? PERFORMER(head, quoted(id), main)
+                  : WORKBENCH[main]!(head, quoted(id));
     const r = compileSource(names.includes('&bell') ? lines(piece, '* from gm_kit') : piece, undefined, { resolve: resolveSeed });
     // (a performer is a role cell over a gate: no sound of its own, so it plays on a card, as it does written out by hand)
     expect(r.diagnostics.map((d) => d.message)).toEqual(main !== null && /line(s)?$/.test(main) ? [NOTHING_PLAYS] : []);

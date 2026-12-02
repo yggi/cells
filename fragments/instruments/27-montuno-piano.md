@@ -4,7 +4,7 @@ source: seed
 ---
 
 ```cells
-* from style=(&salsa * .125 | &(map=style sync=.75 harm=.85 bite=.55 mood=.9) * .5)
+&leadV from style=(&salsa * .125 | &(map=style sync=.75 harm=.85 bite=.55 mood=.9) * .5)
 &leadV s=square loop=C4 lpf=2800 env=&(map=adsr .002 .3 .15 .2)
 ```
 

@@ -21,6 +21,7 @@ export function references(text) {
                 names: form.names,
                 takes: form.takes,
                 head: form.head,
+                ...(form.each ? { each: form.each } : {}),
                 args: form.args,
                 main: form.main,
             },
@@ -28,7 +29,7 @@ export function references(text) {
     });
 }
 const idOf = (id) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(id) ? id : `"${id}"`);
-export function fromLine({ names, takes = names, head = [], id, args = null, main = null }) {
+export function fromLine({ names, takes = names, head = [], each, id, args = null, main = null }) {
     const written = args?.length ? `(${args.map((a) => `${a.name}=${a.value}`).join(', ')})` : '';
-    return [leftOf(names, takes), ...head, 'from', `${idOf(id)}${written}`, ...(main ? [main] : [])].join(' ');
+    return [leftOf(names, takes, each), ...head, 'from', `${idOf(id)}${written}`, ...(main ? [main] : [])].join(' ');
 }

@@ -5,7 +5,7 @@ lifted: yggi/cells examples/kinderlied.md @ a8de625f
 ---
 
 ```cells
-* from style=(&kinderlied * .125 | &(map=style sync=.15 harm=.8 bite=.6 mood=.85) * .5)
+&leadV from style=(&kinderlied * .125 | &(map=style sync=.15 harm=.8 bite=.6 mood=.85) * .5)
 &leadV s=tri loop=C4 env=&(map=adsr .005 .3 .3 .2)
 ```
 

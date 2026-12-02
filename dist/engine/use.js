@@ -500,7 +500,7 @@ function give(entry, path, text, resolve, run, say, taken, level) {
     const { id, from } = entry;
     const signatures = oneSignatureEach(linesOf(text).flatMap((l) => (l.from?.kind === 'signature' ? [l.from] : [])));
     if (!signatures.length) {
-        if (from.head.length || from.args || from.main !== null)
+        if (from.head.length || from.each || from.args || from.main !== null)
             say(`${quoted(id)} has no signature, so it takes no arguments: a collection gives the cells it defines by name (${entry.names ? entry.names.join(', ') : '*'} from ${from.id})`);
         const lines = sharedLines(fragmentLines(path, text, resolve, run, say));
         const renames = renamesOf(from, lines, id, say);
@@ -546,8 +546,17 @@ function instantiate(from, id, signature, path, text, resolve, run, say, taken, 
                 say(`&${t} is not a head of ${quoted(id)}: its head${heads.length > 1 ? 's are' : ' is'} ${heads.map((h) => `&${h}`).join(', ')}`);
         });
     const one = names.size === 1;
-    if (from.head.length && !one)
-        say(`The attributes before from are the head's, and this line takes ${names.size} heads from ${quoted(id)}: write them on each head's own line`);
+    const headAttrs = new Map();
+    if (one) {
+        if (from.head.length)
+            headAttrs.set([...names.keys()][0], from.head);
+    }
+    else
+        takes.forEach((t, i) => {
+            const a = from.each?.[i] ?? (i === takes.length - 1 ? from.head : []);
+            if (a.length && heads.includes(t))
+                headAttrs.set(t, a);
+        });
     const args = new Map((from.args ?? []).map((a) => [a.name, a.value]));
     for (const k of args.keys())
         if (!optional.includes(k))
@@ -577,7 +586,7 @@ function instantiate(from, id, signature, path, text, resolve, run, say, taken, 
         const l = byName.get(n);
         if (!l)
             return [];
-        return heads.includes(n) && from.head.length && one ? lineOf(withAttributes(l.code, from.head)).reads : l.reads;
+        return heads.includes(n) && headAttrs.has(n) ? lineOf(withAttributes(l.code, headAttrs.get(n))).reads : l.reads;
     };
     for (const queue = [...heads.filter((h) => names.has(h))]; queue.length;) {
         const n = queue.shift();
@@ -699,8 +708,8 @@ function instantiate(from, id, signature, path, text, resolve, run, say, taken, 
         }
         if (values.has(p))
             code = inherited(names.get(p), code, asCell(values.get(p), p, own));
-        if (heads.includes(p) && from.head.length && one)
-            code = withAttributes(code, from.head);
+        if (heads.includes(p) && headAttrs.has(p))
+            code = withAttributes(code, headAttrs.get(p));
         copy.push({ ...lineOf(code), ...(l.origin ? { origin: l.origin } : {}) });
     }
     if (main && from.main !== null && !byReference.has(main))

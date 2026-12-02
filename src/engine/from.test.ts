@@ -319,11 +319,19 @@ describe('what the compiler says', () => {
     expect(errors(lines(METER, '&g from groove', '* from gm_kit'))).toEqual([]);
   });
 
-  it('a head the line names that the template doesn’t have, and head attributes over several heads', () => {
+  it('a head the line names that the template doesn’t have is an error; attributes over several heads are each one’s (#684)', () => {
     expect(errors(lines(METER, '&key, &x from bell D'))).toEqual(['&x is not a head of "bell": its heads are &key, &bell']);
-    expect(errors(lines(METER, '&key, &bell label="k" from bell D'))).toEqual([
-      'The attributes before from are the head\'s, and this line takes 2 heads from "bell": write them on each head\'s own line',
-    ]);
+    expect(errors(lines(METER, '&key, &bell label="k" from bell D'))).toEqual([]);
+    expect(errors(lines(METER, '&key label="k", &bell from bell D'))).toEqual([]);
+    // (each head's after its name, before its comma or from: the last one's are the line's head)
+    const line = readFrom('&key label="k, or not" show=mix, &bell off from bell D');
+    expect(line).toMatchObject({ names: ['&key', '&bell'], head: ['off'], each: [['label="k, or not"', 'show=mix'], ['off']] });
+    const x = expand(lines(METER, '&key label="k", &bell off from bell D'), resolve);
+    expect(x).toMatch(/^&key .*label="k"/m);
+    expect(x).toMatch(/^&bell off /m);
+    expect(x).not.toMatch(/^&key .*off/m);
+    // (a line that takes one name twice gives it attributes once, or it means two things)
+    expect(readFrom('&key show=mix, &key from bell D')).toBeNull();
   });
 
   it('a signature that names what the template doesn’t define, or a main parameter with a line', () => {

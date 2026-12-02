@@ -29,17 +29,41 @@ function copyHead(lines, name) {
     for (let i = 0; i < lines.length; i++) {
         const code = splitComment(lines[i].replace(/\r$/, ''))[0];
         const form = readFrom(code);
-        if (!form || form.kind !== 'use' || form.names?.length !== 1 || form.names[0] !== `&${name}`)
+        if (!form || form.kind !== 'use' || !form.names?.includes(`&${name}`))
             continue;
         if (form.args === null && form.main === null)
             return null;
         let at = 0;
+        let from = -1;
         for (const w of splitWords(code)) {
             at = code.indexOf(w, at);
-            if (w === 'from')
-                return { line: i, from: at };
+            if (w === 'from') {
+                from = at;
+                break;
+            }
             at += w.length;
         }
+        if (from < 0)
+            return null;
+        const bounds = [0];
+        let depth = 0;
+        let quoted = false;
+        for (let j = 0; j < from; j++) {
+            const c = code[j];
+            if (c === '"')
+                quoted = !quoted;
+            else if (!quoted && '([{'.includes(c))
+                depth++;
+            else if (!quoted && ')]}'.includes(c))
+                depth--;
+            else if (c === ',' && !quoted && depth === 0)
+                bounds.push(j + 1);
+        }
+        bounds.push(from + 1);
+        const k = form.names.indexOf(`&${name}`);
+        if (bounds.length !== form.names.length + 1)
+            return null;
+        return { line: i, start: bounds[k], end: bounds[k + 1] - 1 };
     }
     return null;
 }
@@ -55,8 +79,10 @@ function editDecl(source, name, f, onCopy = false) {
         if (copy) {
             const cr = lines[copy.line].endsWith('\r') ? '\r' : '';
             const line = cr ? lines[copy.line].slice(0, -1) : lines[copy.line];
-            const before = line.slice(0, copy.from).replace(/\s+$/, '');
-            lines[copy.line] = `${f(before, headOf(name))} ${line.slice(copy.from)}${cr}`;
+            const lead = /^\s*/.exec(line.slice(copy.start))[0];
+            const span = line.slice(copy.start + lead.length, copy.end).replace(/\s+$/, '');
+            const rest = line.slice(copy.end);
+            lines[copy.line] = `${line.slice(0, copy.start)}${lead}${f(span, headOf(name))}${rest.startsWith(',') ? '' : ' '}${rest}${cr}`;
             return lines.join('\n');
         }
     }
@@ -172,8 +198,6 @@ export function offProblem(source, name) {
         const form = readFrom(splitComment(raw)[0]);
         if (form?.kind !== 'use' || !(form.names?.includes(`&${name}`) ?? true))
             continue;
-        if (form.names && form.names.length > 1)
-            return spoken(`&${name} is one of ${form.names.join(', ')}, which one line takes from ${form.id}: off before from would be every head's, so take &${name} in first (its own line) and switch that off`);
         return spoken(`&${name} is ${form.id}'s cell, given by a from line: take it in first (its own line) and switch that off`);
     }
     return spoken(`&${name} is no cell of this piece's to switch off`);

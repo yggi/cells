@@ -5,7 +5,7 @@ lifted: yggi/cells examples/hypercell.md @ 014c4c73
 ---
 
 ```cells
-* from style=&happyHardcore * .125
+&leadV from style=&happyHardcore * .125
 &leadV s=saw loop=C4 lpf=5200 room=.3 env=&(map=adsr .01 .2 .7 .2)
 ```
 

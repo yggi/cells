@@ -5,7 +5,7 @@ lifted: yggi/cells examples/korobeiniki.md @ a8de625f
 ---
 
 ```cells
-* from style=&chiptune * .125
+&leadV from style=&chiptune * .125
 &leadV s=pulse loop=C4 env=&(map=adsr .002 .05 .8 .05)
 ```
 

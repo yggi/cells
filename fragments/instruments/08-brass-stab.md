@@ -5,7 +5,7 @@ lifted: yggi/cells examples/electroswing.md @ 6d1bfa7
 ---
 
 ```cells
-* from style=(&electroSwing * .125 | &funk * .125 | &salsa * .125)
+&keysV from style=(&electroSwing * .125 | &funk * .125 | &salsa * .125)
 &keysV s=saw loop=C3 lpf=1800 env=&(map=adsr .01 .12 .25 .1)
 ```
 
