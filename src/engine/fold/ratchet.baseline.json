@@ -44,6 +44,7 @@
   "echotape": {"kept":false,"score":438,"back":0,"of":1},
   "worn": {"kept":true,"score":112,"back":1,"of":1},
   "dtmf": {"kept":false,"score":208,"back":0,"of":1},
+  "telegraph": {"kept":false,"score":286,"back":0,"of":11},
   "gate": {"kept":true,"score":209,"back":1,"of":1},
   "play-in": {"kept":true,"score":131,"back":0,"of":0},
   "midi-out": {"kept":true,"score":167,"back":1,"of":1},

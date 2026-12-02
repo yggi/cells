@@ -41,6 +41,7 @@ harmonograph  14 notes  notes 3f0b901849d91d9f  events 94be82bbf07eeb4f  values 
 echotape  446 notes  notes f8d8b2d59ece32c5  events 6a8821e87e7a7a1f  values eea1f70ac872851c
 worn  40 notes  notes 6412ba2d362fc84e  events 4cb0aec34e27ecd9  values 0097b78e229766b2
 dtmf  212 notes  notes a41810e3d88fdf1f  events 3bd1397bdcb95d5a  values e841fd628bff2071
+telegraph  103 notes  notes d692a5af63b0fea9  events dfefc24c918fe7fc  values 8e1f2b0f31b56ef1
 daytime  171 notes  notes f202a59b6df3d90e  events 10a4f5eae2d6020b  values 10cce8dfa33da9a9
 gate  384 notes  notes 938454806e0cb2ca  events d3c4f0e3f4ed44f5  values f9af19827cfd7209
 play-in  224 notes  notes 4b7d011642b35a7c  events d24c928bdecf8725  values f08a5ad5a8aea130

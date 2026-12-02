@@ -112,8 +112,8 @@ describe('law L17: naming a sub-product plays as its parentheses do (decision 08
     expect({ count, examples: rewritten.length, skipped, continued }).toMatchInlineSnapshot(`
       {
         "continued": 0,
-        "count": 136,
-        "examples": 63,
+        "count": 137,
+        "examples": 64,
         "skipped": 60,
       }
     `);
