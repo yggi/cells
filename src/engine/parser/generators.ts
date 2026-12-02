@@ -1,6 +1,7 @@
 /** Generators: a braid written as a rule — scan(…), even(…), euclid(…), sin(…) saw(…) tri(…) square(…), white(…) pink(…) brown(…), scale(…), fifths(…), meter(…), spell(…). */
 import type { Braid, EvenArgs, NoiseColor, Ref, Span, WaveShape } from '../ast';
 import { seeded, seedOf } from '../seeded';
+import { MAX_EVENTS } from '../program';
 import { noteName, noteValue, type Signature } from '../meter';
 import { syntax, type Syntax } from './syntax';
 import type { LineScanner } from './scanner';
@@ -534,8 +535,8 @@ export function waveValues(shape: WaveShape, n: number, range?: readonly [number
   return Array.from({ length: n }, (_, i) => +laid(at(i / n)).toFixed(6) + 0);
 }
 
-/** The most values a noise is written as (decision 109): 65,536, a lap of 4,096 sections sixteen times over. */
-export const NOISE_MAX = 65536;
+/** The most values a noise is written as (decision 109, amended on #929): the most a cell holds, `MAX_EVENTS`, 50,000. */
+export const NOISE_MAX = MAX_EVENTS;
 
 /**
  * white(n), pink(n), brown(n, step), each with a range after its arguments (decision 109): n values of a noise drawn from
