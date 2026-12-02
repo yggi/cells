@@ -4,6 +4,8 @@ import { compileSource } from './compile';
 import { EXAMPLES } from './examples';
 import { jacksOf, MOVING, patch, PatchError, unpatch } from './patch';
 import { PARAMS } from './attributes';
+import { codeShifts } from './program';
+import { eventsBetween, plan } from './realize';
 import { resolveSeed } from '../repository/library';
 
 const lines = (...xs: string[]) => xs.join('\n');
@@ -39,19 +41,42 @@ describe('a cell’s jacks', () => {
     expect(jacks.find((j) => j.port === 'fm')!.band).toBe('audio');
   });
 
-  it('an instrument’s: its linear parameters; a melody, a card: none', () => {
+  it('an instrument’s: its linear parameters, pan= not among them (a mix refuses it, #743); a melody, a card: none', () => {
     const text = lines(BASE, '&saw s=saw loop=C2', '&vcf lpf=800 [&saw]', '&out map=sample [&tune * &vcf]');
-    expect(jacksOf(text, 'vcf').map((j) => j.port)).toEqual([...MOVING]);
+    expect(jacksOf(text, 'vcf').map((j) => j.port)).toEqual(MOVING.filter((k) => k !== 'pan'));
     expect(jacksOf(text, 'tune')).toEqual([]);
     expect(jacksOf(text, 'out')).toEqual([]);
   });
 
-  it('the moving parameters it offers are the attribute table’s, but a line’s legato=, a carrier’s index= (offered where fm= is) and pan= (#696: read per note, not yet a jack)', () => {
-    expect(Object.keys(PARAMS).filter((k) => PARAMS[k]!.moves && !['legato', 'index', 'pan'].includes(k))).toEqual([...MOVING]);
+  it('the moving parameters it offers are the attribute table’s, but a line’s legato= and a carrier’s index= (offered where fm= is); pan= is a jack (#743)', () => {
+    expect(Object.keys(PARAMS).filter((k) => PARAMS[k]!.moves && !['legato', 'index'].includes(k))).toEqual([...MOVING]);
   });
 });
 
 describe('patch and unpatch: one line rewritten', () => {
+  it('into a voice’s pan= (#743): that cell where none is written, playing as pan=&cell written by hand; a factor where one is; out, the line back', () => {
+    const text = lines(BASE, '&v s=saw loop=C2 # a voice', '&out map=sample [&tune * &v]');
+    expect(jacksOf(text, 'v').find((j) => j.port === 'pan')).toEqual({ port: 'pan', kind: 'attribute', band: 'cv', patched: [], knob: null });
+    const patched = patch(text, 'v', 'pan', 'lfo');
+    const byHand = lines(BASE, '&v pan=&lfo s=saw loop=C2 # a voice', '&out map=sample [&tune * &v]');
+    expect(patched).toBe(byHand);
+    expect(diagnostics(patched)).toEqual([]);
+    const pans = (src: string) => {
+      const r = compileSource(src);
+      // (a note's place is its gains, left and right)
+      return eventsBetween(plan(r, codeShifts(r), new Set()), 0, 4, true).map((e) => [e.at, e.gains]);
+    };
+    expect(pans(patched)).not.toEqual(pans(text));
+    expect(pans(patched)).toEqual(pans(byHand));
+    expect(jacksOf(patched, 'v').find((j) => j.port === 'pan')!.patched).toEqual(['lfo']);
+    expect(unpatch(patched, 'v', 'pan', 'lfo')).toBe(text);
+    // (a place written: the cable a factor of it, at zero depth where it is one value, as lpf= is)
+    const placed = lines(BASE, '&v s=saw loop=C2 pan=.2', '&out map=sample [&tune * &v]');
+    expect(lineOf(patch(placed, 'v', 'pan', 'lfo'), 'v')).toBe('&v s=saw loop=C2 pan=.2...2 * &lfo');
+    expect(diagnostics(patch(placed, 'v', 'pan', 'lfo'))).toEqual([]);
+    expect(lineOf(patch(lines(BASE, '&v s=saw pan=.2..1', '&out map=sample [&tune * &v]'), 'v', 'pan', 'lfo'), 'v')).toBe('&v s=saw pan=.2..1 * &lfo');
+  });
+
   it('into a module’s jack, its argument; out of it, its knob again', () => {
     const patched = patch(PATCHBAY, 'vca', 'level', 'sweep', resolveSeed);
     expect(lineOf(patched, 'vca')).toBe('&vca from amp(eg=&(map=adsr .002 .3 .5 .06), level=&sweep) &vcf');
