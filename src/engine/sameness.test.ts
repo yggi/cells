@@ -246,6 +246,7 @@ describe('the residual: the notes one text plays and the other does not (#967)',
     expect(residual(piece('0 2 ~ 7'), piece('0 2 4 7'), 2)).toMatchObject({ missing: [], extra: [{ at: 1 }] });
     expect(residual(piece('0 2 4 7'), piece('0 2 4 7').replace('* .4', '* .2'))).toEqual({ missing: [], extra: [] });
   });
+  // law L22
   it('is empty exactly where S2 holds, over each example against itself and against the next in the library (first 20 s)', () => {
     const keys = ORDER.filter((k) => EXAMPLES[k]);
     let differ = 0;

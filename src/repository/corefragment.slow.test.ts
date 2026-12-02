@@ -31,11 +31,11 @@ describe('every example, the cored fragments in their places, plays the same (#5
   });
 });
 
-// law L22
+// law L23
 // Coring commutes with composition (#632 rung 5, the start of a renormalization): a piece whose fragments are cored
 // first, written in and cored, is the piece written in and cored, cell for cell: one core, up to its names and the
 // order of its lines (decision 106's identity, L19). #590's test above says it plays the same; this, that it is the same.
-describe('coring commutes with composition: the fragments cored first, the piece cored, one core (L22)', () => {
+describe('coring commutes with composition: the fragments cored first, the piece cored, one core (L23)', () => {
   const resolve = (id: string) => cored.get(id)?.source ?? resolveSeed(id);
   const using = Object.entries(EXAMPLES).filter(([, p]) => [...p.source.matchAll(/\bfrom ([a-z_0-9]+)/g)].some((m) => cored.has(m[1]!)));
   const cells = (text: string) => identityOf(text, 'free').hash;

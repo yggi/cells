@@ -4,7 +4,9 @@ import { readFrom, topTokens } from "./parser/use.js";
 import { VOICE_MAKERS } from "./attributes.js";
 export class PatchError extends Error {
 }
-export const MOVING = ['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'room', 'delay'];
+export const MOVING = ['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'room', 'delay', 'pan'];
+const VOICE_ONLY = new Set(['pan']);
+const CENTRE = '.5...5';
 const CELL = ['pitch', 'env', 'fm'];
 const NAME = /^&([A-Za-z_][A-Za-z0-9_]*)$/;
 const refName = (term) => NAME.exec(term)?.[1] ?? null;
@@ -97,7 +99,7 @@ export function jacksOf(source, cell, resolve) {
         const alone = refName(v.base);
         return { port, kind: 'attribute', band, patched: [...(alone ? [alone] : []), ...v.factors.flatMap((f) => refName(f) ?? [])], knob: alone ? null : v.base };
     };
-    const jacks = MOVING.map((k) => attribute(k, 'cv'));
+    const jacks = MOVING.filter((k) => sort === 'voice' || !VOICE_ONLY.has(k)).map((k) => attribute(k, 'cv'));
     if (sort === 'instrument')
         return jacks;
     jacks.push(attribute('pitch', 'cv'), attribute('env', 'cv'), attribute('fm', 'audio'));
@@ -162,6 +164,8 @@ function attributeCode(code, cell, jack, from, way) {
         return set(ref);
     }
     if (way === 'in') {
+        if (!v && jack.port === 'pan')
+            return set(writeValue(CENTRE, [ref]));
         if (!v)
             throw new PatchError(`&${cell} has no ${jack.port}= written: write its value first (${jack.port}=…), a knob for the cable to move`);
         if (refName(v.base))
@@ -176,6 +180,8 @@ function attributeCode(code, cell, jack, from, way) {
     const factors = v.factors.filter((f) => refName(f) !== from);
     if (factors.length)
         return set(writeValue(v.base, factors));
+    if (jack.port === 'pan' && v.base === CENTRE)
+        return set(null);
     return set(v.base.split('..')[0]);
 }
 function moduleCode(code, form, jack, from, way) {

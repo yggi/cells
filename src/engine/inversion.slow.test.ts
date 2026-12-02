@@ -1,4 +1,4 @@
-// Law L23 (docs/language/laws.md, #632): inversion, transposition's other half of the T/I group (L13). The
+// Law L24 (docs/language/laws.md, #632): inversion, transposition's other half of the T/I group (L13). The
 // action: every pitch term a mix reads, negated, `&tune * &lead` as `(0 - &tune) * &lead` and `(&tune + &walk - 12)` as
 // `(0 - &tune - &walk + 12)`. On the events: every frequency mirrored about its voice's own, f as v²/f (semitones from
 // the voice negated), at the same times and lengths. Over every example with its `from` lines written in; those it
@@ -87,8 +87,8 @@ const OUTSIDE: Readonly<Record<string, string>> = {
 const KEYS = Object.keys(EXAMPLES).filter((k) => !(k in OUTSIDE));
 const source = (key: string) => written(EXAMPLES[key as keyof typeof EXAMPLES].source, O);
 
-// law L23
-describe('inversion: every frequency mirrored about its voice (L23)', () => {
+// law L24
+describe('inversion: every frequency mirrored about its voice (L24)', () => {
   it.each(KEYS)('%s: every frequency f as v²/f, at the same times and lengths', (key) => {
     const text = source(key);
     const voices = compileSource(text, undefined, O).cells;

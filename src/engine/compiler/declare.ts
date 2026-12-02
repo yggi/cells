@@ -177,9 +177,27 @@ function modes(ctx: Ctx, decls: Map<string, CellDecl>): void {
     // `0 2 3 5 7 8 10`, the tonic still the cell's; the core writes a key so, the mode out and the tonic a cell read)
     // (a fill not yet answered, a fragment's `&mode fill()` compiled alone: what its code writes is its mode, decision 085)
     if (m.fill && m.braid.kind === 'blank') continue;
+    // (a turned table, `scale(&blues[<<1], &tonic)`, #942: the mode from that step, its intervals turned and the tonic
+    // kept, as `[<<n]` turns any table; a pick reads one step, no table, and a stepped mode turns at each bar line, not yet a form)
+    const { pick, shift } = d.braid.mode;
+    if (pick) {
+      ctx.error(`scale(&${m.name}[…], …): a pick reads one step of a table, and a scale takes a whole one; write &${m.name}, or turn it (&${m.name}[<<1])`, d.braid.mode.span);
+      continue;
+    }
+    if (shift && m.step) {
+      ctx.error(
+        `scale(&${m.name}[${shift < 0 ? '<<' : '>>'}${Math.abs(shift)}], …): a stepped mode is not yet turned; step its phase instead (&${m.name} step=1m …)`,
+        d.braid.mode.span,
+      );
+      continue;
+    }
+    const turned = (steps: readonly number[]): number[] => {
+      const k = mod(-shift, steps.length);
+      return [...steps.slice(k), ...steps.slice(0, k)];
+    };
     const table = !m.step ? modeTable(m) : null;
     if (table) {
-      decls.set(name, { ...d, braid: { ...d.braid, steps: table } });
+      decls.set(name, { ...d, braid: { ...d.braid, steps: turned(table) } });
       continue;
     }
     if (m.step && m.braid.kind === 'list') {
@@ -201,7 +219,7 @@ function modes(ctx: Ctx, decls: Map<string, CellDecl>): void {
       );
       continue;
     }
-    decls.set(name, { ...d, valueReads: [m.name], braid: { ...d.braid, steps: diatonicSteps(phase) } });
+    decls.set(name, { ...d, valueReads: [m.name], braid: { ...d.braid, steps: turned(diatonicSteps(phase)) } });
   }
 }
 
