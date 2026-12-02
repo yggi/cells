@@ -187,3 +187,36 @@ describe('a stepped mode: its phase at each bar line', () => {
     expect(messages(lines('&mode step=1m 3 D', '&key scale(&mode, C)', BARS))[0]).toMatch(/each step a number from 0 to 6 or a mode by name/);
   });
 });
+
+// #942: a turned table, `scale(&blues[<<1], C)`, is the mode from that step, its intervals turned and the tonic kept, as
+// `[<<n]` turns any table; it played the table unturned, and said nothing.
+describe('a turned table', () => {
+  const pitches = (key: string, ...cells: string[]) => events(lines(...cells, `&key ${key}`, BODY)).map((e) => Math.round(12 * Math.log2((e[2] as number) / 261.625565)));
+  const BLUES = '&blues scan(3 2 1 1 3 2)';
+
+  it('the blues turned once is the major blues, from the same tonic: 2 1 1 3 2 3', () => {
+    expect(messages(lines(BLUES, '&key scale(&blues[<<1], C)', BODY))).toEqual([]);
+    expect(pitches('scale(&blues, C)', BLUES).slice(0, 7)).toEqual([0, 3, 5, 6, 7, 10, 12]);
+    expect(pitches('scale(&blues[<<1], C)', BLUES).slice(0, 7)).toEqual([0, 2, 3, 4, 7, 9, 12]);
+    // (`[<<]` is `[<<1]`; `[>>1]` the other way, the mode from the last step)
+    expect(pitches('scale(&blues[<<], C)', BLUES)).toEqual(pitches('scale(&blues[<<1], C)', BLUES));
+    expect(pitches('scale(&blues[>>1], C)', BLUES).slice(0, 7)).toEqual([0, 2, 5, 7, 8, 9, 12]);
+    // (turned round, it is itself)
+    expect(pitches('scale(&blues[<<6], C)', BLUES)).toEqual(pitches('scale(&blues, C)', BLUES));
+  });
+
+  it('a mode turned is the mode a step up its own scale: dorian once is phrygian, ionian five times aeolian', () => {
+    expect(pitches('scale(&mode[<<1], D)', '&mode dorian')).toEqual(pitches('scale(phrygian, D)'));
+    expect(pitches('scale(&mode[<<5], D)', '&mode ionian')).toEqual(pitches('scale(aeolian, D)'));
+    expect(pitches('scale(&mode[<<2], D)', '&mode 0 2 4 5 7 9 11')).toEqual(pitches('scale(phrygian, D)'));
+  });
+
+  it('a pick is one step, no table; a stepped mode turned is not yet a form: each says so', () => {
+    expect(messages(lines(BLUES, '&key scale(&blues[2], C)', BODY))).toEqual([
+      'scale(&blues[…], …): a pick reads one step of a table, and a scale takes a whole one; write &blues, or turn it (&blues[<<1])',
+    ]);
+    expect(messages(lines('&mode step=1m major dorian', '&key scale(&mode[<<1], C)', BODY))).toEqual([
+      'scale(&mode[<<1], …): a stepped mode is not yet turned; step its phase instead (&mode step=1m …)',
+    ]);
+  });
+});

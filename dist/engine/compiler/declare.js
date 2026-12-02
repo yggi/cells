@@ -136,9 +136,22 @@ function modes(ctx, decls) {
         }
         if (m.fill && m.braid.kind === 'blank')
             continue;
+        const { pick, shift } = d.braid.mode;
+        if (pick) {
+            ctx.error(`scale(&${m.name}[…], …): a pick reads one step of a table, and a scale takes a whole one; write &${m.name}, or turn it (&${m.name}[<<1])`, d.braid.mode.span);
+            continue;
+        }
+        if (shift && m.step) {
+            ctx.error(`scale(&${m.name}[${shift < 0 ? '<<' : '>>'}${Math.abs(shift)}], …): a stepped mode is not yet turned; step its phase instead (&${m.name} step=1m …)`, d.braid.mode.span);
+            continue;
+        }
+        const turned = (steps) => {
+            const k = mod(-shift, steps.length);
+            return [...steps.slice(k), ...steps.slice(0, k)];
+        };
         const table = !m.step ? modeTable(m) : null;
         if (table) {
-            decls.set(name, { ...d, braid: { ...d.braid, steps: table } });
+            decls.set(name, { ...d, braid: { ...d.braid, steps: turned(table) } });
             continue;
         }
         if (m.step && m.braid.kind === 'list') {
@@ -156,7 +169,7 @@ function modes(ctx, decls) {
                 : `&${m.name} holds a scale's mode (scale(&${m.name}, …)): write one, a name, its phase from the darkest or its table (&${m.name} major, &${m.name} 3, &${m.name} 0 2 3 5 7 8 10)`, m.span);
             continue;
         }
-        decls.set(name, { ...d, valueReads: [m.name], braid: { ...d.braid, steps: diatonicSteps(phase) } });
+        decls.set(name, { ...d, valueReads: [m.name], braid: { ...d.braid, steps: turned(diatonicSteps(phase)) } });
     }
 }
 function meters(ctx, decls) {
