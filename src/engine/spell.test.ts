@@ -114,3 +114,22 @@ describe('the morse fragment keys a text at the ITU’s timing (#968)', () => {
     expect(read.slice(0, 3).join('/')).toBe(text.slice(0, -1));
   });
 });
+
+describe('a spliced cell steps as the line that splices it (#973)', () => {
+  const msgs = (lines: string) =>
+    compileSource(`&bar meter("4/4") step=60bpm\n&v s=tri loop=C4\n${lines}\n&out map=sample [&s * &v]`, undefined, { resolve: resolveSeed })
+      .diagnostics.filter((d) => d.severity === 'error')
+      .map((d) => d.message);
+  it('a cell with a step= of its own that differs is an error that says what to write', () => {
+    expect(msgs('&a step=16n 0 0\n&s step=8n &a')).toEqual([
+      '&a step=16n: spliced into &s, which steps at 8n, it would play at that step: write step=8n on &a, or no step= (#973)',
+    ]);
+    expect(msgs('&a step=1m 0 2\n&s step=8n &a[0]')).toHaveLength(1);
+  });
+  it('none, the line’s, or the same step spelled otherwise, is no error', () => {
+    expect(msgs('&a 0 0\n&s step=8n &a')).toEqual([]);
+    expect(msgs('&a step=8n 0 0\n&s step=8n &a')).toEqual([]);
+    expect(msgs('&a step=&s 0 0\n&s step=8n &a')).toEqual([]);
+    expect(msgs('&a step=.25 0 0\n&s step=.25 &a')).toEqual([]);
+  });
+});

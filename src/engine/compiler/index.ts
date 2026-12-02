@@ -14,7 +14,7 @@ import { sortOfCells, sorts } from './sorts';
 import { resolveCells } from './resolve';
 import { bindVoices } from './bindings';
 import { clockCells } from './clocks';
-import { checkCells } from './checks';
+import { checkCells, checkSplices } from './checks';
 import { outputsOf } from './outputs';
 import { displayCells } from './display';
 import { checkRoles } from './roles';
@@ -48,6 +48,7 @@ export function compile(written: ParseResult, env: Env, used: ReadonlySet<string
   const timed = clockCells(ctx, decls, bound.cells);
   const { clocks } = timed;
   checkCells(ctx, decls, timed.cells, declared.sections, bands);
+  checkSplices(ctx, decls, timed.cells, clocks);
   checkBands(ctx, decls, timed.cells, bands);
   const made = outputsOf(ctx, decls, timed.cells, clocks, bound);
   const { returns, resonances } = made;
