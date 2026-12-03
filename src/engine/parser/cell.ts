@@ -682,6 +682,13 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'line',
+    'wrap',
+    "A ramp (map=lin) that wraps: its last step ramps to the next lap's first, as that lap draws it (a chance-drawn line: the next draw; a table: its first value), where without it the last value holds and the next lap starts as a step (#931). A one-step chance cell ramped so is a smooth random value.",
+    ['&w map=lin wrap step=1m/8 [0|.25|.5|.75|1]', '&tri map=lin wrap step=4n 0 1'],
+    'sound.md',
+  ),
+  syntax(
+    'line',
     'off',
     'Switched off: it, and everything that reads through it or plays it, is silent (and hidden from the graph).',
     ['&drums off over=&kit step=&bar 0 1'],
@@ -784,6 +791,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
   // each setting, as it was first written
   const seen = new Map<string, string>();
   let off = false;
+  let wrap = false;
   let oneshot = false;
   const tokens: Token[] = [];
   let generator: Braid | null = null;
@@ -975,6 +983,12 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       off = true;
       continue;
     }
+    if (word === 'wrap' && s.atBoundary()) {
+      // a ramp's last step ramps to the next lap's first, as that lap draws it (#931)
+      if (wrap) s.fail('wrap is given twice', at, word.length);
+      wrap = true;
+      continue;
+    }
     // a note by name is a step (C, Bb3): read again as one
     // (and _, the step before it held one longer)
     if (word !== null && (/^[A-G](?:b?-?[0-9]*)$/.test(word) || word === '_' || Object.hasOwn(MODE_WORDS, word))) s.i = at;
@@ -1113,6 +1127,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     ...(b.reach ? { reach: b.reach } : {}),
     shift,
     off,
+    ...(wrap ? { wrap } : {}),
     ...(oneshot ? { oneshot } : {}),
     ...(drumNote !== undefined ? { drumNote } : {}),
     step,
