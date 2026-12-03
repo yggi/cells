@@ -123,24 +123,23 @@ const lapOf = (sections: number) => Math.min(50000, Math.max(64, 8 * sections));
  * The radio as a walk (decision 109, #929): every axis a `brown` walk of Jambot's step at entropy 0.3, a step a section.
  * - `window`: the walk laid in the preset's window, `bite=.55 ± .35 * &bbite` (#929's sketch): it starts at the preset
  *   and folds at the window's ends, held to the axis where the window reaches past it.
- * - `held`: the walk moved to start at the preset, `[&bbite + .05]`, folding half an axis either side of it and held
- *   at 0 and 1 (decision 079's sum).
- * A walk starts at its range's middle (decision 109), and a window lies within its axis, so neither folds at 0 and 1
- * from the preset as Jambot's walk does.
+ * - `from`: the walk on the whole axis from the preset, `bite=0..1 * &bbite` with `brown(…, 0..1, .55)` (its start,
+ *   decision 109 amended): it starts at the preset and folds at 0 and 1, Jambot's walk written in cells.
  */
-export function stationText(start: Point, kind: 'window' | 'held', reach: Point, seed: number, sections: number): string {
+export function stationText(start: Point, kind: 'window' | 'from', reach: Point, seed: number, sections: number): string {
   const lines = ['&bar meter("4/4") step=104bpm'];
   const axes: string[] = [];
   const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
   AXES.forEach((axis, i) => {
     const step = 0.3 * STEP[axis];
-    const walker = (share: number) => `&b${axis} seed=${seed * 1000 + i * 10 + 9} step=1m/${SECTION_BARS} brown(${lapOf(sections)}, ${r6(Math.min(1, share))}, 0..1)`;
+    const walker = (share: number, from = '') =>
+      `&b${axis} seed=${seed * 1000 + i * 10 + 9} step=1m/${SECTION_BARS} brown(${lapOf(sections)}, ${r6(Math.min(1, share))}, 0..1${from})`;
     if (kind === 'window') {
       lines.push(walker(step / (2 * reach[axis])));
       axes.push(`${axis}=${start[axis]} ± ${reach[axis]} * &b${axis}`);
     } else {
-      lines.push(walker(step), `&d${axis} [&b${axis} + ${r6(start[axis] - 0.5)}]`);
-      axes.push(`${axis}=0..1 * &d${axis}`);
+      lines.push(walker(step, `, ${r6(start[axis])}`));
+      axes.push(`${axis}=0..1 * &b${axis}`);
     }
   });
   lines.push(`&mine map=style ${axes.join(' ')}`, '&style style=&mine');
@@ -271,7 +270,7 @@ export function models(reach: number): Model[] {
     { name: EXAMPLE_DRIFT.name, run: text(EXAMPLE_DRIFT) },
     { name: OCTAVES_DRIFT.name, run: text(OCTAVES_DRIFT) },
     { name: 'the station, brown in the window (#929)', run: (s, seed, n) => trajectory(stationText(s, 'window', window, seed, n), n) },
-    { name: 'the station, brown from the preset, held at the ends', run: (s, seed, n) => trajectory(stationText(s, 'held', window, seed, n), n) },
+    { name: 'the station, brown from the preset (its start)', run: (s, seed, n) => trajectory(stationText(s, 'from', window, seed, n), n) },
   ];
 }
 

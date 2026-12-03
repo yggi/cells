@@ -109,7 +109,7 @@ describe('tools/radio.ts: npm run radio', () => {
 
   it('writes the station as a brown walk (#929): it compiles clean, starts at the preset, steps at most the walk’s step a section, the same each time', () => {
     const start = point('funk');
-    for (const kind of ['window', 'held'] as const) {
+    for (const kind of ['window', 'from'] as const) {
       const text = stationText(start, kind, reach, 3, 40);
       expect(
         compileSource(text)
@@ -117,7 +117,7 @@ describe('tools/radio.ts: npm run radio', () => {
           .map((d) => d.message),
       ).toEqual([]);
       const run = trajectory(text, 40);
-      if (kind === 'held') for (const axis of AXES) expect(run[0]![axis]).toBeCloseTo(start[axis], 6);
+      if (kind === 'from') for (const axis of AXES) expect(run[0]![axis]).toBeCloseTo(start[axis], 6);
       for (let k = 1; k < run.length; k++) for (const axis of AXES) expect(Math.abs(run[k]![axis] - run[k - 1]![axis])).toBeLessThanOrEqual(2 * 0.3 * STEP[axis] + 1e-6);
       expect(trajectory(text, 40)).toEqual(run);
       expect(trajectory(stationText(start, kind, reach, 4, 40), 40)).not.toEqual(run);

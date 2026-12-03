@@ -171,6 +171,12 @@ export const NUMBER_PLACES = {
         cell: '`&s`, a cell that is one number, filled as the piece is built (decisions 101, 109)',
         example: '&walk step=1m/8 seed=3 brown(64, free(.06, .01..0.3), 0..1)',
     }),
+    noiseFrom: place({
+        form: 'brown(n, step, lo..hi, start) (its start)',
+        name: 'from',
+        cell: '`&s`, a cell that is one number, filled as the piece is built (decisions 101, 109)',
+        example: '&walk step=1m/8 seed=3 brown(64, .06, 0..1, free(.3, 0..1))',
+    }),
     evenArg: place({
         form: 'even(k, n, phase) (an argument)',
         name: 'arg',
