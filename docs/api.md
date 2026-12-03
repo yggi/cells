@@ -28,7 +28,7 @@ Each step of the plan moves a count in the ledger: the symbols a frontend reache
 
 | entry point | layer | what | modules |
 |---|---|---|---|
-| `@yggi/cells` | language | compile, plan, window; the shared types | 14 |
+| `@yggi/cells` | language | compile, plan, window; the shared types | 15 |
 | `@yggi/cells/edit` | language | edit, patch, capture, vary, shorten, normalise, migrate a text (no rule before 1.0.0); a piece file | 39 |
 | `@yggi/cells/inspect` | language | read a compiled piece: its cells, pitches, clocks, values, written graph | 23 |
 | `@yggi/cells/midi` | language | text to MIDI notes and hits, MIDI files, keys, the performer | 28 |
@@ -40,9 +40,9 @@ Each step of the plan moves a count in the ledger: the symbols a frontend reache
 
 #### `@yggi/cells`
 
-Planned modules: `engine/ast`, `engine/audioexport`, `engine/compile`, `engine/host`, `engine/keepbeat`, `engine/parser/index`, `engine/physics`, `engine/program`, `engine/realize`, `engine/render`, `engine/schedule`, `engine/span`, `engine/styleat`, `engine/wavfile`.
+Planned modules: `engine/ast`, `engine/audioexport`, `engine/buffer`, `engine/compile`, `engine/host`, `engine/keepbeat`, `engine/parser/index`, `engine/physics`, `engine/program`, `engine/realize`, `engine/render`, `engine/schedule`, `engine/span`, `engine/styleat`, `engine/wavfile`.
 
-On the root index today (76): `Atom`, `AudioOptions`, `AudioTape`, `Braid`, `CompileOptions`, `CompileResult`, `DEFAULT_RATE`, `Diagnostic`, `Env`, `FreeSpec`, `FromEngine`, `KeptBar`, `LONGEST`, `Locked`, `Origin`, `Output`, `Performer`, `Pick`, `PieceAudio`, `PieceMeta`, `Plan`, `Played`, `RenderDiagnostic`, `RenderOptions`, `Rendered`, `Renderer`, `Resolve`, `ResolvedCell`, `Shifts`, `Span`, `SpanOptions`, `TAIL`, `Take`, `ToEngine`, `Token`, `Tracks`, `UNBOUNDED`, `Unit`, `WavFormat`, `Window`, `chainMuted`, `chanceOf`, `codeShifts`, `compileSource`, `createHost`, `createRenderer`, `droneEnd`, `emptyWindow`, `endOf`, `eventsBetween`, `grabIn`, `isPhysical`, `keepBar`, `keepBeat`, `kitPickAt`, `liveGains`, `loudness`, `outputPlays`, `outputSounds`, `parse`, `pickedUnits`, `picksNow`, `pieceAudio`, `pieceMeta`, `plan`, `planOf`, `resetPhysics`, `retime`, `returnGains`, `spanOf`, `styleAt`, `swingOfBar`, `tapeSpeeds`, `voiceFor`, `windowAt`, `writeWav`.
+On the root index today (80): `Atom`, `AudioOptions`, `AudioTape`, `BUFFER`, `Braid`, `CompileOptions`, `CompileResult`, `DEFAULT_RATE`, `Diagnostic`, `Env`, `FreeSpec`, `FromEngine`, `KeptBar`, `LONGEST`, `LapAsk`, `LapBuffer`, `Locked`, `Origin`, `Output`, `Performer`, `Pick`, `PieceAudio`, `PieceMeta`, `Plan`, `Played`, `RenderDiagnostic`, `RenderOptions`, `Rendered`, `Renderer`, `Resolve`, `ResolvedCell`, `Shifts`, `Span`, `SpanOptions`, `TAIL`, `Take`, `ToEngine`, `Token`, `Tracks`, `UNBOUNDED`, `Unit`, `WavFormat`, `Window`, `chainMuted`, `chanceOf`, `clockSeconds`, `codeShifts`, `compileSource`, `createHost`, `createRenderer`, `droneEnd`, `emptyWindow`, `endOf`, `eventsBetween`, `grabIn`, `isPhysical`, `keepBar`, `keepBeat`, `kitPickAt`, `liveGains`, `loudness`, `outputPlays`, `outputSounds`, `parse`, `pickedUnits`, `picksNow`, `pieceAudio`, `pieceMeta`, `plan`, `planOf`, `resetPhysics`, `retime`, `returnGains`, `spanOf`, `styleAt`, `swingOfBar`, `tapeSpeeds`, `voiceFor`, `windowAt`, `writeWav`.
 
 #### `@yggi/cells/edit`
 
