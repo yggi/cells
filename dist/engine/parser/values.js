@@ -89,7 +89,7 @@ export function parseStep(s, whole) {
 }
 export const MAP_KINDS = {
     amp: syntax('map', 'map=amp', 'A volume: its values multiply the level (on a voice, the braid as a waveform, its range onto −1…1; the default).', ['&accent map=amp step=16n 1 .4 .8 .4'], 'sound.md'),
-    lin: syntax('map', 'map=lin', 'As amp, ramping from each value to the next: a glide, a triangle. In a mix it is plain: a volume in a product, a pitch in a sum.', ['&swell map=lin loop=&bar/8 .2 1'], 'sound.md'),
+    lin: syntax('map', 'map=lin', 'The old spelling of ramp (#782): it reads for a release, with a warning, and Migrate rewrites it.', [], 'sound.md'),
     db: syntax('map', 'map=db', 'A volume in decibels (0 as it is, −6 about half).', ['&fade map=db step=&bar 0 -6 -12'], 'sound.md'),
     adsr: syntax('map', 'map=adsr a d s r', 'An envelope: attack, decay, release in seconds, sustain a level; one per note.', ['&pluck map=adsr .01 .3 .5 .4'], 'sound.md'),
     sample: syntax('map', 'map=sample', 'The sound card: its entries are channels, one (mono) or two (left, right).', ['&out loop=SAMPLE_RATE map=sample &left &right'], 'mix.md'),

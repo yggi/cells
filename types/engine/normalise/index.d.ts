@@ -10,7 +10,7 @@
  *  - meter.ts:    a meter built by hand as the meter it is (#645): even beats, scan(1 1 1), as meter("3/4"); a clock of two
  *                 tapped by its pulse, &swing scan(2 1) step=8n, as the main meter's swing, &swing swing=8n:2/3
  *  - library.ts:  a line that is a library fragment's word for word as a use of it (#196): &bar meter("4/4") step=&tempo
- *                 → use &bar from bar, and a fragment's cell written inline as it by name: pitch=&(map=lin …)
+ *                 → use &bar from bar, and a fragment's cell written inline as it by name: pitch=&(ramp …)
  *                 → pitch=&vibrato, use &vibrato; with the library the call gives (`NormaliseOptions.library`)
  *  - library.ts, again: a template's head line with its parameters filled in as a from line of it with those arguments
  *                 (#524): &bar meter("7/8") step=&tempo → &bar from bar(meter="7/8") &tempo

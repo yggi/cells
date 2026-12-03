@@ -26,7 +26,7 @@ export const REFERENCE_SYNTAX: readonly Syntax[] = [
     'reference',
     '&name[slot]',
     "One slot by its name, as its map names them (decision 063): an envelope's attack, decay, sustain, release (map=adsr); a style's axes (map=style). The slot's fixed position, as written: &env[sustain] is &env[$2].",
-    ['&held step=4n &level[sustain] &level[attack]', '&leaning map=lin step=1m &funk[bite] &swing[bite]'],
+    ['&held step=4n &level[sustain] &level[attack]', '&leaning ramp step=1m &funk[bite] &swing[bite]'],
     'style.md',
   ),
   syntax(

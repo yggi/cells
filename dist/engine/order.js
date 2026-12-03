@@ -72,6 +72,7 @@ export const ORDER = [
     'studie',
     'just',
     'bwv847',
+    'ramps',
     'acid',
     'patchbay',
     'zell',

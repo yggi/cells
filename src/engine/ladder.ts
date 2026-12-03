@@ -39,6 +39,8 @@ export const PENDING: ReadonlySet<string> = new Set([
   'free free(v, lo..hi, unit=bpm)',
   // (a ramp round its lap, #931: no tutorial piece ramps a braid that comes round yet; the sound tier takes it with one)
   'line wrap',
+  // (map=lin, the old spelling of ramp, #782's rung 4: read for a release with a warning, then an error)
+  'map map=lin',
   // (play= on a read head, the old spelling of read=, #782: read for a release with a warning, then an error; a gate's
   // play= is the gate's form)
   'parameter play',
@@ -242,8 +244,8 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       'sort wave: a braid turning at an audio rate',
       'generator sin(n)',
       'generator white(n)',
-      'map map=lin',
-      'sort plain: map=lin',
+      'line ramp',
+      'sort plain: ramp',
       'map map=&table',
       'rate nhz',
       'rate nk',
@@ -574,6 +576,8 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
       ref(m.table);
     } else if (m?.kind === 'edo') use(/^ed\(/.test(textOf(m.span)) ? 'map map=ed(r)' : 'map map=edo');
     else if (m?.kind === 'midi') use(m.channel === null ? 'map map=midi' : 'map map=midi(c)');
+    // (a ramp, map=lin's meaning, written ramp: #782's rung 4)
+    else if (m?.kind === 'lin' && textOf(m.span) === 'ramp') use('line ramp');
     else if (m) use(`map map=${m.kind === 'adsr' ? 'adsr a d s r' : m.kind}`);
     // free(…)
     for (const f of d.frees ?? []) {

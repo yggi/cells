@@ -46,7 +46,7 @@ describe('a silent event is none (#943)', () => {
   });
 
   it('a note whose level rises from 0 is kept: its loudest point is read', () => {
-    const played = eventsOf(lines(BAR, '&t step=2n 0 ~', '&v s=sine loop=C4', '&swell map=lin step=2n 0 1', '&out [&t * &v * &swell]'));
+    const played = eventsOf(lines(BAR, '&t step=2n 0 ~', '&v s=sine loop=C4', '&swell ramp step=2n 0 1', '&out [&t * &v * &swell]'));
     expect(played).toHaveLength(1);
     expect(played[0]!.levels[0]!.level).toBe(0);
     expect(Math.max(...played[0]!.levels.map((l) => l.level))).toBeGreaterThan(0.5);

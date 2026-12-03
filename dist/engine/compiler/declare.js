@@ -674,7 +674,7 @@ function stackOf(decls, d, error) {
         by: m.by.filter((f) => {
             if (f.k !== 'ref' || !sound(f.ref.name))
                 return true;
-            error(`&${d.name} is a stack of lines, each times its levels: &${f.ref.name} is a sound, not a level (a cell with map=amp, map=db or map=lin, or a number)`, f.ref.span);
+            error(`&${d.name} is a stack of lines, each times its levels: &${f.ref.name} is a sound, not a level (a cell with map=amp, map=db or ramp, or a number)`, f.ref.span);
             return false;
         }),
     }));

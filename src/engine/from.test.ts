@@ -277,8 +277,8 @@ describe('a from line renames what it takes (decision 075 §3a–b)', () => {
     expect(added('&kick=bd, &snare=sd from gm_kit').map((l) => l.split(' ')[0])).toEqual(['&kick', '&snare']);
     // (a swap is one renaming, both at once)
     expect(added('&bd=sd, &sd=bd from gm_kit')).toEqual(added('&sd, &bd from gm_kit').map((l) => l.replace(/^&(bd|sd)/, (_, n: string) => (n === 'bd' ? '&sd' : '&bd'))));
-    const helper: Resolve = (id) => (id === 'k' ? lines('&bd s=bd * &env', '&env map=lin .5', '&hh s=hh * &bd') : null);
-    expect(expansion('&kick=bd, &hat=hh from k', { resolve: helper }).text.split('\n').slice(1)).toEqual(['&kick s=bd * &env', '&env map=lin .5', '&hat s=hh * &kick']);
+    const helper: Resolve = (id) => (id === 'k' ? lines('&bd s=bd * &env', '&env ramp .5', '&hh s=hh * &bd') : null);
+    expect(expansion('&kick=bd, &hat=hh from k', { resolve: helper }).text.split('\n').slice(1)).toEqual(['&kick s=bd * &env', '&env ramp .5', '&hat s=hh * &kick']);
   });
 
   it('it plays what the line without renaming plays, the names aside', () => {

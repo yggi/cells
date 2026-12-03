@@ -899,7 +899,7 @@ function topLevel(text: string, sep: string): string[] {
 
 /**
  * An entry of a mix with a voice's `pitch=&x` written in: added to the entry's first pitch, `&t * &lead` as
- * `(&t + &vib) * &lead` (a ramp, `map=lin`, is a volume as a factor of its own and a pitch only in a sum); with no pitch
+ * `(&t + &vib) * &lead` (a ramp, `ramp`, is a volume as a factor of its own and a pitch only in a sum); with no pitch
  * of its own, a sum of it alone, `(&vib + 0) * &lead`.
  */
 function withPitch(entry: string, x: string, voice: string, pitchLike: (name: string) => boolean): string {

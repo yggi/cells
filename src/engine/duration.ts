@@ -7,7 +7,7 @@
  * What oscillates counts where it moves on the piece's time: a modulation of a sound
  * (a pitch term on a line, a voice's moving parameter) whose clock is one a line plays
  * on, or a tap of the meter one does (`lpf=300..1200 * &sweep`, `&sweep step=1m …`). One
- * on a clock of its own, set in seconds or hertz (a vibrato, `pitch=&(map=lin loop=5.5 …)`;
+ * on a clock of its own, set in seconds or hertz (a vibrato, `pitch=&(ramp loop=5.5 …)`;
  * a tide of 19 s), is the sound's, not the form's: it doesn't set the piece's length (#376).
  */
 import { lawIn, marksOf, streamClockOf } from './fills';

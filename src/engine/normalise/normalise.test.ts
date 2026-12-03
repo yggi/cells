@@ -291,7 +291,7 @@ describe('Normalise: valid spellings into the canonical one (decision 049, #28)'
 
   it('writes a fragment cell written inline as the cell by name, and a from line of it (#196): every place, once', () => {
     const seed = { resolve: resolveSeed, library: LIBRARY };
-    const vib = '&(map=lin loop=5 0 .1 0 -.1 0)';
+    const vib = '&(ramp loop=5 0 .1 0 -.1 0)';
     // (the bar the meter fragment's: the from line goes before the first line that reads the cell, #729)
     const base = BASE.replace('&bar meter("4/4") step=&tempo', '&bar from bar &tempo');
     const written = `${base}&lead s=saw loop=C4 pitch=${vib}\n&pad s=tri loop=C3 pitch=${vib}\n&mix [&tune * &lead, &tune * &pad]`;

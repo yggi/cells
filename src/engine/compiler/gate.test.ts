@@ -250,7 +250,7 @@ describe('a gate plays a stack of lines', () => {
     );
     expect(ids(lines.replace('[&lo, &hi]', '[&accent * &lo, .5 * &hi]') + '&pad play=&both &lead\n&out map=sample &pad')).toEqual(['lead:lo', 'lead:hi']);
     expect(errors(lines.replace('[&lo, &hi]', '[&lo * &bell, &hi]') + '&pad play=&both &lead\n&out map=sample &pad')).toEqual([
-      '&both is a stack of lines, each times its levels: &bell is a sound, not a level (a cell with map=amp, map=db or map=lin, or a number)',
+      '&both is a stack of lines, each times its levels: &bell is a sound, not a level (a cell with map=amp, map=db or ramp, or a number)',
     ]);
   });
 });

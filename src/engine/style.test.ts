@@ -73,7 +73,7 @@ describe('map=style', () => {
     expect(errors('&funk map=style sync=.3 harm=.45')).toEqual(['A style names every axis: bite= mood= are missing (its axes: sync harm bite mood)']);
     expect(errors('&funk map=style .3 .45 .55')[0]).toMatch(/^map=style takes a value for each axis, in order: sync \(0 to 1\)/);
     expect(errors('&funk map=style .3 .45 1.5 .55')[0]).toMatch(/^map=style takes a value for each axis/);
-    expect(errors('&funk map=lin sync=.3')[0]).toMatch(/^sync= is an axis of a style: it goes on a map=style cell/);
+    expect(errors('&funk ramp sync=.3')[0]).toMatch(/^sync= is an axis of a style: it goes on a map=style cell/);
     expect(errors('&funk sync=.3')[0]).toMatch(/^sync= is an axis of a style/);
     expect(errors('&funk map=style .3 sync=.3 harm=.45 bite=.55 mood=.55')[0]).toMatch(/^A style writes its axes by name \(sync=\.3\) or in order/);
     expect(errors('&funk map=style sync=.3 sync=.4 harm=.45 bite=.55 mood=.55')[0]).toMatch(/^sync= is given twice/);
@@ -116,7 +116,7 @@ describe('a pick by name, &x[slot]', () => {
       '&funk[tempo]: &funk (map=style) has no slot tempo; its slots are sync, harm, bite, mood',
     ]);
     expect(errors([bar, '&x step=4n 1 2', '&y step=4n &x[sustain]'].join('\n'))[0]).toMatch(/^&x\[sustain\]: &x's map names no slots \(it has no map=\)/);
-    expect(errors([bar, '&x map=lin step=4n 1 2', '&y step=4n &x[sustain]'].join('\n'))[0]).toMatch(/^&x\[sustain\]: &x's map names no slots \(map=lin\)/);
+    expect(errors([bar, '&x ramp step=4n 1 2', '&y step=4n &x[sustain]'].join('\n'))[0]).toMatch(/^&x\[sustain\]: &x's map names no slots \(ramp\)/);
   });
 });
 
@@ -306,7 +306,7 @@ describe('style= and the note &style, read by a voice (#390, step 2)', () => {
   });
 
   it('a curve written out takes the place of time: shown firing against the glide', () => {
-    const curved = cutoffs(piece('style=&funk..&bossa * &rise', '4/4', undefined, ['&rise map=lin step=1m 0 0 0 0 1 1 1 1']), 16);
+    const curved = cutoffs(piece('style=&funk..&bossa * &rise', '4/4', undefined, ['&rise ramp step=1m 0 0 0 0 1 1 1 1']), 16);
     expect(curved.slice(0, 4)).toEqual([200, 200, 200, 200]);
     expect(curved.slice(4)).toEqual([800, 800, 800, 800]);
     expect(curved).not.toEqual(cutoffs(piece('style=&funk..&bossa'), 16));

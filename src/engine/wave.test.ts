@@ -50,7 +50,7 @@ describe('waveforms from braids', () => {
     expect(Array.from(wave('&v loop=440 square(2)'))).toEqual(Array.from(wave('&v loop=440 0 1')));
     expect(Array.from(wave('&v loop=440 saw(12)'))).toEqual(Array.from(wave('&v loop=440')).map((x) => expect.closeTo(x, 5)));
     // a triangle's harmonics are odd, falling like 1/k²
-    const m = mags(wave('&v loop=440 map=lin tri(2)'));
+    const m = mags(wave('&v loop=440 ramp tri(2)'));
     expect(m[1]).toBeLessThan(1e-6);
     expect(m[2] / m[0]).toBeCloseTo(1 / 9, 2);
     expect(parse('&v saw(1)').diagnostics[0]?.message).toMatch(/^saw\(n\) or saw\(n, lo\.\.hi\): one cycle of a saw in n steps, n ≥ 2/);
@@ -83,9 +83,9 @@ describe('waveforms from braids', () => {
   });
 });
 
-describe('map=lin: values ramp', () => {
+describe('ramp: values ramp', () => {
   it('0 1 ramped is a triangle: odd harmonics falling like 1/k²', () => {
-    const x = wave('&v loop=440 map=lin 0 1');
+    const x = wave('&v loop=440 ramp 0 1');
     expect(x[0]).toBeCloseTo(-1);
     expect(x[120]).toBeCloseTo(1); // half way round: the top
     const m = mags(x);
@@ -93,7 +93,7 @@ describe('map=lin: values ramp', () => {
     expect(m[2] / m[0]).toBeCloseTo(1 / 9, 1);
   });
   it('the default braid ramped is a saw: up through 0…11, then straight back down', () => {
-    const x = wave('&v loop=440 map=lin');
+    const x = wave('&v loop=440 ramp');
     // rises almost the whole way, falls in the last twelfth
     expect(x[200]).toBeGreaterThan(x[100]);
     expect(x[239]).toBeLessThan(x[219]);

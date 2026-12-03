@@ -55,7 +55,7 @@ describe('a style point’s reach on an axis (decision 089 §6)', () => {
   });
 
   it('with a cell moving it stays decision 079’s window, a moving axis, no reach', () => {
-    const cell = parse('&walk map=lin step=1m 0 1\n&mine map=style sync=.3 harm=.45 bite=.55 ± .1 * &walk mood=.5').cells[1]!;
+    const cell = parse('&walk ramp step=1m 0 1\n&mine map=style sync=.3 harm=.45 bite=.55 ± .1 * &walk mood=.5').cells[1]!;
     expect(cell.reach).toBeUndefined();
     expect(cell.paramCells?.bite?.range).toEqual([0.45, 0.65]);
   });

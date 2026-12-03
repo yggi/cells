@@ -77,7 +77,7 @@ function carriesValue(name: string, decls: ReadonlyMap<string, CellDecl>, seen: 
 
 /**
  * Is the cell a line of values: a line of numbers and of cells spliced that carry a value (decision 097), read through
- * no table, a level (map=lin, amp, db), or a sum of values? Anything that splices a sound or a plain line, sounds, names
+ * no table, a level (ramp, amp, db), or a sum of values? Anything that splices a sound or a plain line, sounds, names
  * a sound or reads through a table is not (a pattern of drum hits is a sound, read through its kit).
  */
 export function isValueLine(name: string, decls: ReadonlyMap<string, CellDecl>, seen: ReadonlySet<string> = new Set()): boolean {

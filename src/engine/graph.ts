@@ -757,7 +757,7 @@ const exprRefs = (e: Expr): string[] => (e.k === 'ref' ? [e.ref.name] : e.k === 
 const valueSumRefs = (a: Atom): string[] =>
   a.kind === 'mix' ? a.exprs.flatMap(exprRefs) : a.kind === 'seq' ? a.layers.flatMap((l) => l.flatMap((t) => valueSumRefs(t.atom))) : [];
 
-/** In a product, a volume rather than a pitch: map=amp or db, or map=lin as a bare factor (algebra.ts). */
+/** In a product, a volume rather than a pitch: map=amp or db, or ramp as a bare factor (algebra.ts). */
 const isLevel = (c: ResolvedCell, inSum: boolean) => c.map?.kind === 'amp' || c.map?.kind === 'db' || ((c.map?.kind === 'lin' || !!c.sum) && !inSum);
 
 /** A step's rate as written (step=&x*3/2, cycle(&x), loop=, belt=); nothing when it is the driver's own. */

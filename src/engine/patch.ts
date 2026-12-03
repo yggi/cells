@@ -33,7 +33,7 @@ export interface Jack {
   readonly band: 'cv' | 'audio';
   /** The cells patched into it now, by name (no `&`), in the order written. */
   readonly patched: readonly string[];
-  /** Its value with no cable, as written (`70..4800`, `800`, a module's default `map=lin .5`), or null where none is written. */
+  /** Its value with no cable, as written (`70..4800`, `800`, a module's default `ramp .5`), or null where none is written. */
   readonly knob: string | null;
 }
 
@@ -66,7 +66,7 @@ function moduleLine(lines: readonly string[], cell: string): { index: number; fo
   return null;
 }
 
-/** A fragment's line for a name (`&cutoff map=lin .5`), its body (`map=lin .5`), or null. */
+/** A fragment's line for a name (`&cutoff ramp .5`), its body (`ramp .5`), or null. */
 function lineBody(text: string, name: string): string | null {
   for (const l of text.split('\n')) {
     const code = splitComment(l)[0].trim();

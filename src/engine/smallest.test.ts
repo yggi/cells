@@ -42,7 +42,7 @@ describe('the smallest piece: &a loop=A4', () => {
     }
   });
   it('a drone carries its own env= (attack, then held at sustain) and pitch= (a vibrato)', () => {
-    const r = compileSource('&a s=saw loop=C4 env=&(map=adsr .01 .3 .4 .4) pitch=&(map=lin loop=5 0 .15 0 -.15 0)');
+    const r = compileSource('&a s=saw loop=C4 env=&(map=adsr .01 .3 .4 .4) pitch=&(ramp loop=5 0 .15 0 -.15 0)');
     expect(messages(r)).toEqual([]);
     const [e, ...rest] = notes(r, 0, 1);
     expect(rest).toEqual([]);
@@ -56,7 +56,7 @@ describe('the smallest piece: &a loop=A4', () => {
     expect(e.bends.at(-1)!.at).toBeCloseTo(HELD, 6);
   });
   it('the levels in its product that don’t start notes move its volume; a number scales it', () => {
-    const r = compileSource('&swell map=lin loop=.5 0 1\n&a loop=A4\n&m [&a * &swell * .5]');
+    const r = compileSource('&swell ramp loop=.5 0 1\n&a loop=A4\n&m [&a * &swell * .5]');
     expect(messages(r)).toEqual([]);
     const [e] = notes(r, 0, 1);
     expect(e.gains).toEqual([0.5, 0.5]);
@@ -170,7 +170,7 @@ describe('a drone in time', () => {
     expect(eventsBetween(pe, 4, 100, false, { begins: 4 }).filter((e) => e.held)).toEqual([]);
   });
   it('a drone alone doesn’t end the piece or give it a length of its own', () => {
-    const alone = compileSource('&a s=saw loop=A3 pitch=&(map=lin loop=5 0 .2 0)');
+    const alone = compileSource('&a s=saw loop=A3 pitch=&(ramp loop=5 0 .2 0)');
     expect(plan(alone, codeShifts(alone)).end).toBe(Infinity);
     expect(pieceTime(alone)).toMatchObject({ ends: null, cycle: null, longest: null });
     // (beside a melody: the melody's cycle)

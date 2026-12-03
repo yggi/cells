@@ -22,7 +22,7 @@ A mix is written with `+` and `*`, and these sorts of things meet in it ([decisi
 - **signals**: sound. A cell is a signal by what it is, not where it is written: it has a sound parameter (`s=`, `lpf=` …), or it is a mix (an instrument), a pattern read through a kit, or a read head of a sound tape.
 - **waves**: a braid turning at an audio rate (`loop=440`, `loop=C4`) with no sound parameter of its own. Alone in a product it is the sound (a waveform voice: `&tune * &square`); in a pitch sum, or beside another sound, it is a pitch that moves at audio rate: a fast vibrato, which is FM (`(&tune + &op) * &lead`). One that plays as a voice in the piece stays a sound everywhere.
 
-A **plain value** has no sort of its own. It takes its operator's: semitones in a sum, where 0 changes nothing, and a volume (a gain) in a product, where 1 changes nothing. The plain values are a number, a cell that is one number and nothing else (`&vol .5`), a `map=lin` cell, and in a product a sum of values (below). **Naming a number plays as the number** ([decision 088](https://github.com/yggi/cells/blob/main/docs/decisions/088-naming-a-number-plays-as-the-number.md), law L18): `&vol .5` then `&theme * &vol * &lead` is `&theme * .5 * &lead`, and `&oct 12` then `(&pedal + &oct)` is `(&pedal + 12)`. A note by name (`&tonic D`), a table of several numbers and a line with a clock are not plain: each is a pitch, as it was. `(&pedal + 12)` is an octave up; `12 * &lead` and `&lead * 12` are twelve times louder. A gain's sign is its **polarity**: a negative gain is phase inversion, `* -.5` half the level upside down, so `* -1 * -1` is `* 1`, and a voice mixed with its inversion at equal gains cancels (`[&t * &lead * .5, &t * &lead * -.5]` is silent). The same holds for a voice's `gain=-1` and the card's `postgain=` below 0; a gate's `level=` is how far it opens, not a gain, and a negative one still warns. MIDI has no phase: a note's velocity is the size of the gain, and the sign is dropped.
+A **plain value** has no sort of its own. It takes its operator's: semitones in a sum, where 0 changes nothing, and a volume (a gain) in a product, where 1 changes nothing. The plain values are a number, a cell that is one number and nothing else (`&vol .5`), a `ramp` cell, and in a product a sum of values (below). **Naming a number plays as the number** ([decision 088](https://github.com/yggi/cells/blob/main/docs/decisions/088-naming-a-number-plays-as-the-number.md), law L18): `&vol .5` then `&theme * &vol * &lead` is `&theme * .5 * &lead`, and `&oct 12` then `(&pedal + &oct)` is `(&pedal + 12)`. A note by name (`&tonic D`), a table of several numbers and a line with a clock are not plain: each is a pitch, as it was. `(&pedal + 12)` is an octave up; `12 * &lead` and `&lead * 12` are twelve times louder. A gain's sign is its **polarity**: a negative gain is phase inversion, `* -.5` half the level upside down, so `* -1 * -1` is `* 1`, and a voice mixed with its inversion at equal gains cancels (`[&t * &lead * .5, &t * &lead * -.5]` is silent). The same holds for a voice's `gain=-1` and the card's `postgain=` below 0; a gate's `level=` is how far it opens, not a gain, and a negative one still warns. MIDI has no phase: a note's velocity is the size of the gain, and the sign is dropped.
 
 | | `+` | `*` |
 |---|---|---|
@@ -79,7 +79,7 @@ In a product with a voice, a sum of values is a level (decision 088): its weight
 &bar meter("4/4") step=120bpm
 &line step=8n 0 2 4 7
 &accent map=amp step=8n 1 .4 .7 .4
-&swell map=lin step=1m 0 1
+&swell ramp step=1m 0 1
 &shape [&accent * .6 + &swell * .4]
 &pad s=saw loop=C3
 &out map=sample [&line * &shape * &pad * .3]
@@ -195,7 +195,7 @@ An info is said, never an error: a name read anywhere else and declared nowhere 
 
 A gate also plays a **stack of lines**: `play=&drumlines`, where `&drumlines [&kick, &backbeat, &euclid * &euclidLevel]`
 is a chord of lines, each times its levels if it has any (level cells and numbers, as in a mix; a sound beside a line
-is refused). The line is the factor that isn't a level by its own line (`map=amp`, `map=db`, `map=lin`, or a number), wherever it is written: `&euclidLevel * &euclid` is `&euclid * &euclidLevel` (I4, #687); two plain lines read the first as the line. It plays each line as it would play that line alone, on each of its voices at its level, so each keeps its
+is refused). The line is the factor that isn't a level by its own line (`map=amp`, `map=db`, `ramp`, or a number), wherever it is written: `&euclidLevel * &euclid` is `&euclid * &euclidLevel` (I4, #687); two plain lines read the first as the line. It plays each line as it would play that line alone, on each of its voices at its level, so each keeps its
 own name in what sounds: a hit of `&kick` is still the kick's ([#287](https://github.com/yggi/cells/issues/287)), the
 drum role the feel reads. A line may name its own voices, a hit with its own gain as Strudel writes it (`&hh:0:.4`,
 `s("hh:0:.4")`); played on a kit, it strikes only the kit's voices. A stack a gate plays is that gate's part, not a
@@ -311,7 +311,7 @@ A mix can be used like a voice — an instrument: the pitches, volumes and gain 
 &tempo step=120bpm
 &tune step=8n 0 3 7 10 12 10 7 3
 &contour map=adsr .002 .2 .1 .1
-&sweep map=lin loop=&bar/2 sin(12, 0..1)
+&sweep ramp loop=&bar/2 sin(12, 0..1)
 &saw s=saw loop=C2
 &sub s=square loop=C1
 &vcf lpf=70..4800 * &contour * &sweep lpq=8 [&saw, &sub * .5]

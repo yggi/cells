@@ -25,7 +25,7 @@ description: A study in counterpoint on the King's theme, from strict to free, i
 &upper step=8n ~@40 &first ~@40 &second &third &florid        # a pass each: alone · above · (below) · 2:1 · 4:1 · free
 &lower step=8n ~@80 &under ~@80 &under                         # the bass: in pass 3, and again under the free line
 
-&organ loop=C4 map=lin 0 1 env=&(map=adsr .03 .25 .7 .6)        # one pipe, one breath: the theme
+&organ loop=C4 ramp 0 1 env=&(map=adsr .03 .25 .7 .6)        # one pipe, one breath: the theme
 &flute pan=.28 s=sine loop=C4 env=&(map=adsr .03 .1 .8 .2) pitch=&vibrato
 &bourdon pan=.7 s=tri loop=C4 lpf=900 env=&(map=adsr .02 .15 .8 .3)
 

@@ -17,6 +17,8 @@ export const STUBS = new Set([
 ]);
 export const PENDING = new Set([
     'free free(v, lo..hi, unit=bpm)',
+    'line wrap',
+    'map map=lin',
     'parameter play',
 ]);
 export function formKey(e) {
@@ -171,8 +173,8 @@ export const TIERS = [
             'sort wave: a braid turning at an audio rate',
             'generator sin(n)',
             'generator white(n)',
-            'map map=lin',
-            'sort plain: map=lin',
+            'line ramp',
+            'sort plain: ramp',
             'map map=&table',
             'rate nhz',
             'rate nk',
@@ -535,6 +537,8 @@ export function formsUsed(source, options = {}) {
             use(/^ed\(/.test(textOf(m.span)) ? 'map map=ed(r)' : 'map map=edo');
         else if (m?.kind === 'midi')
             use(m.channel === null ? 'map map=midi' : 'map map=midi(c)');
+        else if (m?.kind === 'lin' && textOf(m.span) === 'ramp')
+            use('line ramp');
         else if (m)
             use(`map map=${m.kind === 'adsr' ? 'adsr a d s r' : m.kind}`);
         for (const f of d.frees ?? []) {
