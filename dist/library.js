@@ -1,8 +1,10 @@
 export { bandAt, bandLine, CENTRE, INSTRUMENT_REACH, instrumentsAt, PERFORMER_VOICES, resolveBand, scoreStyle } from "./repository/band.js";
 export { FACETS, fromId, headOf, isLibraryFragment, LIBRARY, SECTION_KINDS, PARTS, resolveSeed, resolverOf, usesOf } from "./repository/library.js";
-export { nearestStyle, STYLES } from "./repository/styles.js";
+export { AMBIENT, BOSSA_NOVA, DEEP_HOUSE, ELECTRO_SWING, FUNK, KINDERLIED, LO_FI, nearestStyle, POP, SPOOKY, STYLES, SWING_JAZZ, SYNTH_POP, TECHNO, } from "./repository/styles.js";
 export { AXES, AXIS_NAMES, SLOTS } from "./engine/style.js";
 export { EXAMPLES } from "./engine/examples.js";
+export { ORDER } from "./engine/order.js";
+export { SAILOR_WITH_KIT } from "./engine/fixtures.js";
 export { canonicalTags, MIDI_FILE, parseTag, tagKind, tagName, TUTORIAL } from "./engine/tags.js";
 export { DOUGH_PARAMS, DOUGH_SOURCES } from "./engine/dough-params.js";
 export { VOICE_KIT } from "./engine/compiler/declare.js";

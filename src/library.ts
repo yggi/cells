@@ -9,9 +9,28 @@
  */
 export { bandAt, bandLine, CENTRE, INSTRUMENT_REACH, instrumentsAt, PERFORMER_VOICES, resolveBand, scoreStyle, type FoundInstrument, type VoicedPart } from './repository/band';
 export { FACETS, fromId, headOf, isLibraryFragment, LIBRARY, SECTION_KINDS, PARTS, resolveSeed, resolverOf, usesOf, type PartUse } from './repository/library';
-export { nearestStyle, STYLES, type NearStyle, type Style } from './repository/styles';
+export {
+  AMBIENT,
+  BOSSA_NOVA,
+  DEEP_HOUSE,
+  ELECTRO_SWING,
+  FUNK,
+  KINDERLIED,
+  LO_FI,
+  nearestStyle,
+  POP,
+  SPOOKY,
+  STYLES,
+  SWING_JAZZ,
+  SYNTH_POP,
+  TECHNO,
+  type NearStyle,
+  type Style,
+} from './repository/styles';
 export { AXES, AXIS_NAMES, SLOTS, type Axis } from './engine/style';
 export { EXAMPLES, type Example, type ExampleKey } from './engine/examples';
+export { ORDER } from './engine/order';
+export { SAILOR_WITH_KIT } from './engine/fixtures';
 export { canonicalTags, MIDI_FILE, parseTag, tagKind, tagName, TUTORIAL, type TagKind } from './engine/tags';
 export { DOUGH_PARAMS, DOUGH_SOURCES } from './engine/dough-params';
 export { VOICE_KIT } from './engine/compiler/declare';

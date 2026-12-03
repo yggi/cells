@@ -51,7 +51,8 @@ export const ENTRY_POINTS: readonly { readonly match: string; readonly entry: En
   // piece's own plugin blocks are data of the piece (`CompileResult.plugins`), read with it.
   { match: 'engine/plugins', entry: '@yggi/cells/inspect' },
   // Edit.
-  ...['edit', 'patch', 'capture', 'held', 'shorten/', 'normalise/', 'migrate/', 'piecefile', 'literate', 'rewrite', 'outline', 'vary/', 'core/'].map(
+  // `sameness` is S1, what an edit that claims to change nothing is checked by (#955).
+  ...['edit', 'patch', 'capture', 'held', 'sameness', 'shorten/', 'normalise/', 'migrate/', 'piecefile', 'literate', 'rewrite', 'outline', 'vary/', 'core/'].map(
     (m): { match: string; entry: Entry } => ({ match: `engine/${m}`, entry: '@yggi/cells/edit' }),
   ),
   // Inspect.
@@ -109,7 +110,8 @@ export const ENTRY_POINTS: readonly { readonly match: string; readonly entry: En
   ...['takein', 'references', 'use', 'renamed', 'reading/'].map((m): { match: string; entry: Entry } => ({ match: `engine/${m}`, entry: '@yggi/cells/repository' })),
   // Library: the seed, styles, the kit and roles, modes, the band.
   ...['library', 'seed', 'styles', 'band'].map((m): { match: string; entry: Entry } => ({ match: `repository/${m}`, entry: '@yggi/cells/library' })),
-  ...['style', 'examples', 'tags', 'order', 'dough-params', 'parser/generators'].map((m): { match: string; entry: Entry } => ({
+  // `fixtures`: pieces held still for the frontends' tests (Drunken Sailor before #10's corpus round, #955).
+  ...['style', 'examples', 'tags', 'order', 'fixtures', 'dough-params', 'parser/generators'].map((m): { match: string; entry: Entry } => ({
     match: `engine/${m}`,
     entry: '@yggi/cells/library',
   })),

@@ -22,7 +22,7 @@ export { EXAMPLES } from "./engine/examples.js";
 export { isPieceFile, lockChanges, lockfileOf, readPiece, textLockfile, withLockfile, writePiece, } from "./engine/piecefile.js";
 export { fileLine, readLiterate, rewrite } from "./engine/literate.js";
 export { jacksOf, patch, unpatch, PatchError } from "./engine/patch.js";
-export { codeShifts, pickedUnits } from "./engine/program.js";
+export { codeShifts, MAX_SPLICE_DEPTH, pickedUnits } from "./engine/program.js";
 export { resetPhysics } from "./engine/physics.js";
 export { bodyOf, expand, fragmentHash, hashIs, signatureOf } from "./engine/use.js";
 export { fromLine, references } from "./engine/references.js";
