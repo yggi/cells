@@ -145,7 +145,7 @@ A melody's step has no gain or pan of its own, and `pan=` was not among the para
 
   The fills are numbered in the frontmatter's order. WASM's arithmetic is exact across machines (NaN payloads aside), which JavaScript's `Math` is not: Jambot's players must hear the same notes. JavaScript waits for a need, as a frontend's trusted local development.
 - **Cells calls `fill` synchronously** (the owner's 6a), and the host decides how to answer. In Cell studio, it reads a buffer a worker fills ahead of play. In Node and the tools, it calls the module in-process. A lap not filled in time plays nothing and says so: a diagnostic, never a hang.
-- **The output is a pure function of (hash, fill, lap, arguments),** so the host caches on that key. The buffer is laps filled ahead. Rung 3 names the window and the deadline; proposed: at least 4 s ahead, in chunks of 8 s, 250 ms before a worker counts as hung.
+- **The output is a pure function of (hash, fill, lap, arguments),** so the host caches on that key. The buffer is laps filled ahead. Rung 3 named the window and the deadline (the owner, 2026-12-02; #1007, `engine/buffer.ts`): at least 4 s of play filled ahead, in chunks of 8 s, 250 ms before a worker counts as hung, in seconds of play, not laps; at most 1024 answers kept behind play. A lap not filled in time plays nothing, any fill it reads, and is never kept, so once filled it plays.
 - **A braid fill has a budget of its own** (§8.2): fuel, a count the module keeps, and a 10 s deadline that refuses.
 
 ### 7. Trust

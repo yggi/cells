@@ -19,6 +19,11 @@ export interface Fill {
  */
 export interface Refusal {
     readonly refused: string;
+    /**
+     * Not refused, only not filled yet: a lap a host's buffer hasn't filled in time (`engine/buffer.ts`, rung 3). It plays
+     * nothing, as a refusal does, but it is no answer: nothing keeps it, and once filled, the lap plays.
+     */
+    readonly late?: true;
 }
 /** A plugin-fragment as cells reads it: its fills, the cells around them, and the code that fills them. */
 export interface PluginFragment {
@@ -68,6 +73,11 @@ export declare function marksOf(f: PluginFragment): {
     at: number;
     label: string;
 }[];
+/**
+ * How many of its steps a plugin-fragment's lap 0 sits from the start of the clock its call site reads: the clock's
+ * `anchor=` (11.55: 11:55) against the fragment's `origin`, round a day. No anchor: none.
+ */
+export declare function anchorSteps(f: Pick<PluginFragment, 'origin' | 'stepSeconds'>, anchor: number | string | undefined): number;
 /** A fill's answer as text: a refusal's is none (it plays nothing, 085 §8). */
 export declare const textOf: (answer: string | Refusal) => string;
 /**

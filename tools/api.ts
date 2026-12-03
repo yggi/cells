@@ -39,7 +39,7 @@ export type Entry = EntryName | 'view' | 'internal';
  */
 export const ENTRY_POINTS: readonly { readonly match: string; readonly entry: Entry }[] = [
   // The language's root: compile and play, the types they share.
-  ...['compile', 'host', 'keepbeat', 'schedule', 'realize', 'program', 'ast', 'parser/index', 'span', 'styleat', 'render', 'audioexport', 'wavfile'].map(
+  ...['compile', 'host', 'buffer', 'keepbeat', 'schedule', 'realize', 'program', 'ast', 'parser/index', 'span', 'styleat', 'render', 'audioexport', 'wavfile'].map(
     (m): { match: string; entry: Entry } => ({ match: `engine/${m}`, entry: '@yggi/cells' }),
   ),
   // `physics` is the engine's playing state; `declare` holds the kit's voices' id; `fills` and `parser/use` read a fill and a `from` line.

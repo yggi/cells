@@ -19,6 +19,7 @@ export { parse, pieceMeta, type PieceMeta } from './engine/parser';
 export { chainMuted, chanceOf, droneEnd, endOf, eventsBetween, kitPickAt, liveGains, outputPlays, outputSounds, picksNow, plan, returnGains, swingOfBar, voiceFor, type Plan, type Played, } from './engine/realize';
 export { isPhysical, retime, tapeSpeeds, windowAt, type Window } from './engine/schedule';
 export { createHost, emptyWindow, grabIn, planOf, type ToEngine, type FromEngine } from './engine/host';
+export { BUFFER, clockSeconds, LapBuffer, type LapAsk } from './engine/buffer';
 export { keepBar, keepBeat, type KeptBar } from './engine/keepbeat';
 export { shorten, shortenAll, type ShortenOptions } from './engine/shorten';
 export { normalise } from './engine/normalise';

@@ -14,6 +14,12 @@ export const unitOf = (f) => Math.min(...Object.values(f.fills).flatMap((x) => (
 export function marksOf(f) {
     return Object.entries(f.fills).flatMap(([name, x]) => x.mark && x.lap ? Array.from({ length: Math.round(f.cycle / x.lap) }, (_, k) => ({ at: k * x.lap * f.stepSeconds, label: textOf(f.fill(name, k, {})) })) : []);
 }
+export function anchorSteps(f, anchor) {
+    if (typeof anchor !== 'number')
+        return 0;
+    const sec = (h) => Math.floor(h) * 3600 + Math.round((h % 1) * 100) * 60;
+    return Math.round(((((sec(anchor) - sec(f.origin)) % 86400) + 86400) % 86400) / f.stepSeconds);
+}
 export const textOf = (answer) => (typeof answer === 'string' ? answer : '');
 const namedIn = (e) => (e.k === 'ref' ? [e.ref.name] : e.k === 'sum' ? e.items.flatMap((x) => namedIn(x.e)) : e.k === 'prod' ? e.factors.flatMap(namedIn) : []);
 export function streamClockOf(cells, c) {

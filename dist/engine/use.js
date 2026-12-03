@@ -688,6 +688,8 @@ function instantiate(from, id, signature, path, text, resolve, run, say, taken, 
         }
         else if (plugin && fill?.lap !== undefined) {
             const first = answered(id, p, () => plugin.fill(p, 0, {}), say);
+            if (first && typeof first !== 'string' && first.late)
+                run.warn(`${quoted(id)} is filling: ${first.refused}`);
             asked.set(p, { first: typeof first === 'string' ? first : '' });
         }
     }
