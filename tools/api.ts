@@ -112,7 +112,7 @@ export const ENTRY_POINTS: readonly { readonly match: string; readonly entry: En
   // Library: the seed, styles, the kit and roles, modes, the band.
   ...['library', 'seed', 'styles', 'band'].map((m): { match: string; entry: Entry } => ({ match: `repository/${m}`, entry: '@yggi/cells/library' })),
   // `fixtures`: pieces held still for the frontends' tests (Drunken Sailor before #10's corpus round, #955).
-  ...['style', 'examples', 'tags', 'order', 'fixtures', 'dough-params', 'parser/generators'].map((m): { match: string; entry: Entry } => ({
+  ...['style', 'examples', 'tags', 'order', 'ladder', 'fixtures', 'dough-params', 'parser/generators'].map((m): { match: string; entry: Entry } => ({
     match: `engine/${m}`,
     entry: '@yggi/cells/library',
   })),

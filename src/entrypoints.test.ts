@@ -26,6 +26,18 @@ describe('every entry point loads first, in a fresh process (#1001)', () => {
   });
 });
 
+describe("the names Cell studio's tools read are the modules' own (#1020)", () => {
+  it('TIERS, SEED and fragmentsOf are on /library, and scoreBoundaries on /time is score', async () => {
+    const library = await import('./library');
+    const time = await import('./time');
+    expect(library.TIERS).toBe((await import('./engine/ladder')).TIERS);
+    const seed = await import('./repository/seed');
+    expect(library.SEED).toBe(seed.SEED);
+    expect(library.fragmentsOf).toBe(seed.fragmentsOf);
+    expect(time.scoreBoundaries).toBe((await import('./engine/time/boundaries')).score);
+  });
+});
+
 describe("the names a frontend took a copy of are the engine's own (#1016, #1017)", () => {
   it('HARMONY_OPERATORS, FORM_OPERATORS and fixedStepsOf are on the root and /edit, one object each', async () => {
     const vary = await import('./engine/vary');

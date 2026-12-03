@@ -34,9 +34,9 @@ Each step of the plan moves a count in the ledger: the symbols a frontend reache
 | `@yggi/cells/midi` | language | text to MIDI notes and hits, MIDI files, keys, the performer | 28 |
 | `@yggi/cells/time` | language | analysis of what plays: scalograms, structure, motifs | 11 |
 | `@yggi/cells/repository` | repository | query, fit and learn; a fragment read as cells means it | 25 |
-| `@yggi/cells/library` | library | the seed, styles, kit, roles, modes, the band; every vocabulary as values | 14 |
+| `@yggi/cells/library` | library | the seed, styles, kit, roles, modes, the band; every vocabulary as values | 15 |
 | (leaves for Cell studio, decision 086) | | the view: drawing only | 0 |
-| (internal) | | named by no entry point | 53 |
+| (internal) | | named by no entry point | 52 |
 
 #### `@yggi/cells`
 
@@ -72,7 +72,7 @@ On the root index today (28): `CONTRACT_WIDTHS`, `DrumRole`, `FeelEvent`, `FeelF
 
 Planned modules: `engine/time/boundaries`, `engine/time/cycles`, `engine/time/fft`, `engine/time/motifs`, `engine/time/necklace`, `engine/time/signals`, `engine/time/span`, `engine/time/spectrogram`, `engine/time/splices`, `engine/time/structure`, `engine/time/wavelet`.
 
-Exported by its entry point, `src/time.ts` (40): `Boundary`, `Folding`, `FoundMeter`, `Grid`, `Level`, `MOST_RATE`, `Motif`, `Necklace`, `Onset`, `PER_OCTAVE`, `SIGNALS`, `Scalogram`, `Signal`, `Sounding`, `Splice`, `StructureNode`, `Waterfall`, `alike`, `cones`, `findMeter`, `foldScalogram`, `foldings`, `grid`, `levelsOf`, `listening`, `meterText`, `motifs`, `multiscale`, `novelty`, `owners`, `peaks`, `pulseOf`, `reach`, `ridges`, `scalograms`, `sectionsOver`, `splices`, `structure`, `swells`, `waterfall`.
+Exported by its entry point, `src/time.ts` (41): `Boundary`, `Folding`, `FoundMeter`, `Grid`, `Level`, `MOST_RATE`, `Motif`, `Necklace`, `Onset`, `PER_OCTAVE`, `SIGNALS`, `Scalogram`, `Signal`, `Sounding`, `Splice`, `StructureNode`, `Waterfall`, `alike`, `cones`, `findMeter`, `foldScalogram`, `foldings`, `grid`, `levelsOf`, `listening`, `meterText`, `motifs`, `multiscale`, `novelty`, `owners`, `peaks`, `pulseOf`, `reach`, `ridges`, `scalograms`, `scoreBoundaries`, `sectionsOver`, `splices`, `structure`, `swells`, `waterfall`.
 
 Nothing on the root index today.
 
@@ -86,9 +86,9 @@ On the root index today (81): `ALL_OPERATORS`, `Audition`, `AuditionOptions`, `B
 
 #### `@yggi/cells/library`
 
-Planned modules: `engine/compiler/declare`, `engine/dough-params`, `engine/examples`, `engine/fixtures`, `engine/order`, `engine/parser/generators`, `engine/style`, `engine/tags`, `repository/band`, `repository/library`, `repository/seed`, `repository/styles`, `theory/modes`, `theory/tonal`.
+Planned modules: `engine/compiler/declare`, `engine/dough-params`, `engine/examples`, `engine/fixtures`, `engine/ladder`, `engine/order`, `engine/parser/generators`, `engine/style`, `engine/tags`, `repository/band`, `repository/library`, `repository/seed`, `repository/styles`, `theory/modes`, `theory/tonal`.
 
-Exported by its entry point, `src/library.ts` (73): `AMBIENT`, `AXES`, `AXIS_NAMES`, `Axis`, `BOSSA_NOVA`, `CENTRE`, `DEEP_HOUSE`, `DOUGH_PARAMS`, `DOUGH_SOURCES`, `DRUM_ROLES`, `ELECTRO_SWING`, `EXAMPLES`, `Example`, `ExampleKey`, `FACETS`, `FEEL_PARTS`, `FUNK`, `FoundInstrument`, `GM_KIT`, `INSTRUMENT_REACH`, `KINDERLIED`, `LIBRARY`, `LO_FI`, `MIDI_FILE`, `NOTE_NAMES`, `NearStyle`, `ORDER`, `PARTS`, `PERFORMER_VOICES`, `POP`, `PartUse`, `SAILOR_WITH_KIT`, `SCALES`, `SECTION_KINDS`, `SECTION_TYPES`, `SEED_FILES`, `SLOTS`, `SPOOKY`, `STYLES`, `SWING_JAZZ`, `SYNTH_POP`, `Style`, `TECHNO`, `TONAL_SCALES`, `TUTORIAL`, `TagKind`, `VOICE_KIT`, `VoicedPart`, `backbeatOf`, `bandAt`, `bandLine`, `bjorklund`, `canonicalTags`, `fromId`, `headOf`, `instrumentsAt`, `isLibraryFragment`, `kitVoiceOf`, `midiOf`, `mod`, `modeBrightness`, `modeName`, `nearestStyle`, `noteName`, `parseTag`, `pitchHue`, `resolveBand`, `resolveSeed`, `resolverOf`, `scoreStyle`, `tagKind`, `tagName`, `usesOf`.
+Exported by its entry point, `src/library.ts` (76): `AMBIENT`, `AXES`, `AXIS_NAMES`, `Axis`, `BOSSA_NOVA`, `CENTRE`, `DEEP_HOUSE`, `DOUGH_PARAMS`, `DOUGH_SOURCES`, `DRUM_ROLES`, `ELECTRO_SWING`, `EXAMPLES`, `Example`, `ExampleKey`, `FACETS`, `FEEL_PARTS`, `FUNK`, `FoundInstrument`, `GM_KIT`, `INSTRUMENT_REACH`, `KINDERLIED`, `LIBRARY`, `LO_FI`, `MIDI_FILE`, `NOTE_NAMES`, `NearStyle`, `ORDER`, `PARTS`, `PERFORMER_VOICES`, `POP`, `PartUse`, `SAILOR_WITH_KIT`, `SCALES`, `SECTION_KINDS`, `SECTION_TYPES`, `SEED`, `SEED_FILES`, `SLOTS`, `SPOOKY`, `STYLES`, `SWING_JAZZ`, `SYNTH_POP`, `Style`, `TECHNO`, `TIERS`, `TONAL_SCALES`, `TUTORIAL`, `TagKind`, `VOICE_KIT`, `VoicedPart`, `backbeatOf`, `bandAt`, `bandLine`, `bjorklund`, `canonicalTags`, `fragmentsOf`, `fromId`, `headOf`, `instrumentsAt`, `isLibraryFragment`, `kitVoiceOf`, `midiOf`, `mod`, `modeBrightness`, `modeName`, `nearestStyle`, `noteName`, `parseTag`, `pitchHue`, `resolveBand`, `resolveSeed`, `resolverOf`, `scoreStyle`, `tagKind`, `tagName`, `usesOf`.
 
 On the root index today (25): `AXES`, `AXIS_NAMES`, `Axis`, `EXAMPLES`, `Example`, `ExampleKey`, `FoundInstrument`, `LIBRARY`, `NearStyle`, `PARTS`, `PERFORMER_VOICES`, `PartUse`, `SLOTS`, `STYLES`, `Style`, `VoicedPart`, `bandAt`, `instrumentsAt`, `nearestStyle`, `resolveBand`, `resolveSeed`, `resolverOf`, `scoreStyle`, `usesOf`, `within`.
 
