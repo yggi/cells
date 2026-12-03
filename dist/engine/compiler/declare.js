@@ -502,6 +502,8 @@ function gates(decls, implicit, error) {
         const notes = typeof p.play === 'string' && tokens.length ? p.play : null;
         if (notes === null)
             continue;
+        if (p.gain !== undefined)
+            error(`gain= on a gate: a gate's level is level= (&${d.name} play=&${notes} level=${p.gain} …); gain= is a voice's own`, d.paramSpans.gain ?? d.span);
         const port = 'play';
         const notesSpan = d.paramSpans[port] ?? d.span;
         const move = d.playMove;

@@ -88,7 +88,7 @@ export const SORT_RULES: readonly SortRule[] = [
   {
     sort: 'signal',
     is: 'A read head of a sound tape (a tape that records a mix).',
-    example: ['&lead s=saw loop=C4', '&mix [&lead]', '&tape write=&mix step=1 length=4', '&head play=&tape at=1'],
+    example: ['&lead s=saw loop=C4', '&mix [&lead]', '&tape write=&mix step=1 length=4', '&head read=&tape at=1'],
     holds: isSoundHead,
   },
   {

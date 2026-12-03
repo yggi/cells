@@ -18,9 +18,9 @@ description: "A tape loop of notes: a write head records the tune and read heads
 &major scan(2 2 1 2 2 2 1) label="{mode} on {tonic}"
 &tune over=&major step=8n label="the tune" 0 ~ 4 ~ 7 ~!3 11 ~ 9 ~ 7 ~!3 4 ~ 5 ~ 4 2 ~!2 0 ~!7
 &tape step=&reel write=&tune length=6 erase=.45 varispeed=1 label="the tape: 6 s, a loop"
-&near play=&tape at=.375 label="head 1"
-&mid play=&tape at=.75 label="head 2"
-&far play=&tape at=1.5 label="head 3"
+&near read=&tape at=.375 label="head 1"
+&mid read=&tape at=.75 label="head 2"
+&far read=&tape at=1.5 label="head 3"
 
 &m s=sine ratio=3
 &bell s=sine loop=G4 fm=&m index=.2..1.4 * &(map=adsr .001 .15 .1 .1) room=.3 env=&(map=adsr .002 1.2 0 .8)

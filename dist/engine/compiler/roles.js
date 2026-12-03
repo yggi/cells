@@ -88,7 +88,7 @@ export function checkRoles(ctx, { decls, implicit, sections }, cells, clocks, pl
                 if (k && span)
                     warn(`${k}= on a gate does nothing: a gate plays with each note of play=&${d.gate.notes}, so it times and reads nothing itself — put it on &${d.gate.notes}`, span);
             if (d.gate.gain < 0)
-                warn(`${d.gate.port === 'trigger' ? 'gain' : 'level'}=${d.gate.gain}: a level is 0 or more, and a negative one doesn't play softer — write ${-d.gate.gain}`, d.paramSpans[d.gate.port === 'trigger' ? 'gain' : 'level'] ?? d.span);
+                warn(`level=${d.gate.gain}: a level is 0 or more, and a negative one doesn't play softer — write ${-d.gate.gain}`, d.paramSpans.level ?? d.span);
         }
     }
     const shown = new Set([...decls.values()].flatMap((d) => (d.show ? [d.show.split(':')[0]] : [])));

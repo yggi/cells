@@ -597,6 +597,8 @@ export interface CellDecl {
     readonly gate?: GateSpec;
     /** play=&x^$n or play=&x^n on a cell with a braid: the move a gate plays its notes by (decision 058; declare.ts). */
     readonly playMove?: Move;
+    /** read=&tape (#782): a read head spelled the new way; its tape is in `params.play`, as the old spelling's is. */
+    readonly readHead?: true;
     /** laps=n: it plays n laps, then nothing it drives sounds (a piece that ends). */
     readonly laps?: number | null;
     /** size=: how large it's drawn (and how much room the layout gives it), against the others (1). */

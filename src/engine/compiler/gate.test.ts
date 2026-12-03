@@ -203,6 +203,7 @@ describe("a gate is a performer (decision 058), its role a role cell's (decision
   it('a read head reads its tape itself: a move there is ignored, and warns', () => {
     const r = compileSource(BASE + '&tape write=&tune length=1\n&h play=&tape^$-12');
     expect(r.diagnostics.filter((d) => d.severity !== 'info').map((d) => d.message)).toEqual([
+      expect.stringMatching(/^play= on a read head is read= now/),
       expect.stringMatching(/^&tape\^\$-12 after play=: .*a read head reads the tape itself, so the move is ignored/),
     ]);
   });

@@ -49,6 +49,10 @@ interface Body {
   readonly paramClocks: Record<string, StepSpec>;
   /** play=&x^$n or ^n: a gate's move (decision 058), where its caret is (a read head's move is ignored, and warns). */
   playMove: { transpose?: number; degree?: number; at: number; len: number; as: string } | null;
+  /** read=&tape (#782): a read head, spelled as a tape's twin of write=; held as play= is, the head's tape. */
+  read: { at: number; len: number } | null;
+  /** Where play= is written, for what says it (a read head's is read= now). */
+  playAt: number | null;
 }
 
 /** Reads one attribute's value (the scanner is just past `key=`) into the body. */
@@ -389,7 +393,8 @@ function readStylePoint(s: LineScanner): StylePoint {
 const CELL_WANTS: Readonly<Record<string, string>> = {
   fm: 'a voice after fm=, like fm=&op',
   write: 'what the tape records, like write=&melody',
-  play: 'the tape it reads, like play=&tape, or the notes a gate plays, like play=&tune',
+  play: 'the notes a gate plays, like play=&tune',
+  read: 'the tape it reads, like read=&tape',
   couple: 'the resonator it shares a table with, like couple=&fork',
   excite: 'what drives it, like excite=&mix',
   trigger: 'the melody whose notes it plays with, like trigger=&tune',
@@ -398,8 +403,9 @@ const CELL_WANTS: Readonly<Record<string, string>> = {
 };
 
 /** A parameter naming a cell: fm= its modulator; write= a tape's source; play= a read head's tape … */
-const readCellParam: Reader = (s, b, word) => {
+const readCellParam: Reader = (s, b, word, at) => {
   if (word === 'play') return readPlay(s, b);
+  if (word === 'read') return readRead(s, b, at);
   const r = s.cellRef(CELL_WANTS[word], `after ${word}=`);
   b.params[word] = r.name;
   b.paramSpans[word] = r.span;
@@ -410,7 +416,9 @@ const readCellParam: Reader = (s, b, word) => {
  * 12 grid steps down, `play=&tune^2` two degrees up. Which it is waits for the braid (parseBody).
  */
 function readPlay(s: LineScanner, b: Body): void {
+  if (b.read) s.fail('read= and play= on one cell: a read head reads a tape (read=), a gate plays notes (play=)', b.read.at, b.read.len);
   const at = s.i;
+  b.playAt = at - 'play='.length;
   const r = s.ref(CELL_WANTS.play);
   s.rejectTap(at);
   b.params.play = r.name;
@@ -419,6 +427,18 @@ function readPlay(s: LineScanner, b: Body): void {
     const caret = s.text.lastIndexOf('^', s.i - 1);
     b.playMove = { ...(r.transpose ? { transpose: r.transpose } : {}), ...(r.degree ? { degree: r.degree } : {}), at: caret, len: s.i - caret, as: s.text.slice(at, s.i) };
   }
+}
+
+/**
+ * read=: a read head's tape (#782, the twin of a tape's write=), held as the old spelling, play= with no braid, is: the
+ * tape it reads. One of the two, never both.
+ */
+function readRead(s: LineScanner, b: Body, at: number): void {
+  if (typeof b.params.play === 'string') s.fail('read= and play= on one cell: a read head reads a tape (read=), a gate plays notes (play=)', at, 4);
+  const r = s.cellRef(CELL_WANTS.read, 'after read=');
+  b.params.play = r.name;
+  b.paramSpans.play = r.span;
+  b.read = { at, len: 4 };
 }
 
 /**
@@ -780,6 +800,8 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     paramCells: {},
     paramClocks: {},
     playMove: null,
+    read: null,
+    playAt: null,
   };
   // each setting, as it was first written
   const seen = new Map<string, string>();
@@ -1066,6 +1088,11 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     if (b.over) s.fail('scale(…) reads through a key of its own: drop over=, or write the key as a cell (&mode over=&key scan(…))', b.over.span.col - 1, b.over.span.len);
     b.over = scaleKey;
   }
+  // (read= is a read head's, and a gate's notes are play='s: #782)
+  if (b.read && braid.kind !== 'blank') s.fail('read= is a read head’s, which has no braid: a gate plays its notes with play= (&out play=&tune &lead)', b.read.at, b.read.len);
+  if (!b.read && typeof b.params.play === 'string' && braid.kind === 'blank') {
+    s.warn(`play= on a read head is read= now (#782): read=&${b.params.play} (Migrate rewrites it); play= is a gate's alone`, b.playAt ?? 0, 'play='.length);
+  }
   // (play= with no braid is a read head: it reads the tape itself, so a move is dropped)
   if (b.playMove && braid.kind === 'blank')
     s.warn(
@@ -1139,6 +1166,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     paramCells,
     paramClocks,
     ...(playMove ? { playMove } : {}),
+    ...(b.read ? { readHead: true as const } : {}),
     braid,
     ...(fill ? { fill } : {}),
     ...(text !== null ? { text } : {}),

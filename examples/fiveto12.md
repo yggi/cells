@@ -25,8 +25,8 @@ description: "A day of music, anchored to the clock: it begins at 11:55 and play
 # exactly), a head twelve bars back, wandering
 &reel step=84bpm 0
 &memory step=&reel write=&present length=120 erase=.3 tone=2200 drive=.3 hiss=.003 label="the tape: memories and messages"
-&recall play=&memory at=60 label="a memory: a minute ago"
-&message play=&memory at=102.857 wander=.04 wanderhz=.07 label="a message: twelve bars ago"
+&recall read=&memory at=60 label="a memory: a minute ago"
+&message read=&memory at=102.857 wander=.04 wanderhz=.07 label="a message: twelve bars ago"
 
 # reflection and inspiration: strings on every semitone, on one board — the music rings them
 # (whatever the key), a hand plays them
