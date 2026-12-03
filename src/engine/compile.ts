@@ -11,6 +11,7 @@ import { codeShifts, DEFAULT_ENV, type CompileOptions, type CompileResult, type 
 import { readStyles, type Scope } from './styles';
 import { expansion, hasFrom } from './use';
 import { splitComment } from './edit';
+import { chordCell, readingLines, type ReadingOption, type ReadingVoices } from './reading';
 
 /** A parsed piece, compiled: the phases are in compiler/ (index.ts says their order). */
 function compile(parsed: ParseResult, env: Env = DEFAULT_ENV, used?: ReadonlySet<string>): CompileResult {
@@ -44,7 +45,29 @@ function scopeOf(result: CompileResult): Scope | null {
  * came through.
  */
 export function compileSource(written: string, env: Env = DEFAULT_ENV, options: CompileOptions = {}): CompileResult {
-  return said(compiled(written, env, options));
+  return said(options.reading ? withReading(written, env, options, options.reading) : compiled(written, env, options));
+}
+
+/**
+ * A text compiled with the reading's lines after it (#917, `reading.ts`), and the voices they sound on. A chord cell the text
+ * doesn't define, `from` lines included, is read as none: the text is compiled again without its lines.
+ */
+function withReading(written: string, env: Env, options: CompileOptions, reading: ReadingOption): CompileResult {
+  const go = (readChord: boolean) => {
+    let voices: ReadingVoices = { bars: '', chords: null };
+    const result = compiled(written, env, options, (text) => {
+      // (a text that writes no card is heard through the built-in one: the reading's lines write none either, or it would have none)
+      const card = parse(text).cells.some((c) => c.map?.kind === 'sample' || c.map?.kind === 'midi');
+      const made = readingLines(written, reading, readChord, card);
+      voices = made.voices;
+      return made.lines;
+    });
+    return { result, voices };
+  };
+  let made = go(true);
+  const cell = chordCell(reading.chord);
+  if (made.voices.chords && made.result.unknown.some((u) => u.name === cell)) made = go(false);
+  return { ...made.result, reading: made.voices };
 }
 
 /** A result whose messages say a generated name as where its cell is written, never as the name (#744, `spoken`). */
@@ -53,11 +76,17 @@ function said(result: CompileResult): CompileResult {
   return { ...result, diagnostics: result.diagnostics.map((d) => ({ ...d, message: spoken(d.message) })) };
 }
 
-function compiled(written: string, env: Env, options: CompileOptions): CompileResult {
+function compiled(written: string, env: Env, options: CompileOptions, after?: (text: string) => readonly string[]): CompileResult {
+  // (lines after the text, the reading's: after its expansion too, so no line of the text's, or of a fragment's, moves)
+  const plus = (text: string) => (after ? [text, ...after(text)].join('\n') : text);
   const source = written;
-  if (!hasFrom(source)) return withCodes(compile(parse(source), env), source, options.plugins);
+  if (!hasFrom(source)) {
+    const text = plus(source);
+    return withCodes(compile(parse(text), env), text, options.plugins);
+  }
   const x = expansion(source, options);
-  const result = withCodes(compile(parse(x.text), env, x.given), x.text, options.plugins);
+  const text = plus(x.text);
+  const result = withCodes(compile(parse(text), env, x.given), text, options.plugins);
   const diagnostics = [...x.diagnostics, ...result.diagnostics.map((d) => ({ ...d, span: x.through(d.span.line) ?? d.span }))].sort(
     (a, b) => a.span.line - b.span.line || a.span.col - b.span.col,
   );
