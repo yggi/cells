@@ -95,7 +95,41 @@ describe('a noise’s n and its step may be cells or sliders (#929)', () => {
         .diagnostics.filter((d) => d.severity === 'error')
         .map((d) => d.message),
     ).toEqual([
-      'brown(64, &k, 0..1), filled as brown(64, 2, 0..1): brown(n, step) or brown(n, step, lo..hi): a step is a share of the range, more than 0 and at most 1 (brown(64, .06))',
+      'brown(64, &k, 0..1), filled as brown(64, 2, 0..1): brown(n, step), brown(n, step, lo..hi) or brown(n, step, lo..hi, start): a step is a share of the range, more than 0 and at most 1 (brown(64, .06))',
     ]);
+  });
+});
+
+describe('brown takes a start (#929, decision 109 amended)', () => {
+  it('begins there, in the range’s units, stays in its range, and its bridged lap ends near it', () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const v = noiseValues('brown', 586, seed, 0.03, [0, 1], 0.12);
+      expect(v[0]).toBe(0.12);
+      expect(Math.min(...v)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...v)).toBeLessThanOrEqual(1);
+      expect(Math.abs(v.at(-1)! - 0.12)).toBeLessThanOrEqual(2 * 0.03 + 1e-6);
+    }
+    expect(noiseValues('brown', 64, 3, 0.03, [200, 3000], 400)[0]).toBe(400);
+  });
+  it('without one it begins at the middle, the same walk as before', () => {
+    expect(noiseValues('brown', 64, 3, 0.03, [0, 1], undefined)).toEqual(noiseValues('brown', 64, 3, 0.03, [0, 1]));
+    expect(noiseValues('brown', 64, 3, 0.03, [0, 1])[0]).toBe(0.5);
+  });
+  it('a start written, from a cell, or a slider, plays the same walk; one outside the range says so', () => {
+    const bar = '&bar meter("4/4") step=120bpm\n';
+    const units = (text: string) => {
+      const r = compileSource(`${bar}&v s=saw loop=C3 lpf=0..1000 * &w\n&t step=1m 0\n&out map=sample [&t * &v]\n${text}`);
+      expect(r.diagnostics.map((d) => d.message)).toEqual([]);
+      return r.cells.get('w')!.units.map((u) => (u.atom.kind === 'note' ? u.atom.value : null));
+    };
+    const walk = noiseValues('brown', 64, 3, 0.03, [0, 1], 0.3);
+    expect(units('&w seed=3 step=1m/8 brown(64, .03, 0..1, .3)')).toEqual(walk);
+    expect(units('&k .3\n&w seed=3 step=1m/8 brown(64, .03, 0..1, &k)')).toEqual(walk);
+    expect(units('&w seed=3 step=1m/8 brown(64, .03, 0..1, free(.3, 0..1))')).toEqual(walk);
+    expect(
+      compileSource(`${bar}&w seed=3 step=1m/8 brown(64, .03, 0..1, 1.5)`)
+        .diagnostics.filter((d) => d.severity === 'error')
+        .map((d) => d.message),
+    ).toEqual(['brown(n, step), brown(n, step, lo..hi) or brown(n, step, lo..hi, start): a walk starts inside its range, 0 to 1 (brown(64, 0.03, 0..1, 0.5))']);
   });
 });

@@ -299,6 +299,7 @@ export type Braid = {
     readonly n: number;
     readonly step?: number;
     readonly range?: readonly [number, number];
+    readonly from?: number;
     readonly span: Span;
 };
 /** `even(k, n, phase)`'s arguments, each a number or a cell that is one number, filled as the piece is built (decision 093). */

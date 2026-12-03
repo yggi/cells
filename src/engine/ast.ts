@@ -246,7 +246,15 @@ export type Braid =
    * octave-spaced runs (Voss and McCartney), brown(n, step) a reflected walk of uniform steps of ±step (a share of its range),
    * bridged so its lap's end meets its start; −1 … 1, or laid within a range after the arguments, as a wave is.
    */
-  | { readonly kind: 'noise'; readonly color: NoiseColor; readonly n: number; readonly step?: number; readonly range?: readonly [number, number]; readonly span: Span };
+  | {
+      readonly kind: 'noise';
+      readonly color: NoiseColor;
+      readonly n: number;
+      readonly step?: number;
+      readonly range?: readonly [number, number];
+      readonly from?: number;
+      readonly span: Span;
+    };
 
 /** `even(k, n, phase)`'s arguments, each a number or a cell that is one number, filled as the piece is built (decision 093). */
 export interface EvenArgs {
