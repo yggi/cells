@@ -8,6 +8,7 @@
  * place. An `EdgeTransform` here is `engine/transform`'s `Transform`, renamed: the root's `Transform` is a repeat
  * hint's, a different type.
  */
+export { meterGrades, metricWeights } from './engine/accent';
 export { ATTRIBUTES, canonicalParam, CORE, filterModel, TIME_PARAMS } from './engine/attributes';
 export { clocking, EPS, physicsOf, playedCells, playing, readThrough, selects, shiftsAt, tapeMotion } from './engine/clocking';
 export { anchoredAt, clockText, durationText, mainLength, mainTempo, pieceTime, sections, type PieceTime } from './engine/duration';

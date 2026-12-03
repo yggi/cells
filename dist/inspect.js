@@ -1,3 +1,4 @@
+export { meterGrades, metricWeights } from "./engine/accent.js";
 export { ATTRIBUTES, canonicalParam, CORE, filterModel, TIME_PARAMS } from "./engine/attributes.js";
 export { clocking, EPS, physicsOf, playedCells, playing, readThrough, selects, shiftsAt, tapeMotion } from "./engine/clocking.js";
 export { anchoredAt, clockText, durationText, mainLength, mainTempo, pieceTime, sections } from "./engine/duration.js";

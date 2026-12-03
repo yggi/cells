@@ -9,7 +9,7 @@ export { shorten, shortenAll } from "./engine/shorten/index.js";
 export { normalise } from "./engine/normalise/index.js";
 export { migrate } from "./engine/migrate/index.js";
 export { toCore } from "./engine/core/index.js";
-export { anchorsOf, variationBy, varied, variations } from "./engine/vary/index.js";
+export { anchorsOf, FORM_OPERATORS, fixedStepsOf, HARMONY_OPERATORS, variationBy, varied, variations } from "./engine/vary/index.js";
 export { fold } from "./engine/fold/index.js";
 export { hints, MIN_NOTES } from "./engine/fold/hints.js";
 export { cellsFromMidi } from "./engine/midiimport.js";

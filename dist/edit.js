@@ -3,7 +3,7 @@ export { freeIndex, freeList, withHeld } from "./engine/held.js";
 export { soundsIdentical } from "./engine/sameness.js";
 export { recordTarget, tableReader, Take as Recording } from "./engine/capture.js";
 export { jacksOf, MOVING, patch, PatchError, unpatch } from "./engine/patch.js";
-export { anchorsOf, drawn, PITCHED_OPERATORS, readVariations, RHYTHM_OPERATORS, varied, variations, } from "./engine/vary/index.js";
+export { anchorsOf, drawn, FORM_OPERATORS, fixedStepsOf, HARMONY_OPERATORS, PITCHED_OPERATORS, readVariations, RHYTHM_OPERATORS, varied, variations, } from "./engine/vary/index.js";
 export { linesOf, tapWhole } from "./engine/vary/lines.js";
 export { shorten, shortenAll } from "./engine/shorten/index.js";
 export { normalise } from "./engine/normalise/index.js";
