@@ -123,8 +123,10 @@ export function pieceMidi(result: CompileResult, shifts: Shifts, muted: Readonly
       bends: t.at.map((b) => ({ ...b, channel })),
       programs: [],
     }));
-  // (its signature, where the file's quarter, the meter's beat, is the quarter note it says)
-  const m = meter ? meterOf(result, meter.cell) : undefined;
+  // (its signature, where the file's quarter, the meter's beat, is the quarter note it says; none for a scan played once,
+  // `laps=1`: the whole piece's tempo map, as a file with no signature reads back, not a bar that comes round, #980)
+  const once = meter !== null && result.cells.get(meter.cell)?.meter?.written === 'scan' && result.cells.get(meter.cell)?.laps === 1;
+  const m = meter && !once ? meterOf(result, meter.cell) : undefined;
   const meters = m && m.unit === 4 && m.beats.every((b) => b === 1) && m.pulses > 0 ? [{ tick: 0, num: m.pulses, den: 4 }] : [];
   return { smf: { format: 1, ppq: PPQ, ...(name !== undefined ? { name } : {}), tracks, tempos, meters }, dropped };
 }
