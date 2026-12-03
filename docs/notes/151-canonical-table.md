@@ -1,6 +1,6 @@
 # #151's canonical table, drafted by the four primitives
 
-Date: 2026-10-13 · Status: open (a draft for the owner, row by row) · Issue: [#151](https://github.com/yggi/cell-studio/issues/151) (#10, #141 phase 3)
+Date: 2026-10-13, F2, F3 and F6 restated 2026-12-03 at `d9f90d5` · Status: open (a draft for the owner, row by row) · Issue: [#151](https://github.com/yggi/cell-studio/issues/151) (#10, #141 phase 3)
 
 **The question.** Which spellings of the language mean the same thing, and which one should Normalise write (decision
 [017](../decisions/017-shorten-and-normalise.md))? **The method** ([multiscale.md](multiscale.md#disentanglers-towards-a-minimal-grammar-10-179),
@@ -23,7 +23,7 @@ voices, what a braid holds). The counts are "uses × in pieces".
   (loudness, the gate against a product) waiting on #150 and the gate note.
 - In 10 of the 19 the library already writes one spelling almost everywhere, so the decision is cheap (at most 6 places
   change): units, a table turned, swing, a rhythm, hold, ratchet, chance, a changed copy, chords' spacing, the trivial ones.
-- The ones that move many pieces: **the bar** (53 pieces write `scan(1 1 1 1)`), **a mode** (25 scans of a named scale
+- The ones that move many pieces: **the bar** (53 pieces wrote `scan(1 1 1 1)`; Normalise has since moved them, see [F3 restated](#f2-f3-and-f6-restated-at-d9f90d5)), **a mode** (25 scans of a named scale
   in 24 pieces against 26 `scale(…)`), **a drum hit** (39 zero patterns in 20 pieces against 20 grooves in 16),
   **repeats** (65 runs of two written out: 39 of notes in 24 pieces, 26 of rests in 12), and the **β row** (116 cells spliced once, 317 unnamed cells).
 - **What doesn't fit the four:** soft time (swing=, wow=, varispeed=, belts, a tape), `inverse()` (a reflection),
@@ -164,11 +164,11 @@ Why-keys: **short** (fewer characters, never longer) · **Strudel** (decision 02
 | | family | primitive | spellings today (uses × pieces) | proposal | why |
 |---|---|---|---|---|---|
 | F1 | **units of a rate** | D | pitch: `loop=A4` 205×73, `loop=440` 35×21, `440hz` 2×2; tempo: `84bpm` 62×56, plain `step=2` 13×7 and `loop=.37` 9×5, `free(andante)` 14×13, `2hz` below hearing 0; `44.1k`, `1min` `1h` `1d` `1wk` 6×3 | a note name for a pitch on the 12 (A4 = 440), plain Hz otherwise (partials, microtonal, waves); `bpm` on a meter, a plain number on a cell with no meter; `hz` never; otherwise the unit that makes the number round | I6, lib, short |
-| F2 | **`step=` against `loop=`** below hearing (`loop=r` ≡ `step=r·k`); `cycle(&x)` ≡ `&x/k` while x's length is fixed | D | `step=` 348×75; `loop=` 31 (a clock 17×13, a rate 14×7: LFOs, sweeps, wall-clock dials); `step=cycle(&x)` 9×5 | `loop=` where the turn is the unit (an LFO, a sweep, a dial), `step=` where the steps are events; `cycle(&x)` where "once per turn" is the meaning | I6 |
-| F3 | **the bar** | D | `scan(1 1 1 1)` 53×53, `scan(1 1 1)` 2, `scan(1 1 1 1 1)` 1, `scan(1!n)` 5×2 (day dials), `meter(…)` 1×1 (free), `beat=` 2×2; bent `scan(27 23 26 24)` 6×6, `scan(28 37 35)` 2×2 | `meter("4/4")` (12 characters against 14); a bent bar only where the feel is the point (#151, item 3); `beat=` folds into `meter(sig, sub)` | I6, short, Strudel-neutral |
+| F2 | **`step=` against `loop=`** below hearing (`loop=r` ≡ `step=r·k`); `cycle(&x)` ≡ `&x/k` while x's length is fixed | D | [restated](#f2-f3-and-f6-restated-at-d9f90d5) at `d9f90d5` | [restated](#f2-f3-and-f6-restated-at-d9f90d5) at `d9f90d5` | |
+| F3 | **the bar** | D | [restated](#f2-f3-and-f6-restated-at-d9f90d5) at `d9f90d5` | [restated](#f2-f3-and-f6-restated-at-d9f90d5) at `d9f90d5` | |
 | F4 | **a mode** | L | scans of a named scale 25×24 (major 9, minor 9, minorpentatonic 2, lydian 2, blues, dorian, major + `shift=1`); `scale(name)` 13×11, `scale(name, tonic)` 13×9 | `scale(name)` / `scale(name, tonic)`; `scan()` only for a set with no name (none in the library) | I6, Strudel, 033 (the folder writes it) |
 | F5 | **a table turned** | S | `shift=n` 3×2 (transpose, coltrane); `over=&t[<<n]` 0; a mode by name (F4) | a mode's name where one exists (`scale(dorian)`, not `scan(…) shift=1`); `shift=` where it moves (a slider, a key walk); `[<<n]` for one reader's view | I6 |
-| F6 | **swing** | T against D | a swing clock `scan(2 1)` 1, `scan(free(2, 1..3) 1)` 3 (jazz, five, coltrane); `swing=` 2×2 (swing, metronome) | the clock `scan(2 1)`; retire `swing=` (it does nothing on a `scan`, F5 of #10) or keep it as shorthand for the clock | lib, fits D; ⚖ #10 F5 |
+| F6 | **swing** | T against D | [restated](#f2-f3-and-f6-restated-at-d9f90d5) at `d9f90d5` | [restated](#f2-f3-and-f6-restated-at-d9f90d5) at `d9f90d5` | |
 | F7 | **a rhythm** | D | `euclid()` 2×2; written lists equal to an uneven euclid 3×3 (swing `euclid(6, 8, 2)`, automaton `euclid(5, 8, 6)`, cellscape `euclid(5, 8)`), to an even one 3×2; as intervals `scan(3 3 2)`, `scan(3 3 4 3 3)` (rhythm, bossa) | `euclid(k, n, r)` for an uneven Euclidean pattern; a written list for an even one (`0 ~ 0 ~`: shorter); a scan of intervals stays (it is a clock, not hits) | I6, Strudel |
 | F8 | **a drum hit** | L · C | a pitch pattern of zeros times a voice 39×20; a groove of voices 20×16; a pattern through a kit 2×2; a volume pattern of ones 1×1 | the groove: `&beat step=&bar*4 &bd ~ &sd ~` | I6 (the drum by name), Strudel (`s("bd ~ sd ~")`), 029 and 031 keep its sound |
 | F9 | **a voice's own volume and pitch** against factors in a product | C | `env=` 242×66, an envelope factor `* &env` 0; `pitch=&x` 21×17, `pitch=lo..hi * &shape` 25×19, a moving pitch in the product's sum 3×3 (baustelle, brothers, testtones) | on the voice when it belongs to every note the voice plays; in the product when it belongs to one line (baustelle's slide) | lib, I6 |
@@ -184,10 +184,40 @@ Why-keys: **short** (fewer characters, never longer) · **Strudel** (decision 02
 | F18 | **loudness** | C | `map=amp` 16×10, `map=db` 2×2; a gain number in a product; `gain=` 28×13; `&x:0:g` 83×10; `level=` 2×1; `postgain=` 75×75 | waits on #150's bands (as #151 says); `map=amp` over `map=db` unless the numbers are decibels by nature | ⚖ #150 |
 | F19 | **a gate against a product** | C | products with a voice in a mix 230×73; a gate (`play=` with a braid) 2×1 (*gate*) | the product (shorter, Strudel's `n(…).s(…)`); a gate where its levels are named or it plays several voices | short, lib; ⚖ [gate-example.md](https://github.com/yggi/cell-studio/blob/main/docs/notes/gate-example.md), 006 and 023 settle meaning and the gate's own spelling |
 
+### F2, F3 and F6 restated at `d9f90d5`
+
+The language moved under these three rows after the draft: lines tap a meter by its pulse, beat or note value (decision
+040), a meter carries its swing (042, 043), a meter is a tree placed through a time map with `scan(…)` as its sugar (080),
+a `loop=` line is dilate then a held ramp and `ramp` is a word (068, #782), and Normalise rewrites a meter built by hand,
+a swing clock and a second clock that is a tap ([canonical.md](../language/canonical.md), #645, #308, #668). Counted by
+the probe over the library's 99 pieces at `d9f90d5`, 2026-12-03, with `grep` over `examples/*.md` for the `from` lines,
+which the probe doesn't read.
+
+| | then (77 pieces, `0e6113d`) | now (99 pieces, `d9f90d5`) | what is left open | proposal |
+|---|---|---|---|---|
+| F3, the bar | `scan(1 1 1 1)` 53×53, `meter(…)` 1×1 | `&bar from bar` 68×68; `meter("sig")` 9×9, `meter(free…)` 1×1 (metronome); `scan(1 1 1 1)` 1×1 (breve, kept: `normalise/kept.ts`); uneven scans 12×11: bent bars `scan(27 23 26 24)` 6×6 and `scan(28 37 35)` 2×2, a tempo map (bwv847), a geometric meter (studie), the clave and the tresillo (bossa, rhythm); day dials `scan(1!n)` 5×2 (daytime, fiveto12); `beat=` 0 | only the bent bar: `scan(27 23 26 24) step=&tempo` against its core `meter("++++") bend=4n:&(27 23 26 24)` (080). The even bar is ruled and built (#645); a day dial is a meter and no bar (`&bar` in canonical.md); a clave is a rhythm, not a bar (#668) | **the scan stays**: it is the sugar 080 names and 068 says Normalise writes sugar, `toCore` the core; 17 characters against 36. Close F3 with that |
+| F6, swing | the clock `scan(2 1)` 1, `scan(free(2, 1..3) 1)` 3; `swing=` 2×2 | `swing=` on a meter 15×8; a swing clock 0 (Normalise rewrote the four, #308) | nothing: the row in canonical.md ("a swing clock as a swing") is the ruling, built | **close F6**: `swing=8n:2/3` on the meter, the clock a spelling Normalise takes; a clock on a level the meter doesn't lean (071) stays |
+| F2, `step=` against `loop=` | `step=` 348×75; `loop=` 31 (a clock 17×13, a rate 14×7); `step=cycle(&x)` 9×5 | below hearing: `step=` a clock 95×28, a rate 25×19; `loop=` a clock 19×15, a rate 15×8; `cycle(&x)` 11×6; `step=&bar*n` gone (taps, 040) | the whole row: both spellings are live, each in a few pieces where the other would do (band-pass's `&sweep loop=&bar*2`, moving's `&swell ramp loop=&bar/4`, waveforms' `&vibrato ramp loop=5`) | **`loop=` where the turn is the unit** (an LFO, a sweep, a swell, a dial: a `ramp` line is always one), **`step=` where the steps are events**; `cycle(&x)` where "once per turn of x" is the meaning. Unchanged from the draft; 068 now gives it a reason the draft lacked: a `loop=` line is a held ramp, a `step=` line a sequence of events |
+
+If the owner rules F3 and F6 closed as proposed, Normalise changes nothing (both are built); the decided-row list in
+canonical.md gains a line for the bent bar. F2 would be a Normalise rule of its own (a line below hearing, a `ramp` or a
+sweep, written `loop=`), checked by S1, with its pieces counted before it is built.
+
+### Other rows, re-counted at `d9f90d5`
+
+For the owner's next batch; the table above keeps the draft's counts (77 pieces). F1: `loop=NOTE` 233×90, plain 28×14,
+`hz` 2×2; `bpm` 78×73, a marking 16×16, a plain step 14×8 (tone, rests, semitones, twovoices). F4: a scan of a named
+scale 26×25, `scale(name)` 17×14, `scale(name, tonic)` 8×5. F7: `euclid()` 2×2, a written uneven one 2×2 (automaton,
+cellscape), an even one 3×2. F8: a zero pattern 40×21, a groove 20×16. F10: `x@2` 415×43, `x@n` 150×28, `_` 2×1. F11:
+written twos 65×32, rests 28×13, `x!2` 58×27. F12: `x*n` 11×4, `[x x]` 0. F13: bare `x?` 31×8, `x?p` 24×8, `chance=`
+2×2. F14: `base=` 8×2, `^$n` 38×6. F15: `&( )` 259×81, spliced once 131×31, twice or more 60×27. F16: tight 303×42,
+spaced 0. F17: `#` 349×67; `saw` 55×40, `tri` 50×47; `&out` 75×75, `&mix` 19×19. F19: a gate 3×2 (gate, electroswing).
+
 ### Caveats a decision should know
 
 - **F3:** `meter("4/4")` and `scan(1 1 1 1)` step alike, but their values differ (levels 0 1 1 1 against 0 1 2 3). The
-  probe didn't check whether anything reads a bar's values; a rewrite must.
+  rewrite Normalise makes (#645) checks it: where a piece reads the bar's values (baustelle, effects, moving, waveforms),
+  the scan stays.
 - **F4:** `scale(name)` is a generator over a key of its own (decision 013): the graph gains a key node where a `scan` had
   none. The notes are the same.
 - **F8:** moving a pattern onto a groove changes nothing heard since decisions 029 and 031 are built; until then it rolls new
