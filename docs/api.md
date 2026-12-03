@@ -1,10 +1,14 @@
 # The API
 
-What a frontend imports from `@yggi/cells`, and how that is to be shaped (#724, rung 1 of #713). A decision in the making: the shape below is agreed (the owner, 2026-11-16), and the entry points are added one at a time.
+What a frontend imports from `@yggi/cells`, and how that is shaped (#724, rung 1 of #713).
+The shape below is agreed (the owner, 2026-11-16) and built: seven entry points (#822).
 
 ## Today
 
-The root index (`src/index.ts`) is the stated API, but `package.json` also exports `./engine/*`, `./theory/*` and `./repository/*`, so every module is reachable and a frontend can't tell an API from an internal. By the ledger below, Cell studio imports nothing from the root and reaches the package only by module paths; Jambot takes some from the root and the rest by module path.
+The seven entry points are the API, and both frontends' apps import from them: Jambot's reaches no module path, and Cell studio's reaches one on purpose (`dayLaw`, below).
+Each frontend's lint (`no-restricted-imports`) keeps a module path from coming back (yggi/jambot#709, yggi/cell-studio#677).
+`package.json` still exports `./engine/*`, `./theory/*` and `./repository/*`, so every module is reachable, and an import from one is internal by this page.
+The ledger below counts, at each frontend's pin, what it reaches by an entry point and by a module path, its app and its tests and tools apart.
 
 ## The shape: three layers, seven entry points
 
@@ -12,11 +16,9 @@ The root index (`src/index.ts`) is the stated API, but `package.json` also expor
 - **The repository:** query, fit, learn, migrate a layer, and a fragment read as cells means it (`reading/*`). Entry point `/repository`.
 - **The library:** the seed, styles, the kit, roles, modes and the band, every vocabulary also as a runtime list. Entry point `/library`.
 
-A frontend imports from these and from nothing else. A module path stays reachable (`./engine/*`, `./theory/*` and `./repository/*` stay in `exports`: removing them would break both frontends' pins), but an import from one is **internal**: the ledger names every symbol a known frontend still reaches that way, and a test fails when one of them is renamed or removed, so the move is noticed here and goes in `changes/`. The root index keeps its exports while the entry points are added; a frontend moves its imports when it chooses.
+A frontend imports from these and from nothing else. A module path stays reachable (`./engine/*`, `./theory/*` and `./repository/*` stay in `exports`: removing them would break both frontends' pins), but an import from one is **internal**: the ledger names every symbol a known frontend still reaches that way, and a test fails when one of them is renamed or removed, so the move is noticed here and goes in `changes/`. The root index keeps its exports.
 
-What leaves for Cell studio is the view (decision 086, #731): `routing`, `live`, the show plugins, `graph`'s layout and the hues. The written graph, `values`, `stats` and `time/*` stay: they are facts about a piece.
-
-Each step of the plan moves a count in the ledger: the symbols a frontend reaches by a module path, before and after.
+What left for Cell studio is the view (decision 086, #731): `routing`, `live`, the show plugins, `graph`'s layout and the hues. The written graph, `values`, `stats` and `time/*` stay: they are facts about a piece.
 
 ## How the lists are kept
 
@@ -96,8 +98,8 @@ On the root index today (25): `AXES`, `AXIS_NAMES`, `Axis`, `EXAMPLES`, `Example
 
 | frontend | pin | app: modules / symbols deep | an entry point exports | on purpose | work left | app: symbols from the root | tests and tools: modules / symbols deep |
 |---|---|---|---|---|---|---|---|
-| jambot (`cb0e1ba`) | v0.31.0 | 6 / 99 | 1 | 0 | 0 | 23 | 4 / 42 |
-| cell-studio (`873f218`) | v0.32.0 | 13 / 219 | 2 | 1 | 0 | 101 | 16 / 105 |
+| jambot (`da5501b`) | v0.32.1 | 5 / 104 | 0 | 0 | 0 | 23 | 4 / 46 |
+| cell-studio (`3aed0ad`) | v0.32.1 | 12 / 219 | 0 | 1 | 0 | 101 | 16 / 105 |
 
 Reached by a module path on purpose: engine/fiveto12 (a piece's own data, a plugin ultimately; the owner, 2026-11-21): `dayLaw`.
 
