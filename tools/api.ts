@@ -71,6 +71,7 @@ export const ENTRY_POINTS: readonly { readonly match: string; readonly entry: En
     'stats',
     'transform',
     'meter',
+    'accent',
     'duration',
     'subseq',
     'series',

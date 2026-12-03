@@ -1,8 +1,8 @@
 {
   "jambot": {
     "repo": "yggi/jambot",
-    "commit": "cb0e1bac83b49d68e95ae6d3994689354225ce99",
-    "pin": "v0.31.0",
+    "commit": "da5501b5b68936fe8eed701003269875e8739768",
+    "pin": "v0.32.1",
     "app": {
       ".": [
         "CompileResult",
@@ -30,7 +30,6 @@
         "windowAt"
       ],
       "edit": ["Operator", "PITCHED_OPERATORS", "RHYTHM_OPERATORS", "Variation", "VaryOptions", "drawn", "linesOf", "setAttr", "setTiming", "tapWhole", "variations"],
-      "engine/use": ["hashIs"],
       "inspect": ["flatten", "heldAt", "tapped"],
       "library": [
         "AXES",
@@ -69,6 +68,7 @@
         "HarmReading",
         "Hit",
         "LearnedLayer",
+        "Meta",
         "QueryOptions",
         "ReadChord",
         "RecogniseOptions",
@@ -77,6 +77,7 @@
         "StylePoint",
         "StyleReading",
         "TimingReading",
+        "VARIES",
         "VOICES",
         "Voice",
         "VoiceLandmark",
@@ -91,12 +92,15 @@
         "declarations",
         "decompose",
         "expansion",
+        "familyOf",
         "fileFragment",
         "fragmentHash",
         "hasFrom",
+        "hashIs",
         "hitsOf",
         "holesOf",
         "layerProblems",
+        "originOf",
         "partDistance",
         "pointDistance",
         "readChords",
@@ -108,13 +112,14 @@
         "unionOf",
         "useFragments",
         "useOn",
+        "variationMeta",
         "voiceOf",
         "wordOf",
         "writeFragment"
       ]
     },
     "tests": {
-      ".": ["DrumRole", "Resolve", "compileSource", "fragmentHash", "fromLine", "outlineOf", "planOf", "references", "windowAt"],
+      ".": ["DrumRole", "Resolve", "compileSource", "fragmentHash", "fromLine", "planOf", "references", "windowAt"],
       "edit": ["PITCHED_OPERATORS", "readVariations", "variations"],
       "library": [
         "AXES",
@@ -138,15 +143,19 @@
       "midi": ["channelTable", "midiNote", "readerOf", "router", "routesOf"],
       "repository": [
         "BAR_4_4",
+        "BY",
         "CO_USE_PULL",
         "Fragment",
         "QUALITY_STACKS",
         "RENAMED_IDS",
         "Recogniser",
+        "VARIES",
         "bodyOf",
         "cachedFit",
         "createRecogniser",
         "createRepository",
+        "familyOf",
+        "originOf",
         "readFragment",
         "readPoint",
         "readStyle",
@@ -159,8 +168,8 @@
   },
   "cell-studio": {
     "repo": "yggi/cell-studio",
-    "commit": "873f218e0480593fc5abbea84539e4f4bae55b86",
-    "pin": "v0.32.0",
+    "commit": "3aed0ade80f90df26f85a6d695480095cc318e4b",
+    "pin": "v0.32.1",
     "app": {
       ".": [
         "AXES",
@@ -298,7 +307,6 @@
         "withHeld"
       ],
       "engine/fiveto12": ["dayLaw"],
-      "engine/plugins": ["PLUGIN_SYNTAX", "splitPlugins"],
       "examples/royal.md?raw": ["default"],
       "inspect": [
         "ATTRIBUTES",
@@ -315,6 +323,7 @@
         "LABEL_FIELDS",
         "Leaf",
         "Meter",
+        "PLUGIN_SYNTAX",
         "ParamTrack",
         "PieceTime",
         "ROOT",
@@ -383,6 +392,7 @@
         "slots",
         "soundRole",
         "sourceOf",
+        "splitPlugins",
         "stepEdgeId",
         "stepsAt",
         "stepsOf",

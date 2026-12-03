@@ -13,7 +13,7 @@ export { freeIndex, freeList, withHeld } from './engine/held';
 export { soundsIdentical } from './engine/sameness';
 export { recordTarget, tableReader, type RecordTarget, Take as Recording, type Written } from './engine/capture';
 export { jacksOf, MOVING, patch, PatchError, unpatch, type Jack } from './engine/patch';
-export { anchorsOf, drawn, PITCHED_OPERATORS, readVariations, RHYTHM_OPERATORS, varied, variations, type Anchor, type Operator, type Variation, type VaryOptions, } from './engine/vary';
+export { anchorsOf, drawn, FORM_OPERATORS, fixedStepsOf, HARMONY_OPERATORS, PITCHED_OPERATORS, readVariations, RHYTHM_OPERATORS, varied, variations, type Anchor, type Operator, type Variation, type VaryOptions, } from './engine/vary';
 export { linesOf, tapWhole } from './engine/vary/lines';
 export { shorten, shortenAll, type ShortenOptions, type Suggestion } from './engine/shorten';
 export { normalise } from './engine/normalise';

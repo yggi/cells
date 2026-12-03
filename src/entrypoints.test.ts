@@ -37,3 +37,22 @@ describe("the names Cell studio's tools read are the modules' own (#1020)", () =
     expect(time.scoreBoundaries).toBe((await import('./engine/time/boundaries')).score);
   });
 });
+
+describe("the names a frontend took a copy of are the engine's own (#1016, #1017)", () => {
+  it('HARMONY_OPERATORS, FORM_OPERATORS and fixedStepsOf are on the root and /edit, one object each', async () => {
+    const vary = await import('./engine/vary');
+    const root = await import('./index');
+    const edit = await import('./edit');
+    for (const name of ['HARMONY_OPERATORS', 'FORM_OPERATORS', 'fixedStepsOf'] as const) {
+      expect(root[name], `root ${name}`).toBe(vary[name]);
+      expect(edit[name], `/edit ${name}`).toBe(vary[name]);
+    }
+  });
+
+  it('meterGrades and metricWeights are on /inspect, one object each', async () => {
+    const accent = await import('./engine/accent');
+    const inspect = await import('./inspect');
+    expect(inspect.meterGrades).toBe(accent.meterGrades);
+    expect(inspect.metricWeights).toBe(accent.metricWeights);
+  });
+});

@@ -15,6 +15,9 @@ export declare const PITCHED_OPERATORS: readonly Operator[];
  * The operators on a progression (rung 3), in their order: the line's rotate and reverse a level up, each phrase between
  * its cadences, then a chord a third away and a secondary dominant. A progression is varied by these alone, and only
  * where a frontend asks for one of them: rotate and reverse act on a progression only beside `third` or `dominant`.
+ * Two more operators act at this scale and are not in the list: `shift` moves one chord any number of degrees (`third` is
+ * its shift by a third, ±2), so a frontend that wants it names it beside these; and `split` is `dominant` here (#924), each
+ * variation of it playing one `dominant` gives before it, so asked together `split` gives none.
  */
 export declare const HARMONY_OPERATORS: readonly Operator[];
 /**
