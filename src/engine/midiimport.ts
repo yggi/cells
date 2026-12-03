@@ -145,17 +145,26 @@ function nameOf(raw: string | undefined, fallback: string): string {
   return name.slice(0, 24);
 }
 
-/** The coarsest grid (ticks a step) every start falls on, and how many starts it moves. */
-function gridOf(ppq: number, starts: readonly number[]): { step: number; perQuarter: number; moved: number } {
+/**
+ * The coarsest grid (ticks a step) every start falls on, and how many starts it moves; or a finer one where that rounds
+ * notes' ends and the finer one holds every start and every end exactly, as a file written from a grid does (a note seven
+ * sixteenths long, struck on the eighths: #980). A file played in holds no grid's ends, and keeps its starts' grid; a
+ * drum's end is left out, its hit what it plays.
+ */
+function gridOf(ppq: number, starts: readonly number[], ends: readonly number[] = []): { step: number; perQuarter: number; moved: number } {
   // (within a 96th of a quarter, and an eighth of the step: a fine grid doesn't catch what was played in)
-  const off = (step: number) => {
+  const off = (step: number, ticks = starts) => {
     const tol = Math.min(Math.max(1, ppq / 96), step / 8);
-    return starts.filter((t) => Math.abs(t - Math.round(t / step) * step) > tol).length;
+    return ticks.filter((t) => Math.abs(t - Math.round(t / step) * step) > tol).length;
   };
-  for (const d of DIVISIONS) {
+  // (exactly: on the grid's tick, as a file written from it is)
+  const exact = (step: number) => [...starts, ...ends].every((t) => Math.abs(t - Math.round(t / step) * step) < 1e-6);
+  for (const [i, d] of DIVISIONS.entries()) {
     const step = ppq / d;
     const moved = off(step);
-    if (starts.length - moved >= ON_GRID * starts.length) return { step, perQuarter: d, moved };
+    if (starts.length - moved < ON_GRID * starts.length) continue;
+    if (off(step, ends)) for (const finer of DIVISIONS.slice(i + 1)) if (finer % d === 0 && exact(ppq / finer)) return { step: ppq / finer, perQuarter: finer, moved: 0 };
+    return { step, perQuarter: d, moved };
   }
   return { step: ppq / 4, perQuarter: 4, moved: off(ppq / 4) };
 }
@@ -236,15 +245,26 @@ export function cellsFromMidi(
     }
   });
   const all = parts.flatMap((p) => p.notes);
-  const { step, perQuarter, moved } = gridOf(smf.ppq, [...all.map((n) => n.tick)]);
+  const { step, perQuarter, moved } = gridOf(
+    smf.ppq,
+    all.map((n) => n.tick),
+    // (a drum's end is no part of what it plays: its hit)
+    all.flatMap((n) => (n.channel === 10 ? [] : [n.end])),
+  );
   const at = (tick: number) => Math.round(tick / step);
   const length = Math.max(1, ...all.map((n) => Math.max(at(n.tick) + 1, at(n.end))));
 
   // the tempo: each step's length from the file's tempo map, as weights against the commonest, in runs
   const lengths = Array.from({ length }, (_, k) => secondsAt(smf, (k + 1) * step) - secondsAt(smf, k * step));
-  const counts = new Map<string, number>();
-  for (const l of lengths) counts.set(short(l, 6), (counts.get(short(l, 6)) ?? 0) + 1);
-  const common = Number([...counts].sort((a, b) => b[1] - a[1])[0]![0]);
+  // (lengths within a millionth of each other are one: the tempo map's sums drift in their last digits, and a length
+  // counted twice over could lose the commonest to the next, so a file the import wrote reads back otherwise, #980)
+  const counts = new Map<number, number>();
+  let group = NaN;
+  for (const l of [...lengths].sort((a, b) => a - b)) {
+    if (!(Math.abs(l - group) <= 1e-6 * group)) group = l;
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  const common = [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0];
   const weights = lengths.map((l) => short(l / common));
   const runs: string[] = [];
   for (let k = 0; k < length;) {
@@ -261,7 +281,9 @@ export function cellsFromMidi(
   const pow2 = (x: number) => Number.isInteger(x) && Number.isInteger(Math.log2(x));
   const pulse = unit === 4 ? '' : pow2(unit) ? ` pulse=${unit}n` : pow2((2 * unit) / 3) ? ` pulse=${(2 * unit) / 3}t` : ` pulse=${unit}n`;
   // (free: a slider; not, for a MIDI file played as it is, where nothing is kept)
-  const rate = free ? `free(${short(bpm, 6)}bpm, ${Math.floor(bpm * 0.6)}..${Math.ceil(bpm * 1.5)})` : `${short(bpm, 6)}bpm`;
+  // (its range from the bpm as written: one a hair off it reads back the same, #980)
+  const written = Number(short(bpm, 6));
+  const rate = free ? `free(${written}bpm, ${Math.floor(written * 0.6)}..${Math.ceil(written * 1.5)})` : `${written}bpm`;
   const tempo = `&tempo scan(${runs.join(' ')})${pulse} step=${rate} laps=1`;
   // (the meter the file has, where its tempo map is a rate and a lean that repeats: #760)
   const metered = meterOf(smf, perQuarter, weights.map(Number), Number(short(bpm, 6)), length, free);
@@ -556,6 +578,9 @@ export function cellsFromMidi(
 function legatoOf(notes: readonly SmfNote[], smf: Smf): { notes: SmfNote[]; glide: number } | null {
   const ns = [...notes].sort((a, b) => a.tick - b.tick || a.key - b.key);
   if (ns.some((n, i) => i > 0 && n.tick === ns[i - 1]!.tick)) return null;
+  // (a note that meets the next without holding into it: a glide's run holds every tied note into the next, so this is
+  // no run, but lines that share a key's channel and overlap by chance, #980)
+  if (ns.some((n, i) => i > 0 && ns[i - 1]!.end === n.tick)) return null;
   const sec = (tick: number) => secondsAt(smf, tick);
   // (each overlap, and how long the note it overlaps into sounds: to the next start, or its own end; in seconds, as
   // the slide is, whatever the tempo map does to it in ticks)
@@ -705,7 +730,8 @@ function meterOf(
   // num/den whole notes, 4·num/den quarters, its beats as many as the meter has)
   const bpm = (quarters * meter.beats.length) / ((4 * num) / den);
   // (to nine digits: a bpm that counts dotted quarters is a third of a whole, and six would drift a note over a piece)
-  const rate = free ? `free(${short(bpm, 9)}bpm, ${Math.floor(bpm * 0.6)}..${Math.ceil(bpm * 1.5)})` : `${short(bpm, 9)}bpm`;
+  const written = Number(short(bpm, 9));
+  const rate = free ? `free(${written}bpm, ${Math.floor(written * 0.6)}..${Math.ceil(written * 1.5)})` : `${written}bpm`;
   return {
     tap,
     steps: Math.ceil(length / bar) * bar,

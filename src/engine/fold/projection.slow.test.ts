@@ -29,22 +29,14 @@ const sameCells = (a: string, b: string) => identityOf(a, 'free').hash === ident
 
 /** The examples whose second round trip writes another text, each with its issue. */
 const NOT_YET: Readonly<Record<string, string>> = {
-  'advanced-meter': 'one pass short of its fixed point (#980)',
-  aksak: 'one pass short of its fixed point (#980)',
-  phase: 'one pass short of its fixed point (#980)',
+  circle: 'one pass short of its fixed point (#980)',
   coltrane: 'one pass short of its fixed point (#980)',
   fifths: 'one pass short of its fixed point (#980)',
-  ricercar: 'one pass short of its fixed point (#980)',
-  tone: 'one pass short of its fixed point (#980)',
   idm: 'one pass short of its fixed point (#980)',
   metronome: 'one pass short of its fixed point (#980)',
-  circle: "the round trip of R's own text loses notes (#980)",
-  echotape: "the round trip of R's own text loses notes (#980)",
-  just: "the round trip of R's own text loses notes (#980)",
-  musicbox: "the round trip of R's own text loses notes (#980)",
-  pachelbel: "the round trip of R's own text loses notes (#980)",
-  bwv847: "the round trip of R's own text loses notes (#980)",
-  lullaby: 'no fixed point by the third pass (#980)',
+  phase: 'one pass short of its fixed point (#980)',
+  ricercar: 'one pass short of its fixed point (#980)',
+  tone: 'one pass short of its fixed point (#980)',
 };
 
 describe('C7: the conversion is a projection, R(R(P)) ≡ R(P) up to renaming', () => {
