@@ -158,11 +158,14 @@ function rampedSeries(p, m, from, to, valueOf) {
         const a = starts[i];
         const aStep = a.step > local + EPS ? a.step - m.period : a.step;
         const va = value(a, aStep < 0 ? lap - 1 : lap, at(lap * m.period + aStep));
-        if (i === starts.length - 1 || aStep < 0)
+        const last = i === starts.length - 1 || aStep < 0;
+        if (last && !m.wrap)
             return va;
-        const b = starts[i + 1];
-        const vb = value(b, lap, at(lap * m.period + b.step));
-        return va + ((vb - va) * (local - aStep)) / Math.max(EPS, b.step - aStep);
+        const into = last ? (aStep < 0 ? lap : lap + 1) : lap;
+        const b = last ? starts[0] : starts[i + 1];
+        const bStep = last && aStep >= 0 ? b.step + m.period : b.step;
+        const vb = value(b, into, at(into * m.period + b.step));
+        return va + ((vb - va) * (local - aStep)) / Math.max(EPS, bStep - aStep);
     };
     let c0 = tm.stepAt(Math.max(0, from)) * m.rate;
     let c1 = tm.stepAt(Math.max(0, to)) * m.rate;
@@ -177,7 +180,7 @@ function rampedSeries(p, m, from, to, valueOf) {
             const e = starts[k];
             const c = base + e.step;
             if (c > c0 + EPS && c < c1 - EPS)
-                out.push({ at: at(c), v: value(e, lap, at(c)), ramp: e !== starts[0] });
+                out.push({ at: at(c), v: value(e, lap, at(c)), ramp: !!m.wrap || e !== starts[0] });
         }
     }
     out.push({ at: to, v: valueAt(c1 - 1e-6), ramp: true });

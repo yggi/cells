@@ -581,6 +581,7 @@ const RETIRED_KEYS = {
 export const LINE_SYNTAX = [
     syntax('line', '&name …', 'A cell: one per line, its name first, then its attributes (key=value) and its braid, in any order.', ['&theme over=&major step=&bar 0 2 4 5'], 'cell.md'),
     syntax('line', '&name label="…"', 'A note: a cell with only a label= (and tags=, about=) explains, in the graph; it does nothing.', ['&why label="The bass walks down a fifth each bar."'], 'display.md'),
+    syntax('line', 'wrap', "A ramp (map=lin) that wraps: its last step ramps to the next lap's first, as that lap draws it (a chance-drawn line: the next draw; a table: its first value), where without it the last value holds and the next lap starts as a step (#931). A one-step chance cell ramped so is a smooth random value.", ['&w map=lin wrap step=1m/8 [0|.25|.5|.75|1]', '&tri map=lin wrap step=4n 0 1'], 'sound.md'),
     syntax('line', 'off', 'Switched off: it, and everything that reads through it or plays it, is silent (and hidden from the graph).', ['&drums off over=&kit step=&bar 0 1'], 'cell.md'),
     syntax('line', '# … · // …', 'A comment, to the end of the line: # at the start of a line or after a space (a # glued to a number is a sharp), // anywhere.', ['&tune step=2 0 2 4  # the opening'], 'cell.md'),
     syntax('line', '… + · … * · … , · … [', 'A line ending in +, *, a comma or [ continues on the next one (a long mix).', [], 'cell.md'),
@@ -657,6 +658,7 @@ export function parseBody(s, head) {
     };
     const seen = new Map();
     let off = false;
+    let wrap = false;
     let oneshot = false;
     const tokens = [];
     let generator = null;
@@ -845,6 +847,12 @@ export function parseBody(s, head) {
             off = true;
             continue;
         }
+        if (word === 'wrap' && s.atBoundary()) {
+            if (wrap)
+                s.fail('wrap is given twice', at, word.length);
+            wrap = true;
+            continue;
+        }
         if (word !== null && (/^[A-G](?:b?-?[0-9]*)$/.test(word) || word === '_' || Object.hasOwn(MODE_WORDS, word)))
             s.i = at;
         else if (word !== null)
@@ -951,6 +959,7 @@ export function parseBody(s, head) {
         ...(b.reach ? { reach: b.reach } : {}),
         shift,
         off,
+        ...(wrap ? { wrap } : {}),
         ...(oneshot ? { oneshot } : {}),
         ...(drumNote !== undefined ? { drumNote } : {}),
         step,

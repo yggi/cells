@@ -182,6 +182,8 @@ export interface ResolvedCell {
     };
     /** `off` as written. */
     readonly off: boolean;
+    /** `wrap` as written: a ramp's last step ramps to the next lap's first (#931); not `wrap`, which is `cycle=`'s. */
+    readonly rampWraps?: boolean;
     /** `oneshot` as written: a voice's note lasts its envelope's attack and decay, not its step. */
     readonly oneshot: boolean;
     /**

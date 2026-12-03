@@ -299,6 +299,7 @@ export type Braid = {
     readonly n: number;
     readonly step?: number;
     readonly range?: readonly [number, number];
+    readonly from?: number;
     readonly span: Span;
 };
 /** `even(k, n, phase)`'s arguments, each a number or a cell that is one number, filled as the piece is built (decision 093). */
@@ -561,6 +562,8 @@ export interface CellDecl {
     };
     /** `off`: switched off — silences it and everything that reads through it or plays it. */
     readonly off: boolean;
+    /** `wrap`: a ramp's last step ramps to the next lap's first (#931). */
+    readonly wrap?: boolean;
     /** `oneshot`: a voice plays each note as long as its envelope's attack and decay, whatever its step (a drum hit). */
     readonly oneshot?: boolean;
     /** `note=36`: a kit member's MIDI note on its kit's channel (decision 075, #560 rung 1): its name gives none. */

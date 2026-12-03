@@ -50,6 +50,7 @@ const ROWS: Readonly<Record<keyof typeof NUMBER_PLACES, readonly [string, string
   geo: ['&series scan(geo(X, 25, 0 10 5))', '5', 'free(5, 2..8)', BUILT, BUILT],
   args: ['&hits euclid(X, 8) step=8', '3', 'free(3, 0..8)', 'ok', NOT_HERE],
   noiseStep: ['&walk step=1m/8 seed=3 brown(64, X, 0..1)', '.06', 'free(.06, .01..0.3)', 'ok', NOT_HERE],
+  noiseFrom: ['&walk step=1m/8 seed=3 brown(64, .06, 0..1, X)', '.3', 'free(.3, 0..1)', 'ok', NOT_HERE],
   evenArg: ['&key scale(even(7, 12, X), D)', '3', 'free(3, 0..6)', 'ok', NOT_HERE],
   fifths: ['&circle fifths(X)', '1', 'free(1, 0..11)', 'ok', BUILT],
   meter: ['&bar meter(X) step=90bpm', '"4/4"', 'free(2, 0..3, "2/4 3/4 4/4 6/8")', 'ok', NOT_HERE],

@@ -42,6 +42,6 @@ export const unitsOf = (decls, d) => {
     if (b.kind === 'wave')
         return waveValues(b.shape, b.n, b.range).map(note);
     if (b.kind === 'noise')
-        return noiseValues(b.color, b.n, d.seed ?? 0, b.step, b.range).map(note);
+        return noiseValues(b.color, b.n, d.seed ?? 0, b.step, b.range, b.from).map(note);
     return Array.from({ length: lengthOf(decls, o) }, (_, i) => note(i));
 };

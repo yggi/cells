@@ -17,6 +17,7 @@ export const STUBS = new Set([
 ]);
 export const PENDING = new Set([
     'free free(v, lo..hi, unit=bpm)',
+    'line wrap',
     'parameter play',
 ]);
 export function formKey(e) {
