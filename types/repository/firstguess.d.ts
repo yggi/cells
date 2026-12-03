@@ -1,6 +1,6 @@
 import type { Resolve } from '../engine/program';
 import { type PointReading } from '../engine/reading/point';
-import type { Part } from '../engine/reading/style';
+import type { Part, Sounding } from '../engine/reading/style';
 import type { Fragment, StylePoint } from './fragments';
 /** The part a facet's fragment plays as, where it plays notes a reading can read. */
 export declare const PART_OF: Readonly<Record<string, Part>>;
@@ -22,25 +22,36 @@ export declare const GUESS_K = 2;
  */
 export declare const GUESSED: Readonly<Record<string, readonly string[]>>;
 /**
+ * How far off the beat a bar's onsets fall (#994): each step that sounds once, whatever plays it, an eighth off the beat
+ * counting half and a sixteenth off it whole, over the steps that sound; a bar's mean over the bars that sound. `sync`
+ * hears an onset only where the next stronger place is silent, so a dense figure that resolves within the beat (the
+ * cinquillo, x.xx.xx.) reads as plain beats by it; this hears where its strokes stand. 0 every onset on the beat.
+ */
+export declare function offbeatShare(bars: readonly (readonly Sounding[])[]): number;
+/** A reading as a first guess compares it: a drum part's also by its off-beat share (#994). */
+export type GuessReading = PointReading & {
+    readonly offbeat?: number;
+};
+/**
  * What a fragment of a facet plays, read as its part: its reading, or null where it plays nothing a reading can read.
  * A fragment whose clock 4/4 doesn't meet (`fitsAs`'s `unmet`: a waltz's beat, an aksak's, a motif in 6/8) is not read:
  * the host plays it in 4/4, where its syncopation, which lies in its meter's uneven beats, reads as none.
  */
-export declare function readFragment(text: string, facet: string, resolve: Resolve): PointReading | null;
+export declare function readFragment(text: string, facet: string, resolve: Resolve): GuessReading | null;
 /**
  * A text heard in the host (`audition`) and read as a part over `READ_BARS` bars, or null where it plays nothing a
  * reading can read. `given` is lines a document hands it, written after the text before the host stands in for what is
  * still a hole (`readPart`: the document's key). The 4/4 fit is judged on the text alone, as a fragment's.
  */
-export declare function readAudition(text: string, part: Part, resolve: Resolve, given?: string): PointReading | null;
+export declare function readAudition(text: string, part: Part, resolve: Resolve, given?: string): GuessReading | null;
 /** The root mean square of the differences over the features two readings both have; Infinity over none. */
-export declare function readingDistance(a: PointReading, b: PointReading): number;
+export declare function readingDistance(a: GuessReading, b: GuessReading): number;
 /** A fragment's placed points as the facet: the points it is associated at as that facet (or as every facet). */
 export declare const placedAs: (f: Fragment, facet: string) => StylePoint[];
 /** A read fragment of the library: its id, its reading and its placed points. */
 export interface Read {
     readonly id: string;
-    readonly reading: PointReading;
+    readonly reading: GuessReading;
     readonly placed: readonly StylePoint[];
 }
 /** The fragments of a facet the library holds, each read (those that play nothing a reading can read left out). */
@@ -57,6 +68,6 @@ export interface Guess {
  * The first guess at a reading's place among read fragments: the mean of the placed points (each fragment's own mean,
  * where it is placed at several) of the `k` whose readings are nearest. Null where none can be compared.
  */
-export declare function firstGuess(reading: PointReading, among: readonly Read[], k?: number): Guess | null;
+export declare function firstGuess(reading: GuessReading, among: readonly Read[], k?: number): Guess | null;
 /** A fragment's first guess at its place as a facet: the axes its notes carry (`GUESSED`), from the library's fragments of that facet. Null where it guesses none. */
 export declare function guessPlace(text: string, facet: string, library: readonly Fragment[], resolve: Resolve): Guess | null;

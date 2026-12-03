@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstGuess, GUESS_K, GUESSED, guessPlace, PART_OF, readFacet, readFragment, readingDistance, type Read } from './firstguess';
+import { firstGuess, GUESS_K, GUESSED, guessPlace, offbeatShare, PART_OF, readFacet, readFragment, readingDistance, type Read } from './firstguess';
 import { LIBRARY, resolveSeed } from './library';
 
 const byId = (id: string) => LIBRARY.find((f) => f.id === id)!;
@@ -84,5 +84,25 @@ describe('a first guess, from the readings nearest it', () => {
     expect(Object.keys(g.point)).toEqual(['sync']);
     expect(g.from).toHaveLength(GUESS_K);
     expect(guessPlace(byId('walking_bass').text, 'bass', LIBRARY, resolveSeed)).toBeNull();
+  });
+
+  // #994: the cinquillo, a dense figure that resolves within the beat, read by where its strokes stand as well as by sync
+  it('hears how far off the beat a figure stands: the cinquillo .2, a four on the floor 0', () => {
+    const bar = (...steps: number[]) => steps.map((step) => ({ part: 'drums' as const, step, length: 1 }));
+    expect(offbeatShare([bar(0, 4, 6, 10, 12)])).toBeCloseTo(0.2, 12);
+    expect(offbeatShare([bar(0, 6, 12), bar(3, 8)])).toBeCloseTo((0.5 / 3 + 1 / 2) / 2, 12);
+    expect(offbeatShare([bar(0, 4, 8, 12), []])).toBe(0);
+  });
+
+  it('guesses the cinquillo within .2 of its place, and the tresillo as near as before (#994)', () => {
+    const sync = (id: string) =>
+      guessPlace(
+        byId(id).text,
+        'rhythm',
+        LIBRARY.filter((f) => f.id !== id),
+        resolveSeed,
+      )!.point.sync!;
+    expect(Math.abs(sync('cinquillo') - 0.85)).toBeLessThan(0.2);
+    expect(Math.abs(sync('tresillo') - 0.75)).toBeLessThanOrEqual(0.16);
   });
 });

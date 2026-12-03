@@ -50,6 +50,24 @@ export const GUESSED: Readonly<Record<string, readonly string[]>> = { rhythm: ['
 const BAR_SECONDS = 2;
 const STEP = BAR_SECONDS / 16;
 
+/**
+ * How far off the beat a bar's onsets fall (#994): each step that sounds once, whatever plays it, an eighth off the beat
+ * counting half and a sixteenth off it whole, over the steps that sound; a bar's mean over the bars that sound. `sync`
+ * hears an onset only where the next stronger place is silent, so a dense figure that resolves within the beat (the
+ * cinquillo, x.xx.xx.) reads as plain beats by it; this hears where its strokes stand. 0 every onset on the beat.
+ */
+export function offbeatShare(bars: readonly (readonly Sounding[])[]): number {
+  const weight = (step: number) => (step % 4 === 0 ? 0 : step % 2 === 0 ? 0.5 : 1);
+  const shares = bars.flatMap((notes) => {
+    const steps = [...new Set(notes.map((n) => n.step))];
+    return steps.length ? [steps.reduce((t, x) => t + weight(x), 0) / steps.length] : [];
+  });
+  return shares.length ? shares.reduce((a, b) => a + b, 0) / shares.length : 0;
+}
+
+/** A reading as a first guess compares it: a drum part's also by its off-beat share (#994). */
+export type GuessReading = PointReading & { readonly offbeat?: number };
+
 /** The meter a fragment is read in: the host's 4/4. */
 const FOUR_FOUR = '&bar meter("4/4") step=120bpm';
 
@@ -61,7 +79,7 @@ const STAND_IN = '&firstGuessArg over=scale(ionian, C) step=1m [0,2,4] [3,5,7]';
  * A fragment whose clock 4/4 doesn't meet (`fitsAs`'s `unmet`: a waltz's beat, an aksak's, a motif in 6/8) is not read:
  * the host plays it in 4/4, where its syncopation, which lies in its meter's uneven beats, reads as none.
  */
-export function readFragment(text: string, facet: string, resolve: Resolve): PointReading | null {
+export function readFragment(text: string, facet: string, resolve: Resolve): GuessReading | null {
   const part = PART_OF[facet];
   return part ? readAudition(text, part, resolve) : null;
 }
@@ -71,7 +89,7 @@ export function readFragment(text: string, facet: string, resolve: Resolve): Poi
  * reading can read. `given` is lines a document hands it, written after the text before the host stands in for what is
  * still a hole (`readPart`: the document's key). The 4/4 fit is judged on the text alone, as a fragment's.
  */
-export function readAudition(text: string, part: Part, resolve: Resolve, given = ''): PointReading | null {
+export function readAudition(text: string, part: Part, resolve: Resolve, given = ''): GuessReading | null {
   // (its main argument, where it has one, a harmony in C the host stands in, so its clock is judged: a part reads its chords
   // or its key over it; the host's meter is no argument, decision 104)
   if (fitsAs({ text }, `${FOUR_FOUR}\n${STAND_IN}`, { resolve, main: signatureOf(text)?.main ? '&firstGuessArg' : undefined }).unmet.length) return null;
@@ -87,14 +105,20 @@ export function readAudition(text: string, part: Part, resolve: Resolve, given =
     const note = part === 'drums' ? (gmDrumNote(e.voice) ?? Math.round(midiOf(e.freq))) : Math.round(midiOf(e.freq));
     bars[bar]!.push({ part, step: at % 16, length: Math.max(e.dur / STEP, 1e-9), note });
   }
-  return bars.some((b) => b.length) ? readPoint(bars) : null;
+  if (!bars.some((b) => b.length)) return null;
+  // (a beat's off-beat share, a feature of its own beside sync and intensity: #994)
+  return part === 'drums' ? { ...readPoint(bars), offbeat: offbeatShare(bars) } : readPoint(bars);
 }
 
-/** The features a reading is compared on: its axes and its intensity. */
-const featuresOf = (r: PointReading): Record<string, number> => ({ ...r.point, intensity: r.intensity });
+/**
+ * The features a reading is compared on: its axes, its intensity and, a beat's, its off-beat share (#994: over the 31
+ * rhythms, each guessed with itself left out, the mean error from 0.222 to 0.178, the cinquillo from 0.10 to 0.73 of its
+ * 0.85).
+ */
+const featuresOf = (r: GuessReading): Record<string, number> => ({ ...r.point, intensity: r.intensity, ...(r.offbeat !== undefined ? { offbeat: r.offbeat } : {}) });
 
 /** The root mean square of the differences over the features two readings both have; Infinity over none. */
-export function readingDistance(a: PointReading, b: PointReading): number {
+export function readingDistance(a: GuessReading, b: GuessReading): number {
   const fa = featuresOf(a);
   const fb = featuresOf(b);
   const shared = Object.keys(fa).filter((k) => fb[k] !== undefined);
@@ -107,7 +131,7 @@ export const placedAs = (f: Fragment, facet: string): StylePoint[] => f.associat
 /** A read fragment of the library: its id, its reading and its placed points. */
 export interface Read {
   readonly id: string;
-  readonly reading: PointReading;
+  readonly reading: GuessReading;
   readonly placed: readonly StylePoint[];
 }
 
@@ -142,7 +166,7 @@ function meanPoint(points: readonly StylePoint[]): StylePoint {
  * The first guess at a reading's place among read fragments: the mean of the placed points (each fragment's own mean,
  * where it is placed at several) of the `k` whose readings are nearest. Null where none can be compared.
  */
-export function firstGuess(reading: PointReading, among: readonly Read[], k = GUESS_K): Guess | null {
+export function firstGuess(reading: GuessReading, among: readonly Read[], k = GUESS_K): Guess | null {
   const near = among
     .map((r) => ({ r, distance: readingDistance(reading, r.reading) }))
     .filter((x) => Number.isFinite(x.distance))
