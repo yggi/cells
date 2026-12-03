@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { EXAMPLES } from './examples';
 import { planOf } from './host';
 import { notesOf } from './notesof';
-import { readBack } from './readback';
+import { readBack, readOf } from './readback';
+import { SEED } from '../repository/seed';
 import { resolveSeed } from '../repository/library';
 
 /** The lines a frontend added to a text to read it: its own approach, channels 15 and 16. */
@@ -66,5 +67,26 @@ describe('readBack', () => {
   it('reads no chord where none is named, or where the text has no such cell', () => {
     expect(readBack(bass('meter("4/4")'), { to: 4 }).chords).toEqual([]);
     expect(readBack(bass('meter("4/4")'), { to: 4, chord: '&nothing' }).chords).toEqual([]);
+  });
+
+  it('reads, in two halves, what it reads in one: every example and every seed fragment, bar for bar and chord for chord (#917)', () => {
+    const texts = [...Object.values(EXAMPLES).map((e) => e.source), ...SEED.map((f) => f.fragment.text)];
+    let read = 0;
+    for (const text of texts) {
+      const to = 12;
+      const one = readBack(text, { to, chord: '&harm', resolve: resolveSeed });
+      // (a frontend's compile first, its window later)
+      const plan = planOf(text, undefined, { resolve: resolveSeed, reading: { chord: '&harm' } });
+      const two = readOf(plan, { to });
+      expect(two).toEqual({ barStarts: one.barStarts, chords: one.chords });
+      // (the reading's notes are none of notesOf's: the text's own, as compiled without it)
+      if (plan.result.ok) expect(notesOf(plan, { to })).toEqual(notesOf(planOf(text, undefined, { resolve: resolveSeed }), { to }));
+      if (two.barStarts.length) read++;
+    }
+    expect(read).toBeGreaterThan(50);
+  });
+
+  it('reads nothing from a plan compiled without the reading: an error that names the option', () => {
+    expect(() => readOf(planOf(bass('meter("4/4")')), { to: 4 })).toThrow(/reading/);
   });
 });

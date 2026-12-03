@@ -119,8 +119,9 @@ const drumKit = (o) => o.kit && !pitchedKit(o);
 export function routable(result) {
     const voices = new Set();
     const members = new Set();
+    const reading = new Set([result.reading?.bars, result.reading?.chords]);
     for (const o of result.outputs) {
-        if (o.silent)
+        if (o.silent || reading.has(o.voice))
             continue;
         if (drumKit(o))
             for (const m of membersOf(result, o))
