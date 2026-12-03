@@ -51,4 +51,30 @@ describe('notesOf', () => {
     expect(notesOf(p, { from: 1, to: 2 }).every((n) => n.at >= 1 - 1e-9)).toBe(true);
     expect(readerOf(p.result)(drums[0]!.output)).toEqual(drums[0]!.reading);
   });
+
+  it('carries, on every note of every example over its first 30 s, the voice, envelope and bends in cents of the played event (#918)', () => {
+    let notes = 0;
+    let enveloped = 0;
+    let bent = 0;
+    for (const e of Object.values(EXAMPLES)) {
+      const p = planOf(e.source, undefined, { resolve: resolveSeed });
+      if (!p.result.ok) continue;
+      const route = router(p.result, channelTable(p.result));
+      const played = windowAt(p, 0, 30).events.flatMap((ev) => routesOf(route(ev)).flatMap((r) => (midiNote(ev, r) ? [ev] : [])));
+      const got = notesOf(p, { to: 30 });
+      expect(got.length).toBe(played.length);
+      got.forEach((n, k) => {
+        const ev = played[k]!;
+        expect(n.voice).toBe(ev.voice);
+        expect(n.env).toEqual(ev.env);
+        expect(n.cents).toEqual(ev.bends.map((b) => ({ ...b, at: b.at - ev.at })));
+        if (n.env) enveloped++;
+        if (n.cents.length) bent++;
+      });
+      notes += got.length;
+    }
+    expect(notes).toBeGreaterThan(1000);
+    expect(enveloped).toBeGreaterThan(0);
+    expect(bent).toBeGreaterThan(0);
+  });
 });
