@@ -178,16 +178,6 @@ Written in place they hang as petals of the voice; named, one envelope serves se
 &out [&t * &pad * &drift]
 ```
 
-**`wrap`** ramps the last step too ([#931](https://github.com/yggi/cells/issues/931)): to the next lap's first value, as that lap draws it, so a braid that comes round glides round instead of jumping. A triangle is two steps, `&tri map=lin wrap step=4n 0 1`; a slow wander picked afresh each lap, `&drift map=lin wrap step=1m/8 [0|.25|.5|.75|1]`, moves at most a step's span over its eight bars, never at once. Without `map=lin` it does nothing, and says so.
-
-```cells
-&bar meter("4/4") step=120bpm
-&drift map=lin wrap step=1m/8 [0|.25|.5|.75|1]
-&pad s=saw loop=C3
-&t step=1m 0
-&out [&t * &pad * &drift]
-```
-
 ## Articulation
 
 Among the pitches acting on a voice, the one with `step=` timing starts notes; `loop=` terms bend them while they sound (vibrato); terms that don't move transpose. Of several with `step=` timing, the finest starts notes and the coarser ones hold under it, as a melody moves over its harmony: `(&walk + &changes) * &bass` with `&walk step=&bar` and `&changes step=&bar/4 0 0 5 0` walks a bar at a time, each bar transposed by its change. Two at the same rate are an error (which one starts the notes?). A chord held under the one that starts notes is a chord on each of its notes (#978), as Strudel's `add` is: `(&chords + &strike) * &keys` with `&chords step=1m [0,2,4]` strikes the triad on each of `&strike`'s steps, and two chords held cross (each entry of one with each of the other).
