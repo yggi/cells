@@ -199,9 +199,35 @@ which the probe doesn't read.
 | F6, swing | the clock `scan(2 1)` 1, `scan(free(2, 1..3) 1)` 3; `swing=` 2×2 | `swing=` on a meter 15×8; a swing clock 0 (Normalise rewrote the four, #308) | nothing: the row in canonical.md ("a swing clock as a swing") is the ruling, built | **close F6**: `swing=8n:2/3` on the meter, the clock a spelling Normalise takes; a clock on a level the meter doesn't lean (071) stays |
 | F2, `step=` against `loop=` | `step=` 348×75; `loop=` 31 (a clock 17×13, a rate 14×7); `step=cycle(&x)` 9×5 | below hearing: `step=` a clock 95×28, a rate 25×19; `loop=` a clock 19×15, a rate 15×8; `cycle(&x)` 11×6; `step=&bar*n` gone (taps, 040) | the whole row: both spellings are live, each in a few pieces where the other would do (band-pass's `&sweep loop=&bar*2`, moving's `&swell ramp loop=&bar/4`, waveforms' `&vibrato ramp loop=5`) | **`loop=` where the turn is the unit** (an LFO, a sweep, a swell, a dial: a `ramp` line is always one), **`step=` where the steps are events**; `cycle(&x)` where "once per turn of x" is the meaning. Unchanged from the draft; 068 now gives it a reason the draft lacked: a `loop=` line is a held ramp, a `step=` line a sequence of events |
 
-If the owner rules F3 and F6 closed as proposed, Normalise changes nothing (both are built); the decided-row list in
-canonical.md gains a line for the bent bar. F2 would be a Normalise rule of its own (a line below hearing, a `ramp` or a
-sweep, written `loop=`), checked by S1, with its pieces counted before it is built.
+**Ruled (the owner, 2026-12-03, on #27):** F3 **kept**: the bent bar stays a scan, `scan(27 23 26 24)`, and the even
+bar is the meter Normalise already writes. F6 **closed**: `swing=` on the meter, as canonical.md's row has it. F2
+**cautiously agreed**, with examples asked for; they are below, and they narrow the rule before anything is built.
+
+#### F2's examples, each checked by compiling the piece both ways at `d9f90d5`
+
+1. **Already canonical, `loop=` where the turn is the unit.** waveforms' `&vibrato ramp loop=5 0 .3 0 -.3 0` (five
+   wobbles a second, added to a pitch) and `&pluck ramp loop=&tune 1 .4 0` (one shape per note of `&tune`); moving's
+   `&swell ramp loop=&bar/4 .2 1 .2`; band-pass's `&sweep loop=&bar*2 0 .15 .4 .7 1 .7 .4 .15`. Nothing moves.
+2. **A `loop=` whose steps look like events, but are not: it stays.** korobeiniki's
+   `&changes loop=&bar/32 0 0 -5 0 5 0 -5 0  # Am Am E Am Dm Am E Am — a bar each` reads as one chord a bar, a sequence
+   of events, so the proposal would write `step=1m`. The compile refuses it: `&changes` is summed into
+   `(&chordsAHold + &changes) * &square`, and as `step=` "both &chordsAHold and &changes would start notes on &square, at
+   the same rate". `loop=` is what holds a value under another line's notes (time.md: each value "held as a bend").
+   So "the steps are events" is the wrong test; the right one is **whether the line starts notes where it is read**.
+   A line summed into a melody's pitch is never respelled.
+3. **A `step=` ramp read as a parameter: the same notes, but no shorter, and S1 won't take it.** style's
+   `&turn ramp step=1m 0 .25 .5 .75 1 .75 .5 .25`, read by `style=&calm..&tense * &turn`, is a turn of eight bars: the
+   rule would write `loop=`. A tap can't be a loop's rate (`loop=1m/8` is an error: "no rate"), so it is
+   `&turn ramp loop=&bar/32 …`, longer and in beats where the text said bars. The events are the same to 1e-9 over
+   1200 s, but `soundsIdentical` says no: S1 compares a voice by its definition, its moving parameters' cells
+   included (`soundOf`, `sameness.ts`), so a respelled modulator reads as another voice. ramps' `&swell`, `&sweep`
+   and `&drift` (`ramp wrap step=1m/2`, `1m/4`, `1m/8`) are the same case, written so because the piece teaches it.
+
+**What this does to F2's rule.** Normalise moves nothing where the compile or S1 refuses it (2), and nothing where
+`loop=` would need a bar written as beats (3): today that leaves no line in the library to rewrite. F2 is then a rule
+for writing new text (the language docs' advice: a `ramp` turning in Hz or in a cell's turns is `loop=`; a ramp in
+bars stays `step=` on its tap), not a Normalise rule, until `loop=` takes a tap (`loop=8m`, a turn of eight bars),
+which is a language change of its own and the owner's.
 
 ### Other rows, re-counted at `d9f90d5`
 
