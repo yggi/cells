@@ -1,6 +1,7 @@
 import { compileSource } from "./compile.js";
 import { codeShifts } from "./program.js";
-import { eventsBetween, plan, SILENT } from "./realize.js";
+import { eventsBetween, plan } from "./realize.js";
+import { SILENT } from "./silence.js";
 import { flatten } from "./flatten.js";
 import { pieceTime } from "./duration.js";
 import { CELL_PARAMS } from "./attributes.js";

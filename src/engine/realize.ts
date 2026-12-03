@@ -23,12 +23,8 @@ import { warpOf } from './physics';
 import { tapShare } from './meter';
 import { mod } from '../theory/modes';
 
-/**
- * Silence, decision 070's: an amplitude below −100 dB is none. An event whose level stays below it everywhere is no event
- * (#943), whatever wrote the level: a level line at 0, or a sum that comes to a hair above it (`.9 + &bar * -.3` on a
- * 7/8's eighths, 1e-16). A note whose level rises from 0 is kept: it is its loudest point that is read.
- */
-export const SILENT = 1e-5;
+import { SILENT } from './silence';
+export { SILENT } from './silence';
 /** A note's levels reach above silence somewhere. */
 const heardLevel = (levels: readonly { readonly level: number }[]): boolean => levels.some((l) => l.level >= SILENT);
 
