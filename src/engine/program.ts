@@ -11,6 +11,7 @@ import type { Meter } from './meter';
 import type { Sort } from './algebra';
 import type { ValueSum } from './valuesum';
 import type { PluginFragment } from './fills';
+import type { ReadingOption, ReadingVoices } from './reading';
 
 export const ROOT = 'fifths12TET';
 /**
@@ -517,6 +518,8 @@ export interface CompileResult {
    * (decision 040) and a host that shows a tempo shows. With no such meter, the first clock of the wall (`loop=1d`).
    */
   readonly mainMeter?: string;
+  /** The voices the reading's lines sound on, where it was compiled with them (`CompileOptions.reading`, #917). */
+  readonly reading?: ReadingVoices;
   /**
    * The clocks of the wall, in the text's order, where a piece has several and no root: a tap there names its own
    * (decision 091). Read the old way (Migrate), a piece's several meters with a tempo of their own, the first its root.
@@ -601,6 +604,11 @@ export interface CompileOptions {
    * the core from it. A refusal is said as a warning on the piece's `from` line, and the fill plays nothing.
    */
   readonly plugins?: readonly PluginFragment[];
+  /**
+   * The reading's lines (#917, `reading.ts`): compiled after the text, a bar tap and the chord cell named (if any), each a
+   * sound output no card sends, so `readOf` reads the plan's bar starts and chords. The text's own notes are as they were.
+   */
+  readonly reading?: ReadingOption;
 }
 
 /**

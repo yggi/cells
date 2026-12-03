@@ -223,8 +223,10 @@ const drumKit = (o: Output): boolean => o.kit && !pitchedKit(o);
 export function routable(result: CompileResult): { voices: string[]; members: string[] } {
   const voices = new Set<string>();
   const members = new Set<string>();
+  // (the reading's lines, #917: read from the plan, never sent)
+  const reading = new Set([result.reading?.bars, result.reading?.chords]);
   for (const o of result.outputs) {
-    if (o.silent) continue;
+    if (o.silent || reading.has(o.voice)) continue;
     if (drumKit(o)) for (const m of membersOf(result, o)) members.add(m);
     // (a transposed kit's members are voices: each on its own row, or its gate's)
     else if (o.kit) for (const m of membersOf(result, o)) voices.add(gateOf(result, o) ?? m);

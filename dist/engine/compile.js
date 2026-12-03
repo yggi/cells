@@ -9,6 +9,7 @@ import { codeShifts, DEFAULT_ENV } from "./program.js";
 import { readStyles } from "./styles.js";
 import { expansion, hasFrom } from "./use.js";
 import { splitComment } from "./edit.js";
+import { chordCell, readingLines } from "./reading.js";
 function compile(parsed, env = DEFAULT_ENV, used) {
     const slotted = readSlots(fillBuilt(parsed));
     const held = readStyles(slotted, null);
@@ -32,19 +33,40 @@ function scopeOf(result) {
     return Math.abs(bars - Math.round(bars)) < 1e-6 && Math.round(bars) > 0 ? { bars: Math.round(bars) } : { seconds };
 }
 export function compileSource(written, env = DEFAULT_ENV, options = {}) {
-    return said(compiled(written, env, options));
+    return said(options.reading ? withReading(written, env, options, options.reading) : compiled(written, env, options));
+}
+function withReading(written, env, options, reading) {
+    const go = (readChord) => {
+        let voices = { bars: '', chords: null };
+        const result = compiled(written, env, options, (text) => {
+            const card = parse(text).cells.some((c) => c.map?.kind === 'sample' || c.map?.kind === 'midi');
+            const made = readingLines(written, reading, readChord, card);
+            voices = made.voices;
+            return made.lines;
+        });
+        return { result, voices };
+    };
+    let made = go(true);
+    const cell = chordCell(reading.chord);
+    if (made.voices.chords && made.result.unknown.some((u) => u.name === cell))
+        made = go(false);
+    return { ...made.result, reading: made.voices };
 }
 function said(result) {
     if (!result.diagnostics.some((d) => d.message.includes('λ')))
         return result;
     return { ...result, diagnostics: result.diagnostics.map((d) => ({ ...d, message: spoken(d.message) })) };
 }
-function compiled(written, env, options) {
+function compiled(written, env, options, after) {
+    const plus = (text) => (after ? [text, ...after(text)].join('\n') : text);
     const source = written;
-    if (!hasFrom(source))
-        return withCodes(compile(parse(source), env), source, options.plugins);
+    if (!hasFrom(source)) {
+        const text = plus(source);
+        return withCodes(compile(parse(text), env), text, options.plugins);
+    }
     const x = expansion(source, options);
-    const result = withCodes(compile(parse(x.text), env, x.given), x.text, options.plugins);
+    const text = plus(x.text);
+    const result = withCodes(compile(parse(text), env, x.given), text, options.plugins);
     const diagnostics = [...x.diagnostics, ...result.diagnostics.map((d) => ({ ...d, span: x.through(d.span.line) ?? d.span }))].sort((a, b) => a.span.line - b.span.line || a.span.col - b.span.col);
     return { ...result, ok: !diagnostics.some((d) => d.severity === 'error'), diagnostics, takes: x.takes, ...(x.origins.size ? { origins: x.origins } : {}) };
 }

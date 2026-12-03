@@ -1,14 +1,10 @@
 # The API
 
-What a frontend imports from `@yggi/cells`, and how that is shaped (#724, rung 1 of #713).
-The shape below is agreed (the owner, 2026-11-16) and built: seven entry points (#822).
+What a frontend imports from `@yggi/cells`, and how that is to be shaped (#724, rung 1 of #713). A decision in the making: the shape below is agreed (the owner, 2026-11-16), and the entry points are added one at a time.
 
 ## Today
 
-The seven entry points are the API, and both frontends' apps import from them: Jambot's reaches no module path, and Cell studio's reaches one on purpose (`dayLaw`, below).
-Each frontend's lint (`no-restricted-imports`) keeps a module path from coming back (yggi/jambot#709, yggi/cell-studio#677).
-`package.json` still exports `./engine/*`, `./theory/*` and `./repository/*`, so every module is reachable, and an import from one is internal by this page.
-The ledger below counts, at each frontend's pin, what it reaches by an entry point and by a module path, its app and its tests and tools apart.
+The root index (`src/index.ts`) is the stated API, but `package.json` also exports `./engine/*`, `./theory/*` and `./repository/*`, so every module is reachable and a frontend can't tell an API from an internal. By the ledger below, Cell studio imports nothing from the root and reaches the package only by module paths; Jambot takes some from the root and the rest by module path.
 
 ## The shape: three layers, seven entry points
 
@@ -16,9 +12,11 @@ The ledger below counts, at each frontend's pin, what it reaches by an entry poi
 - **The repository:** query, fit, learn, migrate a layer, and a fragment read as cells means it (`reading/*`). Entry point `/repository`.
 - **The library:** the seed, styles, the kit, roles, modes and the band, every vocabulary also as a runtime list. Entry point `/library`.
 
-A frontend imports from these and from nothing else. A module path stays reachable (`./engine/*`, `./theory/*` and `./repository/*` stay in `exports`: removing them would break both frontends' pins), but an import from one is **internal**: the ledger names every symbol a known frontend still reaches that way, and a test fails when one of them is renamed or removed, so the move is noticed here and goes in `changes/`. The root index keeps its exports.
+A frontend imports from these and from nothing else. A module path stays reachable (`./engine/*`, `./theory/*` and `./repository/*` stay in `exports`: removing them would break both frontends' pins), but an import from one is **internal**: the ledger names every symbol a known frontend still reaches that way, and a test fails when one of them is renamed or removed, so the move is noticed here and goes in `changes/`. The root index keeps its exports while the entry points are added; a frontend moves its imports when it chooses.
 
-What left for Cell studio is the view (decision 086, #731): `routing`, `live`, the show plugins, `graph`'s layout and the hues. The written graph, `values`, `stats` and `time/*` stay: they are facts about a piece.
+What leaves for Cell studio is the view (decision 086, #731): `routing`, `live`, the show plugins, `graph`'s layout and the hues. The written graph, `values`, `stats` and `time/*` stay: they are facts about a piece.
+
+Each step of the plan moves a count in the ledger: the symbols a frontend reaches by a module path, before and after.
 
 ## How the lists are kept
 
@@ -38,7 +36,7 @@ What left for Cell studio is the view (decision 086, #731): `routing`, `live`, t
 | `@yggi/cells/repository` | repository | query, fit and learn; a fragment read as cells means it | 25 |
 | `@yggi/cells/library` | library | the seed, styles, kit, roles, modes, the band; every vocabulary as values | 14 |
 | (leaves for Cell studio, decision 086) | | the view: drawing only | 0 |
-| (internal) | | named by no entry point | 52 |
+| (internal) | | named by no entry point | 53 |
 
 #### `@yggi/cells`
 
@@ -66,7 +64,7 @@ On the root index today (7): `Read`, `RefAtom`, `formOf`, `meterOfFrame`, `reads
 
 Planned modules: `engine/fold/beta`, `engine/fold/degrees`, `engine/fold/dilate`, `engine/fold/figure`, `engine/fold/hints`, `engine/fold/index`, `engine/fold/ir`, `engine/fold/midiRatchet`, `engine/fold/pairs`, `engine/fold/print`, `engine/fold/score`, `engine/fold/sections`, `engine/fold/story`, `engine/fold/stretch`, `engine/fold/transpose`, `engine/fold/variants`, `engine/fold/voices`, `engine/keys`, `engine/midi`, `engine/midiclock`, `engine/midiexport`, `engine/midifile`, `engine/midiimport`, `engine/miditext`, `engine/notesof`, `engine/perform/feel`, `engine/perform/perform`, `engine/readback`.
 
-Exported by its entry point, `src/midi.ts` (73): `Armable`, `CONTRACT_WIDTHS`, `ChannelTable`, `ChordRead`, `ClockTicks`, `DEFAULT_BEND_RANGE`, `DrumRole`, `FeelEvent`, `FeelFrame`, `FeelPart`, `Hint`, `HintSpan`, `Imported`, `KeyMode`, `Keyboard`, `MIN_NOTES`, `NotesOptions`, `OutputChoice`, `Pad`, `Performance`, `PlayedNote`, `ReadBack`, `ReadBackOptions`, `Reading`, `RepeatHint`, `Route`, `Routes`, `SectionType`, `Smf`, `StoryStep`, `TextBar`, `Transform`, `Widths`, `armable`, `cellsFromMidi`, `channelTable`, `feelOf`, `fold`, `gmDrumNote`, `hints`, `isMidi`, `isMidiText`, `keyFrequency`, `keyLevel`, `keyboardOf`, `kitNotes`, `kitPads`, `legatoNotes`, `mainMeter`, `midiNote`, `midiText`, `noteOf`, `notesOf`, `parseMidiText`, `perform`, `pieceMidi`, `played`, `readBack`, `readMidi`, `readerByName`, `readerOf`, `readingOf`, `rotationChannels`, `routable`, `router`, `routesOf`, `rowNote`, `rowsOf`, `scaleKeys`, `ticksBetween`, `velocityOf`, `widthsOf`, `writeMidi`.
+Exported by its entry point, `src/midi.ts` (76): `Armable`, `CONTRACT_WIDTHS`, `ChannelTable`, `ChordRead`, `ClockTicks`, `DEFAULT_BEND_RANGE`, `DrumRole`, `FeelEvent`, `FeelFrame`, `FeelPart`, `Hint`, `HintSpan`, `Imported`, `KeyMode`, `Keyboard`, `MIN_NOTES`, `NotesOptions`, `OutputChoice`, `Pad`, `Performance`, `PlanRead`, `PlayedNote`, `ReadBack`, `ReadBackOptions`, `ReadOptions`, `Reading`, `RepeatHint`, `Route`, `Routes`, `SectionType`, `Smf`, `StoryStep`, `TextBar`, `Transform`, `Widths`, `armable`, `cellsFromMidi`, `channelTable`, `feelOf`, `fold`, `gmDrumNote`, `hints`, `isMidi`, `isMidiText`, `keyFrequency`, `keyLevel`, `keyboardOf`, `kitNotes`, `kitPads`, `legatoNotes`, `mainMeter`, `midiNote`, `midiText`, `noteOf`, `notesOf`, `parseMidiText`, `perform`, `pieceMidi`, `played`, `readBack`, `readMidi`, `readOf`, `readerByName`, `readerOf`, `readingOf`, `rotationChannels`, `routable`, `router`, `routesOf`, `rowNote`, `rowsOf`, `scaleKeys`, `ticksBetween`, `velocityOf`, `widthsOf`, `writeMidi`.
 
 On the root index today (28): `CONTRACT_WIDTHS`, `DrumRole`, `FeelEvent`, `FeelFrame`, `FeelPart`, `Hint`, `HintSpan`, `MIN_NOTES`, `Performance`, `Reading`, `RepeatHint`, `SectionType`, `TextBar`, `Transform`, `Widths`, `cellsFromMidi`, `feelOf`, `fold`, `hints`, `isMidi`, `perform`, `pieceMidi`, `played`, `readMidi`, `readerOf`, `readingOf`, `widthsOf`, `writeMidi`.
 

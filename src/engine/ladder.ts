@@ -37,8 +37,6 @@ export const PENDING: ReadonlySet<string> = new Set([
   // (a slider's unit as an argument, the core's spelling, decision 069: toCore writes it, a tutorial piece doesn't, the
   // examples staying in their normal form, the unit written after the number): the core tier teaches it (#850)
   'free free(v, lo..hi, unit=bpm)',
-  // (a ramp round its lap, #931: no tutorial piece ramps a braid that comes round yet; the sound tier takes it with one)
-  'line wrap',
   // (map=lin, the old spelling of ramp, #782's rung 4: read for a release with a warning, then an error)
   'map map=lin',
   // (play= on a read head, the old spelling of read=, #782: read for a release with a warning, then an error; a gate's
@@ -245,6 +243,8 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       'generator sin(n)',
       'generator white(n)',
       'line ramp',
+      // (a ramp round its lap, #931: Ramps' drift)
+      'line wrap',
       'sort plain: ramp',
       'map map=&table',
       'rate nhz',
@@ -569,6 +569,8 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
       use(st.tap.kind === 'pulse' || st.tap.kind === 'beat' ? 'rate step=pulse' : 'rate step=16n');
       if (st.meter) (use('rate step=&m:16n'), ref(st.meter));
     }
+    // (a ramp round its lap, #931)
+    if (d.wrap) use('line wrap');
     // map=
     const m = d.map;
     if (m?.kind === 'table') {
