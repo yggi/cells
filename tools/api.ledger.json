@@ -159,8 +159,8 @@
   },
   "cell-studio": {
     "repo": "yggi/cell-studio",
-    "commit": "1f81e1c3e647bf4ee09ae4a10840b00f9017d974",
-    "pin": "v0.31.0",
+    "commit": "873f218e0480593fc5abbea84539e4f4bae55b86",
+    "pin": "v0.32.0",
     "app": {
       ".": [
         "AXES",
@@ -268,6 +268,7 @@
       "edit": [
         "MOVING",
         "RecordTarget",
+        "Recording",
         "Suggestion",
         "Written",
         "addCell",
@@ -296,7 +297,6 @@
         "usersOf",
         "withHeld"
       ],
-      "engine/capture": ["Take"],
       "engine/fiveto12": ["dayLaw"],
       "engine/plugins": ["PLUGIN_SYNTAX", "splitPlugins"],
       "examples/royal.md?raw": ["default"],
@@ -343,7 +343,6 @@
         "footOf",
         "gridName",
         "harmonics",
-        "isCellNode",
         "isJunction",
         "isMidiCard",
         "isPicked",
