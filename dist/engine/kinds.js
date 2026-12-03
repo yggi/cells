@@ -105,8 +105,8 @@ export const KIND_RULES = [
     },
     {
         kind: 'head',
-        is: 'play= with no braid: a read head of a tape.',
-        example: ['&t step=2 0 2', '&tape write=&t step=1 length=4', '&echo play=&tape at=1'],
+        is: 'read= (play= with no braid, the old spelling): a read head of a tape.',
+        example: ['&t step=2 0 2', '&tape write=&t step=1 length=4', '&echo read=&tape at=1'],
         holds: (c) => has(c, 'play'),
     },
     {

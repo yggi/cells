@@ -319,22 +319,28 @@ function readStylePoint(s) {
 const CELL_WANTS = {
     fm: 'a voice after fm=, like fm=&op',
     write: 'what the tape records, like write=&melody',
-    play: 'the tape it reads, like play=&tape, or the notes a gate plays, like play=&tune',
+    play: 'the notes a gate plays, like play=&tune',
+    read: 'the tape it reads, like read=&tape',
     couple: 'the resonator it shares a table with, like couple=&fork',
     excite: 'what drives it, like excite=&mix',
     trigger: 'the melody whose notes it plays with, like trigger=&tune',
     velocity: 'a level cell, like velocity=&accent',
     gate: 'a level cell, like gate=&duck',
 };
-const readCellParam = (s, b, word) => {
+const readCellParam = (s, b, word, at) => {
     if (word === 'play')
         return readPlay(s, b);
+    if (word === 'read')
+        return readRead(s, b, at);
     const r = s.cellRef(CELL_WANTS[word], `after ${word}=`);
     b.params[word] = r.name;
     b.paramSpans[word] = r.span;
 };
 function readPlay(s, b) {
+    if (b.read)
+        s.fail('read= and play= on one cell: a read head reads a tape (read=), a gate plays notes (play=)', b.read.at, b.read.len);
     const at = s.i;
+    b.playAt = at - 'play='.length;
     const r = s.ref(CELL_WANTS.play);
     s.rejectTap(at);
     b.params.play = r.name;
@@ -343,6 +349,14 @@ function readPlay(s, b) {
         const caret = s.text.lastIndexOf('^', s.i - 1);
         b.playMove = { ...(r.transpose ? { transpose: r.transpose } : {}), ...(r.degree ? { degree: r.degree } : {}), at: caret, len: s.i - caret, as: s.text.slice(at, s.i) };
     }
+}
+function readRead(s, b, at) {
+    if (typeof b.params.play === 'string')
+        s.fail('read= and play= on one cell: a read head reads a tape (read=), a gate plays notes (play=)', at, 4);
+    const r = s.cellRef(CELL_WANTS.read, 'after read=');
+    b.params.play = r.name;
+    b.paramSpans.play = r.span;
+    b.read = { at, len: 4 };
 }
 const readBend = (s, b) => {
     const at = s.i;
@@ -639,6 +653,8 @@ export function parseBody(s, head) {
         paramCells: {},
         paramClocks: {},
         playMove: null,
+        read: null,
+        playAt: null,
     };
     const seen = new Map();
     let off = false;
@@ -924,6 +940,11 @@ export function parseBody(s, head) {
             s.fail('scale(…) reads through a key of its own: drop over=, or write the key as a cell (&mode over=&key scan(…))', b.over.span.col - 1, b.over.span.len);
         b.over = scaleKey;
     }
+    if (b.read && braid.kind !== 'blank')
+        s.fail('read= is a read head’s, which has no braid: a gate plays its notes with play= (&out play=&tune &lead)', b.read.at, b.read.len);
+    if (!b.read && typeof b.params.play === 'string' && braid.kind === 'blank') {
+        s.warn(`play= on a read head is read= now (#782): read=&${b.params.play} (Migrate rewrites it); play= is a gate's alone`, b.playAt ?? 0, 'play='.length);
+    }
     if (b.playMove && braid.kind === 'blank')
         s.warn(`${b.playMove.as} after play=: ^ and ^$ move what a gate plays (one with a braid: &out play=${b.playMove.as} &lead); a read head reads the tape itself, so the move is ignored`, b.playMove.at, b.playMove.len);
     const playMove = b.playMove && braid.kind !== 'blank'
@@ -965,6 +986,7 @@ export function parseBody(s, head) {
         paramCells,
         paramClocks,
         ...(playMove ? { playMove } : {}),
+        ...(b.read ? { readHead: true } : {}),
         braid,
         ...(fill ? { fill } : {}),
         ...(text !== null ? { text } : {}),

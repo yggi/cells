@@ -187,7 +187,8 @@ Parameters belong to voices (the sound ones keep dough's names) and to physical 
 - `print=n` · `print=free(n, lo..hi)`: A sound tape: print-through — a faint pre-echo before each head (.03 a whisper) — on a tape (write=) [→](physics.md)
 - `printgap=n` · `printgap=free(n, lo..hi)`: A sound tape: how far before each head the print-through sits (tape-seconds, .6) — on a tape (write=) [→](physics.md)
 - `dropout=n` · `dropout=free(n, lo..hi)`: A sound tape: brief gaps in the playback, about this many a second — on a tape (write=) [→](physics.md)
-- `play=&cell`: A read head: the tape it reads (play=&tape), at= tape-seconds after the write head; a gate: the notes it plays on the voices in its braid (play=&tune) — on a read head (play=) or a gate (play= with a braid) [→](physics.md)
+- `play=&cell`: A gate: the notes it plays on the voices in its braid (play=&tune); on a read head, the old spelling of read= (it warns, and Migrate rewrites it: #782) — on a gate (play= with a braid) or a read head (play=) [→](physics.md)
+- `read=&cell`: A read head: the tape it reads (read=&tape), at= tape-seconds after the write head; the twin of a tape’s write= — on a read head (play=) [→](physics.md)
 - `at=n` · `at=free(n, lo..hi)` · `at=&clock/n`: A read head: how far after the write head it sits, in seconds of tape (or a clock: at=&bar, or a tap: at=4n) — on a read head (play=) [→](physics.md)
 - `wander=n` · `wander=free(n, lo..hi)`: A read head: how far it wanders either way (tape-seconds) — a flying head — on a read head (play=) [→](physics.md)
 - `wanderhz=n` · `wanderhz=free(n, lo..hi)`: A read head: how fast it wanders (times a second) — on a read head (play=) [→](physics.md)
@@ -196,7 +197,7 @@ Parameters belong to voices (the sound ones keep dough's names) and to physical 
 - `accents=n` · `accents=free(n, lo..hi)`: On a gate: its performer’s own accents, a share of the feel’s (1 as the contract plays; 0 none) — on a gate (play= with a braid) [→](mix.md)
 - `part=bass (bass, pad, stab, lead or drums)`: The part the default performer plays a line as (feel v3, decision 075): on a role cell, its performer’s part (&low map=role part=bass &lowOut), or on a line (&low part=bass …): bass, pad, stab, lead or drums; a name gives none. [→](mix.md)
 - `role=kick (kick, backbeat, ghost, hat, pedal, euclid, ostinato, clave or fill)`: A drum line’s role, as the default performer plays it (feel v3, decision 075): kick, backbeat, ghost, hat, pedal, euclid, ostinato, clave or fill (&k role=kick step=16n &bd!4); a name gives none. [→](mix.md)
-- `gain=n` · `gain=free(n, lo..hi)`: On a voice: its own gain, dough’s, times every gain it is played at (1 by default, a negative one inverts the phase; a kit member’s balance); on a gate written the old way (trigger=): the number in level= — on a voice or a gate (play= with a braid) [→](sound.md)
+- `gain=n` · `gain=free(n, lo..hi)`: On a voice: its own gain, dough’s, times every gain it is played at (1 by default, a negative one inverts the phase; a kit member’s balance); not on a gate, whose level is level= (#782) — on a voice. [→](sound.md)
 - `scope=word`: A scope: stack, split, xy (in time) — spectrum, waterfall (in frequency, or value); its braid lists its channels — on a scope (scope=) [→](display.md)
 - `fold=n` · `fold=free(n, lo..hi)`: A spectrum or waterfall: pitches folded by this stride into as many bins (12: by pitch class, the default) — on a scope (scope=) [→](display.md)
 - `bins=n` · `bins=free(n, lo..hi)`: A spectrum or waterfall without a fold: this many bands, low to high (1 a meter, 3 low-mid-high, 20 an equaliser) — on a scope (scope=) [→](display.md)
@@ -212,7 +213,7 @@ Every cell has a sort, decided by its own line, never by where it is written in 
 - `pitch`: A product with no sound in it and a pitch: notes with their levels (decision 087). In a product with a sound it is its own product, as written in parentheses: [&cycle * &glass] plays [(&notes * &level) * &glass]. [→](mix.md) `&cycle [&notes * &level]`
 - `signal`: A mix: an instrument. [→](mix.md) `&organ [&a, &b]`
 - `signal`: A pattern read through a kit (a table of voices). [→](mix.md) `&drums over=&kit step=4 0 1 0 1`
-- `signal`: A read head of a sound tape (a tape that records a mix). [→](mix.md) `&head play=&tape at=1`
+- `signal`: A read head of a sound tape (a tape that records a mix). [→](mix.md) `&head read=&tape at=1`
 - `wave`: A braid turning at an audio rate (20 Hz and up) with no sound of its own. Alone in a product it is the sound (a waveform); in a pitch sum, or beside a sound, a pitch that moves at audio rate (FM). One that plays as a voice in the piece is a sound everywhere. [→](mix.md) `&square loop=220 0 1`
 - `volume`: map=amp, map=db or map=adsr (an envelope). [→](mix.md) `&accent map=amp step=2 1 .5`
 - `plain`: A cell that is one number and nothing else (decision 088): named in a mix it is that number, a gain in a product, semitones in a sum. [→](mix.md) `&vol .5`

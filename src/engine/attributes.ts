@@ -209,10 +209,11 @@ export const PARAMS: Readonly<Record<string, Attribute>> = {
   printgap: physics('a sound tape: how far before each head the print-through sits (tape-seconds, .6)', ['tape']),
   dropout: physics('a sound tape: brief gaps in the playback, about this many a second', ['tape'], { hz: true }),
   play: physics(
-    'a read head: the tape it reads (play=&tape), at= tape-seconds after the write head; a gate: the notes it plays on the voices in its braid (play=&tune)',
-    ['head', 'gate'],
+    'a gate: the notes it plays on the voices in its braid (play=&tune); on a read head, the old spelling of read= (it warns, and Migrate rewrites it: #782)',
+    ['gate', 'head'],
     { value: 'cell' },
   ),
+  read: physics('a read head: the tape it reads (read=&tape), at= tape-seconds after the write head; the twin of a tape’s write=', ['head'], { value: 'cell' }),
   at: physics('a read head: how far after the write head it sits, in seconds of tape (or a clock: at=&bar, or a tap: at=4n)', ['head'], { clock: true }),
   wander: physics('a read head: how far it wanders either way (tape-seconds) — a flying head', ['head']),
   wanderhz: physics('a read head: how fast it wanders (times a second)', ['head'], { hz: true }),
@@ -249,10 +250,10 @@ export const PARAMS: Readonly<Record<string, Attribute>> = {
     form: 'role=kick (kick, backbeat, ghost, hat, pedal, euclid, ostinato, clave or fill)',
   },
   gain: {
-    help: 'on a voice: its own gain, dough’s, times every gain it is played at (1 by default, a negative one inverts the phase; a kit member’s balance); on a gate written the old way (trigger=): the number in level=',
+    help: 'on a voice: its own gain, dough’s, times every gain it is played at (1 by default, a negative one inverts the phase; a kit member’s balance); not on a gate, whose level is level= (#782)',
     doc: 'sound.md',
     value: 'number',
-    on: ['voice', 'gate'],
+    on: ['voice'],
   },
   // scopes
   scope: {

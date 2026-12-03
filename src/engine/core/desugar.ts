@@ -1164,7 +1164,7 @@ export const LEFT: readonly { key: string; rows: string; test: RegExp | ((text: 
   {
     key: 'gates',
     rows: '111–113 `play=` `level=` `[&a, &b]`',
-    // (a tape's read head, `play=&tape at=`, is the ramp's: core, 068 §2)
+    // (a tape's read head, `read=&tape at=`, is the ramp's: core, 068 §2)
     test: (text) => text.split('\n').some((l) => /\b(?:play|level)=/.test(l) && !/\bat=/.test(l)),
     why: 'a gate is a set of products, each receiver times its notes and levels, written into the card’s mix (over a kit, its notes read through it); left where the interface keeps it, it is read but in a mix, or it moves a kit’s notes',
   },

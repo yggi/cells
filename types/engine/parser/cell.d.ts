@@ -52,6 +52,13 @@ interface Body {
         len: number;
         as: string;
     } | null;
+    /** read=&tape (#782): a read head, spelled as a tape's twin of write=; held as play= is, the head's tape. */
+    read: {
+        at: number;
+        len: number;
+    } | null;
+    /** Where play= is written, for what says it (a read head's is read= now). */
+    playAt: number | null;
 }
 /** Reads one attribute's value (the scanner is just past `key=`) into the body. */
 type Reader = (s: LineScanner, b: Body, word: string, at: number) => void;
