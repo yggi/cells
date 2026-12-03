@@ -10,6 +10,51 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.33.0 — 2026-12-03
+
+### Added
+
+- An example, *Ramps* (`ramps`): one pad moved four ways by ramps, a swell, a filter sweep, a vibrato and a slow random drift that wraps round its lap.
+
+- The reading in two halves, so a frontend compiles first and reads later (#917): the compile option `reading` (`CompileOptions.reading: { chord? }`) compiles a text with cells' reading lines beside it, and the plan says the voices they sound on (`CompileResult.reading`); `readOf(plan, { to })` (`@yggi/cells/midi`) reads that plan's bar starts and chords over any window, as `readBack` does. A plan compiled without the option gets no read: `readOf` throws an error that names it. `readBack(text, options)` is the two in one call and gives what it gave.
+
+- A `notesOf` note carries the envelope it plays with (`env`, the played event's, absent for its voice's own) and its bends in cents from its start (`cents`, `{ at, cents, ramp? }`, `at` in seconds from the note's start) beside the MIDI bends, so a frontend reading a note's sound needs no chain of its own back to the played event (#918). No field moves; nothing plays differently.
+
+- `brown(n, step, lo..hi, start)`: a walk that starts where it is told, in its range's units, its bridged lap coming back to it (a cell or a slider too). Without a start it begins at the middle, as before. A style axis is then a walk from its preset folding at the axis's ends, as Jambot's radio walks: `bite=0..1 * &b` with `&b seed=3 step=1m/8 brown(4096, .03, 0..1, .55)` (decision 109, amended; #929).
+
+- `wrap` on a ramp (`ramp`, #782) ramps its last step to the next lap's first value, as that lap draws it, so a braid that comes round glides instead of jumping: `&tri ramp wrap step=4n 0 1` is a triangle, and a one-step chance cell wanders continuously (#931). Without `ramp` it does nothing, and warns. No piece changes: a cell without `wrap` holds its last step as before.
+
+- Entry points for the names Cell studio still reached by a module path (#955): `MAX_SPLICE_DEPTH` on `@yggi/cells`; `soundsIdentical` (S1, the check an edit that changes nothing keeps) on `/edit`; `ORDER`, `SAILOR_WITH_KIT` (a piece held still for the frontends' tests) and the presets' style points (`FUNK`, `TECHNO`, … , the twelve of `STYLES`) on `/library`. `/edit`'s `Recording` is already the capture's `Take` as a value, and `/inspect` already exports `PLUGIN_SYNTAX` and `splitPlugins`. Nothing a frontend imports moves.
+
+- `LapBuffer`, `BUFFER` and `clockSeconds` on `@yggi/cells`: the buffer a host fills ahead of play for a plugin-fragment's stream fills (#1007, #691 rung 3, decision 085 §6). Its `fragment` is what a piece compiles with (`CompileOptions.plugins`): realize reads its laps synchronously. `ask(at, now)` says which laps to ask a worker for: the next 8 s of play whenever less than 4 s ahead are filled or asked for. `put` keeps an answer (at most 1024 behind play), `hung(now)` says whether an ask has gone 250 ms unanswered, `drop` forgets the asks of a worker dropped, and `late` names the laps read before they were filled. Nothing here runs a worker or a timer: those are the host's.
+- A `Refusal` may be `late`: a lap not filled in time. Realize plays nothing for that lap and doesn't keep it, so once it's filled, it plays. A piece compiled before a stream's first lap is filled says `"<id>" is filling: …` on its `from` line.
+
+- `HARMONY_OPERATORS`, `FORM_OPERATORS` and `fixedStepsOf` on `@yggi/cells/edit` and `@yggi/cells` (#1016), beside `RHYTHM_OPERATORS` and `PITCHED_OPERATORS`: a frontend that varies a progression or a form asks with cells' own list and reads its mask, not a copy. `HARMONY_OPERATORS` stays the six it was; its doc says that `shift` also acts at a progression's scale (a frontend names it beside the six) and that `split` is `dominant` there, so asked together it gives none.
+- `meterGrades` and `metricWeights` on `@yggi/cells/inspect` (#1017): a meter's grades and the weight of each step, what `metric_accent` writes its levels from, so a frontend that weighs a hit by its place in the bar reads them from cells. Nothing sounds different: only exports move.
+
+- `TIERS`, `SEED` and `fragmentsOf` on `@yggi/cells/library`, and `scoreBoundaries` on `@yggi/cells/time` (#1020): the tutorial's tiers, the seed's files and a file's fragments, and boundaries found against the ones written (`engine/time/boundaries`' `score`, renamed on export: a bare `score` says too little). A frontend's tools that read them by a module path import them from an entry point. Nothing sounds different: only exports move.
+
+### Changed
+
+- Ramps (`examples/ramps.md`) is a tutorial piece now, on tier 6 (Sound and tuning), after Moving parameters: it teaches `wrap` (#931), which left the ladder's pending list, beside `ramp` (#621). The piece plays as it did (its notes, events and values hash alike); only its place in the library's order and its tags move.
+
+- A level that ramps from each value to the next is written `ramp`, a word of its own as `wrap` is, where it was `map=lin` (#782's rung 4): `&swell ramp loop=.25 .2 1`, `&tri ramp wrap step=4n 0 1`. It compiles as `map=lin` did (`map.kind` is still `'lin'`, so a frontend reading it is unchanged), and `map=` keeps its other jobs. The old spelling still reads for this release, with a warning naming `ramp`; Migrate rewrites it (rule `ramp`), inline cells too, and the next minor version makes it an error. **Migrate:** run Migrate, or write `ramp` for each `map=lin`. Nothing plays otherwise. `ramp` with another `map=` (`map=db ramp`) is an error for now.
+
+- A tape's read head reads its tape with `read=&tape`, the twin of a tape's `write=`; `play=` is a gate's alone (#782). The old spelling, `play=&tape` on a cell with no braid, still reads for this release, with a warning naming `read=`; Migrate rewrites it (rule `readhead`), and the next minor version makes it an error. **Migrate:** run Migrate, or write `read=` for `play=` on each read head (a line with `at=` and no braid). Nothing plays otherwise.
+- `gain=` is a voice's alone: on a gate it is an error that names `level=`, a gate's level (#782). It did nothing there before: write the number in `level=` (`&g play=&t level=.5 &a`).
+
+- A beat's first guess at its place also weighs how far off the beat its onsets stand (`offbeatShare`, beside `sync` and intensity in `readingDistance`), so a dense figure that resolves within the beat finds the claves rather than plain beats: the cinquillo's guess moves from 0.10 to 0.73 of its 0.85, and over the 31 rhythms the mean error falls from 0.222 to 0.178 (#994). Son clave 3-2's goes from 0.90 to 0.97 of its 0.875, guessed now from its twin. Nothing plays differently; only first guesses move.
+
+### Fixed
+
+- The reading's own notes are now none of `notesOf`'s in a piece with no card: before, its voices took MIDI channels there, and its sound card left the text's sounds with no built-in card to play them. Its lines are now at gain 0 (heard nowhere), leave the MIDI channel table, write a card only where the text writes one, and come after a `from` line's expansion, so no output's id moves.
+
+- Opening a MIDI file the app saved from a text it opened gives that text back: the conversion is a projection on every example (C7, #980). A scan played once (`laps=1`, the tempo map an import writes) saves with no time signature; a track named for its voice (`&<line>Voice`) reads back as its line; a drum track's members are the ones it strikes; a chord's notes come in order of the step each starts on, then by pitch (a drum's by its name); and a line is as long as the meter's bars only where the meter is the time written. What opens may be spelled differently from before; nothing plays differently.
+
+### Repository
+
+- `npm run radio`'s second station is a walk from its preset on the whole axis, `brown(…, 0..1, start)`, in place of one moved by a sum and held at the axis's ends: Jambot's walk written in cells (#929).
+
 ## v0.32.1 — 2026-12-03
 
 ### Fixed
