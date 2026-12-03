@@ -37,6 +37,9 @@ export { jacksOf, MOVING, patch, PatchError, unpatch, type Jack } from './engine
 export {
   anchorsOf,
   drawn,
+  FORM_OPERATORS,
+  fixedStepsOf,
+  HARMONY_OPERATORS,
   PITCHED_OPERATORS,
   readVariations,
   RHYTHM_OPERATORS,
