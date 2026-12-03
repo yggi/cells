@@ -131,7 +131,7 @@ export function readMidi(bytes) {
                         off(channel, first, tick);
                     else {
                         const k = channel * 128 + first;
-                        if (held.get(k)?.length)
+                        if ((held.get(k)?.[0]?.tick ?? tick) < tick)
                             off(channel, first, tick);
                         const list = held.get(k) ?? [];
                         list.push({ tick, velocity });

@@ -59,16 +59,22 @@ function nameOf(raw, fallback) {
         name = fallback;
     return name.slice(0, 24);
 }
-function gridOf(ppq, starts) {
-    const off = (step) => {
+function gridOf(ppq, starts, ends = []) {
+    const off = (step, ticks = starts) => {
         const tol = Math.min(Math.max(1, ppq / 96), step / 8);
-        return starts.filter((t) => Math.abs(t - Math.round(t / step) * step) > tol).length;
+        return ticks.filter((t) => Math.abs(t - Math.round(t / step) * step) > tol).length;
     };
-    for (const d of DIVISIONS) {
+    const exact = (step) => [...starts, ...ends].every((t) => Math.abs(t - Math.round(t / step) * step) < 1e-6);
+    for (const [i, d] of DIVISIONS.entries()) {
         const step = ppq / d;
         const moved = off(step);
-        if (starts.length - moved >= ON_GRID * starts.length)
-            return { step, perQuarter: d, moved };
+        if (starts.length - moved < ON_GRID * starts.length)
+            continue;
+        if (off(step, ends))
+            for (const finer of DIVISIONS.slice(i + 1))
+                if (finer % d === 0 && exact(ppq / finer))
+                    return { step: ppq / finer, perQuarter: finer, moved: 0 };
+        return { step, perQuarter: d, moved };
     }
     return { step: ppq / 4, perQuarter: 4, moved: off(ppq / 4) };
 }
@@ -113,14 +119,18 @@ export function cellsFromMidi(smf, title, { free = true, shorten = false, credit
         }
     });
     const all = parts.flatMap((p) => p.notes);
-    const { step, perQuarter, moved } = gridOf(smf.ppq, [...all.map((n) => n.tick)]);
+    const { step, perQuarter, moved } = gridOf(smf.ppq, all.map((n) => n.tick), all.flatMap((n) => (n.channel === 10 ? [] : [n.end])));
     const at = (tick) => Math.round(tick / step);
     const length = Math.max(1, ...all.map((n) => Math.max(at(n.tick) + 1, at(n.end))));
     const lengths = Array.from({ length }, (_, k) => secondsAt(smf, (k + 1) * step) - secondsAt(smf, k * step));
     const counts = new Map();
-    for (const l of lengths)
-        counts.set(short(l, 6), (counts.get(short(l, 6)) ?? 0) + 1);
-    const common = Number([...counts].sort((a, b) => b[1] - a[1])[0][0]);
+    let group = NaN;
+    for (const l of [...lengths].sort((a, b) => a - b)) {
+        if (!(Math.abs(l - group) <= 1e-6 * group))
+            group = l;
+        counts.set(group, (counts.get(group) ?? 0) + 1);
+    }
+    const common = [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
     const weights = lengths.map((l) => short(l / common));
     const runs = [];
     for (let k = 0; k < length;) {
@@ -135,7 +145,8 @@ export function cellsFromMidi(smf, title, { free = true, shorten = false, credit
     const unit = 4 * perQuarter;
     const pow2 = (x) => Number.isInteger(x) && Number.isInteger(Math.log2(x));
     const pulse = unit === 4 ? '' : pow2(unit) ? ` pulse=${unit}n` : pow2((2 * unit) / 3) ? ` pulse=${(2 * unit) / 3}t` : ` pulse=${unit}n`;
-    const rate = free ? `free(${short(bpm, 6)}bpm, ${Math.floor(bpm * 0.6)}..${Math.ceil(bpm * 1.5)})` : `${short(bpm, 6)}bpm`;
+    const written = Number(short(bpm, 6));
+    const rate = free ? `free(${written}bpm, ${Math.floor(written * 0.6)}..${Math.ceil(written * 1.5)})` : `${written}bpm`;
     const tempo = `&tempo scan(${runs.join(' ')})${pulse} step=${rate} laps=1`;
     const metered = meterOf(smf, perQuarter, weights.map(Number), Number(short(bpm, 6)), length, free);
     const taken = new Set(TAKEN);
@@ -392,6 +403,8 @@ function legatoOf(notes, smf) {
     const ns = [...notes].sort((a, b) => a.tick - b.tick || a.key - b.key);
     if (ns.some((n, i) => i > 0 && n.tick === ns[i - 1].tick))
         return null;
+    if (ns.some((n, i) => i > 0 && ns[i - 1].end === n.tick))
+        return null;
     const sec = (tick) => secondsAt(smf, tick);
     const overlaps = ns.flatMap((n, i) => {
         const next = ns[i + 1];
@@ -496,7 +509,8 @@ function meterOf(smf, perQuarter, weights, quarters, length, free) {
                 : ` bend=${tap}:&(${w.map((x) => shortly(x, digits)).join(' ')})`;
     const warps = [...new Set([warpTo(3), warpTo(6)])];
     const bpm = (quarters * meter.beats.length) / ((4 * num) / den);
-    const rate = free ? `free(${short(bpm, 9)}bpm, ${Math.floor(bpm * 0.6)}..${Math.ceil(bpm * 1.5)})` : `${short(bpm, 9)}bpm`;
+    const written = Number(short(bpm, 9));
+    const rate = free ? `free(${written}bpm, ${Math.floor(written * 0.6)}..${Math.ceil(written * 1.5)})` : `${written}bpm`;
     return {
         tap,
         steps: Math.ceil(length / bar) * bar,

@@ -102,6 +102,31 @@ describe('writing a MIDI file', () => {
     // (the conductor track is the header: the tracks are those written)
     expect(back.tracks).toEqual(smf.tracks);
   });
+
+  it('reads a unison (one key struck twice at one tick) as two notes, each its own length; a key struck again later ends the earlier strike (#980)', () => {
+    const track = (notes: Smf['tracks'][number]['notes']): Smf => ({ format: 1, ppq: 480, tempos: [], meters: [], tracks: [{ name: 'keys', notes, bends: [], programs: [] }] });
+    const unison = readMidi(
+      writeMidi(
+        track([
+          { channel: 1, key: 60, velocity: 90, tick: 0, end: 240 },
+          { channel: 1, key: 60, velocity: 90, tick: 0, end: 1440 },
+        ]),
+      ),
+    );
+    expect(unison.tracks[0]!.notes.map((n) => [n.tick, n.end])).toEqual([
+      [0, 240],
+      [0, 1440],
+    ]);
+    // (written by hand: on, on again at 240, off at 480, off at 960; the second strike ends the first)
+    const bytes = [0x00, 0x90, 60, 90, 0x81, 0x70, 0x90, 60, 90, 0x81, 0x70, 0x80, 60, 64, 0x83, 0x60, 0x80, 60, 64, 0x00, 0xff, 0x2f, 0x00];
+    const head = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xe0];
+    const chunk = [0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, bytes.length, ...bytes];
+    const again = readMidi(Uint8Array.from([...head, ...chunk]));
+    expect(again.tracks[0]!.notes.map((n) => [n.tick, n.end])).toEqual([
+      [0, 240],
+      [240, 480],
+    ]);
+  });
 });
 
 describe('a piece as a MIDI file', () => {
