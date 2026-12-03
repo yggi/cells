@@ -12,6 +12,14 @@ export const GUESS_K = 2;
 export const GUESSED = { rhythm: ['sync'], harmony: ['harm'] };
 const BAR_SECONDS = 2;
 const STEP = BAR_SECONDS / 16;
+export function offbeatShare(bars) {
+    const weight = (step) => (step % 4 === 0 ? 0 : step % 2 === 0 ? 0.5 : 1);
+    const shares = bars.flatMap((notes) => {
+        const steps = [...new Set(notes.map((n) => n.step))];
+        return steps.length ? [steps.reduce((t, x) => t + weight(x), 0) / steps.length] : [];
+    });
+    return shares.length ? shares.reduce((a, b) => a + b, 0) / shares.length : 0;
+}
 const FOUR_FOUR = '&bar meter("4/4") step=120bpm';
 const STAND_IN = '&firstGuessArg over=scale(ionian, C) step=1m [0,2,4] [3,5,7]';
 export function readFragment(text, facet, resolve) {
@@ -36,9 +44,11 @@ export function readAudition(text, part, resolve, given = '') {
         const note = part === 'drums' ? (gmDrumNote(e.voice) ?? Math.round(midiOf(e.freq))) : Math.round(midiOf(e.freq));
         bars[bar].push({ part, step: at % 16, length: Math.max(e.dur / STEP, 1e-9), note });
     }
-    return bars.some((b) => b.length) ? readPoint(bars) : null;
+    if (!bars.some((b) => b.length))
+        return null;
+    return part === 'drums' ? { ...readPoint(bars), offbeat: offbeatShare(bars) } : readPoint(bars);
 }
-const featuresOf = (r) => ({ ...r.point, intensity: r.intensity });
+const featuresOf = (r) => ({ ...r.point, intensity: r.intensity, ...(r.offbeat !== undefined ? { offbeat: r.offbeat } : {}) });
 export function readingDistance(a, b) {
     const fa = featuresOf(a);
     const fb = featuresOf(b);
