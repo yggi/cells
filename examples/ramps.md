@@ -1,6 +1,7 @@
 ---
 title: Ramps
-tags: [genre:ambient, sound]
+tags: [tutorial, genre:ambient, sound]
+tier: 6
 description: One pad, moved four ways by ramps - a swell, a filter sweep, a vibrato and a slow random drift that wraps round its lap.
 ---
 
