@@ -25,3 +25,15 @@ describe('every entry point loads first, in a fresh process (#1001)', () => {
     expect(() => execFileSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(url)})`], { stdio: 'pipe' })).not.toThrow();
   });
 });
+
+describe("the names Cell studio's tools read are the modules' own (#1020)", () => {
+  it('TIERS, SEED and fragmentsOf are on /library, and scoreBoundaries on /time is score', async () => {
+    const library = await import('./library');
+    const time = await import('./time');
+    expect(library.TIERS).toBe((await import('./engine/ladder')).TIERS);
+    const seed = await import('./repository/seed');
+    expect(library.SEED).toBe(seed.SEED);
+    expect(library.fragmentsOf).toBe(seed.fragmentsOf);
+    expect(time.scoreBoundaries).toBe((await import('./engine/time/boundaries')).score);
+  });
+});

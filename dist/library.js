@@ -15,3 +15,5 @@ export { bjorklund } from "./engine/parser/generators.js";
 export { midiOf, mod, modeBrightness, modeName, NOTE_NAMES, noteName, pitchHue, SCALES } from "./theory/modes.js";
 export { TONAL_SCALES } from "./theory/tonal.js";
 export { SEED_FILES } from "./repository/seed.generated.js";
+export { fragmentsOf, SEED } from "./repository/seed.js";
+export { TIERS } from "./engine/ladder.js";

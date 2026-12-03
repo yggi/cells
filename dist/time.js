@@ -1,4 +1,4 @@
-export { cones, novelty, sectionsOver, swells } from "./engine/time/boundaries.js";
+export { cones, novelty, score as scoreBoundaries, sectionsOver, swells } from "./engine/time/boundaries.js";
 export { findMeter, meterText } from "./engine/time/cycles.js";
 export { motifs, multiscale } from "./engine/time/motifs.js";
 export { alike, foldings, levelsOf, pulseOf } from "./engine/time/necklace.js";
