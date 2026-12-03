@@ -70,6 +70,7 @@ const OUTSIDE: Readonly<Record<string, string>> = {
   pachelbel: "a voice's own pitch=",
   patchbay: "a voice's own pitch=",
   pertonos: "a voice's own pitch=",
+  ramps: "a voice's own pitch=",
   royal: "a voice's own pitch=",
   // (a tape's speed bends what it plays: a motor's, which no text's pitch moves)
   echotape: "a tape's varispeed",
