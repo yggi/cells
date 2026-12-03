@@ -73,7 +73,7 @@ export function readStyles(parsed, scope) {
             continue;
         const line = curve ? decls.get(curve.name).braid : null;
         if (curve && !(line?.kind === 'list' && line.tokens.every((t) => t.atom.kind === 'note'))) {
-            error(`style=a..b * &${curve.name}: a curve is a line of numbers from 0 to 1 (&${curve.name} map=lin step=1m 0 .5 1)`, curve.span);
+            error(`style=a..b * &${curve.name}: a curve is a line of numbers from 0 to 1 (&${curve.name} ramp step=1m 0 .5 1)`, curve.span);
             continue;
         }
         styles.set(d.name, { from, to, curve });
@@ -255,10 +255,10 @@ export function readStyles(parsed, scope) {
                 body = text(a);
             else if ('bars' in scope) {
                 const n = scope.bars * GLIDE_STEPS;
-                body = `map=lin step=1m*${GLIDE_STEPS} ${Array.from({ length: n }, (_, k) => text(a + ((b - a) * k) / n)).join(' ')}`;
+                body = `ramp step=1m*${GLIDE_STEPS} ${Array.from({ length: n }, (_, k) => text(a + ((b - a) * k) / n)).join(' ')}`;
             }
             else
-                body = `map=lin step=${text(1 / scope.seconds)}hz ${text(a)} ${text(b)}`;
+                body = `ramp step=${text(1 / scope.seconds)}hz ${text(a)} ${text(b)}`;
         }
         else if (d && (d.map?.kind === 'style' || d.map?.kind === 'adsr')) {
             const v = valuesOf(d)?.[i];

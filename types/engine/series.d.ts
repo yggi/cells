@@ -2,7 +2,7 @@ import { type StepEvent } from './flatten';
 import type { Plan } from './realize';
 export interface Series {
     readonly sign: 1 | -1;
-    /** map=lin: values ramp from step to step instead of holding. */
+    /** ramp: values ramp from step to step instead of holding. */
     readonly lin: boolean;
     /** `wrap` on a ramp: its last step ramps to the next lap's first, as that lap draws it, where it would hold (#931). */
     readonly wrap?: boolean;

@@ -6,7 +6,7 @@ lifted: yggi/cells examples/ghosts.md @ a8de625f
 
 ```cells
 &leadV from style=&darkAmbient * .125
-&leadV s=tri loop=C4 lpf=3000 room=.45 env=&(map=adsr .002 1.6 0 1.8) pitch=&(map=lin loop=.19 0 .05 0 -.05 0)
+&leadV s=tri loop=C4 lpf=3000 room=.45 env=&(map=adsr .002 1.6 0 1.8) pitch=&(ramp loop=.19 0 .05 0 -.05 0)
 ```
 
 The piano of [Ghost-Cells](../../examples/ghosts.md): a triangle struck at once and left to ring for two seconds and more, its pitch wavering a twentieth of a semitone either way, a prepared piano heard in a large room.

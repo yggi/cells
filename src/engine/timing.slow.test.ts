@@ -80,11 +80,11 @@ describe('a long table is read by its step (#929)', () => {
   };
   it('a second of a 4,096-value table in under 0.1 ms, a line and a ramp, the median of 7 runs of 100 reads', () => {
     expect(reads(4096, '')).toBeLessThan(0.1);
-    expect(reads(4096, 'map=lin ')).toBeLessThan(0.1);
+    expect(reads(4096, 'ramp ')).toBeLessThan(0.1);
   });
   it('and of 50,000 values, the most a cell holds, in under 0.2 ms', () => {
     expect(reads(50000, '')).toBeLessThan(0.2);
-    expect(reads(50000, 'map=lin ')).toBeLessThan(0.2);
+    expect(reads(50000, 'ramp ')).toBeLessThan(0.2);
   });
 });
 

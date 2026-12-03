@@ -3,7 +3,7 @@
  * each cell is, and distributed into one binding per voice.
  *
  * Sorts: a pitch (semitones), a volume (map=amp, db, adsr), a signal (sound). A plain value — a
- * number, a map=lin cell — has no sort of its own and takes its operator's: semitones in a sum
+ * number, a ramp cell — has no sort of its own and takes its operator's: semitones in a sum
  * (0 changes nothing), a volume in a product (1 changes nothing). `+` adds pitches and mixes
  * signals; `*` multiplies volumes, composes pitches (transposing twice adds) and applies both to a
  * signal. Both are commutative and associative; a pitch or volume acting on a mix acts on each of
@@ -11,7 +11,7 @@
  */
 import type { Binding, Expr, Span } from './ast';
 /**
- * What a cell is, as far as a mix cares. `plain`: a map=lin cell (its operator decides). `wave`: a braid
+ * What a cell is, as far as a mix cares. `plain`: a ramp cell (its operator decides). `wave`: a braid
  * turning at an audio rate with no sound parameter — a sound where it is the only one (a waveform voice),
  * a pitch in a pitch sum or beside another sound (a fast vibrato: FM).
  */

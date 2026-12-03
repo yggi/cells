@@ -189,8 +189,8 @@ export const KIND_RULES = [
     },
     {
         kind: 'ramp',
-        is: 'map=lin: values that ramp to the next, a level in a product and a pitch in a sum.',
-        example: ['&swell map=lin loop=.25 .2 1'],
+        is: 'ramp: values that ramp to the next, a level in a product and a pitch in a sum.',
+        example: ['&swell ramp loop=.25 .2 1'],
         holds: (c) => c.map?.kind === 'lin',
     },
     {

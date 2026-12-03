@@ -10,7 +10,7 @@ import type { Plan } from './realize';
 
 export interface Series {
   readonly sign: 1 | -1;
-  /** map=lin: values ramp from step to step instead of holding. */
+  /** ramp: values ramp from step to step instead of holding. */
   readonly lin: boolean;
   /** `wrap` on a ramp: its last step ramps to the next lap's first, as that lap draws it, where it would hold (#931). */
   readonly wrap?: boolean;
@@ -136,7 +136,7 @@ export function modulation(p: Plan, m: Series, from: number, to: number, pick?: 
 /**
  * The lap step c of a series falls in, a hair (EPS) early: a step computed from seconds lands a float's width either
  * side of a lap's start, and one just before it is that lap's start, not the end of the lap before. Every reader of a
- * lap takes it here: a level (#341), a ramped line (`map=lin`) and the step in force (#459).
+ * lap takes it here: a level (#341), a ramped line (`ramp`) and the step in force (#459).
  */
 function lapOf(c: number, period: number): number {
   return Math.floor((c + EPS) / period);
@@ -186,7 +186,7 @@ export function heldAt(p: Plan, m: Series, at: number): StepEvent | null {
 }
 
 /**
- * A ramped series (map=lin) over [from, to): the value at `from`, a ramp to each
+ * A ramped series (ramp) over [from, to): the value at `from`, a ramp to each
  * step's value as it starts, and to the value at `to`. Values ramp from one
  * step's start to the next; the last holds until the braid starts again (a
  * step). Chords use their first value.

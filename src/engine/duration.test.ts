@@ -27,8 +27,8 @@ describe('how long a piece is', () => {
     const lengthOf = (...lines: string[]) => pieceTime(compileSource([...bar, ...lines].join('\n')));
     // (a bar at 124 is 240/124 s; a vibrato at 5.5 Hz would make it 480 s, where they next line up)
     expect(lengthOf('&v s=sine loop=C4', '&out map=sample [&line * &v]').cycle).toBeCloseTo(240 / 124, 9);
-    expect(lengthOf('&v s=sine loop=C4 pitch=&(map=lin loop=5.5 0 .12 0 -.12 0)', '&out map=sample [&line * &v]').cycle).toBeCloseTo(240 / 124, 9);
-    expect(lengthOf('&tide map=lin loop=.0526 .1 1 .3 .1', '&v s=saw loop=C4 lpf=300..3000 * &tide', '&out map=sample [&line * &v]').cycle).toBeCloseTo(240 / 124, 9);
+    expect(lengthOf('&v s=sine loop=C4 pitch=&(ramp loop=5.5 0 .12 0 -.12 0)', '&out map=sample [&line * &v]').cycle).toBeCloseTo(240 / 124, 9);
+    expect(lengthOf('&tide ramp loop=.0526 .1 1 .3 .1', '&v s=saw loop=C4 lpf=300..3000 * &tide', '&out map=sample [&line * &v]').cycle).toBeCloseTo(240 / 124, 9);
     // (one that steps on the piece's meter is the form's: a sweep over two bars makes it two bars)
     expect(lengthOf('&sweep step=1m 0 1', '&v s=saw loop=C4 lpf=300..3000 * &sweep', '&out map=sample [&line * &v]').cycle).toBeCloseTo(480 / 124, 9);
     // (and is shown firing: the same sweep on a tap, two bars of eighths, as a pitch term on the line)

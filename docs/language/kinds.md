@@ -27,7 +27,7 @@ What a cell is. Every cell has exactly one **kind**, read from its own line and 
 | `groove` | A line of hits: a pattern read through a kit, or a stepped braid of voices. | signal | `&drums over=&kit step=4 0 1 0 1` |
 | `grid` | map=edo, ed(r) or ratios: how positions become frequencies. | pitch | `&edo19 map=edo(19)` |
 | `envelope` | map=adsr: a level over each note. | volume | `&pluck map=adsr .01 .3 .5 .4` |
-| `ramp` | map=lin: values that ramp to the next, a level in a product and a pitch in a sum. | plain | `&swell map=lin loop=.25 .2 1` |
+| `ramp` | ramp: values that ramp to the next, a level in a product and a pitch in a sum. | plain | `&swell ramp loop=.25 .2 1` |
 | `volume` | map=amp, db or a table: values read as a level. | volume | `&accent map=amp step=2 1 .5` |
 | `sections` | A stepped table of names: it declares the sections of an arrangement (decision 016). | pitch | `&sections step=4n &tuneBar` |
 | `selector` | over= a table of sections or a band: it switches them. | pitch | `&song over=&sections step=1m 0` |

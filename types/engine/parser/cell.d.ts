@@ -59,6 +59,8 @@ interface Body {
     } | null;
     /** Where play= is written, for what says it (a read head's is read= now). */
     playAt: number | null;
+    /** Where map= is written, for what says it (map=lin is ramp now). */
+    mapAt?: number;
 }
 /** Reads one attribute's value (the scanner is just past `key=`) into the body. */
 type Reader = (s: LineScanner, b: Body, word: string, at: number) => void;

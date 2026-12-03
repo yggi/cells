@@ -14,7 +14,7 @@
 &line step=96bpm show=notes 12 11 12@2 7@2 8@2
 &comp over=&mode step=4n [0,2,4]@2 [1,3,5] [-1,1,4]
 &accent map=amp step=16n 1 .4 .8 .4
-&vibrato map=lin loop=6 0 .3 0 -.3 0
+&vibrato ramp loop=6 0 .3 0 -.3 0
 # voices
 &flute s=tri loop=C4 room=.3 env=&(map=adsr .02 .3 .5 .3)
 &lead s=tri loop=C5 env=&(map=adsr .01 .3 .4 .3)

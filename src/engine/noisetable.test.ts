@@ -57,7 +57,7 @@ describe('a noise is a table (decision 109)', () => {
   });
   it('S1 holds between a walk and its table written out (n = 586), and the walk is one leaf', () => {
     const piece = (braid: string) =>
-      `&bar meter("4/4") step=120bpm\n&s map=lin step=16n seed=5 ${braid}\n&v s=saw loop=110 lpf=200..3000 * &s\n&t step=1m 0\n&out map=sample [&t * &v]`;
+      `&bar meter("4/4") step=120bpm\n&s ramp step=16n seed=5 ${braid}\n&v s=saw loop=110 lpf=200..3000 * &s\n&t step=1m 0\n&out map=sample [&t * &v]`;
     const written = noiseValues('brown', 586, 5, 0.06, [0, 1]).join(' ');
     expect(soundsIdentical(piece('brown(586, .06, 0..1)'), piece(written))).toBe(true);
     const leaves = (text: string) => structureOf(text).leaves;

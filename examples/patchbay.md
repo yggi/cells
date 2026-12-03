@@ -22,7 +22,7 @@ A modular synthesizer's patch, each module a line and each cable a reference. Tw
 &contour map=adsr .002 .22 .1 .08
 &sweep loop=&bar/16 from lfo
 &jitter from sh
-&drift loop=&bar/8 map=lin 0 .12 0
+&drift loop=&bar/8 ramp 0 .12 0
 
 &saw s=saw loop=C2 from osc
 &sub s=square loop=C1 from osc(pitch=&drift)

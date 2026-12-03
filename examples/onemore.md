@@ -22,7 +22,7 @@ description: "French filter house, an original: maj7 chords chopped in a funky r
 &pump tags="chords" map=amp step=4n .35 .55 .75 .95
 &disco tags="bass" step=&discBar*2 0 12 0 12 0 12 0 12
 &robot tags="robot" step=&robBar*2 label="the robot" ~ 12 14 16 ~ 16 14 12 ~ 14 16 17 ~ 16 14 ~ ~ 12 14 16 ~ 19 17 16 14@2 12@2 9@4
-&filt tags="chords" map=lin loop=&bar/32 .06 .3 1 .7 .06
+&filt tags="chords" ramp loop=&bar/32 .06 .3 1 .7 .06
 &beat tags="groove" step=&grooveBar*2 &bd &oh [&bd,&cp] &oh &bd &oh [&bd,&cp] &oh   # four on the floor, the clap on two and four, the open hat between
 &shake seed=6514111529935391 tags="groove" step=&grooveBar*4 0? 0?.7 0? 0?.7
 

@@ -511,11 +511,11 @@ describe('switching off', () => {
   });
 });
 
-describe('map=lin: values ramp', () => {
+describe('ramp: values ramp', () => {
   const base = '&m step=1\n&t step=&m 0 7\n&v s=tri loop=C4\n';
   const out = (mix: string) => `${mix}\n&out loop=SAMPLE_RATE map=sample &mix`;
   it('a ramped volume fades from step to step: 1 → 0 over a note, ramping', () => {
-    const r = compileSource(base + '&fade map=lin loop=&t 1 0\n' + out('&mix [&t * &fade * &v]'));
+    const r = compileSource(base + '&fade ramp loop=&t 1 0\n' + out('&mix [&t * &fade * &v]'));
     const e = events(r, 0, 0.9)[0];
     expect(e.levels[0]).toEqual({ at: 0, level: 1 });
     expect(e.levels.slice(1).every((l) => l.ramp)).toBe(true);
@@ -523,8 +523,8 @@ describe('map=lin: values ramp', () => {
     expect(e.levels.find((l) => Math.abs(l.at - 0.5) < 1e-6)!.level).toBeCloseTo(0);
     expect(e.levels.find((l) => Math.abs(l.at - 0.5) < 1e-6)!.ramp).toBe(true);
   });
-  it('inside a pitch sum, a map=lin cell is a smooth pitch: the vibrato glides', () => {
-    const r = compileSource(base + '&vib map=lin loop=4 0 .5 0 -.5\n' + out('&mix [(&t + &vib) * &v]'));
+  it('inside a pitch sum, a ramp cell is a smooth pitch: the vibrato glides', () => {
+    const r = compileSource(base + '&vib ramp loop=4 0 .5 0 -.5\n' + out('&mix [(&t + &vib) * &v]'));
     expect(r.outputs[0].mods.map((m) => m.cell)).toEqual(['vib']);
     expect(r.outputs[0].levels).toEqual([]);
     const e = events(r, 0, 0.9)[0];
@@ -533,14 +533,14 @@ describe('map=lin: values ramp', () => {
     expect(Math.max(...e.bends.map((b) => b.cents))).toBeCloseTo(50);
   });
   it('as a bare factor, the same cell is a volume', () => {
-    const r = compileSource(base + '&vib map=lin loop=4 0 .5 0 -.5\n' + out('&mix [&t * &vib * &v]'));
+    const r = compileSource(base + '&vib ramp loop=4 0 .5 0 -.5\n' + out('&mix [&t * &vib * &v]'));
     expect(r.outputs[0].levels.map((m) => m.cell)).toEqual(['vib']);
   });
 });
 
-describe('map=lin: the last value holds', () => {
+describe('ramp: the last value holds', () => {
   it('an envelope fades and stays down until the next note (no swell back up)', () => {
-    const r = compileSource('&m step=1\n&t step=&m 0 7\n&v s=tri loop=C4\n&env map=lin loop=&t 1 .5 0\n&mix loop=SAMPLE_RATE map=sample [&t * &env * &v]');
+    const r = compileSource('&m step=1\n&t step=&m 0 7\n&v s=tri loop=C4\n&env ramp loop=&t 1 .5 0\n&mix loop=SAMPLE_RATE map=sample [&t * &env * &v]');
     const e = events(r, 0, 0.99)[0];
     const at = (t: number) => {
       let i = 0;
@@ -666,7 +666,7 @@ describe('a voice’s own env= and pitch=', () => {
     ]);
   });
   it('pitch= is added to every note: a vibrato that belongs to the instrument', () => {
-    const r = compileSource(base + '&v s=tri loop=C4 pitch=&(map=lin loop=4 0 .5 0 -.5 0)\n&mix loop=SAMPLE_RATE map=sample [&t * &v]');
+    const r = compileSource(base + '&v s=tri loop=C4 pitch=&(ramp loop=4 0 .5 0 -.5 0)\n&mix loop=SAMPLE_RATE map=sample [&t * &v]');
     expect(r.outputs[0].mods).toHaveLength(1);
     const e = events(r, 0, 0.9)[0];
     expect(Math.max(...e.bends.map((b) => b.cents))).toBeCloseTo(50);
@@ -1023,8 +1023,8 @@ describe('sound parameters that move', () => {
     const e = play(base + '&cut step=&bar 400 800 1600 3200\n&v s=saw lpf=&cut' + mix);
     expect(e.map((x) => (x.params!.lpf.kind === 'points' ? x.params!.lpf.points[0].value : null))).toEqual([400, 800, 1600, 3200]);
   });
-  it('map=lin: it glides within the note', () => {
-    const e = play(base + '&cut map=lin step=&bar 400 800 1600 3200\n&v s=saw lpf=&cut' + mix);
+  it('ramp: it glides within the note', () => {
+    const e = play(base + '&cut ramp step=&bar 400 800 1600 3200\n&v s=saw lpf=&cut' + mix);
     const t = e[0].params!.lpf;
     expect(t.kind === 'points' && t.points.some((x) => x.ramp)).toBe(true);
     expect(t.kind === 'points' && t.points[t.points.length - 1].value).toBeCloseTo(800, 0);

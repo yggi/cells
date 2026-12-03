@@ -76,7 +76,14 @@ export const KEYS = {
     loop: { form: 'loop=…', examples: ['&lead s=saw loop=C4'], read: timing },
     shift: { form: 'shift=n · shift=free(n, lo..hi)', examples: ['&mode over=&major shift=5 0 2 4', '&key shift=free(0, 0..11)'], read: whole('shift') },
     stride: { form: 'stride=n · stride=free(n, lo..hi)', examples: ['&key step=cycle(&theme) stride=7'], read: whole('stride') },
-    map: { form: 'map=…', examples: ['&accent map=amp step=&bar 1 .5'], read: (s, b) => (b.map = parseMap(s)) },
+    map: {
+        form: 'map=…',
+        examples: ['&accent map=amp step=&bar 1 .5'],
+        read: (s, b) => {
+            b.mapAt = s.i - 'map='.length;
+            b.map = parseMap(s);
+        },
+    },
     show: {
         form: `show=kind · show=notes:convention · show=do:convention · show=mix:&grid`,
         examples: ['&tune show=notes step=2 0 2 4', '&tune show=notes:german step=2 0 2 4', '&tune show=do:movable step=2 0 2 4', '&band show=mix:&edo19 [&a, &b]'],
@@ -581,7 +588,8 @@ const RETIRED_KEYS = {
 export const LINE_SYNTAX = [
     syntax('line', '&name …', 'A cell: one per line, its name first, then its attributes (key=value) and its braid, in any order.', ['&theme over=&major step=&bar 0 2 4 5'], 'cell.md'),
     syntax('line', '&name label="…"', 'A note: a cell with only a label= (and tags=, about=) explains, in the graph; it does nothing.', ['&why label="The bass walks down a fifth each bar."'], 'display.md'),
-    syntax('line', 'wrap', "A ramp (map=lin) that wraps: its last step ramps to the next lap's first, as that lap draws it (a chance-drawn line: the next draw; a table: its first value), where without it the last value holds and the next lap starts as a step (#931). A one-step chance cell ramped so is a smooth random value.", ['&w map=lin wrap step=1m/8 [0|.25|.5|.75|1]', '&tri map=lin wrap step=4n 0 1'], 'sound.md'),
+    syntax('line', 'ramp', 'Values ramp from each to the next instead of holding: a glide, a fade, a triangle (#782; map=lin before). In a mix it is plain: a volume in a product, a pitch in a sum.', ['&swell ramp loop=&bar/8 .2 1', '&fade ramp step=1m/4 1 0'], 'sound.md'),
+    syntax('line', 'wrap', "A ramp that wraps: its last step ramps to the next lap's first, as that lap draws it (a chance-drawn line: the next draw; a table: its first value), where without it the last value holds and the next lap starts as a step (#931). A one-step chance cell ramped so is a smooth random value.", ['&w ramp wrap step=1m/8 [0|.25|.5|.75|1]', '&tri ramp wrap step=4n 0 1'], 'sound.md'),
     syntax('line', 'off', 'Switched off: it, and everything that reads through it or plays it, is silent (and hidden from the graph).', ['&drums off over=&kit step=&bar 0 1'], 'cell.md'),
     syntax('line', '# … · // …', 'A comment, to the end of the line: # at the start of a line or after a space (a # glued to a number is a sharp), // anywhere.', ['&tune step=2 0 2 4  # the opening'], 'cell.md'),
     syntax('line', '… + · … * · … , · … [', 'A line ending in +, *, a comma or [ continues on the next one (a long mix).', [], 'cell.md'),
@@ -659,6 +667,7 @@ export function parseBody(s, head) {
     const seen = new Map();
     let off = false;
     let wrap = false;
+    let ramp = null;
     let oneshot = false;
     const tokens = [];
     let generator = null;
@@ -847,6 +856,12 @@ export function parseBody(s, head) {
             off = true;
             continue;
         }
+        if (word === 'ramp' && s.atBoundary()) {
+            if (ramp)
+                s.fail('ramp is given twice', at, word.length);
+            ramp = { at, len: word.length };
+            continue;
+        }
         if (word === 'wrap' && s.atBoundary()) {
             if (wrap)
                 s.fail('wrap is given twice', at, word.length);
@@ -940,6 +955,16 @@ export function parseBody(s, head) {
             s.fail('scale(…) reads through a key of its own: drop over=, or write the key as a cell (&mode over=&key scan(…))', b.over.span.col - 1, b.over.span.len);
         b.over = scaleKey;
     }
+    if (ramp) {
+        const span = { ...s.place(ramp.at), len: ramp.len };
+        if (b.map?.kind === 'lin')
+            s.fail('ramp and map=lin say one thing: write ramp', ramp.at, ramp.len);
+        else if (b.map && b.map.kind !== 'amp')
+            s.fail(`ramp ramps a level as written: with map=${b.map.kind === 'table' ? '&' + b.map.table.name : b.map.kind} it isn't read yet — write ramp alone`, ramp.at, ramp.len);
+        b.map = { kind: 'lin', span };
+    }
+    else if (b.map?.kind === 'lin')
+        s.warn('map=lin is ramp now (#782): write ramp (Migrate rewrites it)', b.mapAt ?? 0, 'map=lin'.length);
     if (b.read && braid.kind !== 'blank')
         s.fail('read= is a read head’s, which has no braid: a gate plays its notes with play= (&out play=&tune &lead)', b.read.at, b.read.len);
     if (!b.read && typeof b.params.play === 'string' && braid.kind === 'blank') {

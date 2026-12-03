@@ -5,16 +5,17 @@
  *
  * Before 1.0.0 the language keeps few retired forms: a form that retires is an error, not a warning, and no rule rewrites
  * it (the owner on #643, 2026-11-22: "the real job of migrate begins with 1.0.0. before that, we throw out anything old"),
- * unless the owner rules a release of grace for a form a frontend writes. One holds one today: `readhead` (#782, the owner
- * on 2026-12-03), a tape's read head written `play=&tape`, which Cell studio's tests and gallery write, read for a release
- * with a warning and rewritten as `read=&tape`; then the old spelling is an error, and the rule goes.
+ * unless the owner rules a release of grace for a form a frontend writes. Two hold one today (#782, the owner on
+ * 2026-12-03), each read for a release with a warning, then an error, and the rule goes: `readhead`, a tape's read head
+ * written `play=&tape`, rewritten as `read=&tape`; and `ramp`, a level that ramps written `map=lin`, rewritten as `ramp`.
+ * Both frontends write the old spellings.
  *
  * Normalise runs Migrate's rules before its own (decision 049's order, Migrate, then Normalise). Pure.
  */
 import { type Find, type Rewrite } from '../rewrite';
 import type { CompileOptions } from '../program';
 /** The rules a migration is found by. */
-export type MigrationRule = 'readhead';
+export type MigrationRule = 'readhead' | 'ramp';
 export type Migration = Rewrite<MigrationRule>;
 /** Every migration a text has. */
 export declare const migrations: (_options?: CompileOptions) => Find;

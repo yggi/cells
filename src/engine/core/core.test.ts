@@ -288,13 +288,13 @@ describe('gates, pitch= and what nothing reads, in the core (decision 069 §2, #
     expect(after('gates', text)).toBe(`${BAR}\n&t step=8n 0 1\n&g over=&k step=8n 0 1\n&k &a &b\n&a s=sine loop=C4\n&b s=tri loop=C4\n&out map=sample [&g * .5, &t * &a]`);
   });
   it('a voice’s pitch= is a sum in the product it is in: added to its notes, never to a cell read inside another', () => {
-    const text = `${BAR}\n&t step=8n 0 2 4\n&vib map=lin loop=5 0 .1 0 -.1\n&a s=sine loop=C4 pitch=&vib\n&out map=sample [&t * &(map=amp step=cycle(&t) 1 .5) * &a]`;
+    const text = `${BAR}\n&t step=8n 0 2 4\n&vib ramp loop=5 0 .1 0 -.1\n&a s=sine loop=C4 pitch=&vib\n&out map=sample [&t * &(map=amp step=cycle(&t) 1 .5) * &a]`;
     expect(after('pitch', text)).toBe(
-      `${BAR}\n&t step=8n 0 2 4\n&vib map=lin loop=5 0 .1 0 -.1\n&a s=sine loop=C4\n&out map=sample [(&t + &vib) * &(map=amp step=cycle(&t) 1 .5) * &a]`,
+      `${BAR}\n&t step=8n 0 2 4\n&vib ramp loop=5 0 .1 0 -.1\n&a s=sine loop=C4\n&out map=sample [(&t + &vib) * &(map=amp step=cycle(&t) 1 .5) * &a]`,
     );
   });
   it('a pitch written in place stays', () => {
-    const text = `${BAR}\n&t step=8n 0 2 4\n&a s=sine loop=C4 pitch=&(map=lin loop=5 0 .1 0 -.1)\n&out map=sample [&t * &a]`;
+    const text = `${BAR}\n&t step=8n 0 2 4\n&a s=sine loop=C4 pitch=&(ramp loop=5 0 .1 0 -.1)\n&out map=sample [&t * &a]`;
     expect(family('pitch')(text, O)).toBe(text);
   });
 });
@@ -372,7 +372,7 @@ describe('the mechanical rows (decision 077, #581 rung 4)', () => {
     exact('splice subdivisions', t, '&t step=pulse*2 &sd [&sd &sd &sd]');
   });
   it('a voice’s pitch= in a product whose pitch is a sum: one more term of it', () => {
-    const t = `${BAR}\n&t step=pulse*2 0 2 4\n&u step=pulse 0 7\n&vib map=lin loop=5 0 .1 0 -.1\n&a s=sine loop=C4 pitch=&vib\n&out map=sample [(&t + &u) * &a]`;
+    const t = `${BAR}\n&t step=pulse*2 0 2 4\n&u step=pulse 0 7\n&vib ramp loop=5 0 .1 0 -.1\n&a s=sine loop=C4 pitch=&vib\n&out map=sample [(&t + &u) * &a]`;
     exact('pitch', t, '[(&t + &u + &vib) * &a]');
   });
 });

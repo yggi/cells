@@ -5,7 +5,7 @@ source: seed
 
 ```cells
 &padV from style=[&spooky + &(map=style bite=-.05)] * .125
-&padV s=tri loop=C3 env=&(map=adsr 1.5 .5 .8 2) pitch=&(map=lin loop=3 0 .1 0 -.1 0)
+&padV s=tri loop=C3 env=&(map=adsr 1.5 .5 .8 2) pitch=&(ramp loop=3 0 .1 0 -.1 0)
 ```
 
 Spooky's pad: a soft triangle that swells in over a second and a half and fades over two, wavering a tenth of a semitone three times a second, so a held chord rises out of the silence and sinks back into it, the sound a ghost house opens with.

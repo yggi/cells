@@ -124,7 +124,7 @@ describe('a rate left free(…)', () => {
     expect(hi).toBeGreaterThan(100);
   });
   it('on a clock nothing plays, what it moves caps it too (a parameter takes a value each of its steps)', () => {
-    const r = compileSource('&w loop=free(1, 1..9999999) map=lin 0 1\n&bar step=1\n&mel step=&bar 0 2\n&v s=sine lpf=200..3000 * &w\n&out map=sample [&mel * &v]');
+    const r = compileSource('&w loop=free(1, 1..9999999) ramp 0 1\n&bar step=1\n&mel step=&bar 0 2\n&v s=sine lpf=200..3000 * &w\n&out map=sample [&mel * &v]');
     expect(r.diagnostics.map((d) => ({ severity: d.severity, message: d.message, ...d.span }))).toEqual([
       {
         severity: 'warning',

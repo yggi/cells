@@ -6,8 +6,8 @@ source: seed
 ```cells
 &bandpass from (&cutoff, &res, &eg) &in
 &bandpass bpf=100..5000 * &eg * &cutoff bpq=.5..12 * &res [&in]
-&cutoff map=lin .5
-&res map=lin .3
+&cutoff ramp .5
+&res ramp .3
 &eg map=adsr 0 0 1 0
 ```
 
