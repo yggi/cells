@@ -1,4 +1,0 @@
-### Added
-
-- `LapBuffer`, `BUFFER` and `clockSeconds` on `@yggi/cells`: the buffer a host fills ahead of play for a plugin-fragment's stream fills (#1007, #691 rung 3, decision 085 §6). Its `fragment` is what a piece compiles with (`CompileOptions.plugins`): realize reads its laps synchronously. `ask(at, now)` says which laps to ask a worker for: the next 8 s of play whenever less than 4 s ahead are filled or asked for. `put` keeps an answer (at most 1024 behind play), `hung(now)` says whether an ask has gone 250 ms unanswered, `drop` forgets the asks of a worker dropped, and `late` names the laps read before they were filled. Nothing here runs a worker or a timer: those are the host's.
-- A `Refusal` may be `late`: a lap not filled in time. Realize plays nothing for that lap and doesn't keep it, so once it's filled, it plays. A piece compiled before a stream's first lap is filled says `"<id>" is filling: …` on its `from` line.
