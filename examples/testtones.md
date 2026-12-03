@@ -33,9 +33,9 @@ description: "For the test bench, in the spirit of Hainbach: old sine generators
 
 &loop step=&reel write=&bench length=7 erase=.22 tone=1900 drive=.55 hiss=.004 print=.03 printgap=.7 dropout=.25 label="the tape: seven seconds, worn"
 &scope scope=split label="the oscilloscope: the bench, the first head, the far one" &bench &first &third
-&first play=&loop at=1.1 label="head 1"
-&second play=&loop at=2.9 wander=.06 wanderhz=.13 label="head 2, wandering"
-&third play=&loop at=5.3 wander=.15 wanderhz=.07 label="head 3, wandering further"
+&first read=&loop at=1.1 label="head 1"
+&second read=&loop at=2.9 wander=.06 wanderhz=.13 label="head 2, wandering"
+&third read=&loop at=5.3 wander=.15 wanderhz=.07 label="head 3, wandering further"
 
 &out postgain=20 map=sample [&bench * .35, &first * .5, &third * .45] [
                                   &bench * .35, &second * .5, &third * .45]

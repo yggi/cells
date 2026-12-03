@@ -13,7 +13,7 @@ What a cell is. Every cell has exactly one **kind**, read from its own line and 
 | `scope` | scope=: a picture of the cells its braid lists. | pitch | `&screen scope=stack &a` |
 | `fill` | fill(…): a plugin-fragment’s code writes its braid (decision 085). | — | `&cycle_mode fill(five_to_twelve, mode, &day) ionian` |
 | `tape` | write=: it records what its write head names. | pitch | `&tape write=&t step=1 length=4` |
-| `head` | play= with no braid: a read head of a tape. | — | `&echo play=&tape at=1` |
+| `head` | read= (play= with no braid, the old spelling): a read head of a tape. | — | `&echo read=&tape at=1` |
 | `sum` | A mix of cells with no voice: the sum of their values (decision 079). | plain | `&drift [&a * .7 + &b * .3]` |
 | `phrase` | A product with no voice and a pitch, named: notes with their levels (decision 087). | pitch | `&phrase [&t * &accent]` |
 | `mix` | A mix of sounds with a name: played as one voice, an instrument. | signal | `&organ [&a, &b]` |

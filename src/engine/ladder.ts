@@ -39,6 +39,9 @@ export const PENDING: ReadonlySet<string> = new Set([
   'free free(v, lo..hi, unit=bpm)',
   // (a ramp round its lap, #931: no tutorial piece ramps a braid that comes round yet; the sound tier takes it with one)
   'line wrap',
+  // (play= on a read head, the old spelling of read=, #782: read for a release with a warning, then an error; a gate's
+  // play= is the gate's form)
+  'parameter play',
 ]);
 
 /**
@@ -305,7 +308,7 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       'parameter write',
       'parameter length',
       'parameter erase',
-      'parameter play',
+      'parameter read',
       'parameter at',
       'parameter wow',
       'parameter varispeed',
@@ -543,7 +546,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
       if (d.braid.kind === 'list' && d.braid.tokens.some((t) => t.atom.kind === 'mix')) use('gate [&a, &b]');
     }
     for (const k of [...Object.keys(d.params), ...Object.keys(d.paramCells ?? {}), ...Object.keys(d.paramClocks ?? {})])
-      if (k !== 'pitch' && !(gate && (k === 'play' || k === 'level'))) use(`parameter ${k}`);
+      if (k !== 'pitch' && !(gate && (k === 'play' || k === 'level'))) use(`parameter ${k === 'play' && d.readHead ? 'read' : k}`);
     // (a meter's bend= is a parameter of its own, decision 080: its table is a cell the meter reads)
     if (d.bend) (use('parameter bend'), ref(d.bend.table));
     for (const pc of Object.values(d.paramCells ?? {})) for (const r of pc.factors) ref(r);

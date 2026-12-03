@@ -3,20 +3,20 @@
  * language writes them now, each rewrite playing the same notes (`rewriteAll`). Its witnesses are pairs of texts in
  * `fixtures/migrations/<rule>/`.
  *
- * Before 1.0.0 the language keeps no retired form: a form that retires is an error, not a warning, and no rule rewrites it
- * (the owner on #643, 2026-11-22: "the real job of migrate begins with 1.0.0. before that, we throw out anything old"). The
- * nineteen rules v0.26.1 held went with the readings that served them: the last, `arguments` (a `from` line passing the
- * piece's cell of a name its fragment declares), once the seed band passed its style itself (#882). Migrate holds no rule
- * today; the tool and its law (a text of the language today changes by nothing) stay for 1.0.0's first.
+ * Before 1.0.0 the language keeps few retired forms: a form that retires is an error, not a warning, and no rule rewrites
+ * it (the owner on #643, 2026-11-22: "the real job of migrate begins with 1.0.0. before that, we throw out anything old"),
+ * unless the owner rules a release of grace for a form a frontend writes. One holds one today: `readhead` (#782, the owner
+ * on 2026-12-03), a tape's read head written `play=&tape`, which Cell studio's tests and gallery write, read for a release
+ * with a warning and rewritten as `read=&tape`; then the old spelling is an error, and the rule goes.
  *
  * Normalise runs Migrate's rules before its own (decision 049's order, Migrate, then Normalise). Pure.
  */
 import { type Find, type Rewrite } from '../rewrite';
 import type { CompileOptions } from '../program';
-/** The rules a migration is found by: none before 1.0.0. */
-export type MigrationRule = never;
+/** The rules a migration is found by. */
+export type MigrationRule = 'readhead';
 export type Migration = Rewrite<MigrationRule>;
-/** Every migration a text has: none before 1.0.0. */
+/** Every migration a text has. */
 export declare const migrations: (_options?: CompileOptions) => Find;
 /** A text with every retired form written as it is now, one rewrite at a time, each playing the same notes; the steps are what each did. */
 export declare const migrate: (source: string, options?: CompileOptions) => {

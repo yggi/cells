@@ -40,7 +40,7 @@
 &hats step=&capstan:8n belt=30 mass=1.5 ~ 0 ~ 0 ~ 0 ~ 0
 &motif over=&mode step=192bpm 0 ~ 4 ~ 7 ~!3 11 ~ 9
 &tape step=&capstan:4n write=&motif length=6 erase=.45 varispeed=1
-&near play=&tape at=.375
+&near read=&tape at=.375
 &plucks over=&kalimba step=8n 0 2 4 ~ 3 1
 &kalimba body=tine loop=C5 ring=3 hard=.3 coupling=.06 0 2 4 7 9 12
 # the day (a day meter, drawn by a plugin of this piece: a ring and the time) and the law that reads it; a scope on the voice

@@ -302,7 +302,7 @@ describe('gates, pitch= and what nothing reads, in the core (decision 069 §2, #
 describe('Core.left reports only what is left (decision 077)', () => {
   const left = (text: string) => LEFT.filter((l) => stillWritten(l, text)).map((l) => l.key);
   it('a tape’s read head, a [ ] kept as dilate and a count are core; x*n, <a b> and a euclid are not yet', () => {
-    expect(left('&h play=&g at=.375 wander=.06')).toEqual([]);
+    expect(left('&h read=&g at=.375 wander=.06')).toEqual([]);
     expect(left('&t step=pulse*2 0 [2 4] 5')).toEqual([]);
     expect(left('&t step=pulse*2 &d!2 0!3')).toEqual([]);
     expect(left('&t step=pulse*2 0 2*2')).toEqual(['subsequences']);

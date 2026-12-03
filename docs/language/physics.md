@@ -35,7 +35,7 @@ In the graph a physical cell is a turntable: hold it to slow it, turn it to push
 
 ## Tape
 
-A tape is a cell with **write=&melody** (notes) or **write=&mix** (sound), moving with its clock: `step=&reel` ties it to a motor. **play=&tape** makes a read head, **at=** seconds of tape after the write head (or a clock: `at=&bar`); heads are cells, played or mixed like any other.
+A tape is a cell with **write=&melody** (notes) or **write=&mix** (sound), moving with its clock: `step=&reel` ties it to a motor. **read=&tape** makes a read head (the twin of `write=`; `play=` is a gate’s, and on a head the old spelling, which warns: [#782](https://github.com/yggi/cells/issues/782)), **at=** seconds of tape after the write head (or a clock: `at=&bar`); heads are cells, played or mixed like any other.
 
 - **length=s** the loop (none: an open reel, once). **erase=e** wipes `e` of what was there each pass (default 1; `.3` leaves ghosts).
 - Sound tapes: **tone=** loss in Hz (7000; 1500 worn), **drive=** saturation (.15), **hiss=** noise floor, **print=** pre-echo at **printgap=** tape-seconds before each head (.6), **dropout=** gaps a second.
@@ -47,8 +47,8 @@ A tape is a cell with **write=&melody** (notes) or **write=&mix** (sound), movin
 &tempo step=84bpm
 &tune step=8n 0 ~ 4 ~ 7 ~ ~ ~
 &tape step=&reel write=&tune length=6 erase=.45 varispeed=1
-&near play=&tape at=.375
-&far play=&tape at=1.5 wander=.05
+&near read=&tape at=.375
+&far read=&tape at=1.5 wander=.05
 &v s=sine loop=G4 env=&(map=adsr .002 .5 0 .4)
 &out loop=SAMPLE_RATE map=sample [&tune * &v * .3, &near * &v * .15, &far * &v * .1]
 ```
