@@ -26,14 +26,14 @@ description: "No octaves, no beat, no instruments: sines and noise on Stockhause
 &lowB over=&steps step=0.029 -7
 # a band of noise, its two edges drifting on primes (19 s, 29 s)
 &surf step=0.019 0
-&tideA map=lin loop=.0526 .1 1 .3 .1
-&tideB map=lin loop=.0345 .2 .1 .8 .2
+&tideA ramp loop=.0526 .1 1 .3 .1
+&tideB ramp loop=.0345 .2 .1 .8 .2
 
 &sine s=sine loop=100 room=.6 env=&(map=adsr 3 2 .6 6)
-&glint s=sine loop=100 room=.7 delaytime=.73 delay=.4 delayfeedback=.55 env=&(map=adsr .003 .4 0 1.2) pitch=&(map=lin loop=.09 0 .4 0 -.4 0)
+&glint s=sine loop=100 room=.7 delaytime=.73 delay=.4 delayfeedback=.55 env=&(map=adsr .003 .4 0 1.2) pitch=&(ramp loop=.09 0 .4 0 -.4 0)
 &ripple s=sine loop=100 room=.5 delaytime=.41 delay=.3 delayfeedback=.4 env=&(map=adsr .01 .25 .2 .3)
-&droneA s=sine loop=100 env=&(map=adsr 8 1 1 8) pitch=&(map=lin loop=.0588 0 .3 0 -.3 0)
-&droneB s=sine loop=100 env=&(map=adsr 8 1 1 8) pitch=&(map=lin loop=.0435 0 -.3 0 .3 0)
+&droneA s=sine loop=100 env=&(map=adsr 8 1 1 8) pitch=&(ramp loop=.0588 0 .3 0 -.3 0)
+&droneB s=sine loop=100 env=&(map=adsr 8 1 1 8) pitch=&(ramp loop=.0435 0 -.3 0 .3 0)
 &noise seed=0 s=white lpf=300..3000 * &tideA hpf=150..1500 * &tideB lpq=4 env=&(map=adsr 12 4 .8 12)
 
 &out postgain=5.62 map=sample [&constellations * &sine * .05, &glints * &glint * .05, &ripples * &ripple * .03, &lowA * &droneA * .12, &surf * &noise * .03] [

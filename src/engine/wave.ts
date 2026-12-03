@@ -20,7 +20,7 @@ export function waveform(result: CompileResult, voice: string, shifts: Shifts, s
   const raw = (e: StepEvent) => (map.kind === 'table' ? lookup(result, map.table, e.value, shifts).value : e.value) + e.alter;
 
   // value at each sample: mean of the events sounding there (chords), null in rests —
-  // or, with map=lin, ramping from each step's value to the next (round the cycle; rests are skipped)
+  // or, with ramp, ramping from each step's value to the next (round the cycle; rests are skipped)
   const points = [...new Set(events.map((e) => e.step))]
     .sort((a, b) => a - b)
     .map((step) => {

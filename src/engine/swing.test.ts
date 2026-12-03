@@ -400,7 +400,7 @@ describe('a swing’s share moved by cells, read at each bar line and held throu
   });
 
   it('a range scaled by a cell puts its 0..1 on the range, a ramp read where each bar starts', () => {
-    expect(bars(TEXT('swing=8n:.5..0.75 * &lean', '\n&lean map=lin step=1m 0 1'))).toEqual([straight, leaning(0.75), straight]);
+    expect(bars(TEXT('swing=8n:.5..0.75 * &lean', '\n&lean ramp step=1m 0 1'))).toEqual([straight, leaning(0.75), straight]);
     // (centre ± reach, decision 079: .625 ± .125 is .5..0.75)
     expect(bars(TEXT('swing=8n:.625 ± .125 * &lean', '\n&lean step=1m 0 1'))).toEqual([straight, leaning(0.75), straight]);
   });
@@ -488,7 +488,7 @@ describe('a bend’s depth, the swing’s partner: its table’s ratios raised t
   });
 
   it('moved by a range scaled by a cell, a ramp read where each bar starts', () => {
-    expect(beats(TEXT('bend=4n:&rubato:0..2 * &e', '\n&e map=lin step=1m 0 1'))).toEqual([...bar(0), ...bar(2, 4), ...bar(0, 8)]);
+    expect(beats(TEXT('bend=4n:&rubato:0..2 * &e', '\n&e ramp step=1m 0 1'))).toEqual([...bar(0), ...bar(2, 4), ...bar(0, 8)]);
   });
 
   it('a table that spans bars is read at each line of its span, the one place its bend keeps', () => {

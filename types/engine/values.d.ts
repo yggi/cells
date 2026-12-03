@@ -7,7 +7,7 @@ import type { CompileResult, Shifts } from './program';
 import { type Clocking } from './clocking';
 /**
  * A cell's value at real second t (for an oscilloscope): the entry of its braid it's at, its clock
- * says — null in a rest; a map=lin cell glides from one entry to the next.
+ * says — null in a rest; a ramp cell glides from one entry to the next.
  */
 export declare function valueAt(result: CompileResult, statics: Shifts, name: string, t: number, clk?: Clocking): number | null;
 /** Every value a cell sounds at real second t (a chord: all of it) — [] in a rest. */

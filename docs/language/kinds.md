@@ -13,7 +13,7 @@ What a cell is. Every cell has exactly one **kind**, read from its own line and 
 | `scope` | scope=: a picture of the cells its braid lists. | pitch | `&screen scope=stack &a` |
 | `fill` | fill(…): a plugin-fragment’s code writes its braid (decision 085). | — | `&cycle_mode fill(five_to_twelve, mode, &day) ionian` |
 | `tape` | write=: it records what its write head names. | pitch | `&tape write=&t step=1 length=4` |
-| `head` | play= with no braid: a read head of a tape. | — | `&echo play=&tape at=1` |
+| `head` | read= (play= with no braid, the old spelling): a read head of a tape. | — | `&echo read=&tape at=1` |
 | `sum` | A mix of cells with no voice: the sum of their values (decision 079). | plain | `&drift [&a * .7 + &b * .3]` |
 | `phrase` | A product with no voice and a pitch, named: notes with their levels (decision 087). | pitch | `&phrase [&t * &accent]` |
 | `mix` | A mix of sounds with a name: played as one voice, an instrument. | signal | `&organ [&a, &b]` |
@@ -27,7 +27,7 @@ What a cell is. Every cell has exactly one **kind**, read from its own line and 
 | `groove` | A line of hits: a pattern read through a kit, or a stepped braid of voices. | signal | `&drums over=&kit step=4 0 1 0 1` |
 | `grid` | map=edo, ed(r) or ratios: how positions become frequencies. | pitch | `&edo19 map=edo(19)` |
 | `envelope` | map=adsr: a level over each note. | volume | `&pluck map=adsr .01 .3 .5 .4` |
-| `ramp` | map=lin: values that ramp to the next, a level in a product and a pitch in a sum. | plain | `&swell map=lin loop=.25 .2 1` |
+| `ramp` | ramp: values that ramp to the next, a level in a product and a pitch in a sum. | plain | `&swell ramp loop=.25 .2 1` |
 | `volume` | map=amp, db or a table: values read as a level. | volume | `&accent map=amp step=2 1 .5` |
 | `sections` | A stepped table of names: it declares the sections of an arrangement (decision 016). | pitch | `&sections step=4n &tuneBar` |
 | `selector` | over= a table of sections or a band: it switches them. | pitch | `&song over=&sections step=1m 0` |

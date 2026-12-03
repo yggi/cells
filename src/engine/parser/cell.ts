@@ -49,6 +49,12 @@ interface Body {
   readonly paramClocks: Record<string, StepSpec>;
   /** play=&x^$n or ^n: a gate's move (decision 058), where its caret is (a read head's move is ignored, and warns). */
   playMove: { transpose?: number; degree?: number; at: number; len: number; as: string } | null;
+  /** read=&tape (#782): a read head, spelled as a tape's twin of write=; held as play= is, the head's tape. */
+  read: { at: number; len: number } | null;
+  /** Where play= is written, for what says it (a read head's is read= now). */
+  playAt: number | null;
+  /** Where map= is written, for what says it (map=lin is ramp now). */
+  mapAt?: number;
 }
 
 /** Reads one attribute's value (the scanner is just past `key=`) into the body. */
@@ -132,7 +138,14 @@ export const KEYS: Readonly<Record<keyof typeof CORE, Key>> = {
   loop: { form: 'loop=…', examples: ['&lead s=saw loop=C4'], read: timing },
   shift: { form: 'shift=n · shift=free(n, lo..hi)', examples: ['&mode over=&major shift=5 0 2 4', '&key shift=free(0, 0..11)'], read: whole('shift') },
   stride: { form: 'stride=n · stride=free(n, lo..hi)', examples: ['&key step=cycle(&theme) stride=7'], read: whole('stride') },
-  map: { form: 'map=…', examples: ['&accent map=amp step=&bar 1 .5'], read: (s, b) => (b.map = parseMap(s)) },
+  map: {
+    form: 'map=…',
+    examples: ['&accent map=amp step=&bar 1 .5'],
+    read: (s, b) => {
+      b.mapAt = s.i - 'map='.length;
+      b.map = parseMap(s);
+    },
+  },
   show: {
     form: `show=kind · show=notes:convention · show=do:convention · show=mix:&grid`,
     examples: ['&tune show=notes step=2 0 2 4', '&tune show=notes:german step=2 0 2 4', '&tune show=do:movable step=2 0 2 4', '&band show=mix:&edo19 [&a, &b]'],
@@ -389,7 +402,8 @@ function readStylePoint(s: LineScanner): StylePoint {
 const CELL_WANTS: Readonly<Record<string, string>> = {
   fm: 'a voice after fm=, like fm=&op',
   write: 'what the tape records, like write=&melody',
-  play: 'the tape it reads, like play=&tape, or the notes a gate plays, like play=&tune',
+  play: 'the notes a gate plays, like play=&tune',
+  read: 'the tape it reads, like read=&tape',
   couple: 'the resonator it shares a table with, like couple=&fork',
   excite: 'what drives it, like excite=&mix',
   trigger: 'the melody whose notes it plays with, like trigger=&tune',
@@ -398,8 +412,9 @@ const CELL_WANTS: Readonly<Record<string, string>> = {
 };
 
 /** A parameter naming a cell: fm= its modulator; write= a tape's source; play= a read head's tape … */
-const readCellParam: Reader = (s, b, word) => {
+const readCellParam: Reader = (s, b, word, at) => {
   if (word === 'play') return readPlay(s, b);
+  if (word === 'read') return readRead(s, b, at);
   const r = s.cellRef(CELL_WANTS[word], `after ${word}=`);
   b.params[word] = r.name;
   b.paramSpans[word] = r.span;
@@ -410,7 +425,9 @@ const readCellParam: Reader = (s, b, word) => {
  * 12 grid steps down, `play=&tune^2` two degrees up. Which it is waits for the braid (parseBody).
  */
 function readPlay(s: LineScanner, b: Body): void {
+  if (b.read) s.fail('read= and play= on one cell: a read head reads a tape (read=), a gate plays notes (play=)', b.read.at, b.read.len);
   const at = s.i;
+  b.playAt = at - 'play='.length;
   const r = s.ref(CELL_WANTS.play);
   s.rejectTap(at);
   b.params.play = r.name;
@@ -419,6 +436,18 @@ function readPlay(s: LineScanner, b: Body): void {
     const caret = s.text.lastIndexOf('^', s.i - 1);
     b.playMove = { ...(r.transpose ? { transpose: r.transpose } : {}), ...(r.degree ? { degree: r.degree } : {}), at: caret, len: s.i - caret, as: s.text.slice(at, s.i) };
   }
+}
+
+/**
+ * read=: a read head's tape (#782, the twin of a tape's write=), held as the old spelling, play= with no braid, is: the
+ * tape it reads. One of the two, never both.
+ */
+function readRead(s: LineScanner, b: Body, at: number): void {
+  if (typeof b.params.play === 'string') s.fail('read= and play= on one cell: a read head reads a tape (read=), a gate plays notes (play=)', at, 4);
+  const r = s.cellRef(CELL_WANTS.read, 'after read=');
+  b.params.play = r.name;
+  b.paramSpans.play = r.span;
+  b.read = { at, len: 4 };
 }
 
 /**
@@ -682,6 +711,20 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'line',
+    'ramp',
+    'Values ramp from each to the next instead of holding: a glide, a fade, a triangle (#782; map=lin before). In a mix it is plain: a volume in a product, a pitch in a sum.',
+    ['&swell ramp loop=&bar/8 .2 1', '&fade ramp step=1m/4 1 0'],
+    'sound.md',
+  ),
+  syntax(
+    'line',
+    'wrap',
+    "A ramp that wraps: its last step ramps to the next lap's first, as that lap draws it (a chance-drawn line: the next draw; a table: its first value), where without it the last value holds and the next lap starts as a step (#931). A one-step chance cell ramped so is a smooth random value.",
+    ['&w ramp wrap step=1m/8 [0|.25|.5|.75|1]', '&tri ramp wrap step=4n 0 1'],
+    'sound.md',
+  ),
+  syntax(
+    'line',
     'off',
     'Switched off: it, and everything that reads through it or plays it, is silent (and hidden from the graph).',
     ['&drums off over=&kit step=&bar 0 1'],
@@ -780,10 +823,15 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     paramCells: {},
     paramClocks: {},
     playMove: null,
+    read: null,
+    playAt: null,
   };
   // each setting, as it was first written
   const seen = new Map<string, string>();
   let off = false;
+  let wrap = false;
+  // ramp (#782's rung 4): values ramp to the next, where map=lin said it; where it is written, for what says it
+  let ramp: { at: number; len: number } | null = null;
   let oneshot = false;
   const tokens: Token[] = [];
   let generator: Braid | null = null;
@@ -975,6 +1023,18 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       off = true;
       continue;
     }
+    if (word === 'ramp' && s.atBoundary()) {
+      // values ramp from each step to the next instead of holding (#782's rung 4: map=lin, respelled)
+      if (ramp) s.fail('ramp is given twice', at, word.length);
+      ramp = { at, len: word.length };
+      continue;
+    }
+    if (word === 'wrap' && s.atBoundary()) {
+      // a ramp's last step ramps to the next lap's first, as that lap draws it (#931)
+      if (wrap) s.fail('wrap is given twice', at, word.length);
+      wrap = true;
+      continue;
+    }
     // a note by name is a step (C, Bb3): read again as one
     // (and _, the step before it held one longer)
     if (word !== null && (/^[A-G](?:b?-?[0-9]*)$/.test(word) || word === '_' || Object.hasOwn(MODE_WORDS, word))) s.i = at;
@@ -1066,6 +1126,19 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     if (b.over) s.fail('scale(…) reads through a key of its own: drop over=, or write the key as a cell (&mode over=&key scan(…))', b.over.span.col - 1, b.over.span.len);
     b.over = scaleKey;
   }
+  // (ramp is a level that ramps, map=lin's meaning; map=lin reads for a release, and says ramp: #782's rung 4)
+  if (ramp) {
+    const span = { ...s.place(ramp.at), len: ramp.len };
+    if (b.map?.kind === 'lin') s.fail('ramp and map=lin say one thing: write ramp', ramp.at, ramp.len);
+    else if (b.map && b.map.kind !== 'amp')
+      s.fail(`ramp ramps a level as written: with map=${b.map.kind === 'table' ? '&' + b.map.table.name : b.map.kind} it isn't read yet — write ramp alone`, ramp.at, ramp.len);
+    b.map = { kind: 'lin', span };
+  } else if (b.map?.kind === 'lin') s.warn('map=lin is ramp now (#782): write ramp (Migrate rewrites it)', b.mapAt ?? 0, 'map=lin'.length);
+  // (read= is a read head's, and a gate's notes are play='s: #782)
+  if (b.read && braid.kind !== 'blank') s.fail('read= is a read head’s, which has no braid: a gate plays its notes with play= (&out play=&tune &lead)', b.read.at, b.read.len);
+  if (!b.read && typeof b.params.play === 'string' && braid.kind === 'blank') {
+    s.warn(`play= on a read head is read= now (#782): read=&${b.params.play} (Migrate rewrites it); play= is a gate's alone`, b.playAt ?? 0, 'play='.length);
+  }
   // (play= with no braid is a read head: it reads the tape itself, so a move is dropped)
   if (b.playMove && braid.kind === 'blank')
     s.warn(
@@ -1113,6 +1186,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     ...(b.reach ? { reach: b.reach } : {}),
     shift,
     off,
+    ...(wrap ? { wrap } : {}),
     ...(oneshot ? { oneshot } : {}),
     ...(drumNote !== undefined ? { drumNote } : {}),
     step,
@@ -1139,6 +1213,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     paramCells,
     paramClocks,
     ...(playMove ? { playMove } : {}),
+    ...(b.read ? { readHead: true as const } : {}),
     braid,
     ...(fill ? { fill } : {}),
     ...(text !== null ? { text } : {}),

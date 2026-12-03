@@ -6,7 +6,7 @@ lifted: yggi/cells examples/spooky.md @ 6d1bfa7
 
 ```cells
 &leadV from style=&spooky * .125
-&leadV s=sine loop=C4 env=&(map=adsr .15 .2 .9 .4) pitch=&(map=lin loop=5 0 .25 0 -.25 0)
+&leadV s=sine loop=C4 env=&(map=adsr .15 .2 .9 .4) pitch=&(ramp loop=5 0 .25 0 -.25 0)
 ```
 
 Spooky's lead, the theremin of a hundred horror films: a pure sine, fading in and out as a hand nears and leaves the antenna, with a wide vibrato of a quarter of a semitone five times a second.

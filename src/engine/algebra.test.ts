@@ -14,7 +14,7 @@ const CELLS = `&m step=4
 &vib loop=5 0 .1 -.1
 &up C5
 &acc map=amp step=&m 1 .5 .8
-&swell map=lin loop=.5 .2 1
+&swell ramp loop=.5 .2 1
 &fast loop=30 0 .3 0 -.3
 &v s=saw
 &w s=sine
@@ -134,7 +134,7 @@ describe('the laws of the mix', () => {
     same('(&a + 12) * &v', '(&a + &up) * &v');
     same('(&a + 2 * 3) * &v', '(&a + 6) * &v'); // numbers among themselves: plain arithmetic
     same('&a * 2 * 3 * &v', '&a * 6 * &v');
-    // a map=lin cell likewise: a volume in a product, a pitch in a sum
+    // a ramp cell likewise: a volume in a product, a pitch in a sum
     same('&a * &swell * &v', '&swell * (&a * &v)');
   });
 });

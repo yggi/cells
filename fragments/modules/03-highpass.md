@@ -6,8 +6,8 @@ source: seed
 ```cells
 &highpass from (&cutoff, &res, &eg) &in
 &highpass hpf=20..2400 * &eg * &cutoff hpq=1..12 * &res [&in]
-&cutoff map=lin .5
-&res map=lin .1
+&cutoff ramp .5
+&res ramp .1
 &eg map=adsr 0 0 1 0
 ```
 

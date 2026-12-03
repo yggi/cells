@@ -44,6 +44,7 @@ The places, from the parser's own table:
 | geo(r, n, k …) | ✓ | ✗ read as the piece is built | `&series scan(geo(free(5, 2..8), 25, 0 10 5))` |
 | euclid(k, n, r) · sin(n) … | ✓ whole | `&k`, a cell that is one number, filled as the piece is built (decisions 093, 101) | `&hits euclid(free(3, 0..8), 8) step=8` |
 | brown(n, step) (its step) | ✓ | `&s`, a cell that is one number, filled as the piece is built (decisions 101, 109) | `&walk step=1m/8 seed=3 brown(64, free(.06, .01..0.3), 0..1)` |
+| brown(n, step, lo..hi, start) (its start) | ✓ | `&s`, a cell that is one number, filled as the piece is built (decisions 101, 109) | `&walk step=1m/8 seed=3 brown(64, .06, 0..1, free(.3, 0..1))` |
 | even(k, n, phase) (an argument) | ✓ whole | `&k`, a cell that is one number, filled as the piece is built (decision 093); a mode’s name only as even(7, 12)’s phase; a key’s phase may step, read at each bar line | `&key scale(even(7, 12, free(3, 0..6)), D)` |
 | fifths(n) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&circle fifths(free(1, 0..11))` |
 | meter(n, n) | ✓ | `&k`, filled as the piece is built (decision 101): a text cell for its signature (`&meter "3/4"`), a cell that is one number for its step | `&bar meter(free(2, 0..3, "2/4 3/4 4/4 6/8")) step=90bpm` |

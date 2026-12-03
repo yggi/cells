@@ -36,11 +36,11 @@ description: "An original in the manner of Einstürzende Neubauten: struck metal
 &grind seed=8042777887391054 tags="tools" step=&grindBar/2 0 0?.4
 &swell tags="tools" map=amp step=8n .2 .5 1 .7
 &drill seed=3791443339696003 tags="tools" step=&drillBar 0? ~!3 0?.7 ~ 7? ~
-&edge tags="tools" map=lin loop=.37 .2 1 .4
+&edge tags="tools" ramp loop=.37 .2 1 .4
 # ---- the scream: a saw sliding, and breath, through filters moving between vowels
 &schrei seed=6564991197536049 tags="scream" step=&schreiBar/2 0 ~ 0?.5 ~
-&slide tags="scream" map=lin loop=&bar/2 0 7 12 9 -2 0
-&vowel tags="scream" map=lin loop=.83 .3 1 .55 .8 .3
+&slide tags="scream" ramp loop=&bar/2 0 7 12 9 -2 0
+&vowel tags="scream" ramp loop=.83 .3 1 .55 .8 .3
 
 # ---- the last crash
 &fall tags="metal" over=&beam step=&einsturzBar/4 [0,1,2,3]
@@ -54,7 +54,7 @@ description: "An original in the manner of Einstürzende Neubauten: struck metal
 &grit tags="low" s=saw loop=E1 distort=.85 crush=6 lpf=90..2200 * &(map=adsr .003 .18 .15 .08) * &accent lpq=7 env=&strike
 &bassfeder tags="low" s=saw loop=A1 pitch=0..9 * &(map=adsr 0 .09 0 0) distort=.6 lpf=160..1300 * &(map=adsr .002 .3 .1 .3) lpq=9 delaytime=.019 delay=.55 delayfeedback=.84 env=&(map=adsr .002 .6 .2 .5)
 &grinder seed=0 tags="tools" s=white distort=.7 lpf=900..7000 * &edge hpf=500 lpq=3 env=&(map=adsr .05 .4 .8 .3)
-&drillv tags="tools" s=saw loop=E4 distort=1 crush=8 lpf=4000 env=&(map=adsr .02 .1 .9 .1) pitch=&(map=lin loop=23 0 .7 0 -.7 0)
+&drillv tags="tools" s=saw loop=E4 distort=1 crush=8 lpf=4000 env=&(map=adsr .02 .1 .9 .1) pitch=&(ramp loop=23 0 .7 0 -.7 0)
 &voice tags="scream" s=saw loop=A3 distort=1.2 crush=7 lpf=500..2600 * &vowel lpq=11 hpf=300 env=&(map=adsr .08 .3 .9 .6)
 &breath seed=1 tags="scream" s=white distort=.9 lpf=600..3000 * &vowel lpq=8 hpf=900 env=&(map=adsr .05 .3 .8 .5)
 &crash seed=2 s=white distort=.5 lpf=9000 room=.6 env=&(map=adsr 0 3 0 4)

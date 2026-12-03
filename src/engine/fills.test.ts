@@ -37,7 +37,7 @@ describe('a built-in plugin-fragment answers the contract (decision 085 §3, #69
       '&cycle [&cycle_notes * &cycle_level]',
       '&cycle_notes over=&cycle_key pan=&cycle_space step=1 fill(five_to_twelve, notes, &day) [1, 3]@2 [5, 7, 9, 11, 13, 15]@2 [2, 4, 6] [6, 8, 10, 12, 14, 16, 18]@2 [3, 5, 7, 9]@2 0@2 [4, 6, 8, 10, 12]',
       '&cycle_level map=amp step=1 fill(five_to_twelve, level, &day) 0.4@2 0.84@2 0.51 0.18@2 0.62@2 0.29@2 0.73',
-      '&cycle_space map=lin step=1 fill(five_to_twelve, space, &day) 1/2@2 0@2 2/3 1/6@2 5/6@2 1/3@2 1',
+      '&cycle_space ramp step=1 fill(five_to_twelve, space, &day) 1/2@2 0@2 2/3 1/6@2 5/6@2 1/3@2 1',
       '&cycle_mode fill(five_to_twelve, mode, &day) ionian',
       '&cycle_tonic fill(five_to_twelve, tonic, &day) C',
       // (its key the diatonic fragment's, `&key from diatonic(mode=&mode) &tonic`, expanded after the copy's own lines)

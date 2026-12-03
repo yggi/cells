@@ -9,7 +9,7 @@ source: seed
 &cycle [&notes * &level]
 &notes over=&key pan=&space step=1 fill()
 &level map=amp step=1 fill()
-&space map=lin step=1 fill()
+&space ramp step=1 fill()
 &key from diatonic(mode=&mode) &tonic
 &mode fill()
 &tonic fill()

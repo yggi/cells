@@ -9,7 +9,7 @@ export interface Jack {
     readonly band: 'cv' | 'audio';
     /** The cells patched into it now, by name (no `&`), in the order written. */
     readonly patched: readonly string[];
-    /** Its value with no cable, as written (`70..4800`, `800`, a module's default `map=lin .5`), or null where none is written. */
+    /** Its value with no cable, as written (`70..4800`, `800`, a module's default `ramp .5`), or null where none is written. */
     readonly knob: string | null;
 }
 /** A patch the text can't take: why, in words. */

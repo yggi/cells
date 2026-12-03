@@ -42,7 +42,7 @@ function readAt(result: CompileResult, statics: Shifts, name: string, t: number,
 
 /**
  * A cell's value at real second t (for an oscilloscope): the entry of its braid it's at, its clock
- * says — null in a rest; a map=lin cell glides from one entry to the next.
+ * says — null in a rest; a ramp cell glides from one entry to the next.
  */
 export function valueAt(result: CompileResult, statics: Shifts, name: string, t: number, clk?: Clocking): number | null {
   const r = readAt(result, statics, name, t, clk);

@@ -199,6 +199,9 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
     for (const d of decls.values())
         if (d.oneshot && cells.get(d.name) && !cells.get(d.name).voice)
             warn(`oneshot=1 is a voice's: &${d.name} is no voice, so it does nothing (put it on the voice that plays its notes)`, d.span);
+    for (const d of decls.values())
+        if (d.wrap && d.map?.kind !== 'lin')
+            warn(`wrap is a ramp's: &${d.name} has no ramp, so it does nothing (write ramp wrap)`, d.span);
     for (const d of decls.values()) {
         for (const [key, r] of [
             ['env', d.env],
@@ -210,9 +213,9 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
             if (!t)
                 unknownCell(r.name, r.span);
             else if (key === 'env' && t.map?.kind !== 'adsr' && t.map?.kind !== 'amp' && t.map?.kind !== 'lin' && t.map?.kind !== 'db')
-                error(`env= takes a volume: a cell with map=adsr (an envelope), map=amp, map=db or map=lin`, r.span);
+                error(`env= takes a volume: a cell with map=adsr (an envelope), map=amp, map=db or ramp`, r.span);
             else if (key === 'pitch' && (t.map?.kind === 'adsr' || t.map?.kind === 'amp' || t.map?.kind === 'db'))
-                error(`pitch= takes a pitch (a vibrato, map=lin to glide), not a volume`, r.span);
+                error(`pitch= takes a pitch (a vibrato, ramp to glide), not a volume`, r.span);
         }
     }
     for (const d of decls.values()) {

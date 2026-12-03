@@ -20,8 +20,8 @@ An original acid line: a saw through a resonant low-pass whose envelope opens on
 &line over=&minor step=16n &riff &turn &riff &riff^$-2      # the last bar a whole tone down
 &accent map=amp step=16n 1 .4 .8 .4 0 .4 1 .4 .6 0 .4 1 .4 .5 .4 .4
 &fenv map=adsr .003 .18 .1 .06 label="filter envelope"
-&knob map=lin loop=&bar/16 .2 1 .35 .2 label="cutoff knob"
-&res map=lin loop=&bar/32 6 19 6 label="resonance knob"
+&knob ramp loop=&bar/16 .2 1 .35 .2 label="cutoff knob"
+&res ramp loop=&bar/32 6 19 6 label="resonance knob"
 
 &b1 [&bd,&hh:0:.3] &hh:0:.2 [&hh:0:.5,&oh:0:.5] &hh:0:.2                    # a beat: the kick, the closed hat's accents, the open hat on the and
 &b2 [&bd,&cp,&hh:0:.3] &hh:0:.2 [&hh:0:.5,&oh:0:.5] &hh:0:.2                # … with the clap

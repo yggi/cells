@@ -203,6 +203,7 @@ describe("a gate is a performer (decision 058), its role a role cell's (decision
   it('a read head reads its tape itself: a move there is ignored, and warns', () => {
     const r = compileSource(BASE + '&tape write=&tune length=1\n&h play=&tape^$-12');
     expect(r.diagnostics.filter((d) => d.severity !== 'info').map((d) => d.message)).toEqual([
+      expect.stringMatching(/^play= on a read head is read= now/),
       expect.stringMatching(/^&tape\^\$-12 after play=: .*a read head reads the tape itself, so the move is ignored/),
     ]);
   });
@@ -249,7 +250,7 @@ describe('a gate plays a stack of lines', () => {
     );
     expect(ids(lines.replace('[&lo, &hi]', '[&accent * &lo, .5 * &hi]') + '&pad play=&both &lead\n&out map=sample &pad')).toEqual(['lead:lo', 'lead:hi']);
     expect(errors(lines.replace('[&lo, &hi]', '[&lo * &bell, &hi]') + '&pad play=&both &lead\n&out map=sample &pad')).toEqual([
-      '&both is a stack of lines, each times its levels: &bell is a sound, not a level (a cell with map=amp, map=db or map=lin, or a number)',
+      '&both is a stack of lines, each times its levels: &bell is a sound, not a level (a cell with map=amp, map=db or ramp, or a number)',
     ]);
   });
 });

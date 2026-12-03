@@ -246,7 +246,15 @@ export type Braid =
    * octave-spaced runs (Voss and McCartney), brown(n, step) a reflected walk of uniform steps of ±step (a share of its range),
    * bridged so its lap's end meets its start; −1 … 1, or laid within a range after the arguments, as a wave is.
    */
-  | { readonly kind: 'noise'; readonly color: NoiseColor; readonly n: number; readonly step?: number; readonly range?: readonly [number, number]; readonly span: Span };
+  | {
+      readonly kind: 'noise';
+      readonly color: NoiseColor;
+      readonly n: number;
+      readonly step?: number;
+      readonly range?: readonly [number, number];
+      readonly from?: number;
+      readonly span: Span;
+    };
 
 /** `even(k, n, phase)`'s arguments, each a number or a cell that is one number, filled as the piece is built (decision 093). */
 export interface EvenArgs {
@@ -466,6 +474,8 @@ export interface CellDecl {
   readonly readsSlot?: { readonly cell: string; readonly slot: number; readonly named?: string };
   /** `off`: switched off — silences it and everything that reads through it or plays it. */
   readonly off: boolean;
+  /** `wrap`: a ramp's last step ramps to the next lap's first (#931). */
+  readonly wrap?: boolean;
   /** `oneshot`: a voice plays each note as long as its envelope's attack and decay, whatever its step (a drum hit). */
   readonly oneshot?: boolean;
   /** `note=36`: a kit member's MIDI note on its kit's channel (decision 075, #560 rung 1): its name gives none. */
@@ -502,6 +512,8 @@ export interface CellDecl {
   readonly gate?: GateSpec;
   /** play=&x^$n or play=&x^n on a cell with a braid: the move a gate plays its notes by (decision 058; declare.ts). */
   readonly playMove?: Move;
+  /** read=&tape (#782): a read head spelled the new way; its tape is in `params.play`, as the old spelling's is. */
+  readonly readHead?: true;
   /** laps=n: it plays n laps, then nothing it drives sounds (a piece that ends). */
   readonly laps?: number | null;
   /** size=: how large it's drawn (and how much room the layout gives it), against the others (1). */

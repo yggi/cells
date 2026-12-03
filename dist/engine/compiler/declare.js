@@ -502,6 +502,8 @@ function gates(decls, implicit, error) {
         const notes = typeof p.play === 'string' && tokens.length ? p.play : null;
         if (notes === null)
             continue;
+        if (p.gain !== undefined)
+            error(`gain= on a gate: a gate's level is level= (&${d.name} play=&${notes} level=${p.gain} …); gain= is a voice's own`, d.paramSpans.gain ?? d.span);
         const port = 'play';
         const notesSpan = d.paramSpans[port] ?? d.span;
         const move = d.playMove;
@@ -672,7 +674,7 @@ function stackOf(decls, d, error) {
         by: m.by.filter((f) => {
             if (f.k !== 'ref' || !sound(f.ref.name))
                 return true;
-            error(`&${d.name} is a stack of lines, each times its levels: &${f.ref.name} is a sound, not a level (a cell with map=amp, map=db or map=lin, or a number)`, f.ref.span);
+            error(`&${d.name} is a stack of lines, each times its levels: &${f.ref.name} is a sound, not a level (a cell with map=amp, map=db or ramp, or a number)`, f.ref.span);
             return false;
         }),
     }));

@@ -606,6 +606,8 @@ function gates(decls: Map<string, CellDecl>, implicit: Set<string>, error: Ctx['
     // play= on a cell with a braid is a gate (a read head has none)
     const notes = typeof p.play === 'string' && tokens.length ? p.play : null;
     if (notes === null) continue;
+    // (gain= is a voice's alone: a gate's level is level=, #782)
+    if (p.gain !== undefined) error(`gain= on a gate: a gate's level is level= (&${d.name} play=&${notes} level=${p.gain} …); gain= is a voice's own`, d.paramSpans.gain ?? d.span);
     const port = 'play';
     const notesSpan = d.paramSpans[port] ?? d.span;
     const move = d.playMove;
@@ -765,7 +767,7 @@ function stackOf(decls: ReadonlyMap<string, CellDecl>, d: CellDecl | undefined, 
   if (!d || d.map || d.gate || Object.keys(d.params).some((k) => !PLAYED_AS.has(k)) || d.braid.kind !== 'list' || d.braid.tokens.length !== 1) return null;
   const a = d.braid.tokens[0].atom;
   if (a.kind !== 'mix' || a.gate || !a.exprs.length) return null;
-  // (a level is a number or a cell that is one by its own line, map=amp, map=db or map=lin: decision 006, I4)
+  // (a level is a number or a cell that is one by its own line, map=amp, map=db or ramp: decision 006, I4)
   const level = (f: Expr) => f.k === 'num' || (f.k === 'ref' && ['amp', 'db', 'lin'].includes(decls.get(f.ref.name)?.map?.kind ?? ''));
   const member = (e: Expr): { line: Ref; by: Expr[] } | null => {
     if (e.k === 'ref') return 'level' in e && e.level !== undefined ? null : { line: e.ref, by: [] };
@@ -793,7 +795,7 @@ function stackOf(decls: ReadonlyMap<string, CellDecl>, d: CellDecl | undefined, 
     line: m.line,
     by: m.by.filter((f) => {
       if (f.k !== 'ref' || !sound(f.ref.name)) return true;
-      error(`&${d.name} is a stack of lines, each times its levels: &${f.ref.name} is a sound, not a level (a cell with map=amp, map=db or map=lin, or a number)`, f.ref.span);
+      error(`&${d.name} is a stack of lines, each times its levels: &${f.ref.name} is a sound, not a level (a cell with map=amp, map=db or ramp, or a number)`, f.ref.span);
       return false;
     }),
   }));

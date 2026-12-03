@@ -12,7 +12,7 @@ A voice is a cell looped at audio rate: `loop=440` plays its braid 440 times a s
 
 With no braid a voice holds 0…11 of the 12 grid: a 12-step saw.
 
-**A voice alone plays its own pitch, held** ([decision 028](https://github.com/yggi/cells/blob/main/docs/decisions/028-the-smallest-piece.md)): in a product with nothing that starts notes (no pitch term, no volume with `step=` timing), the missing pitch is the pitch identity, as a missing volume is 1. So `&a loop=A4` alone, or `[&a * .5]`, is an oscillator: one note at the voice's own frequency from where play starts until it stops or the piece ends (`laps=` elsewhere), its own `env=` attacking once and holding at its sustain, its own `pitch=` bending it (a vibrato), and the levels in its product moving its volume (`[&a * &swell]` with `&swell map=lin loop=.25 0 1`). It doesn't end the piece or give it a length of its own. A kit, a resonator and a tape's read head alone keep their own meaning. Or name a built-in waveform with dough's **`s=`** (sine tri saw square pulse white pink brown). Levels and stereo are the mix's job; envelopes are cells, `map=adsr`. A voice with no envelope in its product plays quick and full. cells renders it (`pieceAudio`, `npm run render`: [decision 062](https://github.com/yggi/cells/blob/main/docs/decisions/062-cells-renders-audio.md)), as each frontend does with its own voices.
+**A voice alone plays its own pitch, held** ([decision 028](https://github.com/yggi/cells/blob/main/docs/decisions/028-the-smallest-piece.md)): in a product with nothing that starts notes (no pitch term, no volume with `step=` timing), the missing pitch is the pitch identity, as a missing volume is 1. So `&a loop=A4` alone, or `[&a * .5]`, is an oscillator: one note at the voice's own frequency from where play starts until it stops or the piece ends (`laps=` elsewhere), its own `env=` attacking once and holding at its sustain, its own `pitch=` bending it (a vibrato), and the levels in its product moving its volume (`[&a * &swell]` with `&swell ramp loop=.25 0 1`). It doesn't end the piece or give it a length of its own. A kit, a resonator and a tape's read head alone keep their own meaning. Or name a built-in waveform with dough's **`s=`** (sine tri saw square pulse white pink brown). Levels and stereo are the mix's job; envelopes are cells, `map=adsr`. A voice with no envelope in its product plays quick and full. cells renders it (`pieceAudio`, `npm run render`: [decision 062](https://github.com/yggi/cells/blob/main/docs/decisions/062-cells-renders-audio.md)), as each frontend does with its own voices.
 
 Sound parameters use dough's names; any of them makes a cell a voice. Strudel's and dough's other names for them read as ours where they mean the same in the same units (`sound=`, `cutoff=`, `verb=`, `dt=` …, listed in [reference.md](reference.md#parameters); [decision 027](https://github.com/yggi/cells/blob/main/docs/decisions/027-on-top-of-strudel.md)): the text keeps what you wrote, an alias beside ours is the parameter given twice, and Shorten offers ours where it is shorter. Not read, as their meaning or scale differs here: `size=` (a reverb's size; ours is how large a cell is drawn), `dist=` (another scale than our `distort=`), `fmi=` `fmh=` (FM is a cell here: [physics.md](physics.md)), `vel=` `att=` and the envelopes (an envelope is a cell; a tie is `glide=`). Strudel's `clip=` is its `legato=`: it reads as ours, with a warning, since cells keeps one spelling, and Normalise rewrites it ([#28](https://github.com/yggi/cells/issues/28)).
 
@@ -32,7 +32,7 @@ FM (`fm=` `ratio=` `index=`) and resonators (`body=` `ring=` `hard=`) are on [ph
 
 ```cells
 &square loop=220 0 1
-&tri loop=220 map=lin 0 1
+&tri loop=220 ramp 0 1
 &sine loop=220 sin(12)
 &saw loop=C3
 &lead s=saw loop=261.63 lpf=2200
@@ -85,7 +85,7 @@ A braid of voices with no `step=` (`&kit &bd &sd &hh`) is a table of voices: a p
 
 ## Parameters as cells
 
-A sound parameter can be a range times cells, so it moves with the music: `lpf=110..3800 * &fenv * &accent * &knob` sweeps the filter from 110 to 3800 Hz by an envelope per note (`map=adsr`), accents (`map=amp`) and a slow knob (`map=lin`); `lpq=&res` takes a cell too. Parameters that are times take a clock as well as seconds: `delaytime=&bar*4/3` is a dotted eighth at whatever the tempo is. Each factor is a value that moves (a CV), not a sound: a voice in it (`&lfo s=sine loop=.5`) moves nothing and says so; write its braid, `&lfo loop=.5 sin(12)`. A factor turning 20 laps a second or faster (`CV_LAPS`, the sorts' edge between a pitch and a wave) is a warning, and one faster than 20 is read turning at 20: a sound moved at an audio rate is FM's (`fm=`).
+A sound parameter can be a range times cells, so it moves with the music: `lpf=110..3800 * &fenv * &accent * &knob` sweeps the filter from 110 to 3800 Hz by an envelope per note (`map=adsr`), accents (`map=amp`) and a slow knob (`ramp`); `lpq=&res` takes a cell too. Parameters that are times take a clock as well as seconds: `delaytime=&bar*4/3` is a dotted eighth at whatever the tempo is. Each factor is a value that moves (a CV), not a sound: a voice in it (`&lfo s=sine loop=.5`) moves nothing and says so; write its braid, `&lfo loop=.5 sin(12)`. A factor turning 20 laps a second or faster (`CV_LAPS`, the sorts' edge between a pitch and a wave) is a warning, and one faster than 20 is read turning at 20: a sound moved at an audio rate is FM's (`fm=`).
 
 **A range's ends may be sliders, and centre ± reach is its sugar** ([decision 079](https://github.com/yggi/cells/blob/main/docs/decisions/079-a-sum-of-cells-and-a-window.md)): `lpf=free(400, 200..800)..free(2400, 1200..4800) * &lfo` is a window a hand sets, the cell moving the filter inside it; `lpf=free(1200, 800..2000) ± free(400, 0..800) * &lfo` is the same window by its centre and its reach, `(c − r)..(c + r)`, held at 0 below (`+-` reads as `±`). Written in numbers, `1200 ± 400`, `toCore` writes the range, `800..1600`; with a slider in it, it stays as written.
 
@@ -95,7 +95,7 @@ A sound parameter can be a range times cells, so it moves with the music: `lpf=1
 
 ```cells
 &t step=4 0 2 4 7
-&space map=lin step=4 0 .33 .67 1
+&space ramp step=4 0 .33 .67 1
 &v s=tri loop=C4 pan=&space
 &out map=sample [&t * &v * .4]
 ```
@@ -104,20 +104,20 @@ A sound parameter can be a range times cells, so it moves with the music: `lpf=1
 
 ```cells
 &t step=4 pan=&space 0 2 4 7
-&space map=lin step=4 1 .67 .33 0
+&space ramp step=4 1 .67 .33 0
 &v s=tri loop=C4 pan=.5
 &out map=sample [&t * &v * .4]
 ```
 
-**A wave is laid in the range it is read as** ([decision 067](https://github.com/yggi/cells/blob/main/docs/decisions/067-a-module-after-its-voices.md) §5, amended by #884): `sin(12)`, `saw(8)` run from −1 to 1, and a factor or a volume reads a value as written, held at 0 or above, so a wave below 0 is cut off there. Lay it within a range where it is a share, `sin(12, 0..1)` (Strudel's `sine.range(0, 1)`), so `lpf=200..3000 * &lfo` with `&lfo map=lin loop=.25 sin(12, 0..1)` sweeps the whole range. Read as a pitch, a wave is semitones either way.
+**A wave is laid in the range it is read as** ([decision 067](https://github.com/yggi/cells/blob/main/docs/decisions/067-a-module-after-its-voices.md) §5, amended by #884): `sin(12)`, `saw(8)` run from −1 to 1, and a factor or a volume reads a value as written, held at 0 or above, so a wave below 0 is cut off there. Lay it within a range where it is a share, `sin(12, 0..1)` (Strudel's `sine.range(0, 1)`), so `lpf=200..3000 * &lfo` with `&lfo ramp loop=.25 sin(12, 0..1)` sweeps the whole range. Read as a pitch, a wave is semitones either way.
 
 ```cells
 &bar meter("4/4") step=&tempo
 &tempo step=120bpm
 &accent map=amp step=16n 1 .4 .8 .4
 &fenv map=adsr .003 .18 .1 .06
-&knob map=lin loop=&bar/16 .2 1 .35 .2
-&res map=lin loop=&bar/32 6 19 6
+&knob ramp loop=&bar/16 .2 1 .35 .2
+&res ramp loop=&bar/32 6 19 6
 &tb303 note=54 s=saw loop=A2 lpf=110..3800 * &fenv * &accent * &knob lpq=&res delaytime=&bar*4/3 delay=.22 delayfeedback=.35
 ```
 
@@ -126,7 +126,7 @@ A sound parameter can be a range times cells, so it moves with the music: `lpf=1
 Envelopes are cells. A cell with **`map=adsr`** holds attack, decay, sustain and release (seconds; sustain a level). A voice carries it with **`env=`** — a volume acting on every note it plays — and its vibrato with **`pitch=`**, added to every note:
 
 ```cells
-&lead s=saw loop=C4 env=&(map=adsr .01 .3 .4 .4) pitch=&(map=lin loop=5 0 .15 0 -.15 0)
+&lead s=saw loop=C4 env=&(map=adsr .01 .3 .4 .4) pitch=&(ramp loop=5 0 .15 0 -.15 0)
 ```
 
 Written in place they hang as petals of the voice; named, one envelope serves several voices (`&pluck map=adsr .005 .3 0 .2`, then `env=&pluck`). They're exactly what the same cells would be in the mix (`&tune * &env * &lead`, `(&tune + &vibrato) * &lead`) — written once, on the instrument. As a factor it shapes each note it multiplies, from the note's start through its release.
@@ -164,9 +164,19 @@ Written in place they hang as petals of the voice; named, one envelope serves se
 
 `map=db` takes decibels: 0 full, −6 about half. A cell with **`map=amp`** in a product is a volume, not a pitch: its values multiply the level while notes sound (1 full, 0 silent; a rest is silence). A note whose level stays below silence, −100 dB, from start to end is no note at all, whatever wrote the level: a level of 0, or a sum that comes to a hair above it (`[.9 + &bar * -.3]` on a 7/8's eighths); nothing is sent, on a MIDI card either ([#943](https://github.com/yggi/cells/issues/943), decision 070's silence). A note whose level rises from 0 sounds. `&accent map=amp step=&bar*2 1 .3 .6 .3` accents eighths; `&env map=amp loop=&theme 1 .7 .5 .3 0` is an envelope — one shape per note. With no moving pitch, a volume with `step=` starts the notes itself (a gate): `&mix [&hats * &hh]` plays a hi-hat on its steps, at their levels. (Planned: `gate(&rhythm) * …` to articulate explicitly; see [../roadmap.md](https://github.com/yggi/cell-studio/blob/main/docs/roadmap.md).)
 
-## map=lin everywhere
+## ramp everywhere
 
-Values ramp to the next instead of holding: a voice's waveform (round its cycle), a volume (a fade, a swell — the last value holds until the braid starts again), a pitch (a gliding vibrato). In a product a `map=lin` cell is a volume; inside a pitch sum, `(&theme + &vibrato)`, it's a pitch.
+**`ramp`** (written `map=lin` before [#782](https://github.com/yggi/cells/issues/782); that spelling still reads for a release, with a warning, and Migrate rewrites it): values ramp to the next instead of holding: a voice's waveform (round its cycle), a volume (a fade, a swell — the last value holds until the braid starts again), a pitch (a gliding vibrato). In a product a `ramp` cell is a volume; inside a pitch sum, `(&theme + &vibrato)`, it's a pitch.
+
+**`wrap`** ramps the last step too ([#931](https://github.com/yggi/cells/issues/931)): to the next lap's first value, as that lap draws it, so a braid that comes round glides round instead of jumping. A triangle is two steps, `&tri ramp wrap step=4n 0 1`; a slow wander picked afresh each lap, `&drift ramp wrap step=1m/8 [0|.25|.5|.75|1]`, moves at most a step's span over its eight bars, never at once. Without `ramp` it does nothing, and says so.
+
+```cells
+&bar meter("4/4") step=120bpm
+&drift ramp wrap step=1m/8 [0|.25|.5|.75|1]
+&pad s=saw loop=C3
+&t step=1m 0
+&out [&t * &pad * &drift]
+```
 
 ## Articulation
 

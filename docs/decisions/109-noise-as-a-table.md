@@ -13,7 +13,7 @@ The owner (2026-11-24, on #929): "walk() will be a worthwhile addition to the la
 1. **Three generators, one family:** `white(n)`, `pink(n)` and `brown(n, step)` write n values of a noise, the control-rate twins of `s=white|pink|brown`.
    - white: each value its own uniform draw.
    - pink: the mean of ⌈log2 n⌉ rows, row j a draw held for 2^j values (Voss and McCartney), so each octave of rates carries alike; its values gather near the middle as the rows average.
-   - brown: a walk from the middle of its range, each step uniform in ±step, folded back at its ends.
+   - brown: a walk from the middle of its range, each step uniform in ±step, folded back at its ends; or from a start written after the range, `brown(n, step, lo..hi, start)`, in the range's units *(amended on #929, the owner 2026-12-02: "let brown take a starting value"; a station then starts at its preset and folds at the axis's ends, as Jambot's walk does)*.
 2. **Generator sugar, not a primitive** (068 §1): the braid is its n values, as `sin(n)`'s is, so S1 holds by construction and the core keeps it as written; the structure measure counts it as one leaf. Chance stays a source; what plays is a table.
 3. **The seed is the cell's `seed=`** (098), 0 where it writes none. The draws are the seed's and the colour's (`white|3`), so a white and a brown on one seed don't draw alike; two cells that write the same noise and the same seed are the same table, as two `sin(12)` are.
 4. **The walk is bridged:** the line from its start to where its n-th step would land is taken out before the fold, so the lap's end meets its start and a looping walk doesn't jump. Its last value is within a step and the lap's drift over n of its first (at most two steps; over 200 seeds at n = 586, 1.03 at worst).

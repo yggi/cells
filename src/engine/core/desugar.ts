@@ -899,7 +899,7 @@ function topLevel(text: string, sep: string): string[] {
 
 /**
  * An entry of a mix with a voice's `pitch=&x` written in: added to the entry's first pitch, `&t * &lead` as
- * `(&t + &vib) * &lead` (a ramp, `map=lin`, is a volume as a factor of its own and a pitch only in a sum); with no pitch
+ * `(&t + &vib) * &lead` (a ramp, `ramp`, is a volume as a factor of its own and a pitch only in a sum); with no pitch
  * of its own, a sum of it alone, `(&vib + 0) * &lead`.
  */
 function withPitch(entry: string, x: string, voice: string, pitchLike: (name: string) => boolean): string {
@@ -1164,7 +1164,7 @@ export const LEFT: readonly { key: string; rows: string; test: RegExp | ((text: 
   {
     key: 'gates',
     rows: '111–113 `play=` `level=` `[&a, &b]`',
-    // (a tape's read head, `play=&tape at=`, is the ramp's: core, 068 §2)
+    // (a tape's read head, `read=&tape at=`, is the ramp's: core, 068 §2)
     test: (text) => text.split('\n').some((l) => /\b(?:play|level)=/.test(l) && !/\bat=/.test(l)),
     why: 'a gate is a set of products, each receiver times its notes and levels, written into the card’s mix (over a kit, its notes read through it); left where the interface keeps it, it is read but in a mix, or it moves a kit’s notes',
   },

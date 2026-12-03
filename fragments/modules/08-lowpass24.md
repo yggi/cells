@@ -7,8 +7,8 @@ source: seed
 &lowpass24 from (&cutoff, &res, &eg) &in
 &lowpass24 lpf=70..4800 * &eg * &cutoff lpq=4..16 * &res [&stage]
 &stage lpf=70..4800 * &eg * &cutoff lpq=4..16 * &res [&in]
-&cutoff map=lin .5
-&res map=lin .3
+&cutoff ramp .5
+&res ramp .3
 &eg map=adsr 0 0 1 0
 ```
 

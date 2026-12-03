@@ -121,8 +121,7 @@ describe('the renderer', () => {
   });
 
   it('a voice in two entries with a moving level is split without drift: each share reads its level, bends and shape on its own', () => {
-    const lv =
-      '&bar meter("4/4") step=120bpm\n&lv map=amp step=16n 1 .2 1 .2\n&v s=saw loop=A3 lpf=900 pitch=0..2 * &(map=lin loop=3 0 1 0)\n&n step=4 0 2 4 5\n&a [&n * &v * &lv]\n';
+    const lv = '&bar meter("4/4") step=120bpm\n&lv map=amp step=16n 1 .2 1 .2\n&v s=saw loop=A3 lpf=900 pitch=0..2 * &(ramp loop=3 0 1 0)\n&n step=4 0 2 4 5\n&a [&n * &v * &lv]\n';
     for (const card of ['&out map=sample [&a, &a * .5]', '&out map=sample [&a, &a * .5] [&a * .3]']) {
       const entries = audio(lv + card, { seconds: 2, tracks: 'entries' });
       const plain = audio(lv + card, { seconds: 2 });
@@ -260,9 +259,7 @@ describe('the echo (decision 062 R2, #452)', () => {
   });
 
   it('a moving delay= moves the send, note by note', () => {
-    const r = compiled(
-      '&v s=sine loop=440hz delay=0..1 * &d delaytime=.25 env=&(map=adsr 0 .01 0 .005)\n&d map=lin step=1 0 1\n&n step=1 0 0\n&out map=sample postgain=1 [&n * &v]',
-    );
+    const r = compiled('&v s=sine loop=440hz delay=0..1 * &d delaytime=.25 env=&(map=adsr 0 .01 0 .005)\n&d ramp step=1 0 1\n&n step=1 0 0\n&out map=sample postgain=1 [&n * &v]');
     const rr = createRenderer(r, codeShifts(r));
     rr.add(eventsBetween(plan(r, codeShifts(r)), 0, 3, true, { until: 2 }));
     const m = rr.render(3 * RATE).mix[0];
@@ -509,7 +506,7 @@ describe('the band-pass, and a 24 dB low-pass as two stages (decision 074)', () 
 
   it('a narrower band at a higher bpq=; it moves as a cutoff does; on an instrument, its voices hear it', () => {
     expect(through(1500, 'bpf=1000 bpq=8')).toBeLessThan(through(1500, 'bpf=1000 bpq=1') - 6);
-    expect(through(1000, 'bpf=200..5000 * &d', '&d map=lin .5\n')).toBeLessThan(-1);
+    expect(through(1000, 'bpf=200..5000 * &d', '&d ramp .5\n')).toBeLessThan(-1);
     // (an instrument's band-pass is a stage after its voice, as its low-pass is: decision 067)
     const mix = (text: string) => {
       const r = compiled(text);

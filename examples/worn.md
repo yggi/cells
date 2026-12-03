@@ -19,8 +19,8 @@ description: A flute recorded onto a worn tape loop and played back by two heads
 &flute s=tri loop=C4 env=&(map=adsr .02 .4 .3 .4)
 &dry [&tune * &flute * .3]
 &tape step=&reel write=&dry length=4 erase=.35 tone=2600 drive=.4 hiss=.005 print=.03 printgap=.6 dropout=.2
-&near play=&tape at=1
-&far play=&tape at=2.5 wander=.08 wanderhz=.15
+&near read=&tape at=1
+&far read=&tape at=2.5 wander=.08 wanderhz=.15
 
 &out map=sample postgain=10 [&dry, &near * .5] [&dry, &far * .5]
 ```

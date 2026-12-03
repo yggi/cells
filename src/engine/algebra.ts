@@ -3,7 +3,7 @@
  * each cell is, and distributed into one binding per voice.
  *
  * Sorts: a pitch (semitones), a volume (map=amp, db, adsr), a signal (sound). A plain value — a
- * number, a map=lin cell — has no sort of its own and takes its operator's: semitones in a sum
+ * number, a ramp cell — has no sort of its own and takes its operator's: semitones in a sum
  * (0 changes nothing), a volume in a product (1 changes nothing). `+` adds pitches and mixes
  * signals; `*` multiplies volumes, composes pitches (transposing twice adds) and applies both to a
  * signal. Both are commutative and associative; a pitch or volume acting on a mix acts on each of
@@ -12,7 +12,7 @@
 import type { Binding, Expr, Ref, Span, Term } from './ast';
 
 /**
- * What a cell is, as far as a mix cares. `plain`: a map=lin cell (its operator decides). `wave`: a braid
+ * What a cell is, as far as a mix cares. `plain`: a ramp cell (its operator decides). `wave`: a braid
  * turning at an audio rate with no sound parameter — a sound where it is the only one (a waveform voice),
  * a pitch in a pitch sum or beside another sound (a fast vibrato: FM).
  */
@@ -44,7 +44,7 @@ interface Act {
   readonly k: 'act';
   /** Pitch terms and volume terms, in the order written (a volume's inSum is false). */
   readonly terms: readonly Term[];
-  /** map=lin cells not yet sorted: a sum makes them pitches, a product volumes. */
+  /** ramp cells not yet sorted: a sum makes them pitches, a product volumes. */
   readonly plain: readonly Ref[];
   /** Semitones (numbers that met a pitch in a sum). */
   readonly offset: number;
@@ -115,7 +115,7 @@ function times(a: Typed, b: Typed, at: Span): Typed {
       })),
     };
   }
-  // pitches and volumes: in a product, a map=lin cell is a volume
+  // pitches and volumes: in a product, a ramp cell is a volume
   const x = a.k === 'num' ? { ...ACT, gain: a.value } : a;
   const y = b.k === 'num' ? { ...ACT, gain: b.value } : b;
   return {

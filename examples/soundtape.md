@@ -22,9 +22,9 @@ description: "Sound, on a tape loop: a plucked tune and a soft pad go to the spe
 &soft s=saw loop=D3 lpf=700 env=&(map=adsr 1.5 1 .8 3)
 &dry [&tune * &pluck * .25, &pad * &soft * .05]
 &tape step=&reel write=&dry length=4 erase=.35 tone=3200 drive=.35 hiss=.006 label="the tape: 4 s"
-&left play=&tape at=.75 label="head 1"
-&right play=&tape at=1.5 label="head 2"
-&far play=&tape at=2.75 label="head 3"
+&left read=&tape at=.75 label="head 1"
+&right read=&tape at=1.5 label="head 2"
+&far read=&tape at=2.75 label="head 3"
 
 &out postgain=12.6 map=sample [&dry, &left * .5, &far * .35] [&dry, &right * .5, &far * .35]
 ```

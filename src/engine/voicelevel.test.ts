@@ -214,7 +214,7 @@ describe('a level line that loops (#341)', () => {
 });
 
 describe('a ramped line that loops (#459)', () => {
-  // (a shape a note, map=lin loop=&tune: each note starts at the shape's first value; a lap's start, read from seconds,
+  // (a shape a note, ramp loop=&tune: each note starts at the shape's first value; a lap's start, read from seconds,
   // landed a float's width early on some notes, which read the lap before's last value, 0 or .1, and lost their attack)
   const firstLevels = (key: string, voice: string) => {
     const r = compileSource((EXAMPLES as Record<string, { source: string }>)[key]!.source, undefined, { resolve: resolveSeed });

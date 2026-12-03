@@ -27,7 +27,7 @@ description: "90s happy hardcore and eurodance, an original: three minutes of eu
 &beat tags="drums" step=&beatBar*2 &bd &hh [&bd,&cp] &hh &bd &hh [&bd,&cp] &hh   # the kick, the clap on two and four, the hats between
 &roll tags="drums" step=&rollBar &sn!8 &sn*2!4 &sn*4!6 &sn*8!13 ~
 &lift tags="rise" step=&riseBar/32 0
-&up tags="rise" map=lin loop=&bar/32 0 .2 .45 1 0
+&up tags="rise" ramp loop=&bar/32 0 .2 .45 1 0
 
 &bd note=36 tags="drums" gain=.8 oneshot=1 s=sine loop=A1 pitch=0..30 * &(map=adsr 0 .05 0 0) distort=.2 env=&thump
 &hh seed=0 note=42 tags="drums" gain=.2 s=white hpf=8000 env=&click

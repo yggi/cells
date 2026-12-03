@@ -16,7 +16,7 @@ It is what an instrument with an envelope always was, `[&(map=adsr …) * &saw]`
 **Its input**, the main parameter `&in`: what it shapes, a voice, a filter, a mix.
 **Its jacks**:
 - `&eg` (default a struck and held shape: 5 ms up, a fall over .2 s to .7, a release of .1 s): the envelope on every note. An inline one is a cell of its own, `amp(eg=&(map=adsr .002 .3 .5 .06))`, its slots changed where it says; or one of the seed's `envelopes`, `amp(eg=&pluck)`.
-- `&level` (default `1`): a level over time, a volume (`map=amp`, `map=lin`, `map=db`): accents, a swell, a tremolo from a fast LFO.
+- `&level` (default `1`): a level over time, a volume (`map=amp`, `ramp`, `map=db`): accents, a swell, a tremolo from a fast LFO.
 
 **Its signature** (decision 065): `&amp from (&eg, &level) &in`.
 

@@ -10,8 +10,10 @@ import type { Plan } from './realize';
 
 export interface Series {
   readonly sign: 1 | -1;
-  /** map=lin: values ramp from step to step instead of holding. */
+  /** ramp: values ramp from step to step instead of holding. */
   readonly lin: boolean;
+  /** `wrap` on a ramp: its last step ramps to the next lap's first, as that lap draws it, where it would hold (#931). */
+  readonly wrap?: boolean;
   /** map=db: values are decibels (0 full, −6 about half). */
   readonly db: boolean;
   /** null: a static term (no clock) — it holds its first value. */
@@ -134,7 +136,7 @@ export function modulation(p: Plan, m: Series, from: number, to: number, pick?: 
 /**
  * The lap step c of a series falls in, a hair (EPS) early: a step computed from seconds lands a float's width either
  * side of a lap's start, and one just before it is that lap's start, not the end of the lap before. Every reader of a
- * lap takes it here: a level (#341), a ramped line (`map=lin`) and the step in force (#459).
+ * lap takes it here: a level (#341), a ramped line (`ramp`) and the step in force (#459).
  */
 function lapOf(c: number, period: number): number {
   return Math.floor((c + EPS) / period);
@@ -184,7 +186,7 @@ export function heldAt(p: Plan, m: Series, at: number): StepEvent | null {
 }
 
 /**
- * A ramped series (map=lin) over [from, to): the value at `from`, a ramp to each
+ * A ramped series (ramp) over [from, to): the value at `from`, a ramp to each
  * step's value as it starts, and to the value at `to`. Values ramp from one
  * step's start to the next; the last holds until the braid starts again (a
  * step). Chords use their first value.
@@ -252,11 +254,15 @@ function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e:
     const a = starts[i];
     const aStep = a.step > local + EPS ? a.step - m.period : a.step;
     const va = value(a, aStep < 0 ? lap - 1 : lap, at(lap * m.period + aStep));
-    // the last value holds: a braid ramps through its values, and starting again is a step
-    if (i === starts.length - 1 || aStep < 0) return va;
-    const b = starts[i + 1];
-    const vb = value(b, lap, at(lap * m.period + b.step));
-    return va + ((vb - va) * (local - aStep)) / Math.max(EPS, b.step - aStep);
+    // the last value holds: a braid ramps through its values, and starting again is a step; or, wrapped (#931), it ramps
+    // to the next lap's first as that lap draws it
+    const last = i === starts.length - 1 || aStep < 0;
+    if (last && !m.wrap) return va;
+    const into = last ? (aStep < 0 ? lap : lap + 1) : lap;
+    const b = last ? starts[0]! : starts[i + 1]!;
+    const bStep = last && aStep >= 0 ? b.step + m.period : b.step;
+    const vb = value(b, into, at(into * m.period + b.step));
+    return va + ((vb - va) * (local - aStep)) / Math.max(EPS, bStep - aStep);
   };
   let c0 = tm.stepAt(Math.max(0, from)) * m.rate;
   let c1 = tm.stepAt(Math.max(0, to)) * m.rate;
@@ -270,7 +276,7 @@ function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e:
     for (let k = firstFrom(startSteps, c0 - base); k < starts.length && starts[k]!.step + base < c1; k++) {
       const e = starts[k]!;
       const c = base + e.step;
-      if (c > c0 + EPS && c < c1 - EPS) out.push({ at: at(c), v: value(e, lap, at(c)), ramp: e !== starts[0] });
+      if (c > c0 + EPS && c < c1 - EPS) out.push({ at: at(c), v: value(e, lap, at(c)), ramp: !!m.wrap || e !== starts[0] });
     }
   }
   out.push({ at: to, v: valueAt(c1 - 1e-6), ramp: true }); // just before the end, not the next pass's start

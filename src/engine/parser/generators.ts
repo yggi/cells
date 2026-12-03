@@ -546,7 +546,7 @@ const parseNoise =
   (color: NoiseColor): Generator =>
   (s, start) => {
     const args = color === 'brown' ? 'n, step' : 'n';
-    const form = `${color}(${args}) or ${color}(${args}, lo..hi)`;
+    const form = color === 'brown' ? 'brown(n, step), brown(n, step, lo..hi) or brown(n, step, lo..hi, start)' : `${color}(${args}) or ${color}(${args}, lo..hi)`;
     s.i++; // (
     s.skipSpace();
     const n = s.int(`the values of ${color}(…)`, NUMBER_PLACES.args, color);
@@ -577,12 +577,25 @@ const parseNoise =
       range = [parseFloat(lo!), parseFloat(hi!)];
       s.skipSpace();
     }
+    // (brown's start, after its range, in the range's units: where the walk begins and its bridged lap ends, #929)
+    let from: number | undefined;
+    if (color === 'brown' && range && s.peek() === ',') {
+      s.i++;
+      s.skipSpace();
+      const free = s.freeNumber(NUMBER_PLACES.noiseFrom, 'from');
+      const f = free === null ? s.match(num) : String(free);
+      if (f === null) s.fail(`${form}: where the walk starts, in its range, as in brown(${n}, ${step}, 0..1, .3)`, start, s.i - start);
+      from = parseFloat(f!);
+      s.skipSpace();
+    }
     s.expect(')', `')' to close ${color}(…)`);
     const span = s.span(start);
     if (!s.atBoundary()) s.fail(`Unexpected '${s.peek()}'`);
     if (n < 2 || n > NOISE_MAX) s.fail(`${form}: n values, 2 to ${NOISE_MAX.toLocaleString('en')}`, start, span.len);
     if (step !== undefined && !(step > 0 && step <= 1)) s.fail(`${form}: a step is a share of the range, more than 0 and at most 1 (brown(${n}, .06))`, start, span.len);
-    return { kind: 'noise', color, n, ...(step !== undefined ? { step } : {}), ...(range ? { range } : {}), span };
+    if (from !== undefined && range && !(from >= Math.min(...range) && from <= Math.max(...range)))
+      s.fail(`${form}: a walk starts inside its range, ${range[0]} to ${range[1]} (brown(${n}, ${step}, ${range[0]}..${range[1]}, ${(range[0] + range[1]) / 2}))`, start, span.len);
+    return { kind: 'noise', color, n, ...(step !== undefined ? { step } : {}), ...(range ? { range } : {}), ...(from !== undefined ? { from } : {}), span };
   };
 
 /**
@@ -593,7 +606,7 @@ const parseNoise =
  *   would land taken out, so the lap's end meets its start), then folded back at 0 and 1.
  * The draws are the seed's and the colour's alone (`white|3`), so a white and a brown on one seed don't draw alike.
  */
-export function noiseValues(color: NoiseColor, n: number, seed: number, step = 0.06, range?: readonly [number, number]): number[] {
+export function noiseValues(color: NoiseColor, n: number, seed: number, step = 0.06, range?: readonly [number, number], from?: number): number[] {
   const draw = seeded(seedOf(`${color}|${seed}`));
   let unit: number[];
   if (color === 'white') unit = Array.from({ length: n }, () => draw());
@@ -606,7 +619,9 @@ export function noiseValues(color: NoiseColor, n: number, seed: number, step = 0
       return held.reduce((a, b) => a + b, 0) / rows;
     });
   } else {
-    const walk = [0.5];
+    // (from its start where one is written, in the range's units, #929; else the middle)
+    const [l, h] = range ?? [-1, 1];
+    const walk = [from === undefined || h === l ? 0.5 : (from - l) / (h - l)];
     for (let i = 1; i <= n; i++) walk.push(walk[i - 1]! + (2 * draw() - 1) * step);
     const drift = walk[n]! - walk[0]!;
     const fold = (x: number) => {
@@ -772,16 +787,16 @@ const WAVE_SYNTAX = syntax(
   'generator',
   'sin(n) · saw(n) · tri(n) · square(n) · sin(n, lo..hi)',
   "One cycle of a waveform in n steps, from −1 to 1, as Strudel's bipolar signals (sine2, saw2, tri2, square2) at each step: a sine from 0, a saw rising from −1, a triangle rising from −1 to 1 at the half and falling back, a square −1 then 1. A waveform, or a slow swell. A range after the steps lays the wave within it, `sin(12, 0..1)` (Strudel's `sine.range(0, 1)`): a share a factor reads, as a wave below 0 is cut off at 0.",
-  ['&sine loop=220 sin(12)', '&ramp loop=220 saw(8)', '&swell map=lin loop=.25 tri(4)', '&pulse loop=110 square(2)', '&lfo map=lin loop=.5 sin(12, 0..1)'],
+  ['&sine loop=220 sin(12)', '&ramp loop=220 saw(8)', '&swell ramp loop=.25 tri(4)', '&pulse loop=110 square(2)', '&lfo ramp loop=.5 sin(12, 0..1)'],
   'braid.md',
 );
 
 /** The noises share one entry of the reference (decision 109): the control-rate twins of `s=white|pink|brown`. */
 const NOISE_SYNTAX = syntax(
   'generator',
-  'white(n) · pink(n) · brown(n, step) · brown(n, step, lo..hi)',
-  "n values of a noise, drawn from the cell's seed= (0 where it writes none), from −1 to 1 or laid within a range after the arguments, as a wave is: white(n) each value its own draw; pink(n) the mean of draws held for runs of 1, 2, 4 … values (Voss and McCartney), so slow and fast move alike; brown(n, step) a walk from the middle by uniform steps of ±step, a share of its range, folded back at its ends and bridged so the lap's end meets its start (decision 109). The control-rate twins of s=white, s=pink, s=brown: a drift, a wander, a radio's walk.",
-  ['&jitter map=lin step=16n seed=1 white(16, 0..1)', '&drift map=lin step=1m seed=2 pink(64, 0..1)', '&station map=lin step=1m seed=3 brown(4096, .06, 0..1)'],
+  'white(n) · pink(n) · brown(n, step) · brown(n, step, lo..hi) · brown(n, step, lo..hi, start)',
+  "n values of a noise, drawn from the cell's seed= (0 where it writes none), from −1 to 1 or laid within a range after the arguments, as a wave is: white(n) each value its own draw; pink(n) the mean of draws held for runs of 1, 2, 4 … values (Voss and McCartney), so slow and fast move alike; brown(n, step) a walk from the middle by uniform steps of ±step, a share of its range, folded back at its ends and bridged so the lap's end meets its start (decision 109); a start after the range, brown(n, step, lo..hi, start), begins it there instead, in the range's units. The control-rate twins of s=white, s=pink, s=brown: a drift, a wander, a radio's walk.",
+  ['&jitter ramp step=16n seed=1 white(16, 0..1)', '&drift ramp step=1m seed=2 pink(64, 0..1)', '&station ramp step=1m seed=3 brown(4096, .06, 0..1)'],
   'braid.md',
 );
 
@@ -910,7 +925,7 @@ export const VALUE_ARGS: Readonly<Record<string, Readonly<Record<number, 'number
   // (a noise's n, and a walk's step: decision 109, #929)
   white: { 0: 'number' },
   pink: { 0: 'number' },
-  brown: { 0: 'number', 1: 'number' },
+  brown: { 0: 'number', 1: 'number', 3: 'number' },
 };
 
 /** A generator's call whose value arguments read cells (decision 101): its text, each cell read where it is written. */

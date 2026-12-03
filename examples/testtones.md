@@ -21,10 +21,10 @@ description: "For the test bench, in the spirit of Hainbach: old sine generators
 &tempo step=60bpm
 &dial map=ratios 1 1.5 2 2.25 3 3.75 4.5 6 8 label="the dial: a harmonic series, on 110 Hz"
 &drones over=&dial step=1m label="the sine generator: long tones" 0 ~ [1,4] ~ 2 [0,5] ~ 3 ~ [2,6] ~ ~
-&drift map=lin loop=.031 0 .08 0 -.11 0
+&drift ramp loop=.031 0 .08 0 -.11 0
 &beeps seed=7036520198142829 over=&dial step=8n label="the test oscillator" 7? ~!3 8?.7 ~!4 6? ~!6
 &swells step=1m/2 label="the noise sweep" 0 ~ ~ 0
-&sweep map=lin loop=.0625 .05 1 .2 .05
+&sweep ramp loop=.0625 .05 1 .2 .05
 
 &gen s=sine loop=110 env=&(map=adsr 2 1 .9 3)
 &osc s=sine loop=110 env=&(map=adsr .005 .18 0 .1)
@@ -33,9 +33,9 @@ description: "For the test bench, in the spirit of Hainbach: old sine generators
 
 &loop step=&reel write=&bench length=7 erase=.22 tone=1900 drive=.55 hiss=.004 print=.03 printgap=.7 dropout=.25 label="the tape: seven seconds, worn"
 &scope scope=split label="the oscilloscope: the bench, the first head, the far one" &bench &first &third
-&first play=&loop at=1.1 label="head 1"
-&second play=&loop at=2.9 wander=.06 wanderhz=.13 label="head 2, wandering"
-&third play=&loop at=5.3 wander=.15 wanderhz=.07 label="head 3, wandering further"
+&first read=&loop at=1.1 label="head 1"
+&second read=&loop at=2.9 wander=.06 wanderhz=.13 label="head 2, wandering"
+&third read=&loop at=5.3 wander=.15 wanderhz=.07 label="head 3, wandering further"
 
 &out postgain=20 map=sample [&bench * .35, &first * .5, &third * .45] [
                                   &bench * .35, &second * .5, &third * .45]

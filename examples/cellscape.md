@@ -22,8 +22,8 @@ description: A cycle of twelve scenes, each a fifth from the last, and home.
 &lydian over=&key scan(2 2 2 1 2 2 1) label="{mode} on {tonic}"
 
 # slow hands on the filters
-&breath tags="drone" map=lin loop=&bar/24 .1 1 .3 .1
-&sweep tags="sequence" map=lin loop=&bar/16 .1 .9 .2
+&breath tags="drone" ramp loop=&bar/24 .1 1 .3 .1
+&sweep tags="sequence" ramp loop=&bar/16 .1 .9 .2
 
 # the layers
 &pad part=pad tags="drone" over=&lydian step=&droneBar/8 label="drone: an open ninth" [0,4,6,9]
@@ -36,13 +36,13 @@ description: A cycle of twelve scenes, each a fifth from the last, and home.
 &pulse tags="pulse" over=&lydian step=&pulsesBar*2 label="pulse" 0 ~ 0 0 ~ 0 0 ~
 &shimmer tags="glass" over=&lydian step=&shineBar/16 label="glass" [11,13]
 
-&padv tags="drone" s=saw loop=C3 lpf=280..2400 * &breath lpq=3 room=.45 env=&(map=adsr 2 1 .8 3) pitch=&(map=lin loop=.13 0 .08 0 -.08 0)
+&padv tags="drone" s=saw loop=C3 lpf=280..2400 * &breath lpq=3 room=.45 env=&(map=adsr 2 1 .8 3) pitch=&(ramp loop=.13 0 .08 0 -.08 0)
 &arpv tags="sequence" pan=.18 s=square loop=C4 lpf=240..3400 * &sweep lpq=7 delaytime=&bar*4/3 delay=.35 delayfeedback=.45 env=&(map=adsr .002 .12 .2 .08)
 &voiceA tags="canon" pan=.18 s=tri loop=C5 lpf=2600 room=.35 env=&(map=adsr .05 .3 .7 .6)
 &voiceB tags="canon" pan=.82 s=saw loop=C5 lpf=1500 room=.4 env=&(map=adsr .08 .3 .7 .8)
-&bell tags="bells" pan=.83 s=sine loop=C5 room=.6 delaytime=&bar*2/3 delay=.4 delayfeedback=.5 env=&(map=adsr .005 1.2 0 2.5) pitch=&(map=lin loop=.07 0 .3 0 -.3 0)
+&bell tags="bells" pan=.83 s=sine loop=C5 room=.6 delaytime=&bar*2/3 delay=.4 delayfeedback=.5 env=&(map=adsr .005 1.2 0 2.5) pitch=&(ramp loop=.07 0 .3 0 -.3 0)
 &bass tags="pulse" s=tri loop=C2 lpf=400..1400 * &breath env=&pluck
-&glass tags="glass" pan=.21 s=sine loop=C5 room=.7 env=&(map=adsr 3 1 .7 4) pitch=&(map=lin loop=.11 0 .25 0 -.25 0)
+&glass tags="glass" pan=.21 s=sine loop=C5 room=.7 env=&(map=adsr 3 1 .7 4) pitch=&(ramp loop=.11 0 .25 0 -.25 0)
 
 # the score: which layers play in each of the twelve scenes (0 drone 1 sequence 2 leader
 # 3 follower 4 bells 5 pulse 6 glass), a barrel turning a scene each 32 bars

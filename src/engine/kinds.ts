@@ -146,8 +146,8 @@ export const KIND_RULES: readonly KindRule[] = [
   },
   {
     kind: 'head',
-    is: 'play= with no braid: a read head of a tape.',
-    example: ['&t step=2 0 2', '&tape write=&t step=1 length=4', '&echo play=&tape at=1'],
+    is: 'read= (play= with no braid, the old spelling): a read head of a tape.',
+    example: ['&t step=2 0 2', '&tape write=&t step=1 length=4', '&echo read=&tape at=1'],
     holds: (c) => has(c, 'play'),
   },
   {
@@ -230,8 +230,8 @@ export const KIND_RULES: readonly KindRule[] = [
   },
   {
     kind: 'ramp',
-    is: 'map=lin: values that ramp to the next, a level in a product and a pitch in a sum.',
-    example: ['&swell map=lin loop=.25 .2 1'],
+    is: 'ramp: values that ramp to the next, a level in a product and a pitch in a sum.',
+    example: ['&swell ramp loop=.25 .2 1'],
     holds: (c) => c.map?.kind === 'lin',
   },
   {

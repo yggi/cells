@@ -22,11 +22,11 @@ description: "Big beat, an original in the manner of the Chemical Brothers: grit
 &accent tags="acid" map=amp step=16n 1 .5 .9 .5 .8 .5 0 .5 1 .5 .8 0 .5 1 .7 .9
 &riff tags="riff" step=&riffBar*2 label="the riff" [0,7] ~ [0,7] [3,10] ~ [5,12] ~ [3,10]
 &siren tags="siren" step=&sirenBar/8 0
-&wail tags="siren" map=lin loop=&bar 0 12 0
+&wail tags="siren" ramp loop=&bar 0 12 0
 &sub seed=4356969851792802 tags="sub" step=&subBar 0 ~ 0 [-2|0]
 &roll tags="build" step=&buildBar 0!4 0*2!4 0*4!4 0*8!4
 &lift tags="build" step=&buildBar/32 0
-&up tags="build" map=lin loop=&bar/32 0 .3 1 0
+&up tags="build" ramp loop=&bar/32 0 .3 1 0
 
 &bd note=36 tags="break" oneshot=1 s=sine loop=A1 pitch=0..24 * &(map=adsr 0 .06 0 0) distort=.5 env=&thump
 &sd seed=0 note=38 tags="break" s=white hpf=900 distort=.6 crush=7 env=&snap

@@ -104,7 +104,7 @@ export function readStyles(parsed: ParseResult, scope: Scope | null): { parsed: 
     if (curve && !decls.has(curve.name)) continue; // (an unknown cell: compile says so)
     const line = curve ? decls.get(curve.name)!.braid : null;
     if (curve && !(line?.kind === 'list' && line.tokens.every((t) => t.atom.kind === 'note'))) {
-      error(`style=a..b * &${curve.name}: a curve is a line of numbers from 0 to 1 (&${curve.name} map=lin step=1m 0 .5 1)`, curve.span);
+      error(`style=a..b * &${curve.name}: a curve is a line of numbers from 0 to 1 (&${curve.name} ramp step=1m 0 .5 1)`, curve.span);
       continue;
     }
     styles.set(d.name, { from, to, curve });
@@ -288,8 +288,8 @@ export function readStyles(parsed: ParseResult, scope: Scope | null): { parsed: 
       else if ('bars' in scope) {
         // (each step's start at its share of the scope: a bar k of n begins at a + (b − a)·k/n)
         const n = scope.bars * GLIDE_STEPS;
-        body = `map=lin step=1m*${GLIDE_STEPS} ${Array.from({ length: n }, (_, k) => text(a + ((b - a) * k) / n)).join(' ')}`;
-      } else body = `map=lin step=${text(1 / scope.seconds)}hz ${text(a)} ${text(b)}`;
+        body = `ramp step=1m*${GLIDE_STEPS} ${Array.from({ length: n }, (_, k) => text(a + ((b - a) * k) / n)).join(' ')}`;
+      } else body = `ramp step=${text(1 / scope.seconds)}hz ${text(a)} ${text(b)}`;
     } else if (d && (d.map?.kind === 'style' || d.map?.kind === 'adsr')) {
       const v = valuesOf(d)?.[i];
       if (v !== undefined) body = text(v);
