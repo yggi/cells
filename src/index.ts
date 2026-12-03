@@ -36,6 +36,7 @@ export {
 } from './engine/realize';
 export { isPhysical, retime, tapeSpeeds, windowAt, type Window } from './engine/schedule';
 export { createHost, emptyWindow, grabIn, planOf, type ToEngine, type FromEngine } from './engine/host';
+export { BUFFER, clockSeconds, LapBuffer, type LapAsk } from './engine/buffer';
 export { keepBar, keepBeat, type KeptBar } from './engine/keepbeat';
 export { shorten, shortenAll, type ShortenOptions } from './engine/shorten';
 export { normalise } from './engine/normalise';
@@ -67,7 +68,7 @@ export {
 } from './engine/piecefile';
 export { fileLine, readLiterate, rewrite, type CodeLine, type Layout, type Literate, type LiterateProblems } from './engine/literate';
 export { jacksOf, patch, unpatch, PatchError, type Jack } from './engine/patch';
-export { codeShifts, pickedUnits } from './engine/program';
+export { codeShifts, MAX_SPLICE_DEPTH, pickedUnits } from './engine/program';
 export { resetPhysics } from './engine/physics';
 export type { AudioTape, CompileOptions, CompileResult, Env, Locked, Origin, Output, Performer, Resolve, ResolvedCell, Shifts, Take, Unit } from './engine/program';
 export { bodyOf, expand, fragmentHash, hashIs, signatureOf } from './engine/use';

@@ -168,8 +168,9 @@ export function readMidi(bytes: Uint8Array): Smf {
           if (velocity === 0) off(channel, first, tick);
           else {
             const k = channel * 128 + first;
-            // (struck again while held: the earlier strike ends here)
-            if (held.get(k)?.length) off(channel, first, tick);
+            // (struck again while held: the earlier strike ends here; struck at the same tick, a unison, each its own note, as
+            // midiexport.ts writes one, #980)
+            if ((held.get(k)?.[0]?.tick ?? tick) < tick) off(channel, first, tick);
             const list = held.get(k) ?? [];
             list.push({ tick, velocity });
             held.set(k, list);

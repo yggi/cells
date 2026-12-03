@@ -991,6 +991,8 @@ function instantiate(
     } else if (plugin && fill?.lap !== undefined) {
       // (a stream fill: its answer its braid, its first lap's, so every reader sees steps, realize the rest, #792 6a)
       const first = answered(id, p, () => plugin.fill(p, 0, {}), say);
+      // (a host's buffer that hasn't filled its first lap yet: said, and it plays nothing until filled, #1007)
+      if (first && typeof first !== 'string' && first.late) run.warn(`${quoted(id)} is filling: ${first.refused}`);
       asked.set(p, { first: typeof first === 'string' ? first : '' });
     }
   }

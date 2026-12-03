@@ -53,6 +53,47 @@ describe('a MIDI file as a piece', () => {
     expect(heard.map((n) => `${n.key}@${n.at.toFixed(3)}`)).toEqual(['60@0.000', '64@0.250', '67@0.250', '72@0.750']);
   });
 
+  it('lays notes struck on eighths and seven sixteenths long on sixteenths, so each keeps its length (#980)', () => {
+    const smf = file([
+      {
+        name: 'box',
+        notes: notes(1, [
+          [72, 0, 168],
+          [76, 192, 360],
+          [79, 384, 552],
+        ]),
+        bends: [],
+        programs: [],
+      },
+    ]);
+    const { source, perQuarter } = cellsFromMidi(smf, 'box');
+    expect(perQuarter).toBe(4);
+    expect(notesOf(source).map((n) => `${n.key} ${n.at.toFixed(3)} ${n.dur.toFixed(3)}`)).toEqual(['72 0.000 0.875', '76 1.000 0.875', '79 2.000 0.875']);
+  });
+
+  it('weighs a tempo map against its commonest step, whatever its sums do to the last digits (#980)', () => {
+    // (432 steps at one tempo, then 496 at another: the 496 are the commonest, though their lengths drift in the sixth digit)
+    const smf = file(
+      [
+        {
+          name: 'lead',
+          notes: notes(1, [
+            [60, 0, 24],
+            [62, 24, 24 * 928],
+          ]),
+          bends: [],
+          programs: [],
+        },
+      ],
+      [
+        { tick: 0, micros: 555_943 },
+        { tick: 24 * 432, micros: 833_910 },
+      ],
+    );
+    const tempo = /&tempo scan\(([^)]*)\)/.exec(cellsFromMidi(smf, 'map').source)?.[1];
+    expect(tempo).toBe('0.66667!432 1!496');
+  });
+
   it('puts a note that overlaps another in a line of its own, and keeps both', () => {
     const smf = file([
       {
@@ -356,6 +397,19 @@ describe('a glide’s run through MIDI and back (#334)', () => {
           .map((n) => `${n.key} ${n.at.toFixed(2)}`);
       expect(notes(made.source), key).toEqual(notes(EXAMPLES[key]!.source));
     }
+  });
+  it('reads no glide into lines that share a channel and overlap by chance: a tied note that doesn’t hold into the next is no run (#980)', () => {
+    // (two overlaps of one length, as a run's, but a note that meets the next without overlapping it)
+    const notes = [
+      [0, 100, 60],
+      [100, 300, 62],
+      [200, 300, 67],
+      [300, 400, 64],
+      [400, 600, 65],
+      [500, 700, 69],
+    ].map(([tick, end, key]) => ({ channel: 1, key: key!, velocity: 90, tick: tick!, end: end! }));
+    const made = cellsFromMidi({ format: 1, ppq: 100, tracks: [{ name: 'lead', notes, bends: [], programs: [] }], tempos: [], meters: [] }, 'shared');
+    expect(made.source).not.toContain('glide=');
   });
   it('leaves a line whose overlaps differ (played in) as it is', () => {
     const notes = [

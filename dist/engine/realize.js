@@ -1,4 +1,4 @@
-import { pluginIn, textOf, unitOf } from "./fills.js";
+import { anchorSteps, pluginIn, textOf, unitOf } from "./fills.js";
 import { parse } from "./parser/index.js";
 import { compile } from "./compiler/index.js";
 import { adsrOf, balance, codeShifts, CV_LAPS, DEFAULT_ENV } from "./program.js";
@@ -419,11 +419,7 @@ export function kitPickAt(p, o, at) {
     return (e && voiceFor(p.result, o, e.value)?.voice) ?? null;
 }
 function lawOffset(result, clock, law) {
-    const anchor = clock ? result.cells.get(clock)?.params.anchor : undefined;
-    if (typeof anchor !== 'number')
-        return 0;
-    const sec = (h) => Math.floor(h) * 3600 + Math.round((h % 1) * 100) * 60;
-    return Math.round(((((sec(anchor) - sec(law.origin)) % 86400) + 86400) % 86400) / law.stepSeconds);
+    return anchorSteps(law, clock ? result.cells.get(clock)?.params.anchor : undefined);
 }
 const STREAMS = new WeakMap();
 const CODE_IDS = new WeakMap();
@@ -469,14 +465,20 @@ function lawLap(st, lap) {
     const kept = LAPS.get(key);
     if (kept)
         return kept;
+    let late = false;
     const lines = st.cells.map(({ code, fill }) => {
         const lapOf = fill === null ? undefined : st.law.fills[fill]?.lap;
         if (fill === null)
             return code;
-        const answer = textOf(st.law.fill(fill, lapOf ? Math.floor((k * unit) / lapOf) : 0, {}));
+        const given = st.law.fill(fill, lapOf ? Math.floor((k * unit) / lapOf) : 0, {});
+        if (typeof given !== 'string' && given.late)
+            late = true;
+        const answer = textOf(given);
         const timed = code.replace(/(^|\s)step=\S+/, '$1step=1');
         return timed.replace(/(^|\s)fill\([^)]*\).*$/, `$1${answer}`);
     });
+    if (late)
+        return [];
     const product = [st.head, ...st.levels, 'lapVoice'].map((n) => `&${n}`).join(' * ');
     const text = `${lines.join('\n')}\n&lapVoice s=sine loop=C4\n&lapOut map=sample [${product}]`;
     const result = compile(parse(text), DEFAULT_ENV);

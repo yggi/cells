@@ -7,7 +7,7 @@
  */
 import { channelTable, midiNote, router, routesOf, type MidiNote, type OutputChoice } from './midi';
 import { readerOf, type Reading } from './perform/feel';
-import type { Plan } from './realize';
+import type { Plan, Played } from './realize';
 import { windowAt } from './schedule';
 
 /** A note as MIDI sends it, and where it came from. */
@@ -18,6 +18,13 @@ export interface PlayedNote extends MidiNote {
   readonly voice: string;
   /** The part and drum role the text declares for its output (`readerOf`), or null where it declares none of the feel's. */
   readonly reading: Reading | null;
+  /** The envelope it plays with (the played event's `env`: map=adsr, seconds), or absent for its voice's own (#918). */
+  readonly env?: Played['env'];
+  /**
+   * Its pitch changes while it sounds as the played event gives them (#918): cents from its start frequency, at seconds
+   * from its start (ramp: glide there). The MIDI bends (`bends`) are these as pitch-bend values, sampled.
+   */
+  readonly cents: readonly { readonly at: number; readonly cents: number; readonly ramp?: boolean }[];
 }
 
 /** What `notesOf` is asked: the span in seconds (`from` 0 by default, to `to`), and the outputs the channel table is made for. */
@@ -30,7 +37,8 @@ export interface NotesOptions {
 
 /**
  * The MIDI notes a plan plays from `from` to `to` seconds, in the order it plays them, each with its channel, key,
- * velocity, start and end in seconds, and the output, voice and reading it comes from. A note starts in the span or
+ * velocity, start and end in seconds, the output, voice and reading it comes from, and the envelope and bends in cents it
+ * plays with. A note starts in the span or
  * not at all; a note on two cards is two (`routesOf`).
  */
 export function notesOf(p: Plan, { from = 0, to, outputs }: NotesOptions): PlayedNote[] {
@@ -39,7 +47,9 @@ export function notesOf(p: Plan, { from = 0, to, outputs }: NotesOptions): Playe
   return windowAt(p, from, to - from).events.flatMap((e) =>
     routesOf(route(e)).flatMap((r) => {
       const note = midiNote(e, r);
-      return note ? [{ ...note, output: e.output, voice: e.voice, reading: read(e.output) }] : [];
+      if (!note) return [];
+      const cents = e.bends.map((b) => ({ ...b, at: b.at - e.at }));
+      return [{ ...note, output: e.output, voice: e.voice, reading: read(e.output), ...(e.env ? { env: e.env } : {}), cents }];
     }),
   );
 }

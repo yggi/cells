@@ -35,6 +35,11 @@ export interface Fill {
  */
 export interface Refusal {
   readonly refused: string;
+  /**
+   * Not refused, only not filled yet: a lap a host's buffer hasn't filled in time (`engine/buffer.ts`, rung 3). It plays
+   * nothing, as a refusal does, but it is no answer: nothing keeps it, and once filled, the lap plays.
+   */
+  readonly late?: true;
 }
 
 /** A plugin-fragment as cells reads it: its fills, the cells around them, and the code that fills them. */
@@ -101,6 +106,16 @@ export function marksOf(f: PluginFragment): { at: number; label: string }[] {
   return Object.entries(f.fills).flatMap(([name, x]) =>
     x.mark && x.lap ? Array.from({ length: Math.round(f.cycle / x.lap) }, (_, k) => ({ at: k * x.lap! * f.stepSeconds, label: textOf(f.fill(name, k, {})) })) : [],
   );
+}
+
+/**
+ * How many of its steps a plugin-fragment's lap 0 sits from the start of the clock its call site reads: the clock's
+ * `anchor=` (11.55: 11:55) against the fragment's `origin`, round a day. No anchor: none.
+ */
+export function anchorSteps(f: Pick<PluginFragment, 'origin' | 'stepSeconds'>, anchor: number | string | undefined): number {
+  if (typeof anchor !== 'number') return 0;
+  const sec = (h: number) => Math.floor(h) * 3600 + Math.round((h % 1) * 100) * 60;
+  return Math.round(((((sec(anchor) - sec(f.origin)) % 86400) + 86400) % 86400) / f.stepSeconds);
 }
 
 /** A fill's answer as text: a refusal's is none (it plays nothing, 085 §8). */

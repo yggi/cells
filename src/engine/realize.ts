@@ -7,7 +7,7 @@
  * numbers in `flatten.ts`, streams of values over a note in `series.ts`.
  */
 import type { Pick } from './ast';
-import { pluginIn, textOf, unitOf, type PluginFragment } from './fills';
+import { anchorSteps, pluginIn, textOf, unitOf, type PluginFragment } from './fills';
 import { parse } from './parser';
 import { compile } from './compiler';
 import { adsrOf, balance, codeShifts, CV_LAPS, DEFAULT_ENV, type CompileResult, type Output, type Shifts } from './program';
@@ -627,10 +627,7 @@ export function kitPickAt(p: Plan, o: Output, at: number): string | null {
  * for fiveto12), the moment its cycle begins; 0 without a clock, or with one that starts there.
  */
 function lawOffset(result: Plan['result'], clock: string | null, law: PluginFragment): number {
-  const anchor = clock ? result.cells.get(clock)?.params.anchor : undefined;
-  if (typeof anchor !== 'number') return 0;
-  const sec = (h: number) => Math.floor(h) * 3600 + Math.round((h % 1) * 100) * 60;
-  return Math.round(((((sec(anchor) - sec(law.origin)) % 86400) + 86400) % 86400) / law.stepSeconds);
+  return anchorSteps(law, clock ? result.cells.get(clock)?.params.anchor : undefined);
 }
 
 /** A note of a lap: its step in the lap, length in steps, pitch as a ratio to the voice's, level, and channel gains (its place). */
@@ -709,16 +706,22 @@ function lawLap(st: Stream, lap: number): readonly LapNote[] {
   const key = `${st.key}\n${k}`;
   const kept = LAPS.get(key);
   if (kept) return kept;
+  // (a lap a host's buffer hasn't filled yet, any fill it reads, its key's as its notes', plays nothing and isn't kept:
+  // once filled, it plays, #1007)
+  let late = false;
   const lines = st.cells.map(({ code, fill }) => {
     const lapOf = fill === null ? undefined : st.law.fills[fill]?.lap;
     if (fill === null) return code;
-    const answer = textOf(st.law.fill(fill, lapOf ? Math.floor((k * unit) / lapOf) : 0, {}));
+    const given = st.law.fill(fill, lapOf ? Math.floor((k * unit) / lapOf) : 0, {});
+    if (typeof given !== 'string' && given.late) late = true;
+    const answer = textOf(given);
     // (a timed fill steps once a step of the law's own, its code's time, whatever rate its line writes: so no action
     // on the text, a tempo scaled, reaches it, as the wall clock it reads doesn't scale, decision 085's 1a)
     // (a line that steps steps at the law's own rate, step=1; one that doesn't, a mode or a tonic per key, stays so)
     const timed = code.replace(/(^|\s)step=\S+/, '$1step=1');
     return timed.replace(/(^|\s)fill\([^)]*\).*$/, `$1${answer}`);
   });
+  if (late) return [];
   const product = [st.head, ...st.levels, 'lapVoice'].map((n) => `&${n}`).join(' * ');
   const text = `${lines.join('\n')}\n&lapVoice s=sine loop=C4\n&lapOut map=sample [${product}]`;
   const result = compile(parse(text), DEFAULT_ENV);
