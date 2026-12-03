@@ -212,6 +212,8 @@ export function checkCells(
   for (const d of decls.values())
     if (d.oneshot && cells.get(d.name) && !cells.get(d.name)!.voice)
       warn(`oneshot=1 is a voice's: &${d.name} is no voice, so it does nothing (put it on the voice that plays its notes)`, d.span);
+  // (wrap is a ramp's, #931: on a line that doesn't ramp it does nothing)
+  for (const d of decls.values()) if (d.wrap && d.map?.kind !== 'lin') warn(`wrap is a ramp's: &${d.name} has no map=lin, so it does nothing (write map=lin wrap)`, d.span);
   for (const d of decls.values()) {
     for (const [key, r] of [
       ['env', d.env],

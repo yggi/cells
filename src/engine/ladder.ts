@@ -37,6 +37,8 @@ export const PENDING: ReadonlySet<string> = new Set([
   // (a slider's unit as an argument, the core's spelling, decision 069: toCore writes it, a tutorial piece doesn't, the
   // examples staying in their normal form, the unit written after the number): the core tier teaches it (#850)
   'free free(v, lo..hi, unit=bpm)',
+  // (a ramp round its lap, #931: no tutorial piece ramps a braid that comes round yet; the sound tier takes it with one)
+  'line wrap',
 ]);
 
 /**
