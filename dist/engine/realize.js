@@ -13,7 +13,8 @@ import { chordSizeAt, heldAt, levelSeries, modulation, paramAt, paramTracks, pit
 import { warpOf } from "./physics.js";
 import { tapShare } from "./meter.js";
 import { mod } from "../theory/modes.js";
-export const SILENT = 1e-5;
+import { SILENT } from "./silence.js";
+export { SILENT } from "./silence.js";
 const heardLevel = (levels) => levels.some((l) => l.level >= SILENT);
 export const HELD = 600;
 const NO_SERIES = { sign: 1, lin: false, db: false, clock: null, rate: 0, period: 1, events: [] };

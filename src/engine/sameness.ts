@@ -16,7 +16,8 @@
  */
 import { compileSource } from './compile';
 import { codeShifts, type CompileOptions } from './program';
-import { eventsBetween, plan, SILENT } from './realize';
+import { eventsBetween, plan } from './realize';
+import { SILENT } from './silence';
 import { flatten } from './flatten';
 import { pieceTime } from './duration';
 import { CELL_PARAMS } from './attributes';
