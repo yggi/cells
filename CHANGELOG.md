@@ -10,6 +10,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.32.1 — 2026-12-03
+
+### Fixed
+
+- **`/inspect`, `/midi` and `/time` load when they are the first of cells a program imports** (#1001): at v0.32.0 each threw "Cannot access 'SILENT' before initialization" under Node, since S1's `HEARD` read the player's `SILENT` while the player was still loading, across an import cycle through the parser. `SILENT` is now in a module of its own that imports nothing (`engine/silence.ts`); `realize.ts` still exports it. A frontend that loaded cells' root first to work around it (Cell studio's `cellsFirst.setup.ts`) can drop that at the pin that carries this.
+
 ## v0.32.0 — 2026-12-02
 
 ### Added
