@@ -247,6 +247,60 @@ The shape with all four:
 | **onsets** | the reader (4) | a voice takes a cell's steps as notes; a parameter takes its value | |
 | **lookup** | the reader | `over=&t` (the table's own beyond), `%n` its laps bounded | the table's |
 
+## The ten ramps that don't close
+
+Today a `ramp` line ramps through its values, holds the last one for a step, and starts again: in part 1's terms, `edge`
+restarted every lap. Of the 32 ramp lines in the examples, 22 end on their first value, and those read the same as a
+circle. The other ten, read one by one:
+
+| line | what it is | today, each lap | recommended |
+|---|---|---|---|
+| waveforms `&tri loop=C4 ramp 0 1` | the tutorial's "triangle" (unplayed: "try `&tri`") | a ramp up, then a flat top: half a saw, half a square | **circle**: a true triangle, as its label says |
+| ricercar `&organ loop=C4 ramp 0 1` | the organ's wave | the same shape as `&tri` | **circle**, for the triangle it was written as; the organ's timbre changes, so listen first |
+| style `&turn ramp step=1m 0 .25 .5 .75 1 .75 .5 .25` | the turn between two styles, bar by bar | rises and falls, holds .25 for a bar, jumps to 0 | **circle**: written as a triangle without its last 0 |
+| noises `&space ramp step=1m pink(8, …)` | a pan, drifting | a bar flat, then a jump | **circle**: a pan that drifts doesn't jump |
+| noises `&wander ramp step=8n brown(64, …)` | a filter, wandering | the walk is bridged at the seam already (decision 109) | **circle**: the bridge was the hand-written seam |
+| cellscape `&sweep ramp loop=&bar/16 .1 .9 .2` | a filter sweep over 16 bars | 5⅓ bars flat at .2, then a step down to .1 | **circle**: one breath of a sweep, with no flat third |
+| baustelle `&edge ramp loop=.37 .2 1 .4` | a grinder's filter | a third flat, then a cut | **edge** (keep): the cut is the tool's |
+| waveforms `&pluck ramp loop=&tune 1 .4 0` | a volume per note | decays and stays at 0 until the next note | **edge** (keep): an envelope, restarted by each note |
+| lullaby `&ring ramp loop=&song 1 .35 .1` | each note rings and fades | the same | **edge** (keep) |
+| waveforms `&saw loop=C2 ramp` (0…11 of the grid) | the tutorial's saw | rises over 11/12 of a cycle, flat for the last twelfth | **neither: the phase.** A helix of span 12, restarted each lap, gives the true saw, 0 to 12 and back to 0 |
+
+So, if the owner agrees: six circles (two changing a timbre, four making a signal smooth), three edges that keep their
+sound, and one saw that becomes exact. All seven changes are sound changes, each to be heard before it lands.
+
+The 22 that close carry a flat last step, one value long: a vibrato `0 .3 0 -.3 0` holds 0 for a fifth of its period.
+Written as a circle without the repeated 0 (`0 .3 0 -.3`), it becomes a pure triangle. That is a sound change too, a
+cleanup the owner may want for the vibratos alone.
+
+## Refinement 4, discussed: whose are the onsets?
+
+The question is whether a cell says that its steps start notes (decision (a): bare for events, `hold` or `ramp` for a
+signal), or whether the reader decides (refinement 4: a voice takes a cell's steps as notes, a parameter takes its value).
+
+**For the reader:**
+- **The reading slot is between alone.** `hold`, `ramp` and `smooth` with no empty corner, and the principle stays whole:
+  the cell owns its time, the reader owns its use.
+- **One cell, two uses.** A line could start a voice's notes and move a filter at once, without a second cell.
+- **`ramp` on a melody gets a meaning:** a glide from each note to the next, instead of being dropped without a word.
+
+**Against:**
+- **A product commutes** (`a * b = b * a`, `mix.md`'s law, and the voice is whichever factor is a signal). In
+  `(&tune + &vibrato) * &pluck * &square`, the reader is the mix, and nothing in it says which term's steps start the
+  notes. If the cell doesn't say so, the mix must: by position (which breaks the law) or by a new mark (a new form, in
+  every voice).
+- **The glide exists already** on the voice: `glide=n` slides tied notes. A melody that glides is a voice's choice
+  about how its notes join, which is where `glide=` puts it.
+- **It revisits a decision,** and no line in the examples writes `ramp` on a line that starts notes, so it fixes
+  nothing that is written today.
+
+**Recommendation: keep the onsets on the cell, and take refinement 4's good half.**
+- `ramp` (or `smooth`) on a line whose steps start notes becomes a diagnostic where it is written ("a line that starts
+  notes is held; for a glide, `glide=` on its voice"), instead of being dropped without a word.
+- The empty corner becomes a type error, as refinement 2 makes the others.
+- If a cell-side glide is ever wanted, it is a fourth reading (events, ramped) and needs no reader. Nothing changes in
+  how a piece sounds.
+
 ## Open (the owner's)
 
 - **The words:** `hold`, `ramp`, `smooth`; `circle`, `mirror`, `helix`, `edge`, `rest`; `>>` for a time offset. Events after
@@ -254,7 +308,8 @@ The shape with all four:
 - **`%n` or `$`** for a lookup that comes round (above), and what `%` counts in a clock (a tap, or the driver's ticks).
 - **`[<<n]` on a braid of numbers:** today it climbs, under the shape it doesn't (no example reads one). Refinement 2
   proposes the answer: it climbs where a span is given.
-- **Onsets the reader's** (refinement 4): a revision of (a)'s "bare for events", and a glide for `ramp` on a melody.
+- **Onsets the reader's** (refinement 4): discussed above; recommended against, with its silent drop made a diagnostic.
+- **The ten ramps that don't close** (above): six circles, three edges, one exact saw, recommended.
 - **Mirror's ends:** each end once (`0 1 2 1 0`) or twice (`0 1 2 2 1 0`, Strudel's `palindrome`). Refinement 3
   proposes both, by the reading: one reflection of time.
 - **`error` beyond:** for a lookup with no outside (a kit's fifth drum), checked where the index is written; never on time.

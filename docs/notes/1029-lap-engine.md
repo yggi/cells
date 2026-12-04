@@ -260,7 +260,7 @@ when its values agree (#27's F2), and its verdict was not used for ramps.
 |---|---|---|---|
 | 1 | past the end: a table climbs, a pick errs, a turned pick and a chord member come round | a reader reads the table's own beyond; a pick is a lookup whose table pads with `error` unless it says otherwise | none measured: a pick past the end is an error today, so no example has one; turned picks and chord members to count in rung 3 |
 | 2 | `cycle=`, four meanings | one `%`: the lap count modulo d, in the clock (bars for a tap, laps for a turn) or on a lookup | 9 lines in the examples (all turning tables) and 29 in the fragments (21 chord progressions `step=1m cycle=n`, 5 claves `step=16n cycle=2`, 3 others): respelled by Migrate, no sound moves |
-| 3 | the seam is opt-in (`wrap`) | the seam is the beyond rule's: a circle ramps home, an edge stays flat | today's `ramp loop=` is exactly `ramp` under an edge that restarts every lap (`lap.test.ts`). Of the 32 ramp lines without `wrap`, 20 end on their first value, and for those the circle gives the same values. The other 12 keep their sound written with `edge`. Some of those 12 may have wanted the circle all along (style's `&turn` triangle, which holds .25 for a bar and then jumps to 0): each is a sound change, for the owner |
+| 3 | the seam is opt-in (`wrap`) | the seam is the beyond rule's: a circle ramps home, an edge stays flat | today's `ramp loop=` is exactly `ramp` under an edge that restarts every lap (`lap.test.ts`). Of the 32 ramp lines without `wrap`, 22 end on their first value, and for those the circle gives the same values. The other 10 keep their sound written with `edge`; which of them should be circles is in [1030-lap-sugar.md](1030-lap-sugar.md#the-ten-ramps-that-dont-close) (a first count said 20 and 12: two lines with comments were missed) |
 | 4 | a rest: a pitch holds, a level goes silent, a ramp skips it | a rest is the values' neutral (a pointed type); holding through it is `hold` over the steps that sound | no example ramps over a rest or a chance; pitch terms with rests are to count in rung 3 |
 | 5 | chance: dice redraw, noises repeat, `s=` loops | one fill slot: written, drawn once, or drawn per (seed, lap) | 3 noise lines; none moves if a generator's fill stays drawn once (today's), and the per-lap draw and the walk are new |
 | 6 | climbing decided by the values (`rotated`; a tonic `mod 12`) | the span is given; its type is the values' | the 13 `[<<n]` reads sound the same without the climb (measured earlier); the tonic's 12 becomes the grid's period, the same on every 12-grid |
@@ -270,9 +270,9 @@ when its values agree (#27's F2), and its verdict was not used for ramps.
 
 **What it adds up to:**
 - Eight of the nine inconsistencies close with **no sound moving**: Migrate respells 38 `cycle=` lines and writes `edge`
-  on the 12 ramps that need it.
-- The one real choice is the owner's, and it is musical, not technical: which of the 12 non-closing ramps were meant
-  as circles.
+  on the 10 ramps that need it.
+- The one real choice is the owner's, and it is musical, not technical: which of the 10 ramps that don't close were meant
+  as circles (recommended in part 2: six of them).
 - Three counts are left to rung 3, each in the pull request that moves its path: turned picks, chord members past their
   chord, and pitch terms over rests.
 
@@ -288,8 +288,17 @@ snapshots included. The expressions are the same as before, so the floats are to
 `near + (far − near)·f`). `inverse` now takes a braid that never falls, rather than one that strictly rises: a step of
 no width lands on the last of its kind, as the search it replaces did.
 
-Left in this rung: the bent meter whose depth moves (`plainMap`'s `spans`), `meter.ts`'s swing tree, then the
-lookups, the lines in time and the noises, each its own pull request.
+Then (`492d669`) two more, again with no snapshot moved:
+- **a bend whose depth moves** reads each bar's own braid (`valueAcross`: a braid that changes from lap to lap, the
+  first case of a tower whose widths are cells);
+- **a place swung, and back** (`meter.ts` `throughKnots`) is `retime`: up through one braid of knots and down through
+  the other, `value ∘ inverse`. Re-timing is a composition of the two directions.
+
+Left in this rung:
+- **`meter.ts`'s swing tree** (`swungIn`): a descent through the beat's nodes, each leaning by its share, which stops
+  where a tap's grid stops dividing. It is `digits` on a tower whose widths are shares, plus that stopping rule. It moves
+  once `digits` takes widths read from cells, the same need as the tower note's.
+- The lookups, the lines in time and the noises, each its own pull request.
 
 ## What the engine does
 

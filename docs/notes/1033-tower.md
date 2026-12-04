@@ -16,6 +16,17 @@ One function reads the digits (`digits`) and one writes them back (`position`), 
 The dot accessor reads a digit as a cell (`&bar.beat`, `&day.hour`, `&tune.degree`), and brackets are its inverse:
 `&t[i]` goes down from an index to a value, and `&t.level` goes up from where a cell is to the digit it is on.
 
+## Decided (the owner, 2026-12-04)
+
+- **The capstone holds,** all six points: they go into the multiscale epic (#51) as its frame, with the steps that follow
+  from them.
+- **Digits count from 0.** A digit says how many steps from the start, as an interval or an index does: `&bar.beat` is 0
+  on the downbeat, as `&x[0]` is the first entry. A display may print 1-based (a DAW's 1.1.1), but the language doesn't.
+- **No magic with references.** `step=beat` stays a tap of the main meter, and is not an alias of `step=&bar.beat`. A
+  reference written in the text is never implied, because renaming `&bar` must rename everything that reads it
+  (alpha-invariance). The accessor itself is explicit (`&bar.beat` names its cell), and a level's name is a label of
+  that cell, never a reference, so renaming a cell carries its levels with it.
+
 ## One function, built
 
 `src/engine/lap.ts` (#1028) has the tower as **a nested braid of widths**: a number is a leaf that wide, and a list is a
@@ -77,9 +88,9 @@ a value); the dot reads the position up (a time or a pitch to its digits). The t
 | `&tune.degree`, `&tune.octave`, `&tune.alter` | the digits of the melody's pitch through its `over=` tower | a bass on the melody's degree; a second voice a third above in the key, not in semitones |
 | `&song.section` | the form's digit | the form above the bar (#51) |
 
-- **A tap is a digit's change.** `step=beat` is `step=&bar.beat` (a step each time the beat digit moves), and `step=16n`
-  the same for the sixteenth's digit. The taps are already the levels' names (decision 040); the accessor makes them
-  values as well as clocks.
+- **A tap and a digit share a level.** `step=beat` steps each time the main meter's beat digit moves, and `&bar.beat`
+  is that digit as a value. The two stay separate forms: the tap's meter is implied (the piece's main one, decision
+  040), and the accessor's is written. They are not aliases (decided above).
 - **A digit is a cell like any other.** It holds (it is a whole number until it changes); `.phase` ramps. It can be read
   through a table (`&accents over=&bar.beat`), driven by, summed, gated. `%` on a digit reads it modulo: `&bar.bar%4` is
   the bar within a four-bar phrase, `%` reading one more digit off the number.
@@ -97,6 +108,99 @@ A position written in a tower's own digits, read through the tower of the clock 
 - **The separator is the question.** A dot inside a number is a decimal point; `anchor=11.55` reads it as digits only
   because the attribute says so. Two dots (`37.2.2`) are unambiguous, but one dot is not. `:` is taken (`&claves:0:.5`,
   a fragment's slots). This is the owner's.
+
+## The separator: overload `.`, or move the fragment slots
+
+A position needs a separator between its digits. Today `.` is a decimal point, a dotted note (`4n.`) and, doubled, a
+range (`0..1`); `:` gives a hit's fields after a reference (`&hh:0:.4`, Strudel's `s("hh:0:.4")`) and a slice's bounds
+(`&x[1:3]`).
+
+**Option 1: overload `.`.**
+- **After a reference, the ground is free:** `&a.beat` is an error today ("Unexpected '.'"), and a letter after the dot
+  can't be a number, so the accessor collides with nothing.
+- **In a literal, two dots are free too:** `1.5.2` is an error today. One dot is a decimal point everywhere except
+  where an attribute takes a position, as `anchor=11.55` already does.
+- **Costs:**
+  - a reader has to know the attribute to read `11.55`;
+  - a position's last digit can't carry a decimal fraction (`11.55.30` is a second, not 30.5 of one);
+  - `4n.` and `..` stay, each telling itself apart by the character before or after.
+- **Migration:** none.
+
+**Option 2: move the fragment slots, and give `:` to positions.**
+- **For:** `37:2:2` and `11:55` read as clocks and timecode do, with no decimal point in sight, and a fraction keeps its
+  dot (`11:55:30.5`).
+- **Against:**
+  - The hit fields are used 398 times, in 56 of the examples' and fragments' files, plus every frontend's pieces. Moving
+    them breaks those texts at their next pin.
+  - It loses Strudel's spelling, the language's base.
+  - `:` would still mean a slice's bounds inside brackets, so it isn't freed, only moved to a third meaning.
+
+**Recommendation: option 1.** The accessor (`&bar.beat`) needs no decision, since its ground is free. For written
+positions, overload `.` only where an attribute takes a position, read through that attribute's clock, as `anchor=`
+does today. Where a fraction of the last digit is needed, write the next level's digit instead. Option 2's clarity
+isn't worth a breaking change to 398 hits and to Strudel's spelling.
+
+## A song's own tower, three ways
+
+A pop song of 52 bars in 4/4: intro 4, verse 8, chorus 8, verse 8, chorus 8, bridge 4, chorus 8, outro 4. Its
+sections are cells, as a form is written today (a selector, as in *arrangement* and *electroswing*):
+
+```text
+&bar meter("4/4") step=120bpm
+&parts &intro &verse &chorus &bridge &outro
+&song over=&parts step=1m laps=1 0@4 1@8 2@8 1@8 2@8 3@4 2@8 4@4
+```
+
+What a piece wants to read off it: which part it is in, how far into the part (in bars, and as a share), the phrase
+within the part, and the bar within the phrase, below which `&bar`'s own digits take over (beat, pulse).
+
+**A. Structural digits only: the braid is the tower.** Every cell has the same few digits, named by structure rather
+than by the piece:
+
+| written | here | |
+|---|---|---|
+| `&song.lap` | 0 (`laps=1`) | times through the braid |
+| `&song.step` | 0…7 | which entry of the braid: the fourth is the second verse |
+| `&song.sub` | 0…7 in a verse | whole clock steps into the entry: the bar within the part |
+| `&song.phase` | 0 to 1 | how far into the entry, ramped |
+| `&song.sub%4` | 0…3 | the bar within a four-bar phrase (one more digit, read with `%`) |
+
+- **For:** nothing new to name, every cell has it, and alpha-invariance is untouched. A nested braid (`[a b]@8`) goes
+  one `.step` deeper (`&song.step.step`).
+- **Against:** a phrase is not a level of its own, only `%4` of a digit. "The second verse" is step 3, not "verse 1".
+  Asking "am I in a chorus" means reading the entry, not the digit: `&song[&song.step]` is `&chorus`.
+
+**B. One cell per level: a chain of clocks.**
+
+```text
+&phrase step=1m/4                 # a phrase: four bars
+&song over=&parts step=&phrase laps=1 0 1@2 2@2 1@2 2@2 3 2@2 4
+```
+
+- `&phrase.step` is the bar in the phrase and `&song.step` the part. The level's name is the cell's name, so renaming
+  carries it.
+- **For:** no new mechanism; each level is a cell that can be shown, varied (decision 052) and driven.
+- **Against:** a level must be uniform (every phrase four bars), so a part of 6 bars, or a pickup bar, needs A's `@`
+  again. It also adds a cell for each level.
+
+**C. Named levels, given by the cell.** The braid is written nested, and its levels are named where it is written, as
+`map=adsr` names an envelope's slots (decision 063):
+
+```text
+&song over=&parts step=1m laps=1 levels=(part phrase bar)
+  [[0@4]] [[1@4] [1@4]] [[2@4] [2@4]] [[1@4] [1@4]] [[2@4] [2@4]] [[3@4]] [[2@4] [2@4]] [[4@4]]
+```
+
+- `&song.part`, `&song.phrase` and `&song.bar` read the digits by name. The names are labels of `&song`, not references,
+  so they rename with it.
+- **For:** a piece reads the way its author thinks ("bar 2 of phrase 1 of the bridge"), and irregular phrases are just
+  braids.
+- **Against:** a new attribute; the nesting written by hand is heavy (a generator could write it: `form(4, 8, 8, …)`);
+  and two names for one digit (`.step` and `.part`).
+
+**Recommendation: A now, C when a piece asks for names.** A is complete (every digit of the tower is readable) and adds
+only the accessor. C is A with labels on its levels, borrowing decision 063's way of naming slots, so it can come later
+without changing what A wrote. B stays possible as plain cells and needs nothing from the language.
 
 ## The capstone: where lap ends meet multiscale
 
@@ -134,10 +238,6 @@ Each is a rung, after the owner's word on the spelling.
 
 ## Open (the owner's)
 
-- **The separator** for written positions (`.` with two or more digits; something else), and whether digits are written
-  0-based (as picks are: `&x[0]`) or 1-based (as musicians count bars and beats). One option: values 0-based and
-  display 1-based, as a DAW does.
+- **The separator:** option 1 recommended (above).
+- **A song's tower:** A now, C later, recommended (above).
 - **`.phase` and `%`:** `&bar.phase` is `%1m` read as a value; whether both stay.
-- **Names for a user's own tower** (a form's sections and phrases): written where the tower is written, or taken from
-  the levels' labels.
-- **`step=beat` and `step=&bar.beat`:** one an alias of the other, or the tap respelled.
