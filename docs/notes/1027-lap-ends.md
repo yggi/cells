@@ -135,12 +135,12 @@ written in the clock, beside `*` and `/`, takes the second:
 `shift=` moves two phases at once: which step comes first (time) and which octave (an index, with carry). Measured:
 `&m step=1 shift=1 0 2 4` plays D E C′, `&a[<<1]` E₂ C D, the slice `&a[1:] &a[:1]` D E C.
 
-- **D1, keep it.** An index offset, so it carries, as B3 says. Inversions (`[0,2,4] shift=1` is 2 4 7), modes that rise,
+- **D1, keep it.** An index offset, so it carries, as B3 says. Modes that rise (a key turned by `shift=`),
   the 14 `[<<` canon voices (canon, pachelbel, pertonos, cellscape) keeping their order; music theory's rotation with the
   octave. But `shift=3` on three steps is the line an octave up, not itself; it isn't Strudel's `early`; drum hits don't
   climb, so what it does depends on the values; a time rotation is only a slice.
 - **D2, time comes round.** "The same line started later", as Strudel and as B3's time. But the 18 uses change sound, and
-  inversion loses its spelling.
+  modes and the canon voices change.
 - **D3, split them (recommended).** `shift=` and `[<<n]` stay index operations, which climb; a time offset joins the
   clock beside `*`, `/` and `%` and comes round (`step=8n>>1` here; its spelling is the owner's). Nothing moves; the
   braid's operations are the index's and the clock's are time's, which is the lookup's own split. One more operator.
