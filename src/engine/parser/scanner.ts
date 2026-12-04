@@ -31,9 +31,16 @@ export const REFERENCE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'reference',
-    '&name.beat',
-    "A digit of where a meter is (decision 111): .beat, the beat of the bar it is on, counted from 0 (0 on the downbeat; 7/8's are 0 1 2, its first the longest). A cell, held: it starts no note, and it comes round with the bar; read as any cell is, in a mix, a sum, an attribute.",
-    ['&mix [(&tune + &bar.beat) * &lead]'],
+    '&name.beat · &name.pulse',
+    "A digit of where a meter is (decision 111), counted from 0: .beat, the beat of the bar (0 on the downbeat; 7/8's are 0 1 2, its first the longest); .pulse, the pulse of that beat, the next digit down (6/8's are 0 1 2 0 1 2, 4/4's always 0). A cell, held: it starts no note, and it comes round with the bar; read as any cell is, in a mix, a sum, an attribute.",
+    ['&mix [(&tune + &bar.beat) * &lead]', '&mix [(&tune + &bar.pulse) * &lead]'],
+    'time.md',
+  ),
+  syntax(
+    'reference',
+    '&name.step',
+    "A line's own digit (decision 111): which of its entries is playing, counted from 0, on its clock (a repeat x!n is n entries, a subsequence one; each as long as it is). A cell, held, so a second line can follow the first one's place: &tune.step reads 0 1 2 3 under &tune step=8n 0 2 4 2.",
+    ['&mix [(&bass + &tune.step) * &low]'],
     'time.md',
   ),
   syntax(

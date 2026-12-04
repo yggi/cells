@@ -14,6 +14,7 @@
   "chords": {"kept":true,"score":183,"back":0,"of":0},
   "rhythm": {"kept":false,"score":304,"back":0,"of":0},
   "drums": {"kept":true,"score":381,"back":0,"of":0},
+  "digits": {"kept":false,"score":977,"back":0,"of":0},
   "swing": {"kept":true,"score":470,"back":0,"of":1},
   "advanced-meter": {"kept":false,"score":230,"back":0,"of":2},
   "strudel": {"kept":true,"score":284,"back":0,"of":1},

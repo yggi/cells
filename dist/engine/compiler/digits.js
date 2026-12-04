@@ -1,6 +1,23 @@
 import { parse } from "../parser/index.js";
 import { meterOf } from "./resolve.js";
-export const DIGITS = ['beat'];
+export const DIGITS = ['beat', 'pulse', 'step'];
+function meterDigit(d, name, digit) {
+    const m = meterOf(d);
+    if (!m)
+        return null;
+    const beats = m.beats.length ? m.beats : [1];
+    const counts = digit === 'beat' ? beats.map((_, i) => i) : beats.flatMap((w) => Array.from({ length: Math.max(1, w) }, (_, i) => i));
+    return `step=&${name}:${digit} ${counts.join(' ')}`;
+}
+function entries(d) {
+    if (!d.step || d.braid.kind !== 'list')
+        return null;
+    const out = [];
+    for (const t of d.braid.tokens)
+        for (let r = 0; r < Math.max(1, t.repeat); r++)
+            out.push({ atom: { kind: 'note', value: out.length, alter: 0 }, repeat: 1, subdivide: t.subdivide, elongate: t.elongate, span: t.span });
+    return out;
+}
 export const digitCell = (name, digit) => `${name}.${digit}`;
 export function readDigits(parsed) {
     const decls = new Map(parsed.cells.map((c) => [c.name, c]));
@@ -15,13 +32,21 @@ export function readDigits(parsed) {
             return null;
         const fail = (message) => (diagnostics.push({ severity: 'error', message, span }), null);
         if (!DIGITS.includes(digit))
-            return fail(`&${name}.${digit}: no digit is called ${digit}; so far a meter has .beat (decision 111; the others come one at a time, #51)`);
-        const m = meterOf(d);
-        if (!m)
-            return fail(`&${name}.${digit}: .${digit} is a meter's digit, and &${name} is no meter (meter(…) or scan(…))`);
-        const k = Math.max(1, m.beats.length);
-        const body = `step=&${name}:beat ${Array.from({ length: k }, (_, i) => i).join(' ')}`;
-        const cell = parse(`&digit ${body}`).cells[0];
+            return fail(`&${name}.${digit}: no digit is called ${digit}; so far a meter has .beat and .pulse, a stepped line .step (decision 111; the others come one at a time, #51)`);
+        let cell;
+        if (digit === 'step') {
+            const counted = entries(d);
+            if (!counted || !d.step)
+                return fail(`&${name}.step: .step numbers a stepped line's entries, and &${name} ${d.step ? 'is no list of steps (a scan, a generator)' : 'has no clock (step= or loop=)'}`);
+            const base = parse('&digit 0').cells[0];
+            cell = base && d.braid.kind === 'list' ? { ...base, step: d.step, braid: { ...d.braid, tokens: counted } } : undefined;
+        }
+        else {
+            const body = meterDigit(d, name, digit);
+            if (!body)
+                return fail(`&${name}.${digit}: .${digit} is a meter's digit, and &${name} is no meter (meter(…) or scan(…))`);
+            cell = parse(`&digit ${body}`).cells[0];
+        }
         if (!cell?.step)
             return fail(`&${name}.${digit}: its counting cell didn't parse (a bug: say so)`);
         made.set(key, { ...cell, name: key, span, step: { ...cell.step, whole: true } });

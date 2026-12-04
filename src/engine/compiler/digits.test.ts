@@ -6,11 +6,11 @@ import { eventsBetween, plan } from '../realize';
 import { valuesAt } from '../values';
 import { digitCell } from './digits';
 
-const at = (src: string, times: number[]) => {
+const at = (src: string, times: number[], digit = digitCell('bar', 'beat')) => {
   const r = compileSource(src);
   expect(r.diagnostics.filter((d) => d.severity === 'error').map((d) => d.message)).toEqual([]);
   const sh = codeShifts(r);
-  return times.map((t) => valuesAt(r, sh, digitCell('bar', 'beat'), t)[0]);
+  return times.map((t) => valuesAt(r, sh, digit, t)[0]);
 };
 // (a beat at 60 bpm in quarters is a second; the counting cell is read in the middle of each beat)
 const piece = (sig: string, read = '&bar.beat') => `&bar meter("${sig}") step=60bpm\n&tune over=scale(major) step=4n 0\n&lead s=saw loop=C4\n&mix [(&tune + ${read}) * &lead]`;
@@ -39,13 +39,42 @@ describe('&bar.beat', () => {
   });
 });
 
+describe('&bar.pulse', () => {
+  it("counts the pulses of each beat, the next digit down: 6/8's 0 1 2 0 1 2", () => {
+    // (60 bpm counts dotted quarters: a pulse is a third of a second)
+    expect(at(piece('6/8', '&bar.pulse'), [0.1, 0.4, 0.8, 1.1, 1.4, 1.8, 2.1], digitCell('bar', 'pulse'))).toEqual([0, 1, 2, 0, 1, 2, 0]);
+  });
+  it('in 7/8 as 3+2+2, 0 1 2 0 1 0 1; in 4/4, where a beat is a pulse, always 0', () => {
+    const seventh = 3 / 7;
+    expect(
+      at(
+        piece('7/8', '&bar.pulse'),
+        Array.from({ length: 8 }, (_, i) => (i + 0.5) * seventh),
+        digitCell('bar', 'pulse'),
+      ),
+    ).toEqual([0, 1, 2, 0, 1, 0, 1, 0]);
+    expect(at(piece('4/4', '&bar.pulse'), [0.5, 1.5, 2.5, 3.5], digitCell('bar', 'pulse'))).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe('&line.step', () => {
+  it("numbers a line's entries on its clock, each as long as it is: a subsequence one entry, a repeat n", () => {
+    const src = piece('4/4', '&m.step') + '\n&m step=4n 0 [2 3] 4!2 5@2';
+    expect(at(src, [0.5, 1.25, 1.75, 2.5, 3.5, 4.5, 5.5, 6.5], digitCell('m', 'step'))).toEqual([0, 1, 1, 2, 3, 4, 4, 0]);
+  });
+  it('on a cell with no clock, or no list of steps, says so', () => {
+    const messages = (src: string) => compileSource(src).diagnostics.map((d) => d.message);
+    expect(messages(piece('4/4', '&t.step') + '\n&t 0 1 2')).toContainEqual(expect.stringMatching(/&t has no clock/));
+  });
+});
+
 describe('a digit that cannot be read', () => {
   const messages = (src: string) => compileSource(src).diagnostics.map((d) => d.message);
   it('on a cell that is no meter says so', () => {
     expect(messages('&bar step=1\n&tune step=&bar 0\n&lead s=saw loop=C4\n&mix [(&tune + &bar.beat) * &lead]')).toContainEqual(expect.stringMatching(/&bar is no meter/));
   });
   it('by a name that is no digit yet says what there is', () => {
-    expect(messages(piece('4/4', '&bar.bogus'))).toContainEqual(expect.stringMatching(/no digit is called bogus; so far a meter has \.beat/));
+    expect(messages(piece('4/4', '&bar.bogus'))).toContainEqual(expect.stringMatching(/no digit is called bogus; so far a meter has \.beat and \.pulse/));
   });
   it('as a line head is an error: a line names a cell', () => {
     expect(messages('&bar.beat step=1 0')).toContainEqual(expect.stringMatching(/is a digit of &bar, read where it is used/));

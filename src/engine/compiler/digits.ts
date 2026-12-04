@@ -6,16 +6,37 @@
  * name no line can write, so a tool that writes the piece out writes `&bar.beat` again. One per cell and digit, however
  * many places read it.
  *
- * The first of decision 111's digits (#51's first step); the others (`.pulse`, `.bar`, a cell's `.step`, `.sub`,
- * `.phase`, a pitch's `.degree`) come one at a time, each its own rule here. A name that isn't one yet, or a cell that
+ * Decision 111's first digits (#51): a meter's `.beat` and `.pulse` (the pulse of its beat, the next digit down), and any
+ * stepped line's `.step` (which entry, on the line's own clock). The others (`.bar` and `.lap`, which grow and so are no
+ * braid, `.sub`, `.phase`, a pitch's `.degree`) come one at a time, each its own rule here. A name that isn't one yet, or a cell that
  * isn't a meter, is an error that says what there is; the reference is then read as the cell itself.
  */
-import type { CellDecl, Diagnostic, ParseResult, Span } from '../ast';
+import type { CellDecl, Diagnostic, ParseResult, Span, Token } from '../ast';
 import { parse } from '../parser';
 import { meterOf } from './resolve';
 
-/** The digits a reference can read by name, so far. */
-export const DIGITS = ['beat'] as const;
+/** The digits a reference can read by name, so far: a meter's `.beat` and `.pulse`, any stepped line's `.step`. */
+export const DIGITS = ['beat', 'pulse', 'step'] as const;
+
+/** A meter's digit: its counting body (a tap and the braid it counts), or null where the cell is no meter. */
+function meterDigit(d: CellDecl, name: string, digit: 'beat' | 'pulse'): string | null {
+  const m = meterOf(d);
+  if (!m) return null;
+  const beats = m.beats.length ? m.beats : [1];
+  // (.beat: which beat of the bar; .pulse: which pulse of its beat, the next digit down, so 6/8's is 0 1 2 0 1 2)
+  const counts = digit === 'beat' ? beats.map((_, i) => i) : beats.flatMap((w) => Array.from({ length: Math.max(1, w) }, (_, i) => i));
+  return `step=&${name}:${digit} ${counts.join(' ')}`;
+}
+
+/** A line's `.step`: its entries numbered from 0, as long as each is (a repeat `x!n` is n entries; a subsequence one). */
+function entries(d: CellDecl): Token[] | null {
+  if (!d.step || d.braid.kind !== 'list') return null;
+  const out: Token[] = [];
+  for (const t of d.braid.tokens)
+    for (let r = 0; r < Math.max(1, t.repeat); r++)
+      out.push({ atom: { kind: 'note', value: out.length, alter: 0 }, repeat: 1, subdivide: t.subdivide, elongate: t.elongate, span: t.span });
+  return out;
+}
 
 /** The unnamed cell's name: never one a text can write (a dot can't be in a name). */
 export const digitCell = (name: string, digit: string) => `${name}.${digit}`;
@@ -33,12 +54,21 @@ export function readDigits(parsed: ParseResult): ParseResult {
     if (!d) return null;
     const fail = (message: string) => (diagnostics.push({ severity: 'error', message, span }), null);
     if (!(DIGITS as readonly string[]).includes(digit))
-      return fail(`&${name}.${digit}: no digit is called ${digit}; so far a meter has .beat (decision 111; the others come one at a time, #51)`);
-    const m = meterOf(d);
-    if (!m) return fail(`&${name}.${digit}: .${digit} is a meter's digit, and &${name} is no meter (meter(…) or scan(…))`);
-    const k = Math.max(1, m.beats.length);
-    const body = `step=&${name}:beat ${Array.from({ length: k }, (_, i) => i).join(' ')}`;
-    const cell = parse(`&digit ${body}`).cells[0];
+      return fail(`&${name}.${digit}: no digit is called ${digit}; so far a meter has .beat and .pulse, a stepped line .step (decision 111; the others come one at a time, #51)`);
+    let cell: CellDecl | undefined;
+    if (digit === 'step') {
+      const counted = entries(d);
+      if (!counted || !d.step)
+        return fail(
+          `&${name}.step: .step numbers a stepped line's entries, and &${name} ${d.step ? 'is no list of steps (a scan, a generator)' : 'has no clock (step= or loop=)'}`,
+        );
+      const base = parse('&digit 0').cells[0];
+      cell = base && d.braid.kind === 'list' ? { ...base, step: d.step, braid: { ...d.braid, tokens: counted } } : undefined;
+    } else {
+      const body = meterDigit(d, name, digit as 'beat' | 'pulse');
+      if (!body) return fail(`&${name}.${digit}: .${digit} is a meter's digit, and &${name} is no meter (meter(…) or scan(…))`);
+      cell = parse(`&digit ${body}`).cells[0];
+    }
     if (!cell?.step) return fail(`&${name}.${digit}: its counting cell didn't parse (a bug: say so)`);
     // (held, as loop= holds, so it starts no notes, a step each beat: the tap loop= will take, #1030 (a). No body is
     // kept (`lambda`): written out, its name is `&bar.beat` again, which reads the same)
