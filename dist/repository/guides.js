@@ -1,3 +1,4 @@
+import { eventsBetween } from "../engine/realize.js";
 import { signatureOf } from "../engine/use.js";
 import { resolveSeed } from "./library.js";
 export const GUIDE_CHANNEL = 15;
@@ -45,4 +46,62 @@ export const withGuides = (score, guides, resolve = resolveSeed) => (guides.leng
 export function guideOf(note, guides) {
     const names = new Set(guides.map((g) => g.name));
     return note.midi?.find((m) => names.has(m.card))?.card ?? null;
+}
+const EPS = 1e-6;
+export const HOLD_SECONDS = 60;
+const strikesAgain = (prior, at) => Math.floor((prior + EPS) / HOLD_SECONDS) !== Math.floor((at + EPS) / HOLD_SECONDS);
+export function holdGuides(plan, notes, guides) {
+    const holding = guides.filter((g) => g.hold);
+    if (!holding.length)
+        return [...notes];
+    const plans = new Map(holding.map((g) => [g.name, { ...plan, tracks: plan.tracks.filter((t) => t.output.midi?.some((m) => m.card === g.name)), drones: [] }]));
+    const between = (name, from, to) => eventsBetween(plans.get(name), from, to).filter((e) => guideOf(e, [{ name }]) === name);
+    const keysOf = (chord) => chord
+        .map((e) => Math.round(1200 * Math.log2(e.freq)))
+        .sort((a, b) => a - b)
+        .join();
+    const chordAt = (name, at) => between(name, at - EPS, at + EPS);
+    const before = (name, at, length) => {
+        for (let span = length;; span *= 2) {
+            const notes = between(name, Math.max(0, at - span), at - EPS);
+            if (notes.length) {
+                const last = Math.max(...notes.map((e) => e.at));
+                const chord = notes.filter((e) => Math.abs(e.at - last) < EPS);
+                return chord.every((e) => Math.abs(e.at + e.dur - at) < EPS) ? chord : [];
+            }
+            if (at - span <= 0 || span > HOLD_SECONDS)
+                return [];
+        }
+    };
+    const heldOf = (name, at, chord) => {
+        const keys = keysOf(chord);
+        const prior = before(name, at, chord[0].dur);
+        if (prior.length && keysOf(prior) === keys && !strikesAgain(prior[0].at, at))
+            return [];
+        let step = at;
+        let end = at + chord[0].dur;
+        for (;;) {
+            const next = chordAt(name, end);
+            if (!next.length || keysOf(next) !== keys || strikesAgain(step, next[0].at))
+                break;
+            step = next[0].at;
+            end = step + next[0].dur;
+        }
+        return chord.map((e) => ({ ...e, dur: end - e.at }));
+    };
+    const out = [];
+    const done = new Set();
+    for (const e of notes) {
+        const name = guideOf(e, holding);
+        if (name === null) {
+            out.push(e);
+            continue;
+        }
+        const id = `${name} ${e.at}`;
+        if (done.has(id))
+            continue;
+        done.add(id);
+        out.push(...heldOf(name, e.at, chordAt(name, e.at)));
+    }
+    return out;
 }

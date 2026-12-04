@@ -14,9 +14,16 @@
  * A guide is MIDI alone, as the click is (decision 110): its card is a MIDI card, on channel 15 where the frontend names
  * none (`GUIDE_CHANNEL`). Its notes are pitch classes: the voice at C4 places a tonic at 60 to 71, and the frontend's
  * output places the octave its device reads.
+ *
+ * A guide strikes at each step of its line, as it is written, or holds (`hold: true`): a chord the line strikes again
+ * on the next step, every key the same, sounds as one note held until the chord changes, for an arpeggiator that wants
+ * an unbroken hold. Holding is a reading of the played notes, not of the text: `holdGuides(plan, notes, guides)` takes
+ * a window's notes and gives each held chord once, from where it is first struck, its length looked ahead along the
+ * guide's own steps on the plan, and drops a chord the step before already held. It reads the plan by absolute time,
+ * so it gives the same notes however the windows are cut.
  * Pure.
  */
-import type { Played } from '../engine/realize';
+import { eventsBetween, type Plan, type Played } from '../engine/realize';
 import type { Resolve } from '../engine/program';
 import { signatureOf } from '../engine/use';
 import { resolveSeed } from './library';
@@ -35,6 +42,11 @@ export interface Guide {
   readonly port?: number;
   /** Its level, 0–1, as a part's: .8 where it names none, as every level of the band. */
   readonly level?: number;
+  /**
+   * Whether a chord struck again on the next step holds (`holdGuides`): one note, held until the chord changes. False
+   * where it names none: the guide strikes at each step, as its line is written, so the tonic stays one note a bar.
+   */
+  readonly hold?: boolean;
 }
 
 /**
@@ -102,4 +114,76 @@ export const withGuides = (score: string, guides: readonly Guide[], resolve: Res
 export function guideOf(note: Pick<Played, 'midi'>, guides: readonly Pick<Guide, 'name'>[]): string | null {
   const names = new Set(guides.map((g) => g.name));
   return note.midi?.find((m) => names.has(m.card))?.card ?? null;
+}
+
+/** How close two times are to be one (seconds): a step's end and the next step's start. */
+const EPS = 1e-6;
+/**
+ * How long a hold runs before it is struck again (seconds): a held chord is struck again at its first step at or after
+ * each whole minute, so no note is held for ever and a device that joins late hears it within a minute.
+ */
+export const HOLD_SECONDS = 60;
+/** Whether a step at `at` starts a hold of its own after a step at `prior`: it is the first at or after a whole minute. */
+const strikesAgain = (prior: number, at: number) => Math.floor((prior + EPS) / HOLD_SECONDS) !== Math.floor((at + EPS) / HOLD_SECONDS);
+
+/**
+ * A frontend's notes with its holding guides held (`Guide.hold`): each chord a holding guide strikes on the step after
+ * one it struck with the same keys (where it ends) is left out, and the chord that first struck them lasts until the
+ * keys change, or the guide rests, or a whole minute passes (`HOLD_SECONDS`), where it is struck again. Every other note, the score's and a striking guide's, is as it was. `notes` is a
+ * window of `plan`'s (`eventsBetween`, `windowAt`); the steps before and after it are read from the plan, so a held
+ * chord is given once, in the window it is struck in, however the windows are cut.
+ */
+export function holdGuides(plan: Plan, notes: readonly Played[], guides: readonly Guide[]): Played[] {
+  const holding = guides.filter((g) => g.hold);
+  if (!holding.length) return [...notes];
+  // (a guide's own notes, read off a plan of its card's tracks alone: what starts in [from, to))
+  const plans = new Map(holding.map((g) => [g.name, { ...plan, tracks: plan.tracks.filter((t) => t.output.midi?.some((m) => m.card === g.name)), drones: [] }]));
+  const between = (name: string, from: number, to: number) => eventsBetween(plans.get(name)!, from, to).filter((e) => guideOf(e, [{ name }]) === name);
+  const keysOf = (chord: readonly Played[]) =>
+    chord
+      .map((e) => Math.round(1200 * Math.log2(e.freq)))
+      .sort((a, b) => a - b)
+      .join();
+  const chordAt = (name: string, at: number) => between(name, at - EPS, at + EPS);
+  // (the chord the guide struck on the step before one starting at `at`, where it ends there; none where it rests)
+  const before = (name: string, at: number, length: number): Played[] => {
+    for (let span = length; ; span *= 2) {
+      const notes = between(name, Math.max(0, at - span), at - EPS);
+      if (notes.length) {
+        const last = Math.max(...notes.map((e) => e.at));
+        const chord = notes.filter((e) => Math.abs(e.at - last) < EPS);
+        return chord.every((e) => Math.abs(e.at + e.dur - at) < EPS) ? chord : [];
+      }
+      if (at - span <= 0 || span > HOLD_SECONDS) return [];
+    }
+  };
+  // (a chord of a holding guide struck at `at`: none where the step before held the same keys, else held while they last)
+  const heldOf = (name: string, at: number, chord: readonly Played[]): Played[] => {
+    const keys = keysOf(chord);
+    const prior = before(name, at, chord[0]!.dur);
+    if (prior.length && keysOf(prior) === keys && !strikesAgain(prior[0]!.at, at)) return [];
+    let step = at;
+    let end = at + chord[0]!.dur;
+    for (;;) {
+      const next = chordAt(name, end);
+      if (!next.length || keysOf(next) !== keys || strikesAgain(step, next[0]!.at)) break;
+      step = next[0]!.at;
+      end = step + next[0]!.dur;
+    }
+    return chord.map((e) => ({ ...e, dur: end - e.at }));
+  };
+  const out: Played[] = [];
+  const done = new Set<string>();
+  for (const e of notes) {
+    const name = guideOf(e, holding);
+    if (name === null) {
+      out.push(e);
+      continue;
+    }
+    const id = `${name} ${e.at}`;
+    if (done.has(id)) continue;
+    done.add(id);
+    out.push(...heldOf(name, e.at, chordAt(name, e.at)));
+  }
+  return out;
 }

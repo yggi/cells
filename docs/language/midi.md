@@ -45,6 +45,7 @@ A frontend can play its own **guides** beside the score it is given: lines that 
 The library's guides are `tonic_guide` (the key's tonic, one note a bar, held the bar), `chord_guide` (the chord in force, its triad, each step of the harmony), `root_guide` (its root, each step of the harmony) and `phrase_guide` (the tonic on the first bar of four).
 A guide's note is a pitch class, from C4 up; the frontend's output places the octave its device reads.
 `guideOf(note, guides)` reads a played note back by its card, so a guide is told apart from the band's parts on any channel.
+A guide strikes at each step, as its line is written, unless it holds (`hold: true`): then `holdGuides(plan, notes, guides)` gives a chord it strikes again on the next step as one note, held until the chord changes (struck again each whole minute), the same however the windows are cut; for an arpeggiator, which restarts at every note-on.
 
 ## A MIDI file
 

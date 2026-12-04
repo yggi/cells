@@ -94,7 +94,7 @@ On the root index today (25): `AXES`, `AXIS_NAMES`, `Axis`, `EXAMPLES`, `Example
 
 #### On the root index, planned for no entry point
 
-`guideLines` (repository/guides), `guideOf` (repository/guides), `withGuides` (repository/guides), `GUIDE_CHANNEL` (repository/guides), `GUIDE_REGISTER` (repository/guides), `Guide` (repository/guides).
+`guideLines` (repository/guides), `guideOf` (repository/guides), `holdGuides` (repository/guides), `withGuides` (repository/guides), `GUIDE_CHANNEL` (repository/guides), `GUIDE_REGISTER` (repository/guides), `HOLD_SECONDS` (repository/guides), `Guide` (repository/guides).
 
 ### What the frontends reach by a module path
 

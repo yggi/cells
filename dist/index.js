@@ -40,7 +40,7 @@ export { perform, widthsOf } from "./engine/perform/perform.js";
 export { meterOfFrame, swungPlace, writtenPlace } from "./engine/meter.js";
 export { nearestStyle, STYLES, within } from "./repository/styles.js";
 export { bandAt, instrumentsAt, resolveBand, scoreStyle, PERFORMER_VOICES } from "./repository/band.js";
-export { guideLines, guideOf, withGuides, GUIDE_CHANNEL, GUIDE_REGISTER } from "./repository/guides.js";
+export { guideLines, guideOf, holdGuides, withGuides, GUIDE_CHANNEL, GUIDE_REGISTER, HOLD_SECONDS } from "./repository/guides.js";
 export { LIBRARY, PARTS, resolveSeed, resolverOf, usesOf } from "./repository/library.js";
 export { catalogue } from "./repository/catalogue.js";
 export { RENAMED_IDS, wordOf } from "./engine/renamed.js";

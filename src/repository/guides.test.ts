@@ -6,10 +6,11 @@ import { compileSource } from '../engine/compile';
 import { planOf } from '../engine/host';
 import { noteOf } from '../engine/midi';
 import type { Played } from '../engine/realize';
+import { eventsBetween } from '../engine/realize';
 import { windowAt } from '../engine/schedule';
 import { SCALES } from '../theory/modes';
 import { bandLine, resolveBand } from './band';
-import { GUIDE_CHANNEL, guideLines, guideOf, withGuides, type Guide } from './guides';
+import { GUIDE_CHANNEL, HOLD_SECONDS, guideLines, guideOf, holdGuides, withGuides, type Guide } from './guides';
 import { ofFacet, resolveSeed } from './library';
 
 /** What a text plays over its first `seconds`, every note. */
@@ -131,6 +132,60 @@ describe('the chord guides read the harmony in force', () => {
 
   it('phrase_guide: the tonic on the first bar of each four, held the bar', () => {
     expect(notes(PHRASE, 16)).toEqual(['0 2 62', '8 2 62']);
+  });
+});
+
+describe('a guide holds or strikes: Guide.hold (the owner on #1037, 2026-12-04)', () => {
+  // (D major, five bars: I two bars written as one step held (@2), then IV twice, written twice, then I)
+  const SCORE = ['&bar meter("4/4") step=120bpm', '&key scale(major, D)', '&harm over=&key step=1m [0,2,4]@2 [3,5,7] [3,5,7] [0,2,4]'].join('\n');
+  const guided = (guides: readonly Guide[]) => {
+    const plan = planOf(withGuides(SCORE, guides), undefined, { resolve: resolveSeed });
+    expect(plan.result.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    return plan;
+  };
+  /** A guide's notes over `cuts`' windows, each window held as a frontend holds it, as `at dur note`. */
+  const notes = (g: Guide, cuts: readonly number[] = [0, 10]) => {
+    const plan = guided([g]);
+    return cuts
+      .slice(1)
+      .flatMap((to, i) => holdGuides(plan, eventsBetween(plan, cuts[i]!, to), [g]))
+      .filter((e) => guideOf(e, [g]))
+      .map(show)
+      .sort((a, b) => parseFloat(a) - parseFloat(b) || a.localeCompare(b));
+  };
+
+  it('strikes at each step where it names no hold: the root on every bar, the same chord again on the next', () => {
+    expect(notes(ROOT)).toEqual(['0 2 62', '2 2 62', '4 2 67', '6 2 67', '8 2 62']);
+    expect(notes({ ...ROOT, hold: false })).toEqual(notes(ROOT));
+  });
+
+  it('holds where it says so: a chord struck again on the next step is one note, held until the chord changes', () => {
+    // (the harmony comes round after five bars, its I into its I: the last chord holds on through the first two bars again)
+    expect(notes({ ...ROOT, hold: true })).toEqual(['0 4 62', '4 4 67', '8 6 62']);
+    expect(notes({ ...CHORD, hold: true })).toEqual(['0 4 62', '0 4 66', '0 4 69', '4 4 67', '4 4 71', '4 4 74', '8 6 62', '8 6 66', '8 6 69']);
+  });
+
+  it('gives the same notes however the windows are cut: a held chord once, in the window it is struck in', () => {
+    for (const g of [
+      { ...ROOT, hold: true },
+      { ...CHORD, hold: true },
+    ])
+      expect(notes(g, [0, 1, 3, 4, 5, 7, 7.5, 10])).toEqual(notes(g));
+  });
+
+  it('holds the tonic too, where asked: every bar one key, so one note, struck again each whole minute (why holding is not the default)', () => {
+    expect(notes({ ...TONIC, hold: true })).toEqual(['0 60 62']);
+    expect(notes({ ...TONIC, hold: true }, [0, 59, 61, 62, 130])).toEqual(['0 60 62', '60 60 62', '120 60 62']);
+    expect(notes(TONIC)).toEqual(['0 2 62', '2 2 62', '4 2 62', '6 2 62', '8 2 62']);
+    expect(HOLD_SECONDS).toBe(60);
+  });
+
+  it('leaves every other note as it was: the score’s, and a guide’s that strikes', () => {
+    const plan = guided([{ ...ROOT, hold: true }, TONIC]);
+    const all = eventsBetween(plan, 0, 10);
+    const kept = holdGuides(plan, all, [{ ...ROOT, hold: true }, TONIC]);
+    expect(kept.filter((e) => guideOf(e, [ROOT]) === null)).toEqual(all.filter((e) => guideOf(e, [ROOT]) === null));
+    expect(holdGuides(plan, all, [ROOT, TONIC])).toEqual(all);
   });
 });
 

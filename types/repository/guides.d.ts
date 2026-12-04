@@ -14,9 +14,16 @@
  * A guide is MIDI alone, as the click is (decision 110): its card is a MIDI card, on channel 15 where the frontend names
  * none (`GUIDE_CHANNEL`). Its notes are pitch classes: the voice at C4 places a tonic at 60 to 71, and the frontend's
  * output places the octave its device reads.
+ *
+ * A guide strikes at each step of its line, as it is written, or holds (`hold: true`): a chord the line strikes again
+ * on the next step, every key the same, sounds as one note held until the chord changes, for an arpeggiator that wants
+ * an unbroken hold. Holding is a reading of the played notes, not of the text: `holdGuides(plan, notes, guides)` takes
+ * a window's notes and gives each held chord once, from where it is first struck, its length looked ahead along the
+ * guide's own steps on the plan, and drops a chord the step before already held. It reads the plan by absolute time,
+ * so it gives the same notes however the windows are cut.
  * Pure.
  */
-import type { Played } from '../engine/realize';
+import { type Plan, type Played } from '../engine/realize';
 import type { Resolve } from '../engine/program';
 /** A guide a frontend plays: which fragment, over which cell of the score, and where it goes out. */
 export interface Guide {
@@ -32,6 +39,11 @@ export interface Guide {
     readonly port?: number;
     /** Its level, 0–1, as a part's: .8 where it names none, as every level of the band. */
     readonly level?: number;
+    /**
+     * Whether a chord struck again on the next step holds (`holdGuides`): one note, held until the chord changes. False
+     * where it names none: the guide strikes at each step, as its line is written, so the tonic stays one note a bar.
+     */
+    readonly hold?: boolean;
 }
 /**
  * The channel a guide goes out on where the frontend names none: 15, which the default band's card leaves free (it
@@ -57,3 +69,16 @@ export declare function guideLines(guides: readonly Guide[], resolve?: Resolve):
 export declare const withGuides: (score: string, guides: readonly Guide[], resolve?: Resolve) => string;
 /** The guide a played note comes from, by the MIDI card it goes out on (a guide's card is named as it is); null for a note of the score's own. */
 export declare function guideOf(note: Pick<Played, 'midi'>, guides: readonly Pick<Guide, 'name'>[]): string | null;
+/**
+ * How long a hold runs before it is struck again (seconds): a held chord is struck again at its first step at or after
+ * each whole minute, so no note is held for ever and a device that joins late hears it within a minute.
+ */
+export declare const HOLD_SECONDS = 60;
+/**
+ * A frontend's notes with its holding guides held (`Guide.hold`): each chord a holding guide strikes on the step after
+ * one it struck with the same keys (where it ends) is left out, and the chord that first struck them lasts until the
+ * keys change, or the guide rests, or a whole minute passes (`HOLD_SECONDS`), where it is struck again. Every other note, the score's and a striking guide's, is as it was. `notes` is a
+ * window of `plan`'s (`eventsBetween`, `windowAt`); the steps before and after it are read from the plan, so a held
+ * chord is given once, in the window it is struck in, however the windows are cut.
+ */
+export declare function holdGuides(plan: Plan, notes: readonly Played[], guides: readonly Guide[]): Played[];
