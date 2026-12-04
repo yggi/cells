@@ -13,8 +13,8 @@ A noise can be a braid as a wave can: `white(n)`, `pink(n)` and `brown(n, step)`
 
 &line step=8n 0 0 7 0 10 0 7 12
 &jitter map=amp step=8n seed=1 white(16, .55..1)
-&wander ramp step=8n seed=3 brown(64, .08, 0..1)
-&space ramp step=1m seed=2 pink(8, .25..0.75)
+&wander ramp wrap step=8n seed=3 brown(64, .08, 0..1)
+&space ramp wrap step=1m seed=2 pink(8, .25..0.75)
 
 &bass s=saw loop=C2 lpf=180..2400 * &wander lpq=6 pan=&space
 &out map=sample postgain=4.36 [&line * &bass * &jitter * .4]
