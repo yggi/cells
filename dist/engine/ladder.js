@@ -146,6 +146,7 @@ export const TIERS = [
             'reference &name[a:b]',
             'reference &name^$n',
             'reference inverse(&name)',
+            'line mirror',
             'attribute base',
             'step =',
             'modifier x?',
@@ -533,6 +534,8 @@ export function formsUsed(source, options = {}) {
             use('line wrap');
         if (d.edge)
             use('line edge');
+        if (d.mirror)
+            use('line mirror');
         const m = d.map;
         if (m?.kind === 'table') {
             use('map map=&table');

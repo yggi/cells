@@ -172,6 +172,8 @@ Written in place they hang as petals of the voice; named, one envelope serves se
 
 **`edge`** is the other end ([#1030](https://github.com/yggi/cells/issues/1030)): the last value holds to the end of the lap, and the next lap starts again as a step: a fade that stays faded, a riser, an envelope a note restarts (`&pluck ramp edge loop=&tune 1 .4 0`). A ramp that ends where it starts (`0 .3 0 -.3 0`) sounds the same either way and names neither. One that ends elsewhere names its end: written with neither it holds, as `edge` does, and warns, so that the default can later turn to coming round (which wave tables at audio rate do already) without any piece changing. `wrap` and `edge` together are an error: a ramp has one end.
 
+**`mirror`** reads the braid there and back ([#1030](https://github.com/yggi/cells/issues/1030)), each lap the other way. Held steps (and notes) reflect at the end of the braid, so each end sounds twice: `&arch mirror step=4n 0 2 4 7` plays `0 2 4 7 7 4 2 0`. Ramped values are points, reflected at the last one and ramped round, so each end is reached once: `&arc ramp mirror step=1m 0 .5 1` rises over two bars and falls over two. Out and back takes two laps of the braid's steps; on a lap rate (`loop=`), which fits the braid to one, it is an error for now. The tutorial's *Mirrors* plays its bass so.
+
 A ramp on a line whose steps start notes (`&tune ramp …` read as a pitch) warns too: a line that starts notes holds its values, so the ramp is dropped (or, alone in a product, turns the melody into a volume). Notes that glide are the voice's, `glide=`.
 
 ```cells
