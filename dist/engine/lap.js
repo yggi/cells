@@ -70,6 +70,10 @@ export function value(braid, t, between = 'hold', beyond = circle) {
     return near + (far - near) * (between === 'ramp' ? f : eased(f));
 }
 export function inverse(braid, y, span) {
+    const { lap, k, f } = locate(braid, y, span);
+    return lap * braid.length + k + f;
+}
+export function locate(braid, y, span) {
     const n = braid.length;
     const ok = span > 0 && braid.every((v, i) => v <= (i + 1 < n ? braid[i + 1] : braid[0] + span));
     if (!ok)
@@ -81,7 +85,21 @@ export function inverse(braid, y, span) {
         k++;
     const next = k + 1 < n ? braid[k + 1] : braid[0] + span;
     const width = next - braid[k];
-    return lap * n + k + (width > 0 ? (r - braid[k]) / width : 0);
+    return { lap, k, f: width > 0 ? (r - braid[k]) / width : 0 };
+}
+export function retime(from, to, y, span) {
+    const { lap, k, f } = locate(from, y, span);
+    const near = to[k] + lap * span;
+    return near + f * ((k + 1 < to.length ? to[k + 1] : to[0] + span) - to[k]);
+}
+export function valueAcross(entry, n, t, span) {
+    const read = (j) => {
+        const L = Math.floor(j / n);
+        return entry(L, j - L * n) + L * span;
+    };
+    const k = Math.floor(t);
+    const near = read(k);
+    return near + (t - k) * (read(k + 1) - near);
 }
 export const uniform = (...radices) => (radices.length ? Array.from({ length: radices[0] }, () => uniform(...radices.slice(1))) : 1);
 export const widthOf = (t) => (typeof t === 'number' ? t : t.reduce((a, c) => a + widthOf(c), 0));

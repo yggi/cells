@@ -82,6 +82,24 @@ export declare function value(braid: readonly number[], t: number, between?: Bet
  * on the last of them.
  */
 export declare function inverse(braid: readonly number[], y: number, span: number): number;
+/** The inverse lookup in parts: the lap, the step and how far into it (`inverse` adds them up). */
+export declare function locate(braid: readonly number[], y: number, span: number): {
+    lap: number;
+    k: number;
+    f: number;
+};
+/**
+ * Re-timing: a place read up through one braid and down through another, both climbing by `span` each lap: where a
+ * written place is played under a swing (`from` the written knots, `to` the swung ones), and back with the two swapped.
+ * It is `value(to, inverse(from, y), 'ramp', helix by span)`, the step and its fraction kept apart so nothing is rounded
+ * on the way.
+ */
+export declare function retime(from: readonly number[], to: readonly number[], y: number, span: number): number;
+/**
+ * A braid that changes from lap to lap (a bend whose depth moves, a swing moved by cells): lap L's step i is
+ * `entry(L, i)`, n steps a lap, climbing by `span`, ramped between; the step that ends a lap ramps to the next lap's first.
+ */
+export declare function valueAcross(entry: (lap: number, i: number) => number, n: number, t: number, span: number): number;
 /**
  * A tower: a braid of widths, nested. A number is a leaf of that width; a list is a level whose children follow one
  * another. `[[1, 1, 1], [1, 1], [1, 1]]` is a bar of seven pulses grouped 3+2+2; `[2, 2, 1, 2, 2, 2, 1]` is the major

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Beyond, Between, Tile } from './lap';
-import type { Tower } from './lap';
-import { at, circle, digits, inverse, moved, place, position, uniform, value } from './lap';
+import type { Beyond, Between, Tile, Tower } from './lap';
+import { at, circle, digits, inverse, moved, place, position, retime, uniform, value, valueAcross } from './lap';
 
 const lap = (braid: number[], between: Between, beyond: Beyond, from: number, to: number, by = 1) => {
   const out: (number | undefined)[] = [];
@@ -166,5 +165,22 @@ describe('the tower: a position as a mixed-radix number', () => {
       const t = grow(1 + Math.floor(r() * 3));
       for (let x = -9; x < 30; x += 0.7) expect(position(t, digits(t, x))).toBeCloseTo(x, 9);
     }
+  });
+});
+
+describe('re-timing and a braid that changes lap to lap', () => {
+  const written = [0, 1, 2, 3];
+  const swung = [0, 1.34, 2, 3.34];
+  it('a place swung and back is the place; through the same braid it is unmoved', () => {
+    for (let y = -5; y < 12; y += 0.3) {
+      expect(retime(swung, written, retime(written, swung, y, 4), 4)).toBeCloseTo(y, 9);
+      expect(retime(written, written, y, 4)).toBeCloseTo(y, 9);
+    }
+    expect(retime(written, swung, 1, 4)).toBeCloseTo(1.34, 12);
+    expect(retime(written, swung, 5.5, 4)).toBeCloseTo(4 + 1.34 + 0.5 * 0.66, 12);
+  });
+  it('with the same braid every lap, valueAcross is value ramped under a helix', () => {
+    const b = [0, 0.3, 0.55, 0.8];
+    for (let t = -3; t < 9; t += 0.17) expect(valueAcross((_, i) => b[i], 4, t, 1)).toBeCloseTo(value(b, t, 'ramp', { kind: 'tile', span: 1 })!, 12);
   });
 });

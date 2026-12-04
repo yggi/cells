@@ -2,7 +2,7 @@ import { isPicked, isRelativePick, period, shiftedUnits, tableUnits } from "./he
 import { footOf, leaves, slots } from "./subseq.js";
 import { beltWarp, onReset, warpOf } from "./physics.js";
 import { even, mod } from "../theory/modes.js";
-import { inverse, value } from "./lap.js";
+import { inverse, value, valueAcross } from "./lap.js";
 import { bentSteps, stepsPerPulse, swingAt, swungKnots, swungPlace, swungSteps, writtenPlace } from "./meter.js";
 export const EPS = 1e-9;
 export function timeMap(result, clock, shifts) {
@@ -44,16 +44,11 @@ function plainMap(result, clock, shifts, spans) {
     const lap = bend ? bend.lap : period(result, name);
     const barSeconds = k / clock.perSecond;
     if (bend && spans) {
-        const u = (j) => {
-            const L = Math.floor(j / k);
+        const entry = (L, i) => {
             const sp = spans(L, L * barSeconds);
-            return L + sp.positions[j - L * k] / sp.lap;
+            return sp.positions[i] / sp.lap;
         };
-        const qm = (s) => {
-            const j = Math.floor(s);
-            const a = u(j);
-            return (a + (s - j) * (u(j + 1) - a)) * barSeconds;
-        };
+        const qm = (s) => valueAcross(entry, k, s, 1) * barSeconds;
         const stepAtM = (t) => {
             let j = Math.floor(t / barSeconds) * k;
             while (qm(j + 1) <= t)

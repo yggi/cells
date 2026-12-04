@@ -143,6 +143,12 @@ export function value(braid: readonly number[], t: number, between: Between = 'h
  * on the last of them.
  */
 export function inverse(braid: readonly number[], y: number, span: number): number {
+  const { lap, k, f } = locate(braid, y, span);
+  return lap * braid.length + k + f;
+}
+
+/** The inverse lookup in parts: the lap, the step and how far into it (`inverse` adds them up). */
+export function locate(braid: readonly number[], y: number, span: number): { lap: number; k: number; f: number } {
   const n = braid.length;
   const ok = span > 0 && braid.every((v, i) => v <= (i + 1 < n ? braid[i + 1] : braid[0] + span));
   if (!ok) throw new RangeError('only a braid that never falls through its laps has an inverse');
@@ -152,7 +158,33 @@ export function inverse(braid: readonly number[], y: number, span: number): numb
   while (k + 1 < n && braid[k + 1] <= r) k++;
   const next = k + 1 < n ? braid[k + 1] : braid[0] + span;
   const width = next - braid[k];
-  return lap * n + k + (width > 0 ? (r - braid[k]) / width : 0);
+  return { lap, k, f: width > 0 ? (r - braid[k]) / width : 0 };
+}
+
+/**
+ * Re-timing: a place read up through one braid and down through another, both climbing by `span` each lap: where a
+ * written place is played under a swing (`from` the written knots, `to` the swung ones), and back with the two swapped.
+ * It is `value(to, inverse(from, y), 'ramp', helix by span)`, the step and its fraction kept apart so nothing is rounded
+ * on the way.
+ */
+export function retime(from: readonly number[], to: readonly number[], y: number, span: number): number {
+  const { lap, k, f } = locate(from, y, span);
+  const near = to[k] + lap * span;
+  return near + f * ((k + 1 < to.length ? to[k + 1] : to[0] + span) - to[k]);
+}
+
+/**
+ * A braid that changes from lap to lap (a bend whose depth moves, a swing moved by cells): lap L's step i is
+ * `entry(L, i)`, n steps a lap, climbing by `span`, ramped between; the step that ends a lap ramps to the next lap's first.
+ */
+export function valueAcross(entry: (lap: number, i: number) => number, n: number, t: number, span: number): number {
+  const read = (j: number) => {
+    const L = Math.floor(j / n);
+    return entry(L, j - L * n) + L * span;
+  };
+  const k = Math.floor(t);
+  const near = read(k);
+  return near + (t - k) * (read(k + 1) - near);
 }
 
 /**

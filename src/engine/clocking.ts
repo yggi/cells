@@ -10,7 +10,7 @@ import { isPicked, isRelativePick, period, shiftedUnits, tableUnits } from './he
 import { footOf, leaves, slots, type Laps } from './subseq';
 import { beltWarp, onReset, warpOf, type Warp } from './physics';
 import { even, mod } from '../theory/modes';
-import { inverse, value } from './lap';
+import { inverse, value, valueAcross } from './lap';
 import { bentSteps, stepsPerPulse, swingAt, swungKnots, swungPlace, swungSteps, writtenPlace, type Meter, type SwingLevel } from './meter';
 
 export const EPS = 1e-9;
@@ -91,16 +91,13 @@ function plainMap(
   const barSeconds = k / clock.perSecond;
   if (bend && spans) {
     // (a bend whose depth moves, decision 081: each span of the table its own positions, the span's line where it is)
-    const u = (j: number) => {
-      const L = Math.floor(j / k);
+    // (each bar its own braid, a helix by the bar, ramped: lap.ts's valueAcross)
+    // (read each time: a span's depth is a cell's, not settled when the map is made)
+    const entry = (L: number, i: number) => {
       const sp = spans(L, L * barSeconds);
-      return L + sp.positions[j - L * k]! / sp.lap;
+      return sp.positions[i]! / sp.lap;
     };
-    const qm = (s: number) => {
-      const j = Math.floor(s);
-      const a = u(j);
-      return (a + (s - j) * (u(j + 1) - a)) * barSeconds;
-    };
+    const qm = (s: number) => valueAcross(entry, k, s, 1) * barSeconds;
     const stepAtM = (t: number) => {
       let j = Math.floor(t / barSeconds) * k;
       while (qm(j + 1) <= t) j++;
