@@ -29,8 +29,8 @@ stereo  56 notes  notes d23210bd260e6335  events e9c10974daf63589  values 0b1806
 waveforms  152 notes  notes af98ebebf3624177  events 6bb60131bc6a7a78  values 30316e1ea27e0b76
 moving  247 notes  notes 19baf812baae7e0d  events 2dcfc6b9534c6c40  values e0f414e405d9a38c
 ramps  18 notes  notes cef8371d062fa90b  events 60d976f3bff0b656  values 13ea221e44bf1a08
-noises  152 notes  notes 63088427815130b3  events b17b3e6cbbb96d92  values 10a6708836fd9cdd
-style  150 notes  notes 55b0c191a3c60d9a  events a13990a3f5ef0f71  values 33de45b018c5e205
+noises  152 notes  notes 63088427815130b3  events 32db3ccff44772f1  values 10a6708836fd9cdd
+style  150 notes  notes 55b0c191a3c60d9a  events a934960f49d16e03  values 33de45b018c5e205
 grids  123 notes  notes c48b619498fae94e  events d4a05490c582e2a3  values 551a2eec1eff9669
 metronome  67 notes  notes 56b7210ad4f883c9  events 7a421fb8829b74c0  values 2d25d1d75eac48ac
 fm  96 notes  notes a357e7f6250b6df0  events deb17b877796ed64  values 9272933ef5719038
