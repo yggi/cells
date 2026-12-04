@@ -306,7 +306,7 @@ describe('style= and the note &style, read by a voice (#390, step 2)', () => {
   });
 
   it('a curve written out takes the place of time: shown firing against the glide', () => {
-    const curved = cutoffs(piece('style=&funk..&bossa * &rise', '4/4', undefined, ['&rise ramp step=1m 0 0 0 0 1 1 1 1']), 16);
+    const curved = cutoffs(piece('style=&funk..&bossa * &rise', '4/4', undefined, ['&rise ramp edge step=1m 0 0 0 0 1 1 1 1']), 16);
     expect(curved.slice(0, 4)).toEqual([200, 200, 200, 200]);
     expect(curved.slice(4)).toEqual([800, 800, 800, 800]);
     expect(curved).not.toEqual(cutoffs(piece('style=&funk..&bossa'), 16));
