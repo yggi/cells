@@ -30,7 +30,7 @@ describe('the roles an attribute acts on, over every example (#782)', () => {
         "clock + driven + motor": 3,
         "clock + law": 6,
         "clock + motor": 5,
-        "driven": 448,
+        "driven": 449,
         "driven + section": 70,
         "driven + selector": 14,
         "driven + tape": 6,
@@ -38,10 +38,10 @@ describe('the roles an attribute acts on, over every example (#782)', () => {
         "head": 15,
         "law": 6,
         "modulator + voice": 11,
-        "note": 211,
+        "note": 212,
         "resonator + voice": 15,
         "scope": 10,
-        "voice": 389,
+        "voice": 390,
       }
     `);
   });

@@ -63,12 +63,12 @@ describe('the cells counted by kind, over every example (#782)', () => {
         "card": 101,
         "envelope": 575,
         "gate": 25,
-        "line": 952,
+        "line": 953,
         "meter": 97,
         "mix": 37,
-        "note": 211,
+        "note": 212,
         "table": 108,
-        "voice": 432,
+        "voice": 433,
       }
     `);
   });
