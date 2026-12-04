@@ -1,6 +1,6 @@
 # Lap ends, part 1: one engine for `value(i)`
 
-Date: 2026-12-04 · Status: open (the engine's half of #1027; rungs 1 and 2, the inventory and `src/engine/lap.ts`, done; rung 3 next) · Issue: [#1029](https://github.com/yggi/cells/issues/1029) (epic [#1027](https://github.com/yggi/cells/issues/1027); the syntax is [#1030](https://github.com/yggi/cells/issues/1030), [1030-lap-sugar.md](1030-lap-sugar.md))
+Date: 2026-12-04 · Status: open (the engine's half of #1027; rungs 1 and 2 done, rung 3 begun with the meter; the tower, its digits, in [1033-tower.md](1033-tower.md)) · Issue: [#1029](https://github.com/yggi/cells/issues/1029) (epic [#1027](https://github.com/yggi/cells/issues/1027); the syntax is [#1030](https://github.com/yggi/cells/issues/1030), [1030-lap-sugar.md](1030-lap-sugar.md))
 
 **The question.** The language answers "what lies between two braid values?" (the inner phase) and "what lies outside
 them?" (the outer phase, which is also what lies between the last value and the first) in several places of the code, each
@@ -235,7 +235,7 @@ Every place in `src/engine` that answers between or beyond, read at `3cf814b` an
 2. **`cycle=` means four things:** the laps an index climbs, the laps a turn climbs, bars for a tapped line (where an
    index read through it then walks for ever), and a grid's size. All but the last are one `%`; the last is gone already.
 3. **The seam is opt-in:** a ramp's lap jumps unless `wrap` is written, where the model reads the far neighbour
-   (the 42 duplicated starts are people writing the seam by hand).
+   (the 42 duplicated starts work round the jump by hand, at the price of a flat last step).
 4. **A rest, three ways:** a pitch term holds, a level goes silent, a ramp skips a written `~` but ramps to 0 through a
    dropped one. In the model a rest is a pad's value (the neutral), and a hold through it is `hold` over the steps that sound.
 5. **Chance, three ways:** dice redraw each lap, the noise generators repeat one draw, `s=` noise loops a 4 s buffer. The
@@ -250,6 +250,47 @@ Every place in `src/engine` that answers between or beyond, read at `3cf814b` an
 9. **The meter is already the model** (`plainMap`'s `ticks` is `value` with ramp and a helix by the bar, and `stepAt` is
    `inverse`), and so are swing and taps, piecewise. The time path is the first to move (rung 3), being the closest.
 
+## The inventory under the shape: what each inconsistency becomes, and its fallout
+
+Measured on the 99 examples at `088aa06` (the fragments where they say so), with today's rules modelled in `lap.ts`
+where the comparison is by value: S1 compares a modulator by its spelling, so a respelled ramp reads as a change even
+when its values agree (#27's F2), and its verdict was not used for ramps.
+
+| # | today | under the shape | fallout |
+|---|---|---|---|
+| 1 | past the end: a table climbs, a pick errs, a turned pick and a chord member come round | a reader reads the table's own beyond; a pick is a lookup whose table pads with `error` unless it says otherwise | none measured: a pick past the end is an error today, so no example has one; turned picks and chord members to count in rung 3 |
+| 2 | `cycle=`, four meanings | one `%`: the lap count modulo d, in the clock (bars for a tap, laps for a turn) or on a lookup | 9 lines in the examples (all turning tables) and 29 in the fragments (21 chord progressions `step=1m cycle=n`, 5 claves `step=16n cycle=2`, 3 others): respelled by Migrate, no sound moves |
+| 3 | the seam is opt-in (`wrap`) | the seam is the beyond rule's: a circle ramps home, an edge stays flat | today's `ramp loop=` is exactly `ramp` under an edge that restarts every lap (`lap.test.ts`). Of the 32 ramp lines without `wrap`, 20 end on their first value, and for those the circle gives the same values. The other 12 keep their sound written with `edge`. Some of those 12 may have wanted the circle all along (style's `&turn` triangle, which holds .25 for a bar and then jumps to 0): each is a sound change, for the owner |
+| 4 | a rest: a pitch holds, a level goes silent, a ramp skips it | a rest is the values' neutral (a pointed type); holding through it is `hold` over the steps that sound | no example ramps over a rest or a chance; pitch terms with rests are to count in rung 3 |
+| 5 | chance: dice redraw, noises repeat, `s=` loops | one fill slot: written, drawn once, or drawn per (seed, lap) | 3 noise lines; none moves if a generator's fill stays drawn once (today's), and the per-lap draw and the walk are new |
+| 6 | climbing decided by the values (`rotated`; a tonic `mod 12`) | the span is given; its type is the values' | the 13 `[<<n]` reads sound the same without the climb (measured earlier); the tonic's 12 becomes the grid's period, the same on every 12-grid |
+| 7 | a fraction through a table is floored | the cell read decides between; a scale ramped glides by degree or by pitch, as #1030 decides | the glides written today are in semitones (`0 12 0`, `0 7 12 9 -2 0`), and their tables are grids: none moves |
+| 8 | `loop=` cells, meters, selectors never turn | `loop=` is a clock like `step=` (a)'s), so a turn applies to it | no example writes `stride=` or `shift=` on a `loop=` line |
+| 9 | the meter: its own interpolation, its own inverse | `value` and `inverse` (rung 3, done) | none: every event snapshot unchanged |
+
+**What it adds up to:**
+- Eight of the nine inconsistencies close with **no sound moving**: Migrate respells 38 `cycle=` lines and writes `edge`
+  on the 12 ramps that need it.
+- The one real choice is the owner's, and it is musical, not technical: which of the 12 non-closing ramps were meant
+  as circles.
+- Three counts are left to rung 3, each in the pull request that moves its path: turned picks, chord members past their
+  chord, and pitch terms over rests.
+
+## Rung 3, begun: the meter on the engine
+
+`clocking.ts` now computes three maps with `value` and `inverse`:
+- a meter's steps to times, and back;
+- a swing's steps within the bar (`swungMap`);
+- a tap's steps within its lap (`tapMap`).
+
+Each was its own interpolation and its own linear search. Every one of the 11 243 quick tests passes, the event
+snapshots included. The expressions are the same as before, so the floats are too (`x + lap·span`, then
+`near + (far − near)·f`). `inverse` now takes a braid that never falls, rather than one that strictly rises: a step of
+no width lands on the last of its kind, as the search it replaces did.
+
+Left in this rung: the bent meter whose depth moves (`plainMap`'s `spans`), `meter.ts`'s swing tree, then the
+lookups, the lines in time and the noises, each its own pull request.
+
 ## What the engine does
 
 - [x] **Rung 1, the inventory:** every place the code answers between or beyond, what it answers, which forms reach it, and its
@@ -258,7 +299,7 @@ Every place in `src/engine` that answers between or beyond, read at `3cf814b` an
   laws in `lap.test.ts` over random braids: sampling an interpolation gives the braid back; a tile without a mirror is
   equivariant (one lap on, the value moved once); a restart is periodic and a mirror symmetric; a rising helix, ramped,
   is inverted by the tap.
-- [ ] **Rung 3, the paths moved onto it,** one pull request each (the meter first, which is already the model; then lookups and
+- [ ] **Rung 3, the paths moved onto it** (begun: the meter, swing and taps, above), one pull request each (the meter first, which is already the model; then lookups and
   rotations; lines in time and ramps; noises), each keeping `src/engine/snapshot.txt` and the fold ratchets.
 - [ ] **Rung 4, the true walk:** decided ((c), the owner, 2026-12-03) as a configuration, a helix whose draws are keyed on the lap.
 

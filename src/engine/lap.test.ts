@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Beyond, Between, Tile } from './lap';
-import { at, circle, inverse, moved, place, value } from './lap';
+import type { Tower } from './lap';
+import { at, circle, digits, inverse, moved, place, position, uniform, value } from './lap';
 
 const lap = (braid: number[], between: Between, beyond: Beyond, from: number, to: number, by = 1) => {
   const out: (number | undefined)[] = [];
@@ -114,5 +115,56 @@ describe('laws, over random braids', () => {
   });
   it('place lands inside the braid', () => {
     for (const b of braids) for (const t of tiles) for (let k = -9; k < 9; k++) expect(place(b.length, k, t).index).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("restarts on a pad: today's `ramp loop=`", () => {
+  it('each lap ramps through its values and holds the last, then starts again: an edge restarted every lap', () => {
+    const today: Beyond = { kind: 'edge', every: 1 };
+    expect(lap([1, 0.4, 0], 'ramp', today, 0, 6, 0.5)).toEqual([1, 0.7, 0.4, 0.2, 0, 0, 1, 0.7, 0.4, 0.2, 0, 0]);
+  });
+  it('with its first value written again last, it is the circle: the seam is flat, so nothing moves', () => {
+    const b = [0, 0.3, 0, -0.3, 0];
+    for (let t = 0; t < 15; t += 0.1) expect(value(b, t, 'ramp', { kind: 'edge', every: 1 })).toBeCloseTo(value(b, t, 'ramp', circle)!, 12);
+  });
+});
+
+describe('the tower: a position as a mixed-radix number', () => {
+  it('a bar of 7/8 grouped 3+2+2: bar, beat, pulse, and how far into it', () => {
+    const bar = [
+      [1, 1, 1],
+      [1, 1],
+      [1, 1],
+    ];
+    expect(digits(bar, 5.5)).toEqual({ lap: 0, path: [2, 0], frac: 0.5 });
+    expect(digits(bar, 9)).toEqual({ lap: 1, path: [0, 2], frac: 0 });
+  });
+  it('a day in seconds: 11.55 is hour 11, minute 55', () => {
+    expect(digits(uniform(24, 60, 60), 11 * 3600 + 55 * 60 + 30.5)).toEqual({ lap: 0, path: [11, 55, 30], frac: 0.5 });
+  });
+  it('a pitch through the major scale: octave, degree, and the alteration as a fraction of the degree', () => {
+    const major = [2, 2, 1, 2, 2, 2, 1];
+    expect(digits(major, 19)).toEqual({ lap: 1, path: [4], frac: 0 }); // G, an octave up
+    expect(digits(major, 18)).toEqual({ lap: 1, path: [3], frac: 0.5 }); // F#: degree 3, half its width
+    expect(position(major, { lap: 0, path: [7 + 2], frac: 0 })).toBe(16); // the 9th degree carries an octave: E
+  });
+  it('a flat tower is the inverse lookup of its prefix sums', () => {
+    const w = [3, 2, 2];
+    const starts = [0, 3, 5];
+    for (let x = -10; x < 20; x += 0.25) {
+      const d = digits(w, x);
+      expect(d.lap * 3 + d.path[0] + d.frac).toBeCloseTo(inverse(starts, x, 7), 12);
+    }
+  });
+  it('digits and position are inverse, over random towers', () => {
+    const r = (() => {
+      let s = 11;
+      return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+    })();
+    const grow = (depth: number): Tower => (depth === 0 ? 1 + Math.floor(r() * 3) : Array.from({ length: 1 + Math.floor(r() * 4) }, () => grow(depth - 1)));
+    for (let i = 0; i < 40; i++) {
+      const t = grow(1 + Math.floor(r() * 3));
+      for (let x = -9; x < 30; x += 0.7) expect(position(t, digits(t, x))).toBeCloseTo(x, 9);
+    }
   });
 });

@@ -2,6 +2,7 @@ import { isPicked, isRelativePick, period, shiftedUnits, tableUnits } from "./he
 import { footOf, leaves, slots } from "./subseq.js";
 import { beltWarp, onReset, warpOf } from "./physics.js";
 import { even, mod } from "../theory/modes.js";
+import { inverse, value } from "./lap.js";
 import { bentSteps, stepsPerPulse, swingAt, swungKnots, swungPlace, swungSteps, writtenPlace } from "./meter.js";
 export const EPS = 1e-9;
 export function timeMap(result, clock, shifts) {
@@ -12,22 +13,9 @@ export function timeMap(result, clock, shifts) {
 }
 function swungMap(swung, inner, ofBar) {
     const k = Math.max(1, swung.length);
-    const at = (i, b) => (i < k ? (ofBar ? ofBar(b) : swung)[i] : k);
-    const S = (s) => {
-        const j = Math.floor(s);
-        const b = Math.floor(j / k);
-        const i = j - b * k;
-        return b * k + at(i, b) + (s - j) * (at(i + 1, b) - at(i, b));
-    };
-    const back = (x) => {
-        const b = Math.floor(x / k);
-        const r = x - b * k;
-        let i = 0;
-        while (i + 1 < k && at(i + 1, b) <= r)
-            i++;
-        const span = at(i + 1, b) - at(i, b);
-        return b * k + i + (span > 0 ? (r - at(i, b)) / span : 0);
-    };
+    const steps = (b) => (ofBar ? ofBar(b) : swung);
+    const S = (s) => value(steps(Math.floor(Math.floor(s) / k)), s, 'ramp', { kind: 'tile', span: k });
+    const back = (x) => inverse(steps(Math.floor(x / k)), x, k);
     return { beats: inner.beats, q: (s) => inner.q(S(s)), stepAt: (t) => back(inner.stepAt(t)), ...(inner.speed ? { speed: inner.speed } : {}) };
 }
 function plainMap(result, clock, shifts, spans) {
@@ -78,12 +66,7 @@ function plainMap(result, clock, shifts, spans) {
         };
         return { beats: k, q: qm, stepAt: stepAtM };
     }
-    const ticks = (j) => values[mod(j, k)] + lap * Math.floor(j / k);
-    const raw = (s) => {
-        const j = Math.floor(s);
-        const t0 = ticks(j);
-        return ((t0 + (s - j) * (ticks(j + 1) - t0)) / lap) * barSeconds;
-    };
+    const raw = (s) => (value(values, s, 'ramp', { kind: 'tile', span: lap }) / lap) * barSeconds;
     const origin = raw(0);
     const q = (s) => raw(s) - origin;
     const stepAt = (t) => {
@@ -106,23 +89,8 @@ function tapMap(tap, meter, swung = null) {
     const k = Math.max(1, positions.length);
     if (positions.every((p, i) => Math.abs(p - (i * lap) / k) < 1e-9))
         return { beats: k, q: (j) => meter.q((j * lap) / k), stepAt: (t) => (meter.stepAt(t) * k) / lap, ...(meter.speed ? { speed: meter.speed } : {}) };
-    const at = (i) => (i < k ? positions[i] : lap);
-    const meterStep = (j) => {
-        const n = Math.floor(j);
-        const b = Math.floor(n / k);
-        const i = n - b * k;
-        return b * lap + at(i) + (j - n) * (at(i + 1) - at(i));
-    };
-    const stepAt = (t) => {
-        const m = meter.stepAt(t);
-        const b = Math.floor(m / lap);
-        const r = m - b * lap;
-        let i = 0;
-        while (i + 1 < k && at(i + 1) <= r)
-            i++;
-        const span = at(i + 1) - at(i);
-        return b * k + i + (span > 0 ? (r - at(i)) / span : 0);
-    };
+    const meterStep = (j) => value(positions, j, 'ramp', { kind: 'tile', span: lap });
+    const stepAt = (t) => inverse(positions, meter.stepAt(t), lap);
     return { beats: k, q: (j) => meter.q(meterStep(j)), stepAt, ...(meter.speed ? { speed: meter.speed } : {}) };
 }
 function swungMeter(result, meter, ofBar) {

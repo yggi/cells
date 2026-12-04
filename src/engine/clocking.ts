@@ -10,6 +10,7 @@ import { isPicked, isRelativePick, period, shiftedUnits, tableUnits } from './he
 import { footOf, leaves, slots, type Laps } from './subseq';
 import { beltWarp, onReset, warpOf, type Warp } from './physics';
 import { even, mod } from '../theory/modes';
+import { inverse, value } from './lap';
 import { bentSteps, stepsPerPulse, swingAt, swungKnots, swungPlace, swungSteps, writtenPlace, type Meter, type SwingLevel } from './meter';
 
 export const EPS = 1e-9;
@@ -49,21 +50,10 @@ export function timeMap(result: CompileResult, clock: Clock, shifts: Shifts): Ti
 function swungMap(swung: readonly number[], inner: TimeMap, ofBar?: (bar: number) => readonly number[]): TimeMap {
   const k = Math.max(1, swung.length);
   // (a swing moved by cells, decision 081: each bar its own steps, the bar's share read at its line)
-  const at = (i: number, b: number) => (i < k ? (ofBar ? ofBar(b) : swung)[i]! : k);
-  const S = (s: number) => {
-    const j = Math.floor(s);
-    const b = Math.floor(j / k);
-    const i = j - b * k;
-    return b * k + at(i, b) + (s - j) * (at(i + 1, b) - at(i, b));
-  };
-  const back = (x: number) => {
-    const b = Math.floor(x / k);
-    const r = x - b * k;
-    let i = 0;
-    while (i + 1 < k && at(i + 1, b) <= r) i++;
-    const span = at(i + 1, b) - at(i, b);
-    return b * k + i + (span > 0 ? (r - at(i, b)) / span : 0);
-  };
+  // (a bar's swung steps are a helix by the bar, ramped: lap.ts's value, and back its inverse)
+  const steps = (b: number) => (ofBar ? ofBar(b) : swung);
+  const S = (s: number) => value(steps(Math.floor(Math.floor(s) / k)), s, 'ramp', { kind: 'tile', span: k })!;
+  const back = (x: number) => inverse(steps(Math.floor(x / k)), x, k);
   return { beats: inner.beats, q: (s) => inner.q(S(s)), stepAt: (t) => back(inner.stepAt(t)), ...(inner.speed ? { speed: inner.speed } : {}) };
 }
 
@@ -121,12 +111,8 @@ function plainMap(
     };
     return { beats: k, q: qm, stepAt: stepAtM };
   }
-  const ticks = (j: number) => values[mod(j, k)] + lap * Math.floor(j / k);
-  const raw = (s: number) => {
-    const j = Math.floor(s);
-    const t0 = ticks(j);
-    return ((t0 + (s - j) * (ticks(j + 1) - t0)) / lap) * barSeconds;
-  };
+  // (a meter's steps are a helix by the bar, ramped between: lap.ts's value)
+  const raw = (s: number) => (value(values, s, 'ramp', { kind: 'tile', span: lap })! / lap) * barSeconds;
   const origin = raw(0);
   const q = (s: number) => raw(s) - origin;
   const stepAt = (t: number) => {
@@ -153,23 +139,9 @@ function tapMap(tap: NonNullable<Clock['tap']>, meter: TimeMap, swung: Swung | n
   // even steps (16n in 4/4, pulse, 8t): a rate on the meter, worked out as one — the same floats as step=&bar*4 had
   if (positions.every((p, i) => Math.abs(p - (i * lap) / k) < 1e-9))
     return { beats: k, q: (j) => meter.q((j * lap) / k), stepAt: (t) => (meter.stepAt(t) * k) / lap, ...(meter.speed ? { speed: meter.speed } : {}) };
-  const at = (i: number) => (i < k ? positions[i] : lap);
-  const meterStep = (j: number) => {
-    const n = Math.floor(j);
-    const b = Math.floor(n / k);
-    const i = n - b * k;
-    return b * lap + at(i) + (j - n) * (at(i + 1) - at(i));
-  };
-  const stepAt = (t: number) => {
-    const m = meter.stepAt(t);
-    // (plain arithmetic, no snapping: a tap that says what step=&bar*2 said lands on the same floats)
-    const b = Math.floor(m / lap);
-    const r = m - b * lap;
-    let i = 0;
-    while (i + 1 < k && at(i + 1) <= r) i++;
-    const span = at(i + 1) - at(i);
-    return b * k + i + (span > 0 ? (r - at(i)) / span : 0);
-  };
+  // (a tap's steps are a helix by its lap, ramped: lap.ts's value, and stepAt its inverse)
+  const meterStep = (j: number) => value(positions, j, 'ramp', { kind: 'tile', span: lap })!;
+  const stepAt = (t: number) => inverse(positions, meter.stepAt(t), lap);
   return { beats: k, q: (j) => meter.q(meterStep(j)), stepAt, ...(meter.speed ? { speed: meter.speed } : {}) };
 }
 

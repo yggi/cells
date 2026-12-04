@@ -35,8 +35,14 @@ export interface Tile {
   readonly every?: number;
 }
 
-/** A pad: past the braid, its edge value, a rest (the neutral value), or no value at all. */
-export type Pad = { readonly kind: 'edge' } | { readonly kind: 'rest'; readonly value: number } | { readonly kind: 'error' };
+/**
+ * A pad: past the braid, its edge value, a rest (the neutral value), or no value at all. With `every`, it starts again
+ * every `every` laps (a one-shot retriggered: today's `ramp loop=`, each lap ramping through its values and holding the last).
+ */
+export type Pad =
+  | { readonly kind: 'edge'; readonly every?: number }
+  | { readonly kind: 'rest'; readonly value: number; readonly every?: number }
+  | { readonly kind: 'error'; readonly every?: number };
 
 export type Beyond = Tile | Pad;
 
@@ -87,14 +93,14 @@ export function moved(x: number, lap: number, scale = 1, span = 0): number {
 /** The value at integer index k: inside the braid, its value; beyond it, the beyond rule's. Undefined only under `error`. */
 export function at(braid: readonly number[], k: number, beyond: Beyond = circle, extent: Extent = 'steps'): number | undefined {
   const n = braid.length;
+  if (beyond.every) k = mod(k, period(n, beyond, extent));
   if (beyond.kind !== 'tile') {
     if (k >= 0 && k < n) return braid[k];
     if (beyond.kind === 'edge') return braid[k < 0 ? 0 : n - 1];
     if (beyond.kind === 'rest') return beyond.value;
     return undefined;
   }
-  const kk = beyond.every ? mod(k, period(n, beyond, extent)) : k;
-  return lookup(braid, kk, beyond, extent);
+  return lookup(braid, k, beyond, extent);
 }
 
 function lookup(braid: readonly number[], k: number, tile: Tile, extent: Extent): number {
@@ -102,11 +108,11 @@ function lookup(braid: readonly number[], k: number, tile: Tile, extent: Extent)
   return moved(braid[index], lap, tile.scale, tile.span);
 }
 
-/** A tile's period in indices once it restarts (`every` laps), or Infinity if it never does. */
-export function period(n: number, tile: Tile, extent: Extent = 'steps'): number {
-  if (!tile.every) return Infinity;
-  const len = tile.mirror && extent === 'posts' ? n - 1 : n;
-  return tile.every * len;
+/** The period in indices once the beyond rule restarts (`every` laps), or Infinity if it never does. */
+export function period(n: number, beyond: Beyond, extent: Extent = 'steps'): number {
+  if (!beyond.every) return Infinity;
+  const len = beyond.kind === 'tile' && beyond.mirror && extent === 'posts' ? n - 1 : n;
+  return beyond.every * len;
 }
 
 const eased = (f: number) => (1 - Math.cos(Math.PI * f)) / 2;
@@ -118,29 +124,92 @@ const eased = (f: number) => (1 - Math.cos(Math.PI * f)) / 2;
  */
 export function value(braid: readonly number[], t: number, between: Between = 'hold', beyond: Beyond = circle): number | undefined {
   const extent = extentOf(between);
-  const tt = beyond.kind === 'tile' && beyond.every ? mod(t, period(braid.length, beyond, extent)) : t;
+  const tt = beyond.every ? mod(t, period(braid.length, beyond, extent)) : t;
   const k = Math.floor(tt);
   const f = tt - k;
-  const near = beyond.kind === 'tile' ? lookup(braid, k, beyond, extent) : at(braid, k, beyond, extent);
+  // (the restart is done: the neighbours are read without it, so the step before a restart still reaches its lap's end)
+  const once: Beyond = beyond.every ? { ...beyond, every: undefined } : beyond;
+  const near = at(braid, k, once, extent);
   if (between === 'hold' || f === 0 || near === undefined) return near;
-  const far = beyond.kind === 'tile' ? lookup(braid, k + 1, beyond, extent) : at(braid, k + 1, beyond, extent);
+  const far = at(braid, k + 1, once, extent);
   if (far === undefined) return undefined;
   return near + (far - near) * (between === 'ramp' ? f : eased(f));
 }
 
 /**
- * The inverse lookup (a tap): the position t at which a rising braid, ramped and climbing by `span`
- * each lap, reaches y. Defined when the braid rises strictly and its last value sits below the next
- * lap's first (`braid[n−1] < braid[0] + span`): a meter of positive beats, a helix of positive intervals.
+ * The inverse lookup (a tap): the position t at which a braid that never falls, ramped and climbing by `span` each lap,
+ * reaches y. Defined when the braid doesn't fall and its last value sits at most at the next lap's first
+ * (`braid[n−1] ≤ braid[0] + span`, `span > 0`): a meter of beats, a helix of intervals. Where steps have no width, y lands
+ * on the last of them.
  */
 export function inverse(braid: readonly number[], y: number, span: number): number {
   const n = braid.length;
-  const ok = span > 0 && braid.every((v, i) => (i + 1 < n ? v < braid[i + 1] : v < braid[0] + span));
-  if (!ok) throw new RangeError('only a braid rising through its laps has an inverse');
+  const ok = span > 0 && braid.every((v, i) => v <= (i + 1 < n ? braid[i + 1] : braid[0] + span));
+  if (!ok) throw new RangeError('only a braid that never falls through its laps has an inverse');
   const lap = Math.floor((y - braid[0]) / span);
   const r = y - lap * span;
-  let k = n - 1;
-  while (k > 0 && braid[k] > r) k--;
+  let k = 0;
+  while (k + 1 < n && braid[k + 1] <= r) k++;
   const next = k + 1 < n ? braid[k + 1] : braid[0] + span;
-  return lap * n + k + (r - braid[k]) / (next - braid[k]);
+  const width = next - braid[k];
+  return lap * n + k + (width > 0 ? (r - braid[k]) / width : 0);
+}
+
+/**
+ * A tower: a braid of widths, nested. A number is a leaf of that width; a list is a level whose children follow one
+ * another. `[[1, 1, 1], [1, 1], [1, 1]]` is a bar of seven pulses grouped 3+2+2; `[2, 2, 1, 2, 2, 2, 1]` is the major
+ * scale in semitones; `uniform(24, 60, 60)` is a day in seconds.
+ */
+export type Tower = number | readonly Tower[];
+
+/** A tower of equal places: `uniform(24, 60, 60)`, every leaf of width 1. */
+export const uniform = (...radices: number[]): Tower => (radices.length ? Array.from({ length: radices[0] }, () => uniform(...radices.slice(1))) : 1);
+
+/** A tower's width: its leaf, or the sum of its children's. */
+export const widthOf = (t: Tower): number => (typeof t === 'number' ? t : t.reduce<number>((a, c) => a + widthOf(c), 0));
+
+/**
+ * A position as a mixed-radix number: the laps of the whole tower (the helix beyond it), the child taken at each level
+ * (the braid between), and the fraction of the leaf it lands in. A meter's bar.beat.pulse, a clock's hour.minute.second,
+ * a pitch's octave.degree and its alteration (the fraction of the degree's width) are this one reading.
+ */
+export interface Digits {
+  readonly lap: number;
+  readonly path: readonly number[];
+  readonly frac: number;
+}
+
+/** The digits of position x in a tower (the inverse lookup, generalized from a braid to a tree). */
+export function digits(tower: Tower, x: number): Digits {
+  const total = widthOf(tower);
+  if (!(total > 0)) throw new RangeError('a tower needs a width');
+  const lap = Math.floor(x / total);
+  let r = x - lap * total;
+  const path: number[] = [];
+  let t = tower;
+  while (typeof t !== 'number') {
+    let i = 0;
+    while (i + 1 < t.length && (r >= widthOf(t[i]) || widthOf(t[i]) === 0)) r -= widthOf(t[i++]);
+    path.push(i);
+    t = t[i];
+  }
+  return { lap, path, frac: t > 0 ? r / t : 0 };
+}
+
+/** The position of digits in a tower: the inverse of `digits`. Digits past a level's end carry into the level above. */
+export function position(tower: Tower, d: Digits): number {
+  const total = widthOf(tower);
+  let x = d.lap * total;
+  let t = tower;
+  for (const i of d.path) {
+    if (typeof t === 'number') break;
+    // (a digit past the level's end goes round it, carrying a lap of the level: 12.14 in a 12-month year is the next year's February)
+    const n = t.length;
+    const carry = Math.floor(i / n);
+    const j = i - carry * n;
+    x += carry * widthOf(t);
+    for (let k = 0; k < j; k++) x += widthOf(t[k]);
+    t = t[j];
+  }
+  return x + (typeof t === 'number' ? d.frac * t : 0);
 }

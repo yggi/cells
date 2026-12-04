@@ -31,6 +31,8 @@ export function moved(x, lap, scale = 1, span = 0) {
 }
 export function at(braid, k, beyond = circle, extent = 'steps') {
     const n = braid.length;
+    if (beyond.every)
+        k = mod(k, period(n, beyond, extent));
     if (beyond.kind !== 'tile') {
         if (k >= 0 && k < n)
             return braid[k];
@@ -40,43 +42,80 @@ export function at(braid, k, beyond = circle, extent = 'steps') {
             return beyond.value;
         return undefined;
     }
-    const kk = beyond.every ? mod(k, period(n, beyond, extent)) : k;
-    return lookup(braid, kk, beyond, extent);
+    return lookup(braid, k, beyond, extent);
 }
 function lookup(braid, k, tile, extent) {
     const { index, lap } = place(braid.length, k, tile, extent);
     return moved(braid[index], lap, tile.scale, tile.span);
 }
-export function period(n, tile, extent = 'steps') {
-    if (!tile.every)
+export function period(n, beyond, extent = 'steps') {
+    if (!beyond.every)
         return Infinity;
-    const len = tile.mirror && extent === 'posts' ? n - 1 : n;
-    return tile.every * len;
+    const len = beyond.kind === 'tile' && beyond.mirror && extent === 'posts' ? n - 1 : n;
+    return beyond.every * len;
 }
 const eased = (f) => (1 - Math.cos(Math.PI * f)) / 2;
 export function value(braid, t, between = 'hold', beyond = circle) {
     const extent = extentOf(between);
-    const tt = beyond.kind === 'tile' && beyond.every ? mod(t, period(braid.length, beyond, extent)) : t;
+    const tt = beyond.every ? mod(t, period(braid.length, beyond, extent)) : t;
     const k = Math.floor(tt);
     const f = tt - k;
-    const near = beyond.kind === 'tile' ? lookup(braid, k, beyond, extent) : at(braid, k, beyond, extent);
+    const once = beyond.every ? { ...beyond, every: undefined } : beyond;
+    const near = at(braid, k, once, extent);
     if (between === 'hold' || f === 0 || near === undefined)
         return near;
-    const far = beyond.kind === 'tile' ? lookup(braid, k + 1, beyond, extent) : at(braid, k + 1, beyond, extent);
+    const far = at(braid, k + 1, once, extent);
     if (far === undefined)
         return undefined;
     return near + (far - near) * (between === 'ramp' ? f : eased(f));
 }
 export function inverse(braid, y, span) {
     const n = braid.length;
-    const ok = span > 0 && braid.every((v, i) => (i + 1 < n ? v < braid[i + 1] : v < braid[0] + span));
+    const ok = span > 0 && braid.every((v, i) => v <= (i + 1 < n ? braid[i + 1] : braid[0] + span));
     if (!ok)
-        throw new RangeError('only a braid rising through its laps has an inverse');
+        throw new RangeError('only a braid that never falls through its laps has an inverse');
     const lap = Math.floor((y - braid[0]) / span);
     const r = y - lap * span;
-    let k = n - 1;
-    while (k > 0 && braid[k] > r)
-        k--;
+    let k = 0;
+    while (k + 1 < n && braid[k + 1] <= r)
+        k++;
     const next = k + 1 < n ? braid[k + 1] : braid[0] + span;
-    return lap * n + k + (r - braid[k]) / (next - braid[k]);
+    const width = next - braid[k];
+    return lap * n + k + (width > 0 ? (r - braid[k]) / width : 0);
+}
+export const uniform = (...radices) => (radices.length ? Array.from({ length: radices[0] }, () => uniform(...radices.slice(1))) : 1);
+export const widthOf = (t) => (typeof t === 'number' ? t : t.reduce((a, c) => a + widthOf(c), 0));
+export function digits(tower, x) {
+    const total = widthOf(tower);
+    if (!(total > 0))
+        throw new RangeError('a tower needs a width');
+    const lap = Math.floor(x / total);
+    let r = x - lap * total;
+    const path = [];
+    let t = tower;
+    while (typeof t !== 'number') {
+        let i = 0;
+        while (i + 1 < t.length && (r >= widthOf(t[i]) || widthOf(t[i]) === 0))
+            r -= widthOf(t[i++]);
+        path.push(i);
+        t = t[i];
+    }
+    return { lap, path, frac: t > 0 ? r / t : 0 };
+}
+export function position(tower, d) {
+    const total = widthOf(tower);
+    let x = d.lap * total;
+    let t = tower;
+    for (const i of d.path) {
+        if (typeof t === 'number')
+            break;
+        const n = t.length;
+        const carry = Math.floor(i / n);
+        const j = i - carry * n;
+        x += carry * widthOf(t);
+        for (let k = 0; k < j; k++)
+            x += widthOf(t[k]);
+        t = t[j];
+    }
+    return x + (typeof t === 'number' ? d.frac * t : 0);
 }
