@@ -1,6 +1,6 @@
 # Lap ends, part 1: one engine for `value(i)`
 
-Date: 2026-12-04 · Status: open (the engine's half of #1027; its first rung, the inventory, next) · Issue: [#1029](https://github.com/yggi/cells/issues/1029) (epic [#1027](https://github.com/yggi/cells/issues/1027); the syntax is [#1030](https://github.com/yggi/cells/issues/1030), [1030-lap-sugar.md](1030-lap-sugar.md))
+Date: 2026-12-04 · Status: open (the engine's half of #1027; rungs 1 and 2, the inventory and `src/engine/lap.ts`, done; rung 3 next) · Issue: [#1029](https://github.com/yggi/cells/issues/1029) (epic [#1027](https://github.com/yggi/cells/issues/1027); the syntax is [#1030](https://github.com/yggi/cells/issues/1030), [1030-lap-sugar.md](1030-lap-sugar.md))
 
 **The question.** The language answers "what lies between two braid values?" (the inner phase) and "what lies outside
 them?" (the outer phase, which is also what lies between the last value and the first) in several places of the code, each
@@ -97,6 +97,91 @@ span is the bar (each bar adds one). The engine's own answers, checked:
 - **`%` is reading the time helix as a circle:** `%1m` is "where am I in the bar", `%4m` in the phrase. On a lookup,
   `over=&t%n` reads a table's helix as a circle the same way. One sign, one meaning.
 
+## The algebra: beyond is a lap map
+
+Written as code (`src/engine/lap.ts`, rung 2), the list of rules beyond the braid turns out to be one rule with two halves.
+**Each lap moves the braid by a lap map**, a pair: a move of the index and a move of the value. Lap q applies it q times.
+
+| half | the move | spelled today or proposed | what it gives |
+|---|---|---|---|
+| **the index** | an offset where lap 0 starts; a turn per lap; every other lap backwards | `shift=`, `stride=`, `mirror` | the braid's own symmetries: the rotations and reflections of an n-gon (the dihedral group) |
+| **the value** | `x ↦ scale·x + span` | none, `helix=span`, an inversion, a decay | 1, 0: circle · 1, s: helix · −1, 2c: inverted about c every lap · ½, 0: an echo that halves · 0, c: a pad |
+
+- **Circle and helix are one rule:** a circle is a helix of span 0. Drawn on paper (time across, value up), both are a
+  translation, the helix's slanted by its span.
+- **The pads are the lap maps that forget:** `x ↦ c` (scale 0) sends every value to one, so the index half no longer
+  matters: `rest` is c = the neutral value, `edge` c = the end value, and `error` is no map at all. Only a pad loses the
+  braid, so only a pad has no inverse: a tap through it is undefined, and the engine says where.
+- **The seam is never written:** `value` asks the beyond rule for the far neighbour, so `wrap` is the circle's, a mirror's
+  turn is the mirror's, an edge stays flat (tested: `lap.test.ts`).
+- **`%` is one operation everywhere:** the lap count taken modulo d, a quotient of the integers (ℤ → ℤ/d). In a clock
+  (`step=16n%1m`), on a reader (`over=&t%2`) and on a tile (`every`) it is the same line of code; a saw is the phase,
+  `0` ramped under span 1 with a restart every lap.
+- **Mirror's ends, settled by the extent:** a mirror reflects time at the end of the braid's extent. Steps (held) end at n,
+  so `0 1 2` mirrors to `0 1 2 2 1 0`: one reflection of time, the last step held across it; posts (ramped) end at the
+  last post, so `0 1 2 1 0`. Strudel's `palindrome` and the earlier "once or twice" are the two readings of one mirror,
+  and the reading decides; no word is needed.
+
+### Group theory: the friezes are the serial forms
+
+With values in a line (numbers, pitches), the tiles are frieze patterns: a strip, repeated along time. The index half
+{forward, mirror} and the value half's sign {+1, −1} give four tilings, which are four of the seven frieze groups and
+music's four forms of a row:
+
+| index \ value | +1 (span s) | −1 (about c) |
+|---|---|---|
+| **forward** | translation (p1): **P**, the prime, repeated (a helix if s ≠ 0) | glide reflection (p11g): **I**, each lap inverted |
+| **mirror** | vertical mirrors (p1m1): **R**, the retrograde, out and back | half-turns (p2): **RI**, out and back inverted |
+
+The remaining three groups (p11m, p2mg, p2mm) are a braid that is already its own inversion: a property of what is
+written, not a rule beyond it. So the tile slot is complete by a classification theorem, not by a list someone wrote:
+**every way a braid can repeat in a line is one of these four, with its span.** P, R, I, RI are the Klein four-group, and
+Vary's slot operators (decision 052) are the same group acting on a level's slots instead of its laps.
+
+### Type theory: what the values are decides what can be written
+
+A wrong combination is a type error on the values, not a syntax to forbid. What each rule asks of the values:
+
+| the values are | what they allow | examples |
+|---|---|---|
+| a set (any values) | `hold`; the index half (shift, stride, mirror); `edge`; `error` | a kit's drums, cells, words |
+| pointed (a neutral element) | + `rest` | numbers (0 in a sum, 1 in a product), a voice (no note) |
+| affine (a difference, a midpoint) | + `ramp`, `smooth`; a helix (its span is a difference) | numbers, pitches, times |
+| a line with a centre | + an inversion | pitches about an axis, a pan about 0 |
+| a vector space | + a decay (`scale`) | levels, gains |
+
+So `helix=2` on a kit, or `ramp` between drums, is a type error that the checker reports where it is written, and the
+span's type is the values' difference: degrees on a scale table, semitones on a pitch, beats on a meter. This is also
+why `[<<n]` climbs today on a braid of numbers and not of cells (`helix.ts` `rotated()`): the code asks the type, by
+looking at the values. Under the shape it climbs where a span is given, and a braid of cells can't be given one.
+
+### Category theory: cells compose, and the composition is a tile again
+
+A cell is a map from its time to its values that commutes with the lap map (an equivariant map). A cell read through
+another (`over=&key`, a cell driving a clock) is the composition of two such maps, and composing them gives a lap map
+again, under one condition: **the driver's span is a whole number of the driven cell's laps**. Then the composition is
+a tile with the driver's lap; otherwise the two come round together after their least common multiple (a polymeter).
+That condition is the multiscale epic's isometry condition (#51), stated as a law a lint can check: the period of a
+composition is short exactly when the levels nest.
+
+The between rules have a law of their own: **sampling an interpolation gives the braid back** (an interpolation is a
+section of sampling). `hold`, `ramp` and `smooth` all keep it, and it is what lets the folder and the conversion read a
+ramped line at its posts. A subdivision (a braid between) is the other kind: nested braids flatten (a monad's join,
+`[[a b] c]`), and a meter, two applications of `even` (decision 072), is that flattening twice.
+
+### What the multiscale epic adds
+
+- **The tower is the modulus chain.** Beat, bar, phrase, section: each level is a `%` of the one below, so a position in
+  the piece is a mixed-radix number, and `%1m` reads one digit. A form above the bar (#51's step) is more digits.
+- **Itself, at both** (the recursive rule) is scale symmetry: the lap map acting on scale instead of on laps. Pink noise
+  is the tower's sum (Voss–McCartney: a white draw per octave of rates); brown, a helix whose span is drawn. The noises
+  are operators on the tower, which is where #929's family lives.
+- **Variation at every scale is the index half at every scale:** R and the rotations on a line's steps, a progression's
+  chords, a form's sections (decision 052), the same group as a tile's laps.
+- **What it asks of the engine:** `value` takes its span, scale and offsets as numbers now; a span read from a cell
+  (`helix=&changes`) and a between rule that is a braid are where the two epics meet, and the engine should take them
+  as values of the same shape, not as cases.
+
 ## The debt, measured
 
 At `d9f90d5` and `12e3d0b`, by compiling small texts and the examples:
@@ -118,27 +203,64 @@ At `d9f90d5` and `12e3d0b`, by compiling small texts and the examples:
 5. **Two rules for chance:** the noises are fixed tables that repeat each lap; `[a|b]` draws again each lap.
 6. **S1 reads a modulator by its spelling,** so a respelled clock is refused where its events agree to 1e-9 s (#27's F2).
 
-## Where the code answers it today
+## Where the code answers it today: the inventory (rung 1)
 
-Found by reading, before the inventory (#1029's first rung) lists each path with the forms that reach it:
+Every place in `src/engine` that answers between or beyond, read at `3cf814b` and each written as a configuration of
+`value` (`src/engine/lap.ts`). A row's "as `value`" is what it computes, not yet what it calls.
 
-- **`helix.ts`:** a lookup past a table's end climbs a lap (`period`: a root's cycle, a scan's lap, the grid's); a rotation
-  (`shift=`, `[<<n]`, `shiftedUnits`) climbs only "a subsequence with every number in it", which is why `[<<n]` climbs
-  on a braid of numbers and not on a braid of cells.
-- **The time path** (`flatten.ts`, `series.ts`, `realize.ts`): a lap repeats; a ramp holds its last value, or ramps to the
-  next lap's first under `wrap`.
-- **`clocking.ts`:** meters, scans, swing, bends, and taps, the inverse lookup.
-- **The noises** (`white`, `pink`, `brown`): a fixed table per lap, a walk bridged at the seam (decision 109).
+| where | answers | forms that reach it | as `value` |
+|---|---|---|---|
+| `helix.ts` `lookup` | an index through a table | any number read through a table, `cycle=` | between: floor (a fraction is dropped); beyond: helix, span = `period()`, laps `% cycle=` |
+| `helix.ts` `rotated`, `shiftedUnits` | a turned table | `shift=`, `[<<n]`, `stride=` | index offset; the value climbs one span past the end, **only for note, choice and chord atoms** |
+| `helix.ts` `semitones`, `positionOf` | a position on a grid, and back | `map=ratios`, `map=edo` | helix by the octave (scale = the period ratio on ratios); between: log on ratios, linear on edo; and its inverse |
+| `program.ts` `pickIndices`, `pickedUnits` | a pick | `&x[i]`, slices, `$` | beyond: **error**; a turned pick: circle, **no climb** |
+| `series.ts` `entryOf` | a chord's member in a pitch sum | `&chords[i]` in a sum | circle, **no climb** |
+| `series.ts` `modulation`, `heldAt` | a pitch term over time | pitch sums | hold; circle; a rest holds the value before it |
+| `series.ts` `levelSeries` | a level over time | levels, `map=db` | hold; circle; a rest is **silence** |
+| `series.ts` `rampedSeries` | a ramp over time | `ramp`, `ramp wrap` | ramp; beyond: circle **with no seam** (the last value holds, then jumps), `wrap` adds the seam; a written `~` is skipped, a dropped `x?` ramps to 0 |
+| `compiler/outputs.ts` | the line that starts notes | `ramp` on a melody | its value at each onset: **`ramp` is dropped**, with no warning |
+| `realize.ts` `comeRound`, `laps=` | a played line's laps | `step=1m cycle=n`, `laps=n` | a restart every n bars (cut at the edge); `laps=`: rest after n laps |
+| `realize.ts` `thrownIn` | chance in a braid | `?`, `[a\|b]`, `<a b>`, `seed=` | the fill drawn from (seed, lap, step): new each lap |
+| `parser/generators.ts` `noiseValues`, `waveValues` | noises and waves | `white`, `pink`, `brown`, `sin`, `saw` | the fill drawn once: **the same each lap**; brown bridged at the seam; waves sampled at i/n |
+| `clocking.ts` `shiftsAt`, `turnLap`; `duration.ts` | a table turning in time | `step=`, `stride=`, `cycle=` | index turn per lap; `cycle=` restarts it; **`loop=` cells, meters and selectors never turn**; a tonic `mod 12`, the 12 written in |
+| `clocking.ts` `plainMap` | a meter: a step to a time | `meter(…)`, `scan(…)` | **exactly `value(positions, s, 'ramp', helix span = the bar)`** (`ticks`, l. 124), and `stepAt` its inverse |
+| `clocking.ts` `swungMap`, `tapMap`; `meter.ts` `swingIn`, `bentSteps`, `tapPositions` | swing, bends, taps | `swing=`, `bend=`, `step=8n` | a braid between (the swing tree), ramp, helix by the bar; taps the inverse; a bend table circles |
+| `subseq.ts` | the mini-notation inside a step | `[a b]`, `@`, `<…>`, `*n`, `(k,n,r)` | a braid between; `<…>` a lap-indexed pick (`/len`) |
+| `generators.ts` `fifths`, Euclid; `declare.ts` | rotations of hits, fifths, modes | `euclid`, `fifths(n)`, `scale(&mode[<<n])` | circle (Euclid, modes: no climb); helix by 12 (fifths) |
+
+**What the inventory finds, each a configuration that differs where nothing says it should:**
+
+1. **Past the end, four answers:** a table read climbs, a pick is an error, a turned pick and a chord member in a sum
+   come round without climbing. The engine gives each its tile; the syntax decides which is written and which is a default.
+2. **`cycle=` means four things:** the laps an index climbs, the laps a turn climbs, bars for a tapped line (where an
+   index read through it then walks for ever), and a grid's size. All but the last are one `%`; the last is gone already.
+3. **The seam is opt-in:** a ramp's lap jumps unless `wrap` is written, where the model reads the far neighbour
+   (the 42 duplicated starts are people writing the seam by hand).
+4. **A rest, three ways:** a pitch term holds, a level goes silent, a ramp skips a written `~` but ramps to 0 through a
+   dropped one. In the model a rest is a pad's value (the neutral), and a hold through it is `hold` over the steps that sound.
+5. **Chance, three ways:** dice redraw each lap, the noise generators repeat one draw, `s=` noise loops a 4 s buffer. The
+   fill is one slot, keyed on (seed, lap): (c)'s walk and a redrawn noise are its two missing cells.
+6. **Climbing is decided by the values:** `rotated` climbs note, choice and chord atoms and not references; a tonic is
+   taken `mod 12` with 12 written in, `fifths(n)` climbs by 12. In the model the span is given, and its type is the values'.
+7. **A fraction through a table is floored,** while a root grid interpolates (linear, or log on ratios): a ramp over a
+   scale glides through semitones, not degrees. Between belongs to the cell being read; a scale read `ramp` is a question
+   for #1030 (a glide in degrees, or in pitch).
+8. **Some cells never turn** (`loop=`, meters, selectors, played cells nothing reads), and `stride=` without `step=` only
+   warns. Under (a) `loop=` is a clock like `step=`, so the exception goes.
+9. **The meter is already the model** (`plainMap`'s `ticks` is `value` with ramp and a helix by the bar, and `stepAt` is
+   `inverse`), and so are swing and taps, piecewise. The time path is the first to move (rung 3), being the closest.
 
 ## What the engine does
 
-- **Rung 1, the inventory:** every place the code answers between or beyond, what it answers, which forms reach it, and its
-  configuration (inner rule, outer rule, span, fill). Every inconsistency is a configuration difference, listed for #1030.
-- **Rung 2, the core:** `value(cell, i)` and, for a time map, its inverse; laws beside it: the inner rule meets the outer at
-  the seam; a helix of positive intervals is invertible; `%` reads a helix as a circle.
-- **Rung 3, the paths moved onto it,** one pull request each (lookups and rotations; lines in time and ramps; meters and
-  taps; noises), each keeping `src/engine/snapshot.txt` and the fold ratchets.
-- **Rung 4, the true walk:** decided ((c), the owner, 2026-12-03) as a configuration, a helix whose draws are keyed on the lap.
+- [x] **Rung 1, the inventory:** every place the code answers between or beyond, what it answers, which forms reach it, and its
+  configuration (inner rule, outer rule, span, fill). Every inconsistency is a configuration difference, listed for #1030. Above.
+- [x] **Rung 2, the core:** `src/engine/lap.ts`: `value`, `at`, `place`, `inverse`, on numbers, nothing reading it yet; its
+  laws in `lap.test.ts` over random braids: sampling an interpolation gives the braid back; a tile without a mirror is
+  equivariant (one lap on, the value moved once); a restart is periodic and a mirror symmetric; a rising helix, ramped,
+  is inverted by the tap.
+- [ ] **Rung 3, the paths moved onto it,** one pull request each (the meter first, which is already the model; then lookups and
+  rotations; lines in time and ramps; noises), each keeping `src/engine/snapshot.txt` and the fold ratchets.
+- [ ] **Rung 4, the true walk:** decided ((c), the owner, 2026-12-03) as a configuration, a helix whose draws are keyed on the lap.
 
 ## The true walk: its one cost
 

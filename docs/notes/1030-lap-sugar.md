@@ -212,14 +212,51 @@ Each re-counted when its rung is built:
   outro, Pachelbel's harmony).
 - **Chance:** *noises*' 3 lines, unless restarted every lap (seam 3).
 
+## Refined by the engine (2026-12-04, proposed)
+
+Part 1's core and inventory ([the algebra](1029-lap-engine.md#the-algebra-beyond-is-a-lap-map)) suggest four changes to
+the shape above. None changes a sound by itself; the fourth revisits half of (a), so it is the owner's.
+
+1. **Ends and turn are one slot, the lap map, in two halves.** The index half (`shift=`, `stride=`, `mirror`) and the
+   value half (`helix=span`; an inversion; a decay) are independent, so every pair is a tiling (mirror with helix: out
+   and back, a span higher each time; stride with an inversion). Circle is the empty lap map, `helix=0`. The pads
+   (`edge`, `rest`, and `error` on a lookup) are the lap maps that forget, so they exclude the rest of the slot: the one
+   exclusion left, and it is a fact about maps, not a rule to remember.
+2. **What can be written is decided by the values' type,** not by a list: `ramp`, `smooth` and a helix need values with
+   a difference (numbers, pitches, times); a rest needs a neutral; an inversion a centre. `helix=2` on a kit or `ramp`
+   between drums is a diagnostic where it is written. The open question on `[<<n]` goes with it: it climbs where a span
+   is given (a table read through `over=`), never because its values happen to be numbers.
+3. **Mirror's ends are the reading's:** held steps reflect at n (`0 1 2 2 1 0`), ramped posts at the last post
+   (`0 1 2 1 0`), one mirror of time. The open question closes with no word added.
+4. **Onsets are the reader's, not a reading** (revisits (a)'s "bare for events"). For a cell, events and `hold` are the
+   same `value(t)`; what differs is whether a voice takes its steps as notes. If that is the reader's, as the lookup is,
+   the reading slot is between alone (`hold`, `ramp`, `smooth`), events × `ramp` stops being an empty corner and becomes a
+   glide (notes started at each post, the pitch ramped between: portamento), and today's silent drop of `ramp` on a
+   melody (the inventory's `outputs.ts` row) gets a meaning. It would change how the lines that write it sound, so they
+   are to be counted before the owner decides. `loop=` a unit only, (a)'s main point, stands either way.
+
+The shape with all four:
+
+| slot | who | spelled | default |
+|---|---|---|---|
+| **clock** | the cell | `step=` / `loop=`, with `*n` `/n` `%d` `>>d` | none: a table |
+| **between** | the cell | `hold` · `ramp` · `smooth` (a braid inside a step is the mini-notation's) | `hold` |
+| **beyond: a tile** | the cell | index: `shift=`, `stride=`, `mirror`; value: `helix=span` (an inversion, a decay: if wanted) | circle |
+| **beyond: a pad** | the cell | `edge` · `rest` (· `error`, a lookup's) | |
+| **fill** | the cell | written · generated · drawn from (seed, lap) | written |
+| **onsets** | the reader (4) | a voice takes a cell's steps as notes; a parameter takes its value | |
+| **lookup** | the reader | `over=&t` (the table's own beyond), `%n` its laps bounded | the table's |
+
 ## Open (the owner's)
 
 - **The words:** `hold`, `ramp`, `smooth`; `circle`, `mirror`, `helix`, `edge`, `rest`; `>>` for a time offset. Events after
   their lap: `rest` is silence, `edge` the last note sustained, so the earlier open question has a word each.
 - **`%n` or `$`** for a lookup that comes round (above), and what `%` counts in a clock (a tap, or the driver's ticks).
-- **`[<<n]` on a braid of numbers:** today it climbs, under the shape it doesn't (no example reads one).
-- **Mirror's ends:** each end once (`0 1 2 1 0`, no flat step under `ramp`, proposed) or twice (`0 1 2 2 1 0`, Strudel's
-  `palindrome`, a lap forward and a lap back).
+- **`[<<n]` on a braid of numbers:** today it climbs, under the shape it doesn't (no example reads one). Refinement 2
+  proposes the answer: it climbs where a span is given.
+- **Onsets the reader's** (refinement 4): a revision of (a)'s "bare for events", and a glide for `ramp` on a melody.
+- **Mirror's ends:** each end once (`0 1 2 1 0`) or twice (`0 1 2 2 1 0`, Strudel's `palindrome`). Refinement 3
+  proposes both, by the reading: one reflection of time.
 - **`error` beyond:** for a lookup with no outside (a kit's fifth drum), checked where the index is written; never on time.
 - **The between rules besides these:** `next` (b), `mid`, `min`, a rest; none has a use in the library yet.
 - **S1 and a modulator:** reading a signal by what it plays, not by its spelling, before F2 can be a Normalise rule.
