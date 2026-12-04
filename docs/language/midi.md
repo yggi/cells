@@ -38,6 +38,14 @@ A melody on an entry needs `step=` timing to start notes (a tap such as `step=4n
 
 In the graph a MIDI card is drawn as the sound card is, a node at the top, and its entries go into it as note buses: gate and pitch at once ([../notes/nets.md](https://github.com/yggi/cells/blob/main/docs/notes/nets.md)), drawn as a solid line broken by a gate's gaps rather than as sound.
 
+## Guides
+
+A frontend can play its own **guides** beside the score it is given: lines that state what the score already knows, on MIDI cards of their own, so hardware outside follows the band ([decision 112](https://github.com/yggi/cells/blob/main/docs/decisions/112-guides-a-frontends-own-lines.md)).
+`withGuides(score, guides)` is the score with each guide's lines after it, compiled locally and never sent: a fragment of the facet `guide` taken over the cell of the score the frontend names (`{ name: 'tonic', id: 'tonic_guide', over: 'key' }` writes `&tonicLine=guide from tonic_guide &key`), a voice at C4, and a card named as the guide is, on channel 15 unless it names another.
+The library's guides are `tonic_guide` (the key's tonic, one note a bar, held the bar), `chord_guide` (the chord in force, its triad, each step of the harmony), `root_guide` (its root, each step of the harmony) and `phrase_guide` (the tonic on the first bar of four).
+A guide's note is a pitch class, from C4 up; the frontend's output places the octave its device reads.
+`guideOf(note, guides)` reads a played note back by its card, so a guide is told apart from the band's parts on any channel.
+
 ## A MIDI file
 
 `pieceMidi(result, shifts)` writes what MIDI out sends as a Standard MIDI File (`writeMidi`), a track a channel, on the main meter's steps, or the steps of the finest level its swing leans where that is finer (`meter("4/4") swing=8n:2/3` on eighths, #558): the file's quarter note is the meter's beat, and the tempo each step's length, so a swing is tempos that alternate and a note on a step is on the grid.
