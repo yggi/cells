@@ -219,6 +219,7 @@ Every place in `src/engine` that answers between or beyond, read at `3cf814b` an
 | `series.ts` `levelSeries` | a level over time | levels, `map=db` | hold; circle; a rest is **silence** |
 | `series.ts` `rampedSeries` | a ramp over time | `ramp`, `ramp wrap` | ramp; beyond: circle **with no seam** (the last value holds, then jumps), `wrap` adds the seam; a written `~` is skipped, a dropped `x?` ramps to 0 |
 | `compiler/outputs.ts` | the line that starts notes | `ramp` on a melody | its value at each onset: **`ramp` is dropped**, with no warning |
+| `wave.ts` `waveform` | a voice's wave, one lap a cycle | `loop=C4 ramp 0 1`, `loop=C2` | ramp; beyond: **circle with its seam** (the last step ramps to the first), where a control-rate ramp holds and jumps |
 | `realize.ts` `comeRound`, `laps=` | a played line's laps | `step=1m cycle=n`, `laps=n` | a restart every n bars (cut at the edge); `laps=`: rest after n laps |
 | `realize.ts` `thrownIn` | chance in a braid | `?`, `[a\|b]`, `<a b>`, `seed=` | the fill drawn from (seed, lap, step): new each lap |
 | `parser/generators.ts` `noiseValues`, `waveValues` | noises and waves | `white`, `pink`, `brown`, `sin`, `saw` | the fill drawn once: **the same each lap**; brown bridged at the seam; waves sampled at i/n |
@@ -234,7 +235,8 @@ Every place in `src/engine` that answers between or beyond, read at `3cf814b` an
    come round without climbing. The engine gives each its tile; the syntax decides which is written and which is a default.
 2. **`cycle=` means four things:** the laps an index climbs, the laps a turn climbs, bars for a tapped line (where an
    index read through it then walks for ever), and a grid's size. All but the last are one `%`; the last is gone already.
-3. **The seam is opt-in:** a ramp's lap jumps unless `wrap` is written, where the model reads the far neighbour
+3. **The seam is opt-in, at control rate only:** a ramp's lap jumps unless `wrap` is written, while an audio-rate wave
+   (`wave.ts`) always comes round, where the model reads the far neighbour
    (the 42 duplicated starts work round the jump by hand, at the price of a flat last step).
 4. **A rest, three ways:** a pitch term holds, a level goes silent, a ramp skips a written `~` but ramps to 0 through a
    dropped one. In the model a rest is a pad's value (the neutral), and a hold through it is `hold` over the steps that sound.

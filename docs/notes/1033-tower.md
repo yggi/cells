@@ -26,6 +26,8 @@ The dot accessor reads a digit as a cell (`&bar.beat`, `&day.hour`, `&tune.degre
   reference written in the text is never implied, because renaming `&bar` must rename everything that reads it
   (alpha-invariance). The accessor itself is explicit (`&bar.beat` names its cell), and a level's name is a label of
   that cell, never a reference, so renaming a cell carries its levels with it.
+- **Overload the dot** (option 1, below), and **a song's tower by structural digits** (option A now, named levels, C, when
+  a piece asks). All of it is recorded as [decision 111](../decisions/111-the-dot-reads-a-digit.md).
 
 ## One function, built
 
@@ -238,6 +240,4 @@ Each is a rung, after the owner's word on the spelling.
 
 ## Open (the owner's)
 
-- **The separator:** option 1 recommended (above).
-- **A song's tower:** A now, C later, recommended (above).
 - **`.phase` and `%`:** `&bar.phase` is `%1m` read as a value; whether both stay.

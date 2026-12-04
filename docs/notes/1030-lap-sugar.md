@@ -255,8 +255,8 @@ circle. The other ten, read one by one:
 
 | line | what it is | today, each lap | recommended |
 |---|---|---|---|
-| waveforms `&tri loop=C4 ramp 0 1` | the tutorial's "triangle" (unplayed: "try `&tri`") | a ramp up, then a flat top: half a saw, half a square | **circle**: a true triangle, as its label says |
-| ricercar `&organ loop=C4 ramp 0 1` | the organ's wave | the same shape as `&tri` | **circle**, for the triangle it was written as; the organ's timbre changes, so listen first |
+| waveforms `&tri loop=C4 ramp 0 1` | the tutorial's "triangle" (unplayed: "try `&tri`") | **already a triangle:** an audio-rate wave is built by `wave.ts`, which ramps round the cycle (`points[(i + 1) % n]`); the first reading of this table was wrong | nothing to change |
+| ricercar `&organ loop=C4 ramp 0 1` | the organ's wave | already a triangle, as `&tri` | nothing to change |
 | style `&turn ramp step=1m 0 .25 .5 .75 1 .75 .5 .25` | the turn between two styles, bar by bar | rises and falls, holds .25 for a bar, jumps to 0 | **circle**: written as a triangle without its last 0 |
 | noises `&space ramp step=1m pink(8, …)` | a pan, drifting | a bar flat, then a jump | **circle**: a pan that drifts doesn't jump |
 | noises `&wander ramp step=8n brown(64, …)` | a filter, wandering | the walk is bridged at the seam already (decision 109) | **circle**: the bridge was the hand-written seam |
@@ -264,10 +264,12 @@ circle. The other ten, read one by one:
 | baustelle `&edge ramp loop=.37 .2 1 .4` | a grinder's filter | a third flat, then a cut | **edge** (keep): the cut is the tool's |
 | waveforms `&pluck ramp loop=&tune 1 .4 0` | a volume per note | decays and stays at 0 until the next note | **edge** (keep): an envelope, restarted by each note |
 | lullaby `&ring ramp loop=&song 1 .35 .1` | each note rings and fades | the same | **edge** (keep) |
-| waveforms `&saw loop=C2 ramp` (0…11 of the grid) | the tutorial's saw | rises over 11/12 of a cycle, flat for the last twelfth | **neither: the phase.** A helix of span 12, restarted each lap, gives the true saw, 0 to 12 and back to 0 |
+| waveforms `&saw loop=C2 ramp` (0…11 of the grid) | the tutorial's saw | rises over 11/12 of a cycle and falls back over the last twelfth (`wave.ts` comes round) | **the phase:** a helix of span 12, restarted each lap, falls at once; it waits for #1030's spelling |
 
-So, if the owner agrees: six circles (two changing a timbre, four making a signal smooth), three edges that keep their
-sound, and one saw that becomes exact. All seven changes are sound changes, each to be heard before it lands.
+**Decided (the owner, 2026-12-04): as recommended.** Four circles, written `ramp wrap` today (`&turn`, `&space`,
+`&wander`, `&sweep`: [#1036](https://github.com/yggi/cells/pull/1036)); three edges kept; the saw when the helix can be
+written. The two waves first recommended as circles were circles already: audio-rate waves (`wave.ts`) come round, while
+control-rate ramps (`series.ts`) don't. That is one more inconsistency for part 1's inventory.
 
 The 22 that close carry a flat last step, one value long: a vibrato `0 .3 0 -.3 0` holds 0 for a fifth of its period.
 Written as a circle without the repeated 0 (`0 .3 0 -.3`), it becomes a pure triangle. That is a sound change too, a
@@ -309,7 +311,7 @@ signal), or whether the reader decides (refinement 4: a voice takes a cell's ste
 - **`[<<n]` on a braid of numbers:** today it climbs, under the shape it doesn't (no example reads one). Refinement 2
   proposes the answer: it climbs where a span is given.
 - **Onsets the reader's** (refinement 4): discussed above; recommended against, with its silent drop made a diagnostic.
-- **The ten ramps that don't close** (above): six circles, three edges, one exact saw, recommended.
+
 - **Mirror's ends:** each end once (`0 1 2 1 0`) or twice (`0 1 2 2 1 0`, Strudel's `palindrome`). Refinement 3
   proposes both, by the reading: one reflection of time.
 - **`error` beyond:** for a lookup with no outside (a kit's fifth drum), checked where the index is written; never on time.
