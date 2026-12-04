@@ -25,7 +25,7 @@ export declare function attrValue(code: string, key: string): AttrValue | null;
  * its head's, before `from` (`&gypsy show=braid from gypsy &key`).
  */
 export declare function setAttr(source: string, name: string, key: string, value: string | null): string;
-/** Respell a `key=` on &name as `to=`, its value and place kept (an alias as ours: cutoff=800 → lpf=800). */
+/** Respell a `key=` on &name as `to=`, its value and place kept (an alias as ours: cutoff=800 → lpf=800); on a template's copy, its head's. */
 export declare function renameAttr(source: string, name: string, from: string, to: string): string;
 /**
  * shift=n on &name (0 removes it). A circle of fifths turned by its own argument (`fifths(1)`, `fifths(G)`, no `shift=`)
@@ -50,7 +50,10 @@ export declare function declWords(source: string, name: string): {
     attrs: string[];
     braid: string[];
 } | null;
-/** The attributes of &name as written: key → value text (`off` → ''). */
+/**
+ * The attributes of &name as written: key → value text (`off` → ''). On a template's copy, its head's, written before
+ * `from` (`&bar swing=8n:2/3 from bar &tempo`): the read side of what `setAttr`, `setOff` and `setFlag` write (#1019).
+ */
 export declare function attrsOf(source: string, name: string): Map<string, string>;
 /**
  * Replace &name's braid with these tokens (attributes and comment stay). An empty list leaves it blank. A braid left

@@ -226,6 +226,49 @@ describe('editor operations', () => {
     expect(offProblem(several, 'bassOut')).toBeNull();
   });
 
+  it('reads a template copy’s head’s attributes, the ones setAttr and setOff write there (#1019)', () => {
+    expect([...attrsOf('&bar swing=&swing from bar &tempo', 'bar')]).toEqual([['swing', '&swing']]);
+    expect(attrsOf('&key label="{mode} on {tonic}" from diatonic(mode=minor) &tonic', 'key').get('label')).toBe('"{mode} on {tonic}"');
+    expect(attrsOf('&bar from bar &tempo', 'bar').size).toBe(0);
+    // (a line that takes none of its arguments: a collection's cells, no head)
+    expect(attrsOf('&bd from gm_kit\n&k step=8n &bd', 'bd').size).toBe(0);
+    // (a head among several reads its own span, not its siblings')
+    const three = '&a show=mix, &b off label="b", &c swing=8n:2/3 from three_heads &x';
+    expect([...attrsOf(three, 'a')]).toEqual([['show', 'mix']]);
+    expect([...attrsOf(three, 'b')]).toEqual([
+      ['off', ''],
+      ['label', '"b"'],
+    ]);
+    expect([...attrsOf(three, 'c')]).toEqual([['swing', '8n:2/3']]);
+    // (a cell with its own declaration, as before)
+    expect([...attrsOf('&v s=sine loop=C4', 'v')]).toEqual([
+      ['s', 'sine'],
+      ['loop', 'C4'],
+    ]);
+  });
+
+  it('round-trips setAttr and setOff on every example’s template copy heads (#1019)', () => {
+    let heads = 0;
+    for (const e of Object.values(EXAMPLES)) {
+      const r = compileSource(e.source, undefined, { resolve: resolveSeed });
+      for (const t of r.takes ?? []) {
+        for (const name of t.names ?? []) {
+          const n = name.replace(/^&/, '');
+          if (declLine(e.source, n) >= 0) continue;
+          const set = setAttr(e.source, n, 'swing', '.6');
+          if (set === e.source) continue;
+          heads++;
+          expect(attrsOf(set, n).get('swing')).toBe('.6');
+          expect(attrsOf(setAttr(set, n, 'swing', null), n).has('swing')).toBe(false);
+          expect(attrsOf(setOff(e.source, n, true), n).has('off')).toBe(true);
+          // (the reads a cell's own declaration answers stay as they were: a head has no line of its own)
+          expect(declWords(set, n)).toBeNull();
+        }
+      }
+    }
+    expect(heads).toBeGreaterThan(50);
+  });
+
   it('says why it can’t switch off a collection’s cell, or a cell the piece hasn’t (#686)', () => {
     expect(offProblem('&bd from gm_kit\n&k step=8n &bd', 'bd')).toMatch(/^&bd is gm_kit's cell, given by a from line: take it in first/);
     expect(offProblem(src, 'nope')).toBe("&nope is no cell of this piece's to switch off");
