@@ -10,7 +10,7 @@ import { notesCells } from "./sorts.js";
 import { styleRefs } from "./bindings.js";
 class Abort extends Error {
 }
-function meterOf(d) {
+export function meterOf(d) {
     const { braid: b, params } = d;
     const { pulse } = params;
     const written = b.kind === 'scan'

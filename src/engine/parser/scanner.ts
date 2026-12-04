@@ -31,6 +31,13 @@ export const REFERENCE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'reference',
+    '&name.beat',
+    "A digit of where a meter is (decision 111): .beat, the beat of the bar it is on, counted from 0 (0 on the downbeat; 7/8's are 0 1 2, its first the longest). A cell, held: it starts no note, and it comes round with the bar; read as any cell is, in a mix, a sum, an attribute.",
+    ['&mix [(&tune + &bar.beat) * &lead]'],
+    'time.md',
+  ),
+  syntax(
+    'reference',
     '&name[<<n] · &name[>>n]',
     'Shifted back or forward n places (1 if left out), on top of its own shift=: rotating it, climbing the helix.',
     ['&canon step=2 &theme[>>4]', '&mode over=&scale[<<] 0 2 4'],
@@ -301,6 +308,12 @@ export class LineScanner {
     const at = this.i;
     this.expect('&', what);
     const name = this.peek() === '(' ? this.lambda() : this.ident('a name after &');
+    // (a digit by name, decision 111: &bar.beat, the beat of the bar it is on; never after an unnamed cell)
+    if (!name.startsWith('λ') && this.peek() === '.' && /[a-z]/.test(this.text[this.i + 1] ?? '')) {
+      this.i++;
+      const digit = this.ident(`a digit's name after &${name}., like &${name}.beat`);
+      return { name, pick: null, shift: 0, digit, span: this.span(at) };
+    }
     let pick: Pick | null = null;
     let shift = 0;
     if (this.peek() === '[') {

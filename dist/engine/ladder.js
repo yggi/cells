@@ -19,6 +19,7 @@ export const PENDING = new Set([
     'free free(v, lo..hi, unit=bpm)',
     'map map=lin',
     'parameter play',
+    'reference &name.beat',
 ]);
 export function formKey(e) {
     if (e.section === 'attribute' || e.section === 'parameter')
@@ -320,6 +321,8 @@ export function formsUsed(source, options = {}) {
         use('reference &name');
         if (r.slot)
             use('reference &name[slot]');
+        if (r.digit)
+            use('reference &name.beat');
         if (r.pick?.kind === 'at')
             use('reference &name[i]');
         if (r.pick?.kind === 'slice')

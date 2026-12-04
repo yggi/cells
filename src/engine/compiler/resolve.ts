@@ -19,7 +19,7 @@ class Abort extends Error {}
  * The Meter a braid is written as: meter(…) (a list of levels, with perBeat) or scan(…); none otherwise. swing= leans its
  * levels (#18), a bare one the level of its own steps.
  */
-function meterOf(d: Pick<CellDecl, 'braid' | 'params' | 'swing' | 'legato' | 'swingMoves'>): Meter | null {
+export function meterOf(d: Pick<CellDecl, 'braid' | 'params' | 'swing' | 'legato' | 'swingMoves'>): Meter | null {
   const { braid: b, params } = d;
   const { pulse } = params;
   const written =

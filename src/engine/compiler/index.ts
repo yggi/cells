@@ -22,6 +22,7 @@ import { checkLimits } from './limits';
 import { sectioned } from './sections';
 import { banded, bandsOf, checkBands, performersOf } from './band';
 import { readSlots } from './slots';
+import { readDigits } from './digits';
 import { restingParts, unplayed } from './parts';
 import { instrumentParams, instrumentsOf } from './instruments';
 
@@ -30,9 +31,10 @@ const pluginsOf = (parsed: ParseResult): ReadonlyMap<string, ShowPlugin> => new 
 
 /** A parsed piece, compiled; `used` names the cells a `from` line gave it (decision 054), which the built-in card doesn't hear. */
 export function compile(written: ParseResult, env: Env, used: ReadonlySet<string> = new Set()): CompileResult {
-  // (a pick by name, &env[sustain], read as its slot's position first: decision 063)
+  // (a pick by name, &env[sustain], read as its slot's position first: decision 063; a digit by name, &bar.beat, as the
+  // unnamed cell that counts it: decision 111)
   // (and a part a gate plays that no line writes rests: decision 063 §4)
-  const { parsed, rested } = restingParts(readSlots(written));
+  const { parsed, rested } = restingParts(readDigits(readSlots(written)));
   const ctx = context(parsed, env);
   // (a part that rests is declared nowhere all the same: a hole, as an unknown name is, but no error)
   for (const [name, span] of rested) ctx.unknown.set(name, [span]);

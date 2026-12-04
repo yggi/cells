@@ -42,6 +42,8 @@ export const PENDING: ReadonlySet<string> = new Set([
   // (play= on a read head, the old spelling of read=, #782: read for a release with a warning, then an error; a gate's
   // play= is the gate's form)
   'parameter play',
+  // (a meter's digit by name, decision 111: a tutorial piece comes with the digits after it, #51)
+  'reference &name.beat',
 ]);
 
 /**
@@ -414,9 +416,10 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
   const ctx = context(parsed, DEFAULT_ENV);
   const seen = { decls, rateOf: ctx.rateOf };
 
-  const ref = (r: Pick<Ref, 'pick' | 'shift' | 'transpose' | 'slot'> & { values?: Extract<Atom, { kind: 'ref' }>['values'] }) => {
+  const ref = (r: Pick<Ref, 'pick' | 'shift' | 'transpose' | 'slot' | 'digit'> & { values?: Extract<Atom, { kind: 'ref' }>['values'] }) => {
     use('reference &name');
     if (r.slot) use('reference &name[slot]');
+    if (r.digit) use('reference &name.beat');
     if (r.pick?.kind === 'at') use('reference &name[i]');
     if (r.pick?.kind === 'slice') use('reference &name[a:b]');
     if (r.shift) use('reference &name[<<n]');
