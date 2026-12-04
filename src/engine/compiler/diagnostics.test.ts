@@ -124,7 +124,7 @@ describe('a rate left free(…)', () => {
     expect(hi).toBeGreaterThan(100);
   });
   it('on a clock nothing plays, what it moves caps it too (a parameter takes a value each of its steps)', () => {
-    const r = compileSource('&w loop=free(1, 1..9999999) ramp 0 1\n&bar step=1\n&mel step=&bar 0 2\n&v s=sine lpf=200..3000 * &w\n&out map=sample [&mel * &v]');
+    const r = compileSource('&w loop=free(1, 1..9999999) ramp edge 0 1\n&bar step=1\n&mel step=&bar 0 2\n&v s=sine lpf=200..3000 * &w\n&out map=sample [&mel * &v]');
     expect(r.diagnostics.map((d) => ({ severity: d.severity, message: d.message, ...d.span }))).toEqual([
       {
         severity: 'warning',
@@ -407,5 +407,26 @@ describe('oneshot=1, a voice’s parameter (decision 068, #440)', () => {
     expect(compileSource(src).diagnostics.map((d) => [d.severity, d.message])).toEqual([
       ['warning', "oneshot=1 is a voice's: &t is no voice, so it does nothing (put it on the voice that plays its notes)"],
     ]);
+  });
+});
+
+describe("a ramp's ends (#1030)", () => {
+  const RAMP = '&bar step=1\n&v s=sine loop=A4\n';
+  it('one that ends where it starts names no end; one that ends elsewhere does, or warns', () => {
+    expect(messages(`${RAMP}&f ramp step=1 0 1 0\n&out map=sample [&v * &f]`)).toEqual([]);
+    expect(messages(`${RAMP}&f ramp step=1 0 1\n&out map=sample [&v * &f]`)).toEqual([expect.stringMatching(/^a ramp's ends: &f ends where it doesn't start.*write edge/)]);
+    expect(messages(`${RAMP}&f ramp step=1 [0|1]\n&out map=sample [&v * &f]`)).toEqual([expect.stringMatching(/^a ramp's ends: &f/)]);
+    expect(messages(`${RAMP}&f ramp edge step=1 0 1\n&out map=sample [&v * &f]`)).toEqual([]);
+  });
+  it('edge and wrap are two ends: one or the other; edge without a ramp does nothing', () => {
+    expect(messages(`${RAMP}&f ramp wrap edge step=1 0 1\n&out map=sample [&v * &f]`)).toContainEqual(expect.stringMatching(/wrap and edge are two ends/));
+    expect(messages(`${RAMP}&f edge step=1 0 1\n&out map=sample [&v * &f]`)).toContainEqual(expect.stringMatching(/edge is a ramp's: &f has no ramp/));
+  });
+  it('a ramp on a line that starts notes says what becomes of it', () => {
+    const tune = '&tune ramp edge over=scale(major) step=1 0 4\n';
+    expect(messages(`${RAMP}${tune}&vib ramp loop=5 0 .3 0\n&out map=sample [(&tune + &vib) * &v]`)).toEqual([
+      expect.stringMatching(/&tune is ramped and starts &v's notes: .*the ramp is dropped; for notes that glide, write glide= on &v/),
+    ]);
+    expect(messages(`${RAMP}${tune}&out map=sample [&tune * &v]`)).toEqual([expect.stringMatching(/&tune is ramped .*turns it into a volume/)]);
   });
 });

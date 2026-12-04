@@ -202,6 +202,12 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
     for (const d of decls.values())
         if (d.wrap && d.map?.kind !== 'lin')
             warn(`wrap is a ramp's: &${d.name} has no ramp, so it does nothing (write ramp wrap)`, d.span);
+    for (const d of decls.values())
+        if (d.edge && d.map?.kind !== 'lin' && /^\w+$/.test(d.name))
+            warn(`edge is a ramp's: &${d.name} has no ramp, so it does nothing (write ramp edge)`, d.span);
+    for (const d of decls.values())
+        if (d.map?.kind === 'lin' && !d.wrap && !d.edge && /^\w+$/.test(d.name) && d.step && sortOf(d.name) !== 'wave' && !closes(d))
+            warn(`${OPEN_RAMP}: &${d.name} ends where it doesn't start, and holds its last value until its lap starts again; write edge to say so, or wrap to ramp round to its first (#1030)`, d.span);
     for (const d of decls.values()) {
         for (const [key, r] of [
             ['env', d.env],
@@ -313,6 +319,15 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
 }
 const FAR_OCTAVES = 100;
 const FAR_LAPS = 20;
+export const OPEN_RAMP = "a ramp's ends";
+function closes(d) {
+    if (d.braid.kind !== 'list' || !d.braid.tokens.length)
+        return false;
+    const ts = d.braid.tokens;
+    const [a, b] = [ts[0], ts[ts.length - 1]];
+    const plain = (t) => t.atom.kind === 'note' && t.chance == null;
+    return plain(a) && plain(b) && a.atom.kind === 'note' && b.atom.kind === 'note' && a.atom.value === b.atom.value && a.atom.alter === b.atom.alter;
+}
 export function ratioText(r) {
     if (Number.isInteger(r))
         return String(r);

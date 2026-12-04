@@ -1,0 +1,4 @@
+### Added
+
+- **`edge`, a ramp's other end** (#1030): its last value holds to the end of the lap and the next lap starts as a step, as a ramp does today; `wrap` is its opposite, and the two together are an error. A ramp whose last value isn't its first and that names neither end now warns ("a ramp's ends: … write edge to say so, or wrap"); it plays as before, as `edge`. The examples, fragments and docs that warned write `edge` (16 lines), so nothing sounds different. In a frontend's pieces, add `edge` after `ramp` where the warning stands; it is the step before coming round becomes the default.
+- **A ramp on a line that starts notes warns** (refinement 4 of #1030): the ramp is dropped there (or, alone in a product, a melody becomes a volume); notes that glide take `glide=` on their voice. Nothing sounds different.

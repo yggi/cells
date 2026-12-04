@@ -590,6 +590,7 @@ export const LINE_SYNTAX = [
     syntax('line', '&name label="…"', 'A note: a cell with only a label= (and tags=, about=) explains, in the graph; it does nothing.', ['&why label="The bass walks down a fifth each bar."'], 'display.md'),
     syntax('line', 'ramp', 'Values ramp from each to the next instead of holding: a glide, a fade, a triangle (#782; map=lin before). In a mix it is plain: a volume in a product, a pitch in a sum.', ['&swell ramp loop=&bar/8 .2 1', '&fade ramp step=1m/4 1 0'], 'sound.md'),
     syntax('line', 'wrap', "A ramp that wraps: its last step ramps to the next lap's first, as that lap draws it (a chance-drawn line: the next draw; a table: its first value), where without it the last value holds and the next lap starts as a step (#931). A one-step chance cell ramped so is a smooth random value.", ['&w ramp wrap step=1m/8 [0|.25|.5|.75|1]', '&tri ramp wrap step=4n 0 1'], 'sound.md'),
+    syntax('line', 'edge', "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). The other end a ramp can have, wrap's opposite (#1030). Until the default is decided, a ramp whose last value isn't its first says which it means: written with neither, it holds as edge does, and warns.", ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'], 'sound.md'),
     syntax('line', 'off', 'Switched off: it, and everything that reads through it or plays it, is silent (and hidden from the graph).', ['&drums off over=&kit step=&bar 0 1'], 'cell.md'),
     syntax('line', '# … · // …', 'A comment, to the end of the line: # at the start of a line or after a space (a # glued to a number is a sharp), // anywhere.', ['&tune step=2 0 2 4  # the opening'], 'cell.md'),
     syntax('line', '… + · … * · … , · … [', 'A line ending in +, *, a comma or [ continues on the next one (a long mix).', [], 'cell.md'),
@@ -667,6 +668,7 @@ export function parseBody(s, head) {
     const seen = new Map();
     let off = false;
     let wrap = false;
+    let edge = null;
     let ramp = null;
     let oneshot = false;
     const tokens = [];
@@ -865,7 +867,17 @@ export function parseBody(s, head) {
         if (word === 'wrap' && s.atBoundary()) {
             if (wrap)
                 s.fail('wrap is given twice', at, word.length);
+            if (edge)
+                s.fail('wrap and edge are two ends: a ramp has one (wrap comes round, edge holds its last value)', at, word.length);
             wrap = true;
+            continue;
+        }
+        if (word === 'edge' && s.atBoundary()) {
+            if (edge)
+                s.fail('edge is given twice', at, word.length);
+            if (wrap)
+                s.fail('wrap and edge are two ends: a ramp has one (wrap comes round, edge holds its last value)', at, word.length);
+            edge = { at, len: word.length };
             continue;
         }
         if (word !== null && (/^[A-G](?:b?-?[0-9]*)$/.test(word) || word === '_' || Object.hasOwn(MODE_WORDS, word)))
@@ -985,6 +997,7 @@ export function parseBody(s, head) {
         shift,
         off,
         ...(wrap ? { wrap } : {}),
+        ...(edge ? { edge: true } : {}),
         ...(oneshot ? { oneshot } : {}),
         ...(drumNote !== undefined ? { drumNote } : {}),
         step,

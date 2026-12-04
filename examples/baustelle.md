@@ -36,7 +36,7 @@ description: "An original in the manner of Einstürzende Neubauten: struck metal
 &grind seed=8042777887391054 tags="tools" step=&grindBar/2 0 0?.4
 &swell tags="tools" map=amp step=8n .2 .5 1 .7
 &drill seed=3791443339696003 tags="tools" step=&drillBar 0? ~!3 0?.7 ~ 7? ~
-&edge tags="tools" ramp loop=.37 .2 1 .4
+&edge tags="tools" ramp edge loop=.37 .2 1 .4
 # ---- the scream: a saw sliding, and breath, through filters moving between vowels
 &schrei seed=6564991197536049 tags="scream" step=&schreiBar/2 0 ~ 0?.5 ~
 &slide tags="scream" ramp loop=&bar/2 0 7 12 9 -2 0

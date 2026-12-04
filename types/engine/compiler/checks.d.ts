@@ -10,4 +10,6 @@ import type { Cells, Ctx } from './context';
 export declare function checkSplices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells: Cells, clocks: ReadonlyMap<string, Clock>): void;
 export declare function checkCells(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells: Cells, sections?: ReadonlyMap<string, string>, bands?: ReadonlyMap<string, readonly string[]>): void;
 /** A grid's period as written: a whole number, or the simplest fraction within a millionth (3/2, 5/4). */
+/** The start of the warning on a ramp that names no end (#1030): Migrate writes `edge` where it is said. */
+export declare const OPEN_RAMP = "a ramp's ends";
 export declare function ratioText(r: number): string;

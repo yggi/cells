@@ -214,6 +214,17 @@ export function checkCells(
       warn(`oneshot=1 is a voice's: &${d.name} is no voice, so it does nothing (put it on the voice that plays its notes)`, d.span);
   // (wrap is a ramp's, #931: on a line that doesn't ramp it does nothing)
   for (const d of decls.values()) if (d.wrap && d.map?.kind !== 'lin') warn(`wrap is a ramp's: &${d.name} has no ramp, so it does nothing (write ramp wrap)`, d.span);
+  for (const d of decls.values())
+    if (d.edge && d.map?.kind !== 'lin' && /^\w+$/.test(d.name)) warn(`edge is a ramp's: &${d.name} has no ramp, so it does nothing (write ramp edge)`, d.span);
+  // (a ramp's ends, #1030: one whose last value isn't its first says whether it comes round (wrap) or holds (edge); written
+  // with neither it holds, as edge does, and warns, so the default can turn to coming round without a piece changing. A
+  // wave turning at an audio rate comes round already, wave.ts)
+  for (const d of decls.values())
+    if (d.map?.kind === 'lin' && !d.wrap && !d.edge && /^\w+$/.test(d.name) && d.step && sortOf(d.name) !== 'wave' && !closes(d))
+      warn(
+        `${OPEN_RAMP}: &${d.name} ends where it doesn't start, and holds its last value until its lap starts again; write edge to say so, or wrap to ramp round to its first (#1030)`,
+        d.span,
+      );
   for (const d of decls.values()) {
     for (const [key, r] of [
       ['env', d.env],
@@ -348,6 +359,18 @@ const FAR_OCTAVES = 100;
 const FAR_LAPS = 20;
 
 /** A grid's period as written: a whole number, or the simplest fraction within a millionth (3/2, 5/4). */
+/** The start of the warning on a ramp that names no end (#1030): Migrate writes `edge` where it is said. */
+export const OPEN_RAMP = "a ramp's ends";
+
+/** A ramp that ends where it starts: its first and last steps the same plain number, so its seam is level either way. */
+function closes(d: CellDecl): boolean {
+  if (d.braid.kind !== 'list' || !d.braid.tokens.length) return false;
+  const ts = d.braid.tokens;
+  const [a, b] = [ts[0]!, ts[ts.length - 1]!];
+  const plain = (t: typeof a) => t.atom.kind === 'note' && t.chance == null;
+  return plain(a) && plain(b) && a.atom.kind === 'note' && b.atom.kind === 'note' && a.atom.value === b.atom.value && a.atom.alter === b.atom.alter;
+}
+
 export function ratioText(r: number): string {
   if (Number.isInteger(r)) return String(r);
   for (let q = 2; q <= 1000; q++) {

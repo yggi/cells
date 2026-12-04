@@ -725,6 +725,13 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'line',
+    'edge',
+    "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). The other end a ramp can have, wrap's opposite (#1030). Until the default is decided, a ramp whose last value isn't its first says which it means: written with neither, it holds as edge does, and warns.",
+    ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'],
+    'sound.md',
+  ),
+  syntax(
+    'line',
     'off',
     'Switched off: it, and everything that reads through it or plays it, is silent (and hidden from the graph).',
     ['&drums off over=&kit step=&bar 0 1'],
@@ -830,6 +837,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
   const seen = new Map<string, string>();
   let off = false;
   let wrap = false;
+  let edge: { at: number; len: number } | null = null;
   // ramp (#782's rung 4): values ramp to the next, where map=lin said it; where it is written, for what says it
   let ramp: { at: number; len: number } | null = null;
   let oneshot = false;
@@ -1032,7 +1040,15 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     if (word === 'wrap' && s.atBoundary()) {
       // a ramp's last step ramps to the next lap's first, as that lap draws it (#931)
       if (wrap) s.fail('wrap is given twice', at, word.length);
+      if (edge) s.fail('wrap and edge are two ends: a ramp has one (wrap comes round, edge holds its last value)', at, word.length);
       wrap = true;
+      continue;
+    }
+    if (word === 'edge' && s.atBoundary()) {
+      // a ramp's last value holds to the end of its lap, the next lap starting as a step (#1030): wrap's opposite
+      if (edge) s.fail('edge is given twice', at, word.length);
+      if (wrap) s.fail('wrap and edge are two ends: a ramp has one (wrap comes round, edge holds its last value)', at, word.length);
+      edge = { at, len: word.length };
       continue;
     }
     // a note by name is a step (C, Bb3): read again as one
@@ -1187,6 +1203,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     shift,
     off,
     ...(wrap ? { wrap } : {}),
+    ...(edge ? { edge: true } : {}),
     ...(oneshot ? { oneshot } : {}),
     ...(drumNote !== undefined ? { drumNote } : {}),
     step,

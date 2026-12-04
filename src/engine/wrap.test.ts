@@ -26,6 +26,10 @@ describe('wrap (#931)', () => {
     expect(largestStep(perBar(''))).toBeGreaterThan(0.2);
   });
 
+  it('edge says so: it plays as a ramp written with neither end (#1030)', () => {
+    expect(perBar('edge ')).toEqual(perBar(''));
+  });
+
   it('a triangle of two steps ramps both ways', () => {
     const r = compileSource(['&bar meter("4/4") step=120bpm', '&tri ramp wrap step=1m/2 0 1', '&t step=4n 0', '&v s=sine loop=C4', '&out [&t * &v * &tri]'].join('\n'));
     const levels = eventsBetween(plan(r, codeShifts(r)), 0, 9).map((e) => e.levels[0]!.level);

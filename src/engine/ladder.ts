@@ -245,6 +245,8 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       'line ramp',
       // (a ramp round its lap, #931: Ramps' drift)
       'line wrap',
+      // (a ramp that holds its last value to its lap's end, wrap's opposite, #1030: waveforms' &pluck, one shape a note)
+      'line edge',
       'sort plain: ramp',
       'map map=&table',
       'rate nhz',
@@ -571,6 +573,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
     }
     // (a ramp round its lap, #931)
     if (d.wrap) use('line wrap');
+    if (d.edge) use('line edge');
     // map=
     const m = d.map;
     if (m?.kind === 'table') {
