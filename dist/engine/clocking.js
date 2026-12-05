@@ -467,8 +467,6 @@ export function shiftsAt(result, statics, seconds) {
         let s = steps.get(c.clock);
         if (s === undefined)
             steps.set(c.clock, (s = clk.stepOf(c.clock)));
-        if (c.wrap === 0)
-            return base;
         const { per, laps } = turnLap(result, c);
         const step = per ? mod(Math.floor(c.rate * s + EPS), per) : Math.floor(c.rate * s + EPS);
         const turns = step * c.stride;
@@ -525,12 +523,12 @@ function phaseTurn(result, statics, scale, seconds, clk, now) {
 }
 export const playing = (now, statics, cell) => (name) => name === cell ? statics(name) : now(name);
 export function turnLap(result, c) {
-    if (c.wrap === null)
+    if (c.restart === null)
         return { per: null, laps: 1 };
     const tap = c.step?.tap && c.clock ? result.clocks.get(c.clock)?.tap : undefined;
     if (tap)
         return { per: Math.max(1, Math.round(tap.positions.length * c.rate)), laps: 0 };
-    return { per: null, laps: c.wrap };
+    return { per: c.restart, laps: 0 };
 }
 export const ownLength = (result, name) => {
     const c = result.cells.get(name);

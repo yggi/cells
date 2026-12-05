@@ -122,15 +122,15 @@ export const NUMBER_PLACES = {
         fills: { placeholder: 0, read: 'stride=' },
         example: '&key step=cycle(&theme) stride=free(0, 0..7)',
     }),
-    cycle: place({
-        form: 'cycle=n',
-        name: 'cycle',
+    restart: place({
+        form: '%n',
+        name: 'restart',
         whole: true,
         min: 0,
         max: MAX_EVENTS,
         cell: FILLED,
-        fills: { placeholder: 0, read: 'cycle=' },
-        example: '&wheel cycle=free(1, 0..4) 0 4 7',
+        fills: { placeholder: 1, read: '%' },
+        example: '&key step=cycle(&theme)%free(12, 1..24) stride=2',
     }),
     laps: place({
         form: 'laps=n',

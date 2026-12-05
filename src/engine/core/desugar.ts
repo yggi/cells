@@ -173,9 +173,9 @@ export const FAMILIES: readonly Family[] = [
     rows: '21 `x!n`',
     rewrite: (text) => {
       // (a cell read by its units, picked or rotated, `&john[<<]`, counts `&a!2` as one unit and `&a &a` as two: left;
-      // and one that counts its own laps, `cycle=`, counts its units too: `[0,2,4]!4` is one of them, decision 077 §3)
+      // and one that comes round by its own count, `%n`, counts its units too: `[0,2,4]!4` is one of them, decision 077 §3)
       const read = unitRead(text);
-      for (const d of parse(text).cells) if (d.cycle !== null) read.add(d.name);
+      for (const d of parse(text).cells) if (d.step?.restart) read.add(d.name);
       return tokenWise(text, (tok, cell) => (read.has(cell) ? tok : repeated(tok)));
     },
   },
@@ -529,7 +529,7 @@ function euclids(text: string): string {
 /**
  * Repetition as a count (decision 077 §3): every maximal run of alike steps written `x!n` (`0 0 0 2` is `0!3 2`, `~ ~` is
  * `~!2`, `0!2 0` is `0!3`), at every depth, and `x*n` as `[x!n]`, n of x within one step. A cell read by its units (picked,
- * rotated, or counting its own laps, `cycle=`) stays as written, where `x!n` and `x x` are two things; a run is of steps
+ * rotated, or coming round by its own count, `%n`) stays as written, where `x!n` and `x x` are two things; a run is of steps
  * on one line, alike as written; a step that says its count otherwise (`0!2@3`) is a step of its own.
  */
 export function counts(text: string): string {
@@ -581,7 +581,7 @@ export function counts(text: string): string {
   };
   // (a cell whose numbers are a map's arguments, not steps: an envelope's a d s r, a spectrum's ratios, a role's gates)
   const args = new Set(['adsr', 'ratios', 'role', 'style', 'table']);
-  for (const d of parse(text).cells) if (d.braid.kind === 'list' && !read.has(d.name) && d.cycle === null && !(d.map && args.has(d.map.kind))) walk(d.braid.tokens, false);
+  for (const d of parse(text).cells) if (d.braid.kind === 'list' && !read.has(d.name) && !d.step?.restart && !(d.map && args.has(d.map.kind))) walk(d.braid.tokens, false);
   edits.sort((a, b) => b.line - a.line || b.col - a.col);
   for (const e of edits) {
     const l = lines[e.line - 1]!;

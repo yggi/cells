@@ -6,7 +6,7 @@ source: seed
 ```cells
 &clave, &percussion from (&claves) style=&(map=style sync=1 harm=.2 bite=.75)
 &claves from gm_kit
-&clave role=clave step=16n cycle=2 &claves ~!5 &claves ~!7 &claves ~!5 &claves ~!3 &claves ~!7
+&clave role=clave step=16n%2m &claves ~!5 &claves ~!7 &claves ~!5 &claves ~!3 &claves ~!7
 &percussion [&clave * .5]
 ```
 

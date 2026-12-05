@@ -117,7 +117,7 @@ export const FAMILIES = [
         rewrite: (text) => {
             const read = unitRead(text);
             for (const d of parse(text).cells)
-                if (d.cycle !== null)
+                if (d.step?.restart)
                     read.add(d.name);
             return tokenWise(text, (tok, cell) => (read.has(cell) ? tok : repeated(tok)));
         },
@@ -494,7 +494,7 @@ export function counts(text) {
     };
     const args = new Set(['adsr', 'ratios', 'role', 'style', 'table']);
     for (const d of parse(text).cells)
-        if (d.braid.kind === 'list' && !read.has(d.name) && d.cycle === null && !(d.map && args.has(d.map.kind)))
+        if (d.braid.kind === 'list' && !read.has(d.name) && !d.step?.restart && !(d.map && args.has(d.map.kind)))
             walk(d.braid.tokens, false);
     edits.sort((a, b) => b.line - a.line || b.col - a.col);
     for (const e of edits) {

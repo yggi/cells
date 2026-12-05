@@ -1,6 +1,6 @@
 // The layers a form places by the bar (#718, #720; twins of yggi/jambot#643 and #646): a drum track is lines by their
 // roles, and a fill, a count-in and the ending's drums are one more each, a bar long, placed by a level line at the
-// bar's rate (`[&fill * &fillAt]`, `&fillAt map=amp step=1m cycle=8 0!7 1`), as a groove places its euclid's hits by
+// bar's rate (`[&fill * &fillAt]`, `&fillAt map=amp step=1m%8 0!7 1`), as a groove places its euclid's hits by
 // `&euclidLevel` one level down. The fills and the counts are found by style; Jambot's own fill, its build's and its
 // ending's drums are taken by name and hit what its code hits.
 import { describe, expect, it } from 'vitest';
@@ -84,7 +84,7 @@ describe('the fills', () => {
   });
 
   it('a fill placed by a level line at the bar’s rate plays on the last of every eight bars and nowhere else', () => {
-    const text = lines(bar('4/4'), '&kick, &groove from funk_drums', '&fill from snare_run', '&fillAt map=amp step=1m cycle=8 0!7 1', '&out map=sample [&kick, &fill * &fillAt]');
+    const text = lines(bar('4/4'), '&kick, &groove from funk_drums', '&fill from snare_run', '&fillAt map=amp step=1m%8 0!7 1', '&out map=sample [&kick, &fill * &fillAt]');
     const fills = hits(text, 32).filter(([, voice]) => voice === 'sd');
     expect(fills.map(([t]) => Math.floor(t / 2))).toEqual([7, 7, 7, 7, 15, 15, 15, 15]);
   });

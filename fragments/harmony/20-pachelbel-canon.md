@@ -5,7 +5,7 @@ source: seed
 
 ```cells
 &harm from &key style=[&baroque + &(map=style mood=-.1)] * .4
-&harm over=&key step=1m cycle=8 [0,2,4] [4,6,8] [5,7,9] [2,4,6] [3,5,7] [0,2,4] [3,5,7] [4,6,8]
+&harm over=&key step=1m%8 [0,2,4] [4,6,8] [5,7,9] [2,4,6] [3,5,7] [0,2,4] [3,5,7] [4,6,8]
 ```
 
 Pachelbel's canon: I V vi iii IV I IV V, a bar each, in C, C G Am Em F C F G, the ground bass under the canon and under a long line of songs since.

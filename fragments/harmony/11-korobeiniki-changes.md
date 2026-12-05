@@ -6,7 +6,7 @@ lifted: yggi/cells examples/korobeiniki.md @ a8de625f
 
 ```cells
 &harm from &key style=&chiptune * .4
-&harm over=&key step=1m cycle=8 [0,2,4] [0,2,4] [4,6,8] [0,2,4] [3,5,7] [0,2,4] [4,6,8] [0,2,4]
+&harm over=&key step=1m%8 [0,2,4] [0,2,4] [4,6,8] [0,2,4] [3,5,7] [0,2,4] [4,6,8] [0,2,4]
 ```
 
 The changes of [Korobeiniki](../../examples/korobeiniki.md): i i V i iv i V i, a bar each. In a harmonic minor key its V is major, the leading tone the tune leans on.

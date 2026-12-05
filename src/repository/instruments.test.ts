@@ -157,7 +157,7 @@ function played(text: string, steps: number): { hits: { note: number; step: numb
 const strikes = (names: readonly string[]) => {
   const bars = Math.ceil(names.length / 16);
   const steps = [...names.map((n) => `&${n}`), ...Array<string>(bars * 16 - names.length).fill('~')];
-  return [`&all step=16n cycle=${bars} ${steps.join(' ')}`, '&drums map=midi(10) [&all]'].join('\n');
+  return [`&all step=16n%${bars}m ${steps.join(' ')}`, '&drums map=midi(10) [&all]'].join('\n');
 };
 
 describe('General MIDI’s drum names (GM_KIT)', () => {

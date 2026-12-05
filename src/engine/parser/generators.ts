@@ -741,7 +741,7 @@ export function parseScale(s: LineScanner, start: number): { steps: number[]; ke
     step: null,
     map: null,
     stride: null,
-    cycle: null,
+    bound: null,
     params: {},
     paramSpans: {},
     braid: { kind: 'blank' },

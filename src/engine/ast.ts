@@ -64,6 +64,11 @@ export interface Ref {
    * as an unnamed cell that counts it (`compiler/digits.ts`), so nothing after sees a name.
    */
   readonly digit?: string;
+  /**
+   * `%n` on a lookup (`over=&key%2`, decision 113): a read past the table's end climbs n laps, then comes round; `%0`
+   * reads its first entry. Read before compile as an unnamed bounded copy (`compiler/bounds.ts`).
+   */
+  readonly bound?: number;
   readonly shift: number;
   /** ^$n: what it plays, n grid steps up (^$-n down), after its tables (absolute: a semitone on the 12). */
   readonly transpose?: number;
@@ -326,7 +331,18 @@ export type Tap = { readonly written: string } & (
   { readonly kind: 'pulse' } | { readonly kind: 'beat' } | { readonly kind: 'note'; readonly whole: number } | { readonly kind: 'bar' }
 );
 
-export type StepSpec = { readonly whole: boolean } & (
+/**
+ * Where a clock comes round (decision 113): `%n` after n of its own steps (`step=cycle(&theme)%12`), `%nm` after n bars
+ * on a tap (`step=1m%4m`). Its steps begin again there, and a turning table's turns with them.
+ */
+export interface Restart {
+  readonly n: number;
+  /** In bars (`%4m`, on a tap), else in the clock's own steps. */
+  readonly bars: boolean;
+  readonly span: Span;
+}
+
+export type StepSpec = { readonly whole: boolean; readonly restart?: Restart } & (
   | {
       readonly kind: 'driven';
       readonly driver: Ref;
@@ -360,7 +376,7 @@ export type StepSpec = { readonly whole: boolean } & (
  *   lin     the same, ramping from each value to the next
  *   &table  look each value up first
  *   sample  the cell is the sound card: its entries are channels, at the sample rate
- *   edo     the cell is a grid: positions to frequencies, cycle= equal steps to the octave
+ *   edo     the cell is a grid: positions to frequencies, map=edo(n): n equal steps to the octave
  *   ed(r)   … to the ratio r instead: ed(5) (Studie II), ed(3/2) (Carlos' alpha), ed(3) (Bohlen–Pierce)
  *   ratios  the cell is a grid whose braid lists one period's tones as ratios, the
  *           last the period: map=ratios 1 9/8 5/4 4/3 3/2 5/3 15/8 2 (just intonation)
@@ -374,7 +390,7 @@ export type MapSpec =
   | { readonly kind: 'amp' | 'lin' | 'sample' | 'adsr' | 'ratios' | 'db' | 'role' | 'style'; readonly span: Span }
   /**
    * A grid: equal steps to the period — 2 (an octave) for map=edo, r for map=ed(r). Its size (`steps`) is the map's first
-   * argument, map=edo(19), map=ed(7, 3/2) (decision 040, #75); null where it doesn't say, 12, or cycle= the old way.
+   * argument, map=edo(19), map=ed(7, 3/2) (decision 040, #75); null where it doesn't say: 12.
    */
   | { readonly kind: 'edo'; readonly period: number; readonly steps: number | null; readonly span: Span }
   /** A MIDI card: each entry a channel in order (channel null), or all on one channel; on an output slot (the MIDI page's output of that number, 1 the first). */
@@ -430,7 +446,7 @@ export interface FreeSpec {
   readonly labels?: readonly string[];
   /** Written as a note by name (free(D)): a pitch class 0…11, written back by its name. */
   readonly byName?: true;
-  /** A count, an index, a turn (cycle=, x!n, &x[i] …): its value and range whole, the slider moving by ones (decision 078). */
+  /** A count, an index, a turn (%n, x!n, &x[i] …): its value and range whole, the slider moving by ones (decision 078). */
   readonly whole?: true;
   /** A text left free (free("867 5309")): drawn as a text field (key 'text'). */
   readonly text?: string;
@@ -492,7 +508,11 @@ export interface CellDecl {
   readonly map: MapSpec | null;
   /** How far each step moves a stepped table (stride=7 walks a 12-cycle in fifths). */
   readonly stride: number | null;
-  readonly cycle: number | null;
+  /**
+   * How many laps a read past this table's end climbs before it comes round (0: its first entry); null, for ever. Set
+   * only on the bounded copy a reader's `over=&t%n` makes (decision 113, `compiler/bounds.ts`): no line writes it.
+   */
+  readonly bound: number | null;
   /** A voice's own volume, acting on every note it plays (a map=adsr envelope, or any volume cell). */
   readonly env?: Ref | null;
   /** A voice's own pitch, added to every note it plays (a vibrato). */
@@ -572,7 +592,7 @@ export const isNote = (d: CellDecl): boolean =>
   d.over === null &&
   d.step === null &&
   d.map === null &&
-  d.cycle === null &&
+  d.bound === null &&
   d.shift === null &&
   d.stride === null &&
   !d.off &&

@@ -23,6 +23,7 @@ import { sectioned } from './sections';
 import { banded, bandsOf, checkBands, performersOf } from './band';
 import { readSlots } from './slots';
 import { readDigits } from './digits';
+import { readBounds } from './bounds';
 import { restingParts, unplayed } from './parts';
 import { instrumentParams, instrumentsOf } from './instruments';
 
@@ -34,7 +35,7 @@ export function compile(written: ParseResult, env: Env, used: ReadonlySet<string
   // (a pick by name, &env[sustain], read as its slot's position first: decision 063; a digit by name, &bar.beat, as the
   // unnamed cell that counts it: decision 111)
   // (and a part a gate plays that no line writes rests: decision 063 §4)
-  const { parsed, rested } = restingParts(readDigits(readSlots(written)));
+  const { parsed, rested } = restingParts(readBounds(readDigits(readSlots(written))));
   const ctx = context(parsed, env);
   // (a part that rests is declared nowhere all the same: a hole, as an unknown name is, but no error)
   for (const [name, span] of rested) ctx.unknown.set(name, [span]);

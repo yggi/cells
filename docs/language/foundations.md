@@ -55,7 +55,7 @@ So changing the meter, or its swing, never changes what a line means.
 - note values, `16n` `8n` `4n` `2n` `1n`, triplets `8t`, dotted `4n.`, and the bar, `1m`;
 - another meter than the piece's main one, named: `step=&m:16n`.
 
-**A tap comes round at the bar**: a note value longer than what is left of the bar is cut there, and a line walks its braid across the bar line unless `cycle=n` brings it round every n bars ([#116](https://github.com/yggi/cells/issues/116)).
+**A tap comes round at the bar**: a note value longer than what is left of the bar is cut there, and a line walks its braid across the bar line unless a restart, `step=16n%2m`, brings it round every n bars ([#116](https://github.com/yggi/cells/issues/116)).
 
 ```cells
 &bar from bar(meter="7/8") &tempo

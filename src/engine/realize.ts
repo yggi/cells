@@ -383,9 +383,9 @@ function outputOn(result: CompileResult, o: Output, muted: ReadonlySet<string>):
 }
 
 /**
- * A line's events laid on a lap of `lap` steps, which it comes round at (#116, decision 040: `cycle=n` on a tapped line
+ * A line's events laid on a lap of `lap` steps, which it comes round at (#116, decision 040: a restart, `%nm`, on a tapped line
  * runs it n bars before it comes round): its braid begins again at each lap, a step past the lap is dropped (a note
- * that crosses it cut there), and a braid shorter than the lap repeats up to its end. Without cycle= a tapped line walks
+ * that crosses it cut there), and a braid shorter than the lap repeats up to its end. Without one a tapped line walks
  * its own braid across the bar line, as a melody does.
  */
 export function comeRound(events: readonly StepEvent[], period: number, lap: number): { period: number; events: StepEvent[] } {
@@ -428,7 +428,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
     const period = Math.max(1, stepsOf(result, cell, pick));
     // (the sums of values its steps splice, each read while its step lasts: decision 097)
     const readNames = [...new Set(events.flatMap((e) => (e.reads ? [e.reads] : [])))];
-    // (a tapped line with cycle= comes round with its tap, every cycle= bars, #116: decision 040)
+    // (a tapped line with a restart comes round with its tap, every n bars, #116: decision 040)
     const lap = turnLap(result, m).per;
     return {
       sign,

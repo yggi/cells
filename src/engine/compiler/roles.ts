@@ -118,7 +118,6 @@ export function checkRoles(
         ['shift', d.shift !== null ? d.paramSpans.shift : undefined],
         ['stride', d.stride !== null ? d.paramSpans.stride : undefined],
         ['map', d.map?.span],
-        ['cycle', d.cycle !== null ? d.span : undefined],
       ] as const)
         if (k && span)
           warn(`${k}= on a gate does nothing: a gate plays with each note of play=&${d.gate.notes}, so it times and reads nothing itself — put it on &${d.gate.notes}`, span);

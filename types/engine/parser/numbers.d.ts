@@ -7,7 +7,7 @@
 import type { FreeSpec } from '../ast';
 /** One place a number is written. */
 export interface NumberPlace {
-    /** Its form, as written: `cycle=n`. */
+    /** Its form, as written: `stride=n`. */
     readonly form: string;
     /** The slider's name (a setting's own, given where it is read, overrides it). */
     readonly name: string;
@@ -61,7 +61,7 @@ export declare const NUMBER_PLACES: {
     readonly by: NumberPlace;
     readonly shift: NumberPlace;
     readonly stride: NumberPlace;
-    readonly cycle: NumberPlace;
+    readonly restart: NumberPlace;
     readonly laps: NumberPlace;
     readonly chance: NumberPlace;
     readonly seed: NumberPlace;

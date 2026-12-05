@@ -271,7 +271,7 @@ describe('the forms', () => {
   });
 
   // (#322: a form is a splice, its lap its parts' end to end: a one-bar call and answer is two bars, a period's four. It writes no
-  // `cycle=`, so it states no clock need of its own, and each part states its own where it is written)
+  // a restart, so it states no clock need of its own, and each part states its own where it is written)
   it('each form, filled with each motif, fits the motif’s own meter', () => {
     for (const f of FORM_FRAGMENTS) {
       const hole = `&${FORMS[f.id]!.hole}`;

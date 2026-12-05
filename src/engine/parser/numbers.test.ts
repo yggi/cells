@@ -40,7 +40,7 @@ const ROWS: Readonly<Record<keyof typeof NUMBER_PLACES, readonly [string, string
   by: ['&fast step=&bar*X 0 2', '2', 'free(2, 1..4)', 'ok', BUILT],
   shift: ['&key step=cycle(&theme) shift=X', '3', 'free(0, 0..11)', 'ok', BUILT],
   stride: ['&key step=cycle(&theme) stride=X', '2', 'free(0, 0..7)', 'ok', BUILT],
-  cycle: ['&wheel cycle=X 0 4 7', '1', 'free(1, 0..4)', 'ok', BUILT],
+  restart: ['&key step=cycle(&theme)%X stride=2', '12', 'free(12, 1..24)', 'ok', BUILT],
   laps: ['&bar meter("4/4") step=84bpm laps=X', '30', 'free(30, 1..60)', 'ok', BUILT],
   chance: ['&ghost chance=X step=4 0? 0?', '.7', 'free(.7, 0..1)', 'ok', BUILT],
   seed: ['&ghost seed=X step=4 0? 0?', '7', 'free(7, 0..99)', 'ok', BUILT],
@@ -93,18 +93,18 @@ describe('every number may be a free(); a number read while the piece plays may 
   }
 
   it('a whole place takes a whole free(…), and one within its range', () => {
-    refused('&wheel cycle=free(1, 0..4.5) 0 4 7', /cycle=n takes a whole number/);
+    refused('&tune step=1m%free(1, 1..4.5) 0 4 7', /%n takes a whole number/);
     // (its value rounded: a slider that moves by less than one still compiles)
-    expect(parse('&wheel cycle=free(1.6, 0..4) 0 4 7').cells[0].cycle).toBe(2);
-    refused('&wheel cycle=free(1, -2..4) 0 4 7', /cycle=n: free\(…\) moves within 0\.\./);
+    expect(parse('&tune step=1m%free(1.6, 1..4) 0 4 7').cells[0].step?.restart?.n).toBe(2);
+    refused('&tune step=1m%free(1, -2..4) 0 4 7', /%n: free\(…\) moves within 0\.\./);
     refused('&beat step=4 0!free(4, 0..8) 2', /moves within 1\.\.4096/);
     // (read before decision 078, a shift's free(…) is rounded, as it always was)
     ok('&key step=cycle(&theme) shift=free(.4, 0..6)');
   });
 
   it('a structural free(…) is the number it holds now', () => {
-    const c = parse('&wheel cycle=free(3, 0..4) seed=free(7, 0..99) 0 4 7').cells[0];
-    expect(c.cycle).toBe(3);
+    const c = parse('&wheel step=1m%free(3, 1..4) seed=free(7, 0..99) 0 4 7').cells[0];
+    expect(c.step?.restart?.n).toBe(3);
     expect(c.seed).toBe(7);
     const t = parse('&tune step=2 0!free(3, 1..8) &motif[$free(2, 0..3)] &motif^free(-2, -7..7)').cells[0];
     if (t.braid.kind !== 'list') throw new Error();
@@ -123,7 +123,7 @@ describe('every number may be a free(); a number read while the piece plays may 
   });
 
   it('a tempo marking is a rate’s, never a count', () => {
-    refused('&wheel cycle=free(andante) 0 4 7', /a tempo marking .* for a rate/);
+    refused('&wheel step=1m%free(andante) 0 4 7', /a tempo marking .* for a rate/);
     refused('&key step=cycle(&theme) shift=free(andante)', /a tempo marking .* for a rate/);
     ok('&tempo step=free(andante)');
   });

@@ -1,4 +1,4 @@
-// A number read from a cell as the piece is built (decision 105, after 093 and 101): `seed=&s`, `cycle=&n`, one reader of
+// A number read from a cell as the piece is built (decision 105, after 093 and 101): `seed=&s`, `step=1m%&n`, one reader of
 // a cell's value and one phase that fills every attribute that reads one, so a place reads a cell exactly as it reads the
 // number written.
 import { describe, expect, it } from 'vitest';
@@ -25,17 +25,29 @@ const PLACES: readonly (readonly [string, string, string, string[]])[] = [
   ['seed', 'seed=7', 'seed=&k', ['&k 7']],
   ['shift', 'shift=2', 'shift=&k', ['&k 2']],
   ['stride', 'stride=2', 'stride=&k', ['&k 2']],
-  ['cycle', 'cycle=2', 'cycle=&k', ['&k 2']],
   ['laps', 'laps=2', 'laps=&k', ['&k 2']],
   ['chance', 'chance=.3', 'chance=&k', ['&k .3']],
   ['size', 'size=2', 'size=&k', ['&k 2']],
 ];
 
 describe('the places that fill a cell are the table’s', () => {
-  it('seven attributes and ten braid, rate and table places, each with the number it holds until compile fills it', () => {
+  it('six attributes, a clock’s restart and ten braid, rate and table places, each with the number it holds until compile fills it', () => {
     const filling = Object.values(NUMBER_PLACES).flatMap((p) => (p.fills ? [p.fills.read] : []));
     expect(filling.filter((r) => r.endsWith('=')).sort()).toEqual(PLACES.map((p) => `${p[0]}=`).sort());
+    expect(filling).toContain('%');
     expect(filling).toHaveLength(17);
+  });
+});
+
+// (a clock's restart, decision 113: step=1m%&bars, as the phrase guide writes it)
+describe('a restart reads a cell as it reads the number (decision 105, 113)', () => {
+  const at = (n: string, ...defs: string[]) => lines('&bar meter("4/4") step=100bpm', '&v s=saw loop=C4', ...defs, `&t step=1m%${n} 0 ~ ~ 2`, '&out map=sample [&t * &v]');
+  it('plays what the number plays: S1, and the same events', () => {
+    expect(errors(at('&k', '&k 2'))).toEqual([]);
+    expect(soundsIdentical(at('2'), at('&k', '&k 2'), 6)).toBe(true);
+    expect(notes(at('&k', '&k 2'))).toEqual(notes(at('2')));
+    // (and a restart is heard: two bars, then the line begins again)
+    expect(notes(at('2'))).not.toEqual(notes(at('3')));
   });
 });
 

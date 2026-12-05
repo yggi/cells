@@ -1,5 +1,5 @@
 import { AXES, SLOTS } from "../style.js";
-import { BODIES, CV_LAPS, isMidiCard, ROOT } from "../program.js";
+import { BODIES, CV_LAPS, isMidiCard } from "../program.js";
 import { notesCells, sortOfCells } from "./sorts.js";
 import { FILTER_MODELS, filterModel, MOVING_PARAMS } from "../attributes.js";
 import { DOUGH_SOURCES } from "../dough-params.js";
@@ -232,6 +232,13 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
         if (vals.length !== AXES.length || vals.some((v, i) => !(v >= AXES[i].range[0] && v <= AXES[i].range[1])))
             error(`map=style takes a value for each axis, in order: ${AXES.map((a) => `${a.name} (${a.range[0]} to ${a.range[1]})`).join(', ')} (map=style .3 .45 .55 .5, or sync=.3 harm=.45 bite=.55 mood=.5)`, d.map.span);
     }
+    const readThrough = new Set([...decls.values()].flatMap((d) => (d.over ? [d.over.name] : [])));
+    for (const d of decls.values()) {
+        const r = d.step?.restart;
+        if (!r || d.step.kind === 'tap' || readThrough.has(d.name) || [...readThrough].some((n) => n.startsWith(`${d.name}%`)))
+            continue;
+        warn(`%${r.n} begins a turning table's turns again, and nothing reads through &${d.name}: a line comes round on a tap, step=16n%2m (decision 113)`, r.span);
+    }
     for (const d of decls.values()) {
         if (d.map?.kind !== 'ratios')
             continue;
@@ -246,16 +253,6 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
             continue;
         if (d.over !== null || d.braid.kind !== 'blank')
             error(`A grid (map=edo, map=ed(r)) reads nothing and has no braid: &${d.name} map=edo(19)`, d.map.span);
-        else if (d.cycle !== null && d.name !== ROOT) {
-            const map = d.map.period === 2 ? `edo(${d.cycle})` : `ed(${d.cycle}, ${ratioText(d.map.period)})`;
-            const span = d.paramSpans.cycle ?? d.span;
-            if (d.cycle === 0)
-                error(`A grid has at least one step: its size is its map's, map=edo(19)`, span);
-            else if (d.map.steps !== null)
-                warn(`cycle=${d.cycle} does nothing on a grid whose map says its size (map=${d.map.period === 2 ? 'edo' : 'ed'}(${d.map.steps}…)): leave it out`, span);
-            else
-                error(`a grid's size is its map's, map=${map}: cycle= does not say it`, span);
-        }
     }
     for (const d of decls.values()) {
         const t = d.over ? cells.get(d.over.name) : undefined;

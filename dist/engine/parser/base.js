@@ -1,5 +1,5 @@
 import { innerSteps, mapLeaves } from "../subseq.js";
-const INHERITED = ['over', 'shift', 'step', 'map', 'stride', 'cycle', 'env', 'pitch', 'show', 'chance', 'seed', 'size'];
+const INHERITED = ['over', 'shift', 'step', 'map', 'stride', 'env', 'pitch', 'show', 'chance', 'seed', 'size'];
 const steps = (tokens) => tokens.flatMap((t) => (t.repeat > 1 ? Array.from({ length: t.repeat }, () => ({ ...t, repeat: 1 })) : [t]));
 function moved(a, ref) {
     const grid = ref.transpose ?? 0;

@@ -72,7 +72,7 @@ export function declare(ctx: Ctx): Declared {
       step: null,
       map: null,
       stride: null,
-      cycle: null,
+      bound: null,
       params: {},
       paramSpans: {},
       braid: {
@@ -94,13 +94,13 @@ export function declare(ctx: Ctx): Declared {
       step: null,
       map: { kind: 'edo', period: 2, steps: null, span: IMPLICIT },
       stride: null,
-      cycle: 12,
+      bound: null,
       params: {},
       paramSpans: {},
       braid: { kind: 'blank' },
     });
   const rootDecl = decls.get(ROOT)!;
-  if (!isRootDecl(rootDecl)) error(`&${ROOT} is the default grid: give it only cycle= and shift=`, rootDecl.span);
+  if (!isRootDecl(rootDecl)) error(`&${ROOT} is the default grid: give it only map=edo(n) and shift=`, rootDecl.span);
 
   // ---- over= chains: known, acyclic
   const overOk = new Map<string, boolean>();
@@ -638,7 +638,7 @@ function gates(decls: Map<string, CellDecl>, implicit: Set<string>, error: Ctx['
         step: null,
         map: null,
         stride: null,
-        cycle: null,
+        bound: null,
         params: {},
         paramSpans: {},
         braid: d.braid,
@@ -666,7 +666,7 @@ function gates(decls: Map<string, CellDecl>, implicit: Set<string>, error: Ctx['
         step: null,
         map: null,
         stride: null,
-        cycle: null,
+        bound: null,
         params: {},
         paramSpans: {},
         braid: { kind: 'blank' },
@@ -895,7 +895,7 @@ function sectionTables(decls: Map<string, CellDecl>, error: Ctx['error']): Map<s
         name,
         own
           ? { ...own, step: d.step, braid }
-          : { name, span, over: null, shift: null, off: false, step: d.step, map: null, stride: null, cycle: null, params: {}, paramSpans: {}, braid },
+          : { name, span, over: null, shift: null, off: false, step: d.step, map: null, stride: null, bound: null, params: {}, paramSpans: {}, braid },
       );
     }
     decls.set(d.name, { ...d, step: null });

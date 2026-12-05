@@ -137,7 +137,7 @@ describe('the fit', () => {
   it('a waltz’s line of six eighths fits 3/4, 6/8 and 12/8, not 4/4; five quarters over two bars fit 5/4 and 10/8', () => {
     const fits = (text: string) => METER_FRAGMENTS.filter((m) => fitOf(text, bench(m.id)).fits).map((m) => m.id);
     expect(fits('&x step=8n 0!6\n&v s=sine\n&o [&x * &v]')).toEqual(['bar(meter="3/4")', 'bar(meter="6/8")', 'bar(meter="12/8")']);
-    expect(fits('&x step=4n cycle=2 0!5\n&v s=sine\n&o [&x * &v]')).toEqual(['odd_meter', 'odd_meter(meter="10/8")']);
+    expect(fits('&x step=4n%2m 0!5\n&v s=sine\n&o [&x * &v]')).toEqual(['odd_meter', 'odd_meter(meter="10/8")']);
   });
 });
 

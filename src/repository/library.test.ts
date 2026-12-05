@@ -213,7 +213,7 @@ describe('the points proposed for two more presets (#349)', () => {
     expect(moved.map(([name, facet, id]) => `${name}, ${facet}: ${id}`)).toEqual([]);
     for (const [, , , , now] of moved) expect(now).toBeGreaterThan(0.3);
     for (const [, , , was] of moved) expect(was).toBeGreaterThan(0.35);
-    expect(HARMONY_FRAGMENTS.find((f) => f.id === 'dark_cadence')!.text).toMatch(/ cycle=4 /);
+    expect(HARMONY_FRAGMENTS.find((f) => f.id === 'dark_cadence')!.text).toMatch(/ step=1m%4 /);
   });
 
   it('find there, at distance 0, what each was proposed with', () => {

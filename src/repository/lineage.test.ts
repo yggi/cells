@@ -27,7 +27,7 @@ function filings() {
   const vText = once.apply(SEED.text);
   const twice = variations(vText, OPTIONS).find((x) => x.rule === 'dominant')!;
   const w = file(twice.apply(vText), 'bar 16', variationMeta(v, twice));
-  const h = file('&harm from &key\n&harm over=&key step=1m cycle=4 [0,2,4] [1,3,5] [4,6,8] [4,6,8]', 'bar 24');
+  const h = file('&harm from &key\n&harm over=&key step=1m%4 [0,2,4] [1,3,5] [4,6,8] [4,6,8]', 'bar 24');
   return { layer, v, w, h, once, twice, vText };
 }
 

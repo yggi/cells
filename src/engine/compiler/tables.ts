@@ -8,15 +8,15 @@ import { noiseValues, waveValues } from '../parser/generators';
 /** Where compile's own messages point when nothing was written (the default grid). */
 export const IMPLICIT: Span = { line: 1, col: 1, len: 1 };
 
-// a grid says so: map=edo (the default grid is one). cycle= is only ever its lap / a table's wrap.
+// a grid says so: map=edo (the default grid is one). its size is its map's, map=edo(n).
 export const isRootDecl = (d: CellDecl) => d.over === null && ((d.braid.kind === 'blank' && (d.name === ROOT || d.map?.kind === 'edo')) || d.map?.kind === 'ratios');
 
 /** Static table for lengths and defaults (no over= → the default grid). */
 export const tableOf = (d: CellDecl): string | null => (isRootDecl(d) ? null : (d.over?.name ?? ROOT));
 
-/** A grid's steps per period: its map's size (edo(19), ed(7, 3/2); cycle= the old way), or — a ratios grid — its tones before the period. */
+/** A grid's steps per period: its map's size (edo(19), ed(7, 3/2); 12 where it says none), or — a ratios grid — its tones before the period. */
 export const gridSteps = (d: CellDecl) =>
-  d.map?.kind === 'ratios' && d.braid.kind === 'list' ? Math.max(1, d.braid.tokens.length - 1) : ((d.map?.kind === 'edo' ? d.map.steps : null) ?? d.cycle ?? 12);
+  d.map?.kind === 'ratios' && d.braid.kind === 'list' ? Math.max(1, d.braid.tokens.length - 1) : ((d.map?.kind === 'edo' ? d.map.steps : null) ?? 12);
 export const lengthOf = (decls: ReadonlyMap<string, CellDecl>, name: string, guard = 0): number => {
   const d = decls.get(name);
   if (!d || guard > 64) return 12;
@@ -26,7 +26,7 @@ export const lengthOf = (decls: ReadonlyMap<string, CellDecl>, name: string, gua
   if (b.kind === 'wave' || b.kind === 'noise') return b.n;
   // (its numbers, as entries() reads them: a chord's each, a subsequence's in order)
   if (b.kind === 'list') return b.tokens.reduce((s, t) => s + leaves(t.atom).reduce((n, a) => n + (a.kind === 'note' ? 1 : a.kind === 'chord' ? a.notes.length : 0), 0), 0);
-  // blank: as long as the table below (cycle= here is only where its turning wraps)
+  // blank: as long as the table below
   return lengthOf(decls, tableOf(d)!, guard + 1);
 };
 

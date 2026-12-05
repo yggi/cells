@@ -414,13 +414,12 @@ describe('volume streams (map=amp)', () => {
   });
 });
 
-describe('a turning table comes round after its own length; cycle= says otherwise (#10 F6)', () => {
-  const src = (cycle: string) =>
-    `&m step=1\n&t step=&m 0\n&k step=cycle(&t) stride=7 ${cycle}\n&u over=&k step=&m 0\n&v s=tri loop=C4\n&mix [&u * &v]\n&out loop=SAMPLE_RATE map=sample &mix`;
+describe('a turning table comes round after its own length; a restart on its clock says otherwise (#10 F6, decision 113)', () => {
+  const src = (restart: string) =>
+    `&m step=1\n&t step=&m 0\n&k step=cycle(&t)${restart} stride=7\n&u over=&k step=&m 0\n&v s=tri loop=C4\n&mix [&u * &v]\n&out loop=SAMPLE_RATE map=sample &mix`;
   const pitches = (r: R) => events(r, 0, 3.9).map((e) => midi(e.freq) - 60);
-  it('without cycle= the 12 comes round after 12: 0, 7, 2, 9 — the same as cycle=1, one lap (#75)', () => {
+  it('with no restart the 12 comes round after 12: 0, 7, 2, 9, its turns wrapping at one lap (#75)', () => {
     expect(pitches(compileSource(src('')))).toEqual([0, 7, 2, 9]);
-    expect(pitches(compileSource(src('cycle=1')))).toEqual([0, 7, 2, 9]);
   });
   it('a pick is a fixed reader: &k[0] follows the key as it turns, &k[$0] stays', () => {
     const picked = (pick: string) => src('').replace('&u over=&k step=&m 0', `&u step=&m ${pick}`);
@@ -435,11 +434,12 @@ describe('a turning table comes round after its own length; cycle= says otherwis
     // (as the whole cell turned plays its first entry: 0, 3, 4, 4, then round)
     expect(events(r, 0, 5.9).map((e) => midi(e.freq) - 60)).toEqual([0, 3, 4, 4, 0, 3]);
   });
-  it('cycle=24 climbs a lap on the way round: 0, 7, 14, 21', () => {
-    expect(pitches(compileSource(src('cycle=24')))).toEqual([0, 7, 14, 21]);
+  it('%n climbs until its clock comes round: %24, 0, 7, 14, 21; %3, 0, 7, 14, then home', () => {
+    expect(pitches(compileSource(src('%24')))).toEqual([0, 7, 14, 21]);
+    expect(pitches(compileSource(src('%3')))).toEqual([0, 7, 14, 0]);
   });
-  it('a braid of chords comes round after its chords: the Prelude without its cycle=', () => {
-    // (as the Prelude was written before: one table of 95 numbers, turned five at a time, cycle= its length)
+  it('a braid of chords comes round after its chords: the Prelude without a restart', () => {
+    // (as the Prelude was written before: one table of 95 numbers, turned five at a time, coming round at its length)
     const p = EXAMPLES.prelude.source;
     // (its line, with the lines it continues on: each but the last ends in `[`)
     const line = /^&chords step=1m (\[(?:.*\[\n)*.*)$/m.exec(p)!;

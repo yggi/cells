@@ -82,7 +82,7 @@ export declare function clocking(result: CompileResult, statics: Shifts, seconds
  * reads through (`readThrough`), played or not — the turns their step= chain has made, times their stride. A table that also plays turns
  * for what reads through it, so a reader sees the entry sounding (#167). A table turns by its braid's own steps (#122):
  * an entry held `@n` (or `_`) or repeated `!n` stays in force n steps, and a subsequence's steps turn within its step.
- * They come round after the braid's own length, or where cycle= says (more laps climb on the way). A played cell's own
+ * They come round after the braid's own length, or where their clock's restart says (`%12`: more laps climb on the way). A played cell's own
  * notes read their own shift as it stands (`playing`), so a played cell nothing reads through doesn't turn (#203).
  */
 export declare function shiftsAt(result: CompileResult, statics: Shifts, seconds: number): Shifts;
@@ -93,9 +93,9 @@ export declare function shiftsAt(result: CompileResult, statics: Shifts, seconds
  */
 export declare const playing: (now: Shifts, statics: Shifts, cell: string) => Shifts;
 /**
- * How a turning table comes round (decision 040, #75): `per`, the steps it takes before its turns begin again (a tapped
- * table with cycle=: its tap's lap, cycle= bars; else none), and `laps`, how many laps of its own length its turns climb
- * before they come round (cycle= on an untapped table; else one; 0: they climb until the tap comes round).
+ * How a turning table comes round (decision 113): `per`, the steps it takes before its turns begin again (its clock's
+ * restart: `%12` twelve of its steps, a tap's `%4m` its tap's lap of four bars; else none), and `laps`, how many laps of
+ * its own length its turns climb before they come round (one with no restart; 0 with one: they climb until it).
  */
 export declare function turnLap(result: CompileResult, c: ResolvedCell): {
     per: number | null;

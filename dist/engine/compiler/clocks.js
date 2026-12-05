@@ -165,7 +165,7 @@ export function clockCells(ctx, decls, given) {
             return null;
         const m = cells.get(meter).meter;
         tapped.set(name, meter);
-        const bars = Math.max(1, Math.round(decls.get(name)?.cycle ?? 1));
+        const bars = st.restart?.bars ? Math.max(1, st.restart.n) : 1;
         const split = m.swing && Number.isInteger(st.ratio) && st.ratio > 1 ? st.ratio : 1;
         const key = tapClockName(meter, st.tap, bars) + (split > 1 ? `*${split}` : '');
         if (!clocks.has(key)) {

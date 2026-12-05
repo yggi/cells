@@ -34,13 +34,54 @@ const voiceOwn = (key) => (s, b) => {
     b[key] = s.cellRef(`a cell after ${key}=, like ${key}=&pluck or ${key}=&(map=adsr .01 .3 .5 .4)`, `after ${key}=`);
 };
 const timing = (s, b, word) => {
-    b.step = parseStep(s, word === 'loop');
+    const step = parseStep(s, word === 'loop');
+    const restart = readRestart(s, step);
+    b.step = restart ? { ...step, restart } : step;
 };
-const BLANK_TABLE = { over: null, shift: null, off: false, step: null, map: null, stride: null, cycle: null, params: {}, paramSpans: {} };
+function readRestart(s, step) {
+    if (s.peek() !== '%')
+        return null;
+    const at = s.i++;
+    const vs = s.i;
+    const n = s.int('a whole number after %, like step=1m%4m or step=cycle(&theme)%12', NUMBER_PLACES.restart);
+    const unit = s.match(/m(?![A-Za-z0-9_])/y) !== null;
+    const bars = unit || (step.kind === 'tap' && step.tap.kind === 'bar' && step.ratio === 1);
+    const span = s.span(at);
+    const fail = (message) => s.fail(message, at, s.i - at);
+    if (step.whole)
+        fail('loop= comes round by itself (a loop is its own lap): % restarts a step= clock');
+    if (!(n >= 1))
+        fail('% counts what passes before the clock comes round: 1 or more');
+    if (n > MAX_EVENTS)
+        s.fail(`%${n}: at most ${MAX_EVENTS.toLocaleString('en')}, the most steps a cell can hold`, vs, s.i - vs);
+    if (step.kind === 'tap' && !bars)
+        fail(`a tap comes round on a bar line: %${n}m, after ${n} bar${n === 1 ? '' : 's'}`);
+    if (step.kind !== 'tap' && unit)
+        fail(`%${n}m counts bars, and only a tap has them (step=1m%${n}m): this clock counts its own steps, %${n}`);
+    return { n, bars, span };
+}
+function readBound(s) {
+    if (s.peek() !== '%')
+        return null;
+    const at = s.i++;
+    const n = s.int('a whole number after %, like over=&key%2 (two laps, then round) or over=&key%0 (its first entry)', NUMBER_PLACES.restart);
+    if (n < 0)
+        s.fail('% counts laps: 0 or more', at, s.i - at);
+    if (s.peek() === 'm')
+        s.fail('a table comes round in laps, not bars: over=&key%2', at, s.i + 1 - at);
+    return n;
+}
+const BLANK_TABLE = { over: null, shift: null, off: false, step: null, map: null, stride: null, bound: null, params: {}, paramSpans: {} };
 export const KEYS = {
     over: {
-        form: 'over=&table · over=&table[<<n] · over=scale(name, tonic)',
-        examples: ['&tune over=&major step=2 0 2 4', '&mode over=&major[<<2] 0 2 4', '&tune over=scale(minor, A) step=2 0 2 4', '&bass over=&key step=16n 0 4 7'],
+        form: 'over=&table · over=&table%n · over=&table[<<n] · over=scale(name, tonic)',
+        examples: [
+            '&tune over=&major step=2 0 2 4',
+            '&low over=&key%1 step=4n 0 4 7 12',
+            '&mode over=&major[<<2] 0 2 4',
+            '&tune over=scale(minor, A) step=2 0 2 4',
+            '&bass over=&key step=16n 0 4 7',
+        ],
         read: (s, b) => {
             if (s.text.startsWith('scale(', s.i)) {
                 const at0 = s.i;
@@ -61,6 +102,9 @@ export const KEYS = {
                 b.over = s.cellRef('a cell or scale(name, tonic) after over=, like over=&key or over=scale(minor, A)', 'after over=');
             if (b.over.pick)
                 s.fail('over= takes a whole table (shifting it is fine: over=&scale[<<])', b.over.span.col - 1, b.over.span.len);
+            const bound = readBound(s);
+            if (bound !== null)
+                b.over = { ...b.over, bound };
         },
     },
     base: {
@@ -125,19 +169,6 @@ export const KEYS = {
         form: 'pitch=&vibrato · pitch=lo..hi * &shape',
         examples: ['&lead s=saw loop=C4 pitch=&(loop=5 0 .1 -.1)', '&bd s=sine loop=A1 pitch=0..30 * &(map=adsr 0 .04 0 0)'],
         read: (s, b, word, at) => (/^[0-9.]+\.\./.test(s.text.slice(s.i)) ? readParam(s, b, word) : voiceOwn('pitch')(s, b, word, at)),
-    },
-    cycle: {
-        form: 'cycle=n',
-        examples: ['&key step=cycle(&theme) stride=2 cycle=2', '&wheel cycle=1 0 4 7', '&drone cycle=0 0 4 7'],
-        read: (s, b, _word, at) => {
-            const vs = s.i;
-            b.cycle = s.int('a whole number after cycle=', NUMBER_PLACES.cycle);
-            if (b.cycle < 0)
-                s.fail('cycle= counts laps: 0 or more', vs, s.i - vs);
-            b.paramSpans.cycle = s.place(at);
-            if (b.cycle > MAX_EVENTS)
-                s.fail(`cycle=${b.cycle}: at most ${MAX_EVENTS.toLocaleString('en')}, the most steps a cell can hold (a grid's to its period, a table's turns before it comes round)`, vs, s.i - vs);
-        },
     },
     size: {
         form: 'size=x',
@@ -583,6 +614,7 @@ const RETIRED_KEYS = {
     rung: 'rung= is retired: a piece’s tier is `tier:` in its file’s frontmatter',
     title: 'title= is retired: a piece’s title is `title:` in its file’s frontmatter',
     tier: 'tier= is retired: a piece’s tier is `tier:` in its file’s frontmatter',
+    cycle: 'cycle= is retired (decision 113): a clock comes round with % (step=1m%4m after four bars, step=cycle(&theme)%12 after twelve steps), a table read through with % on its reader (over=&key%2: two laps, then round; %0 its first entry), a grid’s size is its map’s (map=edo(19))',
     ...RETIRED_PARAMS,
 };
 export const LINE_SYNTAX = [
@@ -637,7 +669,6 @@ export function parseBody(s, head) {
         over: null,
         base: null,
         shift: null,
-        cycle: null,
         step: null,
         map: null,
         stride: null,
@@ -1000,7 +1031,7 @@ export function parseBody(s, head) {
     const playMove = b.playMove && braid.kind !== 'blank'
         ? { ...(b.playMove.transpose ? { transpose: b.playMove.transpose } : {}), ...(b.playMove.degree ? { degree: b.playMove.degree } : {}) }
         : null;
-    const { over, base, shift, step, map, stride, cycle, env, pitch, show, label, tags, about, style, laps, chance, seed, size, swing, bend, swingMoves, legato, params, paramSpans, paramCells, paramClocks, } = b;
+    const { over, base, shift, step, map, stride, env, pitch, show, label, tags, about, style, laps, chance, seed, size, swing, bend, swingMoves, legato, params, paramSpans, paramCells, paramClocks, } = b;
     return {
         name: head.name,
         span: head.span,
@@ -1016,7 +1047,7 @@ export function parseBody(s, head) {
         step,
         map,
         stride,
-        cycle,
+        bound: null,
         env,
         pitch,
         show,

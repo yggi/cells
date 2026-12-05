@@ -351,7 +351,7 @@ describe('repetition is a count (decision 077 §3)', () => {
     expect(counts('&t step=2 0 2*3', O)).toBe('&t step=2 0 [2!3]');
   });
   it('as written: a cell read by its units, one counting its laps, a map’s arguments, a splice in brackets, a generator', () => {
-    for (const t of ['&j step=4 &a &a 4\n&o [&j[<<]]', '&t step=2 cycle=8 0 0', '&e map=adsr 0 .04 0 0', '&t step=2 [&sd &sd] &sd*3', '&bar meter("*-+-") step=2'])
+    for (const t of ['&j step=4 &a &a 4\n&o [&j[<<]]', '&t step=2%8 0 0', '&e map=adsr 0 .04 0 0', '&t step=2 [&sd &sd] &sd*3', '&bar meter("*-+-") step=2'])
       expect(counts(t, O)).toBe(t);
   });
 });

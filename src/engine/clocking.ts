@@ -124,7 +124,7 @@ function plainMap(
 }
 
 /**
- * A tap's time map (decision 040): its step j at the position the tap gives it in its lap (the bar, or cycle= bars), in
+ * A tap's time map (decision 040): its step j at the position the tap gives it in its lap (the bar, or a restart's bars, `%2m`), in
  * the meter's steps, and that laid through the meter's own map — so it swings, bends with a scan and runs with a motor
  * as the meter does, and comes round at the bar. Fractional steps interpolate within the meter's steps.
  */
@@ -558,7 +558,7 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
  * reads through (`readThrough`), played or not — the turns their step= chain has made, times their stride. A table that also plays turns
  * for what reads through it, so a reader sees the entry sounding (#167). A table turns by its braid's own steps (#122):
  * an entry held `@n` (or `_`) or repeated `!n` stays in force n steps, and a subsequence's steps turn within its step.
- * They come round after the braid's own length, or where cycle= says (more laps climb on the way). A played cell's own
+ * They come round after the braid's own length, or where their clock's restart says (`%12`: more laps climb on the way). A played cell's own
  * notes read their own shift as it stands (`playing`), so a played cell nothing reads through doesn't turn (#203).
  */
 export function shiftsAt(result: CompileResult, statics: Shifts, seconds: number): Shifts {
@@ -593,12 +593,9 @@ export function shiftsAt(result: CompileResult, statics: Shifts, seconds: number
     if (!c || !c.step || !c.clock || result.clocks.has(name) || selects(result, name) || c.loops || (played.has(name) && !read.has(name))) return base;
     let s = steps.get(c.clock);
     if (s === undefined) steps.set(c.clock, (s = clk.stepOf(c.clock)));
-    // a turning table comes round after its own length (a key of 12 after 12, a scale after 7, a
-    // braid of chords after its chords); cycle= says after how many laps (cycle=2: two laps, climbing, then round, #75)
-    // (cycle=0: constant, the first entry whatever the turn, #75)
-    if (c.wrap === 0) return base;
-    // (a tapped table's lap is the bar, decision 040: with cycle=n it comes round where its tap does, after n bars, its
-    //  turns begun again there; an untapped one after n laps of its own length)
+    // a turning table comes round after its own length (a key of 12 after 12, a scale after 7, a braid of chords after
+    // its chords); a restart on its clock says where else (decision 113): step=cycle(&theme)%12 after twelve of its
+    // steps, climbing until then; a tapped one, step=1m%4m, where its tap comes round, after four bars
     const { per, laps } = turnLap(result, c);
     const step = per ? mod(Math.floor(c.rate * s + EPS), per) : Math.floor(c.rate * s + EPS);
     const turns = step * c.stride;
@@ -669,15 +666,15 @@ export const playing =
     name === cell ? statics(name) : now(name);
 
 /**
- * How a turning table comes round (decision 040, #75): `per`, the steps it takes before its turns begin again (a tapped
- * table with cycle=: its tap's lap, cycle= bars; else none), and `laps`, how many laps of its own length its turns climb
- * before they come round (cycle= on an untapped table; else one; 0: they climb until the tap comes round).
+ * How a turning table comes round (decision 113): `per`, the steps it takes before its turns begin again (its clock's
+ * restart: `%12` twelve of its steps, a tap's `%4m` its tap's lap of four bars; else none), and `laps`, how many laps of
+ * its own length its turns climb before they come round (one with no restart; 0 with one: they climb until it).
  */
 export function turnLap(result: CompileResult, c: ResolvedCell): { per: number | null; laps: number } {
-  if (c.wrap === null) return { per: null, laps: 1 };
+  if (c.restart === null) return { per: null, laps: 1 };
   const tap = c.step?.tap && c.clock ? result.clocks.get(c.clock)?.tap : undefined;
   if (tap) return { per: Math.max(1, Math.round(tap.positions.length * c.rate)), laps: 0 };
-  return { per: null, laps: c.wrap };
+  return { per: c.restart, laps: 0 };
 }
 
 /** Where a turning table comes round by itself: its braid's own length in steps (a key of 12 after 12, `[0,2,4]@3 [5,7,9]` after 4). */

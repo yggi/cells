@@ -6,7 +6,7 @@ lifted: yggi/jambot packages/engine/src/themes.ts @ 0a56da9
 
 ```cells
 &harm from &key style=(&techno | &funk | &acid * .4 | &darkAmbient * .4)
-&harm over=&key step=1m cycle=8 [0,2,4]!8
+&harm over=&key step=1m%8 [0,2,4]!8
 ```
 
 A vamp of Jambot's themes (`themes.ts`, `VAMPS`), eight bars over the host's key: the triad on the key's first degree for all eight bars: the vamp `[0]`, a stack of degrees `&key` reads (the chord in force a bass or a comp reads, `over=&harm`).

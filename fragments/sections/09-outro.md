@@ -6,7 +6,7 @@ source: seed
 ```cells
 &outro, &outroPlays from &song
 &outro [&song + &outroFall * -.45]
-&outroFall step=1m cycle=8 0 .142857142857 .285714285714 .428571428571 .571428571429 .714285714286 .857142857143 1
+&outroFall step=1m%8 0 .142857142857 .285714285714 .428571428571 .571428571429 .714285714286 .857142857143 1
 &outroPlays [0,1,2,3]
 ```
 
