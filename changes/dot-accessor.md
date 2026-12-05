@@ -1,0 +1,3 @@
+### Added
+
+- **Digits by name** (decision 111, #51): where the piece is, each a held cell counted from 0 that starts no notes. `&bar.beat` is the beat of the bar (`0 1 2 3` in 4/4, `0 1 2` in 7/8 as 3+2+2), `&bar.pulse` the pulse of that beat (`0 1 2 0 1 0 1` in that 7/8), and `&tune.step` which of a stepped line's entries is playing, so `[(&tune + &bar.beat) * &lead]` lifts the tune a step a beat. A dot after a reference reads a digit; a line named with one (`&bar.beat step=…`) is an error. Nothing a piece already writes changes: a name never held a dot. The tutorial gains *Digits: where in the bar* (tier 4).

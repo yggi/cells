@@ -1230,6 +1230,7 @@ export function parseCell(s: LineScanner): CellDecl {
   s.skipSpace();
   if (s.text.startsWith('&(', s.i)) s.fail('An unnamed cell &( … ) goes where a cell is used; a line declares a named one: &name …');
   const head = s.cellRef('a cell name like &theme', 'names the line');
+  if (head.digit) s.fail(`&${head.name}.${head.digit} is a digit of &${head.name}, read where it is used; a line names a cell: &name …`, head.span.col - 1, head.span.len);
   if (head.pick || head.shift) s.fail('Brackets go where a cell is used (&x[0], &x[<<]), not where it is named — use shift= here', head.span.col - 1, head.span.len);
   if (s.peek() === '(') s.fail(`&name(…) is gone — write over=&…`);
   return parseBody(s, head);

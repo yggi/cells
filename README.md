@@ -41,7 +41,7 @@ The package ships TypeScript (Node won't strip it under `node_modules`: [#11](ht
 - [Lines](docs/language/reference.md#lines): 9 forms
 - [Steps](docs/language/reference.md#steps): 12 forms
 - [Modifiers](docs/language/reference.md#modifiers): 7 forms
-- [References](docs/language/reference.md#references): 9 forms
+- [References](docs/language/reference.md#references): 11 forms
 - [Generators](docs/language/reference.md#generators): 9 forms
 - [free(): left to the performer](docs/language/reference.md#free-left-to-the-performer): 6 forms
 - [step= and loop=](docs/language/reference.md#step--and-loop-): 16 forms

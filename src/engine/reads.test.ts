@@ -103,7 +103,8 @@ function undrawn(source: string): Record<string, number> {
   const text = expansion(source, O).text;
   const result = compileSource(text, undefined, O);
   const wired = new Set<string>();
-  const norm = (id: string) => id.replace(/^junction:([^:]+):.*$/, 'cell:$1');
+  // (a digit's read, `&bar.beat`, is drawn through the cell that counts it, `bar.beat`, decision 111: its wire is &bar's)
+  const norm = (id: string) => id.replace(/^junction:([^:]+):.*$/, 'cell:$1').replace(/^cell:([^.:]+)\.[a-z]+$/, 'cell:$1');
   for (const e of writtenGraph(result).edges) {
     wired.add(`${norm(e.from)}|${norm(e.to)}`);
     wired.add(`${norm(e.to)}|${norm(e.from)}`);

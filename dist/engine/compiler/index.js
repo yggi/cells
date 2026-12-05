@@ -13,11 +13,12 @@ import { checkLimits } from "./limits.js";
 import { sectioned } from "./sections.js";
 import { banded, bandsOf, checkBands, performersOf } from "./band.js";
 import { readSlots } from "./slots.js";
+import { readDigits } from "./digits.js";
 import { restingParts, unplayed } from "./parts.js";
 import { instrumentParams, instrumentsOf } from "./instruments.js";
 const pluginsOf = (parsed) => new Map((parsed.plugins ?? []).map((p) => [p.name, p]));
 export function compile(written, env, used = new Set()) {
-    const { parsed, rested } = restingParts(readSlots(written));
+    const { parsed, rested } = restingParts(readDigits(readSlots(written)));
     const ctx = context(parsed, env);
     for (const [name, span] of rested)
         ctx.unknown.set(name, [span]);
