@@ -1,11 +1,3 @@
-/**
- * The compiled Meter: one tree of groups and one time map for a bar, whether it was written as
- * `meter("4/4")` (levels, its steps even) or `scan(1 1 1 1)` (positions, no levels). A reader of
- * a bar (the swing clock, the MIDI clock, a tap) reads this and not how it was written.
- *
- * It knows its pulse, its beats and the note value of a pulse (decision 040): a line taps the meter by
- * pulse, beat or note value (`tapPositions`), never by the meter cell's own steps.
- */
 import type { Tap } from './ast';
 export interface Meter {
     /** Each step's level (a scan's: 1 each). */

@@ -1,3 +1,4 @@
+import { retime } from "./lap.js";
 export const stepsPerPulse = (m) => m.levels.length / Math.max(1, m.pulses);
 export function noteValue(v) {
     const m = /^([1-9][0-9]*)(n\.?|t)$/.exec(v);
@@ -140,14 +141,7 @@ function throughKnots(m, x, back) {
     if (!knots)
         return x;
     const [from, to] = back ? [knots.swung, knots.written] : [knots.written, knots.swung];
-    const P = m.pulses;
-    const bar = Math.floor(x / P + 1e-12);
-    const within = x - bar * P;
-    let i = 0;
-    while (i + 2 < from.length && from[i + 1] <= within + 1e-12)
-        i++;
-    const span = from[i + 1] - from[i];
-    return bar * P + to[i] + (span > 0 ? ((within - from[i]) / span) * (to[i + 1] - to[i]) : 0);
+    return retime(from.slice(0, -1), to.slice(0, -1), x, m.pulses);
 }
 export function meterOfFrame(groups, swing) {
     const levels = groups.flatMap((g, i) => Array.from({ length: g }, (_, j) => (j > 0 ? 3 : i === 0 ? 0 : 1)));
