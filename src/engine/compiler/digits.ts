@@ -7,16 +7,20 @@
  * many places read it.
  *
  * Decision 111's first digits (#51): a meter's `.beat` and `.pulse` (the pulse of its beat, the next digit down), and any
- * stepped line's `.step` (which entry, on the line's own clock). The others (`.bar` and `.lap`, which grow and so are no
- * braid, `.sub`, `.phase`, a pitch's `.degree`) come one at a time, each its own rule here. A name that isn't one yet, or a cell that
+ * stepped line's `.step` (which entry, on the line's own clock); and the two that grow, a meter's `.bar` and a line's
+ * `.lap`, each a step each time round on a helix of 1 (decision 113). The others (`.sub`, `.phase`, a pitch's `.degree`)
+ * come one at a time, each its own rule here. A name that isn't one yet, or a cell that
  * isn't a meter, is an error that says what there is; the reference is then read as the cell itself.
  */
 import type { CellDecl, Diagnostic, ParseResult, Span, Token } from '../ast';
 import { parse } from '../parser';
 import { meterOf } from './resolve';
 
-/** The digits a reference can read by name, so far: a meter's `.beat` and `.pulse`, any stepped line's `.step`. */
-export const DIGITS = ['beat', 'pulse', 'step'] as const;
+/**
+ * The digits a reference can read by name, so far: a meter's `.bar`, `.beat` and `.pulse`, any stepped line's `.step` and
+ * `.lap`. The two that grow (`.bar`, `.lap`) count on a helix (`helix=1`, decision 113): from 0, one higher each time round.
+ */
+export const DIGITS = ['bar', 'beat', 'pulse', 'step', 'lap'] as const;
 
 /** A meter's digit: its counting body (a tap and the braid it counts), or null where the cell is no meter. */
 function meterDigit(d: CellDecl, name: string, digit: 'beat' | 'pulse'): string | null {
@@ -54,9 +58,18 @@ export function readDigits(parsed: ParseResult): ParseResult {
     if (!d) return null;
     const fail = (message: string) => (diagnostics.push({ severity: 'error', message, span }), null);
     if (!(DIGITS as readonly string[]).includes(digit))
-      return fail(`&${name}.${digit}: no digit is called ${digit}; so far a meter has .beat and .pulse, a stepped line .step (decision 111; the others come one at a time, #51)`);
+      return fail(
+        `&${name}.${digit}: no digit is called ${digit}; so far a meter has .bar, .beat and .pulse, a stepped line .step and .lap (decision 111; the others come one at a time, #51)`,
+      );
     let cell: CellDecl | undefined;
-    if (digit === 'step') {
+    if (digit === 'lap' || digit === 'bar') {
+      // (they grow: a step each time round, its one value a lap higher each, decision 113's helix. .lap: each time the
+      //  line's braid comes round, cycle(&line); .bar: each bar of a meter, its tap of the bar)
+      if (digit === 'bar' && !meterOf(d)) return fail(`&${name}.bar: .bar is a meter's digit, and &${name} is no meter (meter(…) or scan(…)); a line counts its laps, .lap`);
+      if (digit === 'lap' && !d.step) return fail(`&${name}.lap: .lap counts the times a line comes round, and &${name} has no clock (step= or loop=)`);
+      const base = parse(`&digit step=${digit === 'bar' ? `&${name}:1m` : `cycle(&${name})`} 0`).cells[0];
+      cell = base ? { ...base, helix: 1 } : undefined;
+    } else if (digit === 'step') {
       const counted = entries(d);
       if (!counted || !d.step)
         return fail(

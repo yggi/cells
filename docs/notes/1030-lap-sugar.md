@@ -22,8 +22,8 @@ written at all? The core they spell, `value(i)` with its inner and outer rules, 
   [#1036](https://github.com/yggi/cells/pull/1036) are `ramp` alone now; the three edges (baustelle, the two per-note
   envelopes) and every fragment or doc whose last value isn't its first write `edge`; none sounds different.
 - **Mirror's ends are the reading's** (refinement 3): held steps reflect at the end (`0 1 2 2 1 0`), ramped posts at the
-  last one, coming round (`0 1 2 1`). On `loop=`, with `edge`, or on a generator, an error for now
-  ([#1040](https://github.com/yggi/cells/pull/1040), the tutorial's *Mirrors*).
+  last one, coming round (`0 1 2 1`). With `edge`, or on a generator, an error for now; on `loop=`,
+  there and back in one lap (`changes/helix.md`) ([#1040](https://github.com/yggi/cells/pull/1040), the tutorial's *Mirrors*).
 - **The onsets stay the cell's** (refinement 4, as recommended below): `ramp` on a line that starts notes warns where it
   is written, pointing to `glide=` (#1039).
 - **The dot reads a digit** (decision 111): `&bar.beat`, `&bar.pulse`, `&line.step`, 0-based, never implied
@@ -33,6 +33,9 @@ written at all? The core they spell, `value(i)` with its inner and outer rules, 
   `changes/percent.md`): `%n` after a clock restarts it, its own steps (`step=cycle(&theme)%12`) or a tap's bars
   (`step=16n%2m`, `step=1m%4`); `%n` after a table read through bounds the lookup, the reader's own (`over=&key%2`, `%0`
   the first entry). B3 and D3 as recommended; rest is `laps=`. The corpus's 34 lines are migrated and sound the same.
+- **`helix=span`** (`changes/helix.md`, the tutorial's *Helix*): each lap span higher, held or ramped, starting again
+  under a restart; `ramp helix=12` is the saw; `.bar` and `.lap` are held 0s on a helix of 1. The true walk (bare
+  `helix` on `brown`) waits on draws per lap.
 
 ## The shape: what a cell declares, what a reader sets
 

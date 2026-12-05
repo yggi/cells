@@ -60,6 +60,16 @@ function thrown(result, t, e, lap) {
     return thrownIn(result, t.output.cell, e, lap);
 }
 function thrownIn(result, cell, e, lap) {
+    const d = drawnIn(result, cell, e, lap);
+    const span = result.cells.get(cell)?.helix;
+    if (!d || !span)
+        return d;
+    const c = result.cells.get(cell);
+    const braid = Math.max(1, stepsOf(result, cell, null));
+    const k = turnLap(result, c).per ? Math.floor((e.step + EPS) / braid) : lap;
+    return k ? { ...d, value: d.value + span * k } : d;
+}
+function drawnIn(result, cell, e, lap) {
     if (e.laps && mod(lap, e.laps.of) !== e.laps.is)
         return null;
     if (e.chance === undefined && !e.options && !e.chosen)
@@ -241,7 +251,7 @@ export function plan(result, statics, muted = new Set()) {
                 sum: { terms: m.sum.terms.map((t) => ({ series: series(t.cell, null, 0, 1), weight: t.weight })), constant: m.sum.constant },
             };
         const events = muted.has(cellId(cell)) ? [] : flatten(result, cell, statics, pick, (n) => muted.has(cellId(n)), shift).filter((e) => !chainMuted(result, e.table, muted));
-        const drawn = events.some((e) => e.laps || e.chance !== undefined || e.options || e.chosen) ? (e, lap) => thrownIn(result, cell, e, lap) : undefined;
+        const drawn = m.helix || events.some((e) => e.laps || e.chance !== undefined || e.options || e.chosen) ? (e, lap) => thrownIn(result, cell, e, lap) : undefined;
         const db = m.map?.kind === 'db';
         const period = Math.max(1, stepsOf(result, cell, pick));
         const readNames = [...new Set(events.flatMap((e) => (e.reads ? [e.reads] : [])))];

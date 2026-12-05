@@ -69,8 +69,11 @@ export function modulation(p, m, from, to, pick) {
             const s = lap * m.period + e.step;
             if (s <= c0 + EPS || s >= c1 - EPS)
                 continue;
+            const d = drawnOf(m, e, lap);
+            if (!d)
+                continue;
             const at = tm.q(s / m.rate);
-            out.push({ at, semis: m.sign * pitchOf(p, e, at) });
+            out.push({ at, semis: m.sign * pitchOf(p, d, at) });
         }
     }
     return out;
@@ -80,15 +83,15 @@ function lapOf(c, period) {
 }
 function inForce(m, c) {
     const lap0 = lapOf(c, m.period);
-    let last = null;
     for (const lap of [lap0, lap0 - 1]) {
+        let last = null;
         for (const e of m.events)
             if (lap * m.period + e.step <= c + EPS)
-                last = e;
+                last = drawnOf(m, e, lap) ?? last;
         if (last)
-            break;
+            return last;
     }
-    return last;
+    return null;
 }
 const chordOf = (m, e) => m.events.filter((x) => Math.abs(x.step - e.step) < EPS);
 const entryOf = (m, e, pick) => {

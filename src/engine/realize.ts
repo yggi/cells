@@ -201,8 +201,23 @@ function thrown(result: CompileResult, t: PlanTrack, e: StepEvent, lap: number):
   return thrownIn(result, t.output.cell, e, lap);
 }
 
-/** A step of a cell's, thrown on a lap (`thrown`), keyed on that cell: a melody's on the track's, a level's on its own. */
+/**
+ * A step of a cell's, thrown on a lap (`thrown`), keyed on that cell: a melody's on the track's, a level's on its own; on
+ * a helix (`helix=span`, decision 113), its value span higher for each lap of the braid before it, counted from where its
+ * clock last came round (`%n`: the braid's laps within the restart).
+ */
 function thrownIn(result: CompileResult, cell: string, e: StepEvent, lap: number): StepEvent | null {
+  const d = drawnIn(result, cell, e, lap);
+  const span = result.cells.get(cell)?.helix;
+  if (!d || !span) return d;
+  const c = result.cells.get(cell)!;
+  const braid = Math.max(1, stepsOf(result, cell, null));
+  const k = turnLap(result, c).per ? Math.floor((e.step + EPS) / braid) : lap;
+  return k ? { ...d, value: d.value + span * k } : d;
+}
+
+/** A step drawn on its lap: `<a b>`, `x?`, `[a|b]` (decision 031), null where it doesn't play. */
+function drawnIn(result: CompileResult, cell: string, e: StepEvent, lap: number): StepEvent | null {
   // <a b>, x/n: not its lap
   if (e.laps && mod(lap, e.laps.of) !== e.laps.is) return null;
   if (e.chance === undefined && !e.options && !e.chosen) return e;
@@ -423,7 +438,8 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       };
     const events = muted.has(cellId(cell)) ? [] : flatten(result, cell, statics, pick, (n) => muted.has(cellId(n)), shift).filter((e) => !chainMuted(result, e.table, muted));
     // (its steps drawn on each lap as a melody's are, where any is left to a lap, to chance or to a choice)
-    const drawn = events.some((e) => e.laps || e.chance !== undefined || e.options || e.chosen) ? (e: StepEvent, lap: number) => thrownIn(result, cell, e, lap) : undefined;
+    const drawn =
+      m.helix || events.some((e) => e.laps || e.chance !== undefined || e.options || e.chosen) ? (e: StepEvent, lap: number) => thrownIn(result, cell, e, lap) : undefined;
     const db = m.map?.kind === 'db';
     const period = Math.max(1, stepsOf(result, cell, pick));
     // (the sums of values its steps splice, each read while its step lasts: decision 097)

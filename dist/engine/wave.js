@@ -12,6 +12,7 @@ export function waveform(result, voice, shifts, samples = 256) {
         const at = events.filter((e) => Math.abs(e.step - step) < 1e-9);
         return { step, value: at.reduce((a, e) => a + raw(e), 0) / at.length };
     });
+    const span = c.helix ?? 0;
     const ramped = (p) => {
         let i = points.length - 1;
         for (let k = 0; k < points.length; k++)
@@ -19,9 +20,12 @@ export function waveform(result, voice, shifts, samples = 256) {
                 i = k;
         const a = points[i];
         const b = points[(i + 1) % points.length];
-        const from = a.step > p + 1e-9 ? a.step - total : a.step;
+        const back = a.step > p + 1e-9;
+        const from = back ? a.step - total : a.step;
         const to = b.step <= from + 1e-9 ? b.step + total : b.step;
-        return a.value + ((b.value - a.value) * (p - from)) / Math.max(1e-9, to - from);
+        const av = back ? a.value - span : a.value;
+        const bv = i === points.length - 1 && !back ? b.value + span : b.value;
+        return av + ((bv - av) * (p - from)) / Math.max(1e-9, to - from);
     };
     const vals = Array.from({ length: samples }, (_, n) => {
         const p = (n / samples) * total;

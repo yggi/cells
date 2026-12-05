@@ -1,6 +1,6 @@
 import { parse } from "../parser/index.js";
 import { meterOf } from "./resolve.js";
-export const DIGITS = ['beat', 'pulse', 'step'];
+export const DIGITS = ['bar', 'beat', 'pulse', 'step', 'lap'];
 function meterDigit(d, name, digit) {
     const m = meterOf(d);
     if (!m)
@@ -32,9 +32,17 @@ export function readDigits(parsed) {
             return null;
         const fail = (message) => (diagnostics.push({ severity: 'error', message, span }), null);
         if (!DIGITS.includes(digit))
-            return fail(`&${name}.${digit}: no digit is called ${digit}; so far a meter has .beat and .pulse, a stepped line .step (decision 111; the others come one at a time, #51)`);
+            return fail(`&${name}.${digit}: no digit is called ${digit}; so far a meter has .bar, .beat and .pulse, a stepped line .step and .lap (decision 111; the others come one at a time, #51)`);
         let cell;
-        if (digit === 'step') {
+        if (digit === 'lap' || digit === 'bar') {
+            if (digit === 'bar' && !meterOf(d))
+                return fail(`&${name}.bar: .bar is a meter's digit, and &${name} is no meter (meter(…) or scan(…)); a line counts its laps, .lap`);
+            if (digit === 'lap' && !d.step)
+                return fail(`&${name}.lap: .lap counts the times a line comes round, and &${name} has no clock (step= or loop=)`);
+            const base = parse(`&digit step=${digit === 'bar' ? `&${name}:1m` : `cycle(&${name})`} 0`).cells[0];
+            cell = base ? { ...base, helix: 1 } : undefined;
+        }
+        else if (digit === 'step') {
             const counted = entries(d);
             if (!counted || !d.step)
                 return fail(`&${name}.step: .step numbers a stepped line's entries, and &${name} ${d.step ? 'is no list of steps (a scan, a generator)' : 'has no clock (step= or loop=)'}`);

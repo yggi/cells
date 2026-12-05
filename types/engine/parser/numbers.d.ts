@@ -62,6 +62,7 @@ export declare const NUMBER_PLACES: {
     readonly shift: NumberPlace;
     readonly stride: NumberPlace;
     readonly restart: NumberPlace;
+    readonly helix: NumberPlace;
     readonly laps: NumberPlace;
     readonly chance: NumberPlace;
     readonly seed: NumberPlace;

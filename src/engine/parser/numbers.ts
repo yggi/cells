@@ -179,6 +179,12 @@ export const NUMBER_PLACES = {
     fills: { placeholder: 1, read: '%' },
     example: '&key step=cycle(&theme)%free(12, 1..24) stride=2',
   }),
+  helix: place({
+    form: 'helix=span',
+    name: 'helix',
+    cell: BUILT,
+    example: '&seq over=&key helix=free(1, -7..7) step=8n%4m 0 2 4 2 4 6 4 2',
+  }),
   laps: place({
     form: 'laps=n',
     name: 'laps',

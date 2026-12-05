@@ -240,6 +240,15 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
         warn(`%${r.n} begins a turning table's turns again, and nothing reads through &${d.name}: a line comes round on a tap, step=16n%2m (decision 113)`, r.span);
     }
     for (const d of decls.values()) {
+        if (!d.helix)
+            continue;
+        const span = d.paramSpans.helix ?? d.span;
+        if (!d.step)
+            warn(`helix=${d.helix} climbs each lap &${d.name} plays, and it has no clock: give it one (step= or loop=)`, span);
+        else if (readThrough.has(d.name))
+            warn(`helix=${d.helix} climbs &${d.name}'s values as it plays, not as it is read through: a table read through turns with stride=`, span);
+    }
+    for (const d of decls.values()) {
         if (d.map?.kind !== 'ratios')
             continue;
         const vals = d.braid.kind === 'list' ? d.braid.tokens.map((t) => (t.atom.kind === 'note' ? t.atom.value : NaN)) : [];

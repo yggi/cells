@@ -33,6 +33,7 @@ export const ORDER = [
   'waveforms',
   'moving',
   'ramps',
+  'helix',
   'noises',
   'style',
   'grids',

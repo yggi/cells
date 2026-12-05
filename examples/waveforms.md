@@ -16,7 +16,7 @@ description: "Voices made of braids: square, triangle, saw and sine, with envelo
 &square label="square: two values, held" loop=C4 0 1                          # held, lerped to −1…1: a square
 &tri label="triangle: the same, ramped" loop=C4 ramp 0 1                     # the same two values, ramped: a triangle
 &sine label="sine: sin(12)" loop=C4 sin(12)                        # one cycle of a sine in 12 steps
-&saw label="saw: 0…11, ramped" loop=C2 ramp env=&(map=adsr .04 .3 .6 .5)   # no braid: 0…11 of the grid, ramped: a saw — with its envelope
+&saw label="saw: 0…11, ramped on a helix of 12" loop=C2 ramp helix=12 env=&(map=adsr .04 .3 .6 .5)   # no braid: 0…11 of the grid, each cycle ramping on to 12 and falling at once: a saw — with its envelope
 
 &curve 0 1 .3 -1
 &shaped label="map=&curve: each value looked up in &curve" loop=262hz map=&curve 0 1 2 3   # 262 times a second: a C
