@@ -51,7 +51,7 @@ describe('an envelope’s slots by name, each a number or a range scaled by cell
   });
 
   it('a slot moved by a cell alone reads its values as the slot’s, at each note’s start (#597)', () => {
-    const text = `${bar}\n&a ramp step=4n .02 .4\n&s step=4n .8 .3\n&env map=adsr attack=&a decay=.1 sustain=&s release=.2\n&v s=tri loop=C3 env=&env\n&line step=4n 0 2 4 5\n&out map=sample [&line * &v]`;
+    const text = `${bar}\n&a ramp edge step=4n .02 .4\n&s step=4n .8 .3\n&env map=adsr attack=&a decay=.1 sustain=&s release=.2\n&v s=tri loop=C3 env=&env\n&line step=4n 0 2 4 5\n&out map=sample [&line * &v]`;
     expect(messages(text)).toEqual([]);
     const envs = events(text).map((e) => [e.env!.attack, e.env!.sustain]);
     expect(envs).toHaveLength(2);

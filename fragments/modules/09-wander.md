@@ -14,12 +14,12 @@ source: seed
 &s3 [&seed * 8 + 4]
 &s4 [&seed * 8 + 5]
 &s5 [&seed * 8 + 6]
-&o0 ramp seed=&s0 step=&clock [0|.25|.5|.75|1]!256
-&o1 ramp seed=&s1 step=&clock/2 [0|.25|.5|.75|1]!256
-&o2 ramp seed=&s2 step=&clock/4 [0|.25|.5|.75|1]!256
-&o3 ramp seed=&s3 step=&clock/8 [0|.25|.5|.75|1]!256
-&o4 ramp seed=&s4 step=&clock/16 [0|.25|.5|.75|1]!256
-&o5 ramp seed=&s5 step=&clock/32 [0|.25|.5|.75|1]!256
+&o0 ramp edge seed=&s0 step=&clock [0|.25|.5|.75|1]!256
+&o1 ramp edge seed=&s1 step=&clock/2 [0|.25|.5|.75|1]!256
+&o2 ramp edge seed=&s2 step=&clock/4 [0|.25|.5|.75|1]!256
+&o3 ramp edge seed=&s3 step=&clock/8 [0|.25|.5|.75|1]!256
+&o4 ramp edge seed=&s4 step=&clock/16 [0|.25|.5|.75|1]!256
+&o5 ramp edge seed=&s5 step=&clock/32 [0|.25|.5|.75|1]!256
 ```
 
 A slow wander, a noise with a memory (#571 step 4, #576, measured in `docs/notes/radio-walkers-measured.md`): six noises an octave apart, each a value from 0 to 1 drawn afresh at its step and ramped (`ramp`) to the next, summed (decision 079) with the slowest weighing most, 1, 2, 4, 8, 16 and 32 parts of 63, so it moves a little each bar and a lot over an hour, and never leaves its range. A weight an octave doubled is a noise whose power falls as 1 / f², a random walk's, cut off at the slowest octave; equal weights would be pink noise, 1 / f (Voss and McCartney).

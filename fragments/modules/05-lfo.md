@@ -5,7 +5,7 @@ source: seed
 
 ```cells
 &lfo from
-&lfo ramp loop=.5 sin(12, 0..1)
+&lfo ramp edge loop=.5 sin(12, 0..1)
 ```
 
 A low-frequency oscillator, a modular's LFO (decision 067 §3): a sine, ramped (`ramp`) through its twelve points, turning once every two seconds, laid within 0 to 1 (`sin(12, 0..1)`, Strudel's `sine.range(0, 1)`): a share a jack reads, its middle at .5.

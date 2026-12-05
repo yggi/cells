@@ -23,7 +23,7 @@ description: "Voices made of braids: square, triangle, saw and sine, with envelo
 &chip label="step=8k: a braid as samples, eight thousand a second" step=8k 1!2 -1!2    # 2000 Hz, square
 
 &vibrato label="vibrato: ±0.3, gliding" ramp loop=5 0 .3 0 -.3 0         # a pitch, added, gliding
-&pluck label="a volume, per note" ramp loop=&tune 1 .4 0             # a volume, one shape per note of &tune
+&pluck label="a volume, per note: edge holds its last value, 0, until the next note starts it again" ramp edge loop=&tune 1 .4 0 # a volume, one shape per note of &tune
 
 # an instrument: a mix used like a voice — the saw, and a sine an octave below
 &bass [&saw, &(loop=C1 sin(12)) * 0.6]

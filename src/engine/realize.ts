@@ -433,7 +433,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
     return {
       sign,
       lin: m.map?.kind === 'lin',
-      ...(m.rampWraps && m.map?.kind === 'lin' ? { wrap: true } : {}),
+      ...(m.rampEdge && m.map?.kind === 'lin' ? { edge: true } : {}),
       db,
       clock: m.clock,
       rate: m.rate,

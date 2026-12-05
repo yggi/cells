@@ -9,6 +9,7 @@ import type { Cells, Ctx } from './context';
 
 export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells: Cells, clocks: ReadonlyMap<string, Clock>, { sinks, cards, bindings, soundHead }: Bound) {
   const { parsed, error, warn, unknownCell } = ctx;
+  const rampedLeads = new Set<string>();
   // (the parts the gates play, what each reads for its notes: a part a score rests is a tacet)
   const partsOfGates = new Set([...decls.values()].flatMap((d) => (d.gate ? [d.gate.notes, d.gate.plays, ...(d.gate.lines ?? []).flatMap((l) => [l.line, l.plays])] : [])));
   // ---- outputs: one per voice binding. Articulation (rule 2): the step= term
@@ -162,6 +163,17 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
     let lead = pitches.filter((x) => articulates(x.c));
     const gate = lead.length === 0;
     if (gate) lead = levels.filter((x) => articulates(x.c));
+    // (a ramp is a moving value; a line whose steps start notes holds them, so a ramp there is lost, or a melody (a line
+    // over a table) becomes a volume: said where it is read, once a line, #1030's refinement 4: the onsets stay the
+    // line's, the glide is the voice's. A swell that gates a voice alone is a volume, as meant)
+    for (const x of lead)
+      if (x.c.map?.kind === 'lin' && (!gate || x.c.over) && !rampedLeads.has(x.c.name)) {
+        rampedLeads.add(x.c.name);
+        warn(
+          `&${x.c.name} is ramped and starts &${voice.name}'s notes: a line that starts notes holds its values, so the ramp ${gate ? 'turns it into a volume' : 'is dropped'}; for notes that glide, write glide= on &${voice.name}; for a value that moves under the notes, give the ramp no notes of its own (loop=, or a held clock) (#1030)`,
+          x.t.ref.span,
+        );
+      }
     // pan= on the voice: its channel gains (a kit's members are placed note by note, in realize); then each instrument's
     // it plays through, a balance after the voice's (decision 067: in series)
     const [vl, vr] = voice.kit ? [1, 1] : balance(voice.params.pan);

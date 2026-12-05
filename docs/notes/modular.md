@@ -46,7 +46,7 @@ The VCF and the echo are written twice, once on each oscillator, since a filter 
 &changes step=1m/2 0 5 3 -2
 &accent map=amp step=16n 1 .4 .6 .4 .9 .4 .6 .4 1 .4 .6 .4 .9 .5 .7 .5
 &contour map=adsr .002 .22 .1 .08
-&sweep ramp loop=&bar/16 sin(12, 0..1)
+&sweep ramp edge loop=&bar/16 sin(12, 0..1)
 &jitter step=8n [0|.25|.5|.75|1]
 &drift loop=&bar/8 ramp 0 .12 0
 &amp map=adsr .002 .3 .5 .06
