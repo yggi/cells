@@ -718,6 +718,13 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'line',
+    'hold',
+    'Values held, a signal that starts no notes: chord changes under a melody, a stepped vibrato, a stepped wave (#1027). Without it (or ramp) a line with written steps starts notes, whether its rate is step= or loop=; a voice, a meter and the sound card read their loop= as a rate and need none.',
+    ['&changes hold loop=&bar/32 0 0 -5 0', '&vibrato hold loop=5 0 .1 0 -.1'],
+    'time.md',
+  ),
+  syntax(
+    'line',
     'mirror',
     "The braid there and back (#1030): each lap the other way, its ends once each. Held steps reflect at the end of the braid, so each end sounds twice (0 1 2 plays 0 1 2 2 1 0); ramped values are points, reflected at the last one and come round (0 1 2 ramps up to 2 and back down to 0). Two laps of the braid's steps; on a lap rate (loop=) it is an error, for now.",
     ['&arp mirror step=8n 0 2 4 7', '&arc ramp mirror step=1m 0 .5 1'],
@@ -840,6 +847,8 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
   let mirror: { at: number; len: number } | null = null;
   // ramp (#782's rung 4): values ramp to the next, where map=lin said it; where it is written, for what says it
   let ramp: { at: number; len: number } | null = null;
+  // hold (#1027's (a)): its values are a held signal that starts no notes, whatever its clock; loop= says only a rate
+  let hold: { at: number; len: number } | null = null;
   let oneshot = false;
   const tokens: Token[] = [];
   let generator: Braid | null = null;
@@ -1037,6 +1046,12 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       ramp = { at, len: word.length };
       continue;
     }
+    if (word === 'hold' && s.atBoundary()) {
+      // a held signal, not events: chord changes, a vibrato, a stepped wave (#1027's (a); loop= alone held before)
+      if (hold) s.fail('hold is given twice', at, word.length);
+      hold = { at, len: word.length };
+      continue;
+    }
     if (word === 'wrap' && s.atBoundary()) {
       // (retired, #1030: a ramp comes round by default; before 1.0 a retired form is an error)
       s.fail('wrap is gone: a ramp comes round now (#1030); write ramp alone, or ramp edge to hold its last value', at, word.length);
@@ -1145,6 +1160,8 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     if (b.over) s.fail('scale(…) reads through a key of its own: drop over=, or write the key as a cell (&mode over=&key scan(…))', b.over.span.col - 1, b.over.span.len);
     b.over = scaleKey;
   }
+  // (one reading: held or ramped, #1027)
+  if (hold && (ramp || b.map?.kind === 'lin')) s.fail('hold or ramp, not both: a line reads its values one way', hold.at, hold.len);
   // (ramp is a level that ramps, map=lin's meaning; map=lin reads for a release, and says ramp: #782's rung 4)
   if (ramp) {
     const span = { ...s.place(ramp.at), len: ramp.len };
@@ -1152,7 +1169,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     else if (b.map && b.map.kind !== 'amp')
       s.fail(`ramp ramps a level as written: with map=${b.map.kind === 'table' ? '&' + b.map.table.name : b.map.kind} it isn't read yet — write ramp alone`, ramp.at, ramp.len);
     b.map = { kind: 'lin', span };
-  } else if (b.map?.kind === 'lin') s.warn('map=lin is ramp now (#782): write ramp (Migrate rewrites it)', b.mapAt ?? 0, 'map=lin'.length);
+  } else if (b.map?.kind === 'lin' && !hold) s.warn('map=lin is ramp now (#782): write ramp (Migrate rewrites it)', b.mapAt ?? 0, 'map=lin'.length);
   // mirror (#1030): the braid read out and back. Held steps reflect at the braid's end, each end twice (`0 1 2` is
   // `0 1 2 2 1 0`); ramped values are posts and reflect at the last one, each end once, coming round (`0 1 2` ramps
   // `0 1 2 1` round: 0 to 2 and back to 0). Two laps of the braid's steps: so a lap rate (loop=), which fits the
@@ -1220,6 +1237,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     shift,
     off,
     ...(edge ? { edge: true } : {}),
+    ...(hold ? { hold: true } : {}),
     ...(mirror ? { mirror: true } : {}),
     ...(oneshot ? { oneshot } : {}),
     ...(drumNote !== undefined ? { drumNote } : {}),

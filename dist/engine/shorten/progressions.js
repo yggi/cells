@@ -4,7 +4,7 @@ import { savesChars } from "./harness.js";
 export function progressions(source, result, options = {}) {
     const out = [];
     for (const c of result.cells.values()) {
-        if (c.lambda || c.implicit || c.voice || c.mix || c.sink || c.map || !c.loops || !c.steps)
+        if (c.lambda || c.implicit || c.voice || c.mix || c.sink || c.map || !c.steps)
             continue;
         const loop = attrsOf(source, c.name).get('loop');
         const m = loop ? /^&([A-Za-z_][A-Za-z0-9_]*)\/([0-9]+)$/.exec(loop) : null;

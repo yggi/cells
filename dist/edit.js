@@ -1,4 +1,4 @@
-export { addCell, attrValue, attrsOf, declLine, declWords, deleteCell, nameProblem, offProblem, renameCell, setAttr, setBraid, setFree, setOff, setShift, setTiming, spansLines, splitComment, splitToken, splitWords, usersOf, } from "./engine/edit.js";
+export { addCell, attrValue, attrsOf, declLine, declWords, deleteCell, nameProblem, offProblem, renameCell, setAttr, setBraid, setFree, setOff, setReading, setShift, setTiming, spansLines, splitComment, splitToken, splitWords, usersOf, } from "./engine/edit.js";
 export { freeIndex, freeList, withHeld } from "./engine/held.js";
 export { soundsIdentical } from "./engine/sameness.js";
 export { recordTarget, tableReader, Take as Recording } from "./engine/capture.js";

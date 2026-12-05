@@ -18,7 +18,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
   const outputs: Output[] = [];
   const returns: TapeReturn[] = [];
   const resonances: Resonance[] = [];
-  const articulates = (c: ResolvedCell) => !!c.clock && decls.get(c.name)?.step?.whole === false;
+  const articulates = (c: ResolvedCell) => !!c.clock && !!decls.get(c.name)?.step && !c.loops;
   /** Steps a second (at the code's tempo): what "finer" compares. */
   const stepsPerSecond = (c: ResolvedCell) => (clocks.get(c.clock!)?.perSecond ?? 0) * c.rate;
   /** Of several terms that would start notes, the finest one; null when two share the finest rate. */

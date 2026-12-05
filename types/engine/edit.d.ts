@@ -60,6 +60,12 @@ export declare function attrsOf(source: string, name: string): Map<string, strin
  * free stays free: `free(0 2 4)` becomes `free(<tokens>)`, its default rewritten.
  */
 export declare function setBraid(source: string, name: string, braid: readonly string[]): string;
+/**
+ * How &name reads its values (#1027's (a)): null, its steps are events (notes, in a product with a voice); `hold`, a held
+ * signal; `ramp`, a ramped one. One slot, so setting one clears the other (and a ramp's `edge`, or a `map=lin`, with it).
+ * Its clock is `setTiming`'s: `loop=` no longer holds by itself.
+ */
+export declare function setReading(source: string, name: string, reading: 'hold' | 'ramp' | null): string;
 /** step= and loop= are one setting written two ways: setting one clears the other. */
 export declare function setTiming(source: string, name: string, key: 'step' | 'loop', value: string | null): string;
 /** Remove &name's declaration (with any continuation lines). */

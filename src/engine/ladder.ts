@@ -115,6 +115,8 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       'map map=adsr a d s r',
       // filters and effects
       'attribute pitch',
+      // a value held, not notes: a vibrato on loop= (#1027's (a))
+      'line hold',
       'parameter lpf',
       'parameter lpq',
       'parameter hpf',
@@ -577,6 +579,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
     }
     // (a ramp round its lap, #931)
     if (d.edge) use('line edge');
+    if (d.hold) use('line hold');
     if (d.mirror) use('line mirror');
     // map=
     const m = d.map;

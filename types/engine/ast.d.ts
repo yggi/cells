@@ -570,6 +570,8 @@ export interface CellDecl {
     readonly off: boolean;
     /** `edge`: a ramp's last value holds to the end of its lap, the next lap starting as a step; without it a ramp comes round (#1030). */
     readonly edge?: boolean;
+    /** `hold`: its values are a held signal that starts no notes, on step= or loop= alike (#1027's (a)). */
+    readonly hold?: boolean;
     /** `mirror`: the braid there and back, as written (#1030): the parser has reflected its tokens already. */
     readonly mirror?: boolean;
     /** `oneshot`: a voice plays each note as long as its envelope's attack and decay, whatever its step (a drum hit). */

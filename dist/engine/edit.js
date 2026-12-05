@@ -289,6 +289,11 @@ export function setBraid(source, name, braid) {
         return indent + [...w.head, ...w.attrs, ...(free ? [`free(${braid.join(' ')})`] : braid)].join(' ');
     });
 }
+export function setReading(source, name, reading) {
+    let out = attrsOf(source, name).get('map') === 'lin' ? setAttr(source, name, 'map', null) : source;
+    out = setFlag(setFlag(out, name, 'hold', reading === 'hold'), name, 'ramp', reading === 'ramp');
+    return reading === 'ramp' ? out : setFlag(out, name, 'edge', false);
+}
 export function setTiming(source, name, key, value) {
     const other = key === 'step' ? 'loop' : 'step';
     return setAttr(setAttr(source, name, other, null), name, key, value);

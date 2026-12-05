@@ -10,7 +10,7 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
     const outputs = [];
     const returns = [];
     const resonances = [];
-    const articulates = (c) => !!c.clock && decls.get(c.name)?.step?.whole === false;
+    const articulates = (c) => !!c.clock && !!decls.get(c.name)?.step && !c.loops;
     const stepsPerSecond = (c) => (clocks.get(c.clock)?.perSecond ?? 0) * c.rate;
     const finest = (xs) => {
         const by = [...xs].sort((a, b) => stepsPerSecond(b.c) - stepsPerSecond(a.c));
