@@ -320,7 +320,7 @@ describe('errors', () => {
 
 describe('mix expressions: typing and articulation (rule 2)', () => {
   const base = '&m step=1\n&a step=&m 0\n&b step=&m 7\n&vib hold loop=5 0 .1\n&up C5\n&x loop=440\n&y loop=110\n';
-  it('one output per voice; the step= term starts notes, loop= terms bend, static terms transpose', () => {
+  it('one output per voice; the stepping term starts notes, hold terms bend, static terms transpose', () => {
     const r = compileSource(base + '&mix_ [(&a + &vib + &up) * &x, &b * &y]\n&out_ loop=44k map=sample &mix_');
     expect(r.ok).toBe(true);
     expect(r.outputs.map((o) => [o.voice, o.cell, o.mods.map((m) => m.cell)])).toEqual([

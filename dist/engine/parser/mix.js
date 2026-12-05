@@ -124,6 +124,6 @@ function parseFactor(s, depth) {
     if (n !== null)
         return { k: 'num', value: parseFloat(n), span: s.span(start) };
     if (s.match(/gate\(/y))
-        s.fail('gate(…) is planned but not built yet: for now a step= term articulates, loop= terms bend', start, 5);
+        s.fail('gate(…) is planned but not built yet: for now a stepping term articulates, hold and ramp terms bend', start, 5);
     return s.fail(`Expected a cell, a number or '(' here`);
 }

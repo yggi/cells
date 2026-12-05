@@ -183,14 +183,14 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
         }
         if (lead.length === 0) {
             error(terms.length
-                ? `Nothing starts notes on &${voice.name}: give a pitch or a volume (map=amp) step= timing (step=4n); loop= terms only bend`
+                ? `Nothing starts notes on &${voice.name}: give a pitch or a volume (map=amp) step= timing (step=4n); hold and ramp terms only bend`
                 : `&${voice.name} has nothing to play: a melody goes before it, like &melody * &${voice.name}`, span);
             continue;
         }
         if (lead.length > 1) {
             const first = finest(lead);
             if (!first) {
-                error(`Both &${lead[0].c.name} and &${lead[1].c.name} would start notes on &${voice.name}, at the same rate — make one coarser (it then holds under the other) or loop= (it then bends or shapes them)`, lead[1].t.ref.span);
+                error(`Both &${lead[0].c.name} and &${lead[1].c.name} would start notes on &${voice.name}, at the same rate — make one coarser (it then holds under the other), or write hold on one (it then bends them)`, lead[1].t.ref.span);
                 continue;
             }
             lead = [first];
