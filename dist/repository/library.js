@@ -12,6 +12,7 @@ const FOLDERS = [
     'rhythms',
     'fills',
     'counts',
+    'guides',
     'endings',
     'bass',
     'harmony',

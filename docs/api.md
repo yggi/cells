@@ -92,6 +92,10 @@ Exported by its entry point, `src/library.ts` (76): `AMBIENT`, `AXES`, `AXIS_NAM
 
 On the root index today (25): `AXES`, `AXIS_NAMES`, `Axis`, `EXAMPLES`, `Example`, `ExampleKey`, `FoundInstrument`, `LIBRARY`, `NearStyle`, `PARTS`, `PERFORMER_VOICES`, `PartUse`, `SLOTS`, `STYLES`, `Style`, `VoicedPart`, `bandAt`, `instrumentsAt`, `nearestStyle`, `resolveBand`, `resolveSeed`, `resolverOf`, `scoreStyle`, `usesOf`, `within`.
 
+#### On the root index, planned for no entry point
+
+`guideLines` (repository/guides), `guideOf` (repository/guides), `holdGuides` (repository/guides), `withGuides` (repository/guides), `GUIDE_CHANNEL` (repository/guides), `GUIDE_REGISTER` (repository/guides), `HOLD_SECONDS` (repository/guides), `Guide` (repository/guides).
+
 ### What the frontends reach by a module path
 
 | frontend | pin | app: modules / symbols deep | an entry point exports | on purpose | work left | app: symbols from the root | tests and tools: modules / symbols deep |

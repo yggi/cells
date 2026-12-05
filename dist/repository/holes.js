@@ -1,4 +1,5 @@
 import { braidReadsOf, otherReadsOf } from "../engine/compiler/builtin.js";
+import { fillBuilt } from "../engine/compiler/built.js";
 import { parse } from "../engine/parser/index.js";
 import { tapPositions } from "../engine/meter.js";
 import { expansion, hasFrom, signatureOf } from "../engine/use.js";
@@ -24,7 +25,7 @@ const splicesOnly = (d, result) => {
         d.braid.tokens.every((t) => (t.atom.kind === 'ref' && line(t.atom.name)) || t.atom.kind === 'rest'));
 };
 export function clockNeeds(text, result, of, own) {
-    const decls = parse(text).cells;
+    const decls = fillBuilt(parse(text)).cells;
     const mine = own ?? new Set(decls.map((d) => d.name));
     const mainIsMine = result.mainMeter !== undefined && mine.has(result.mainMeter);
     return decls.flatMap((d) => {

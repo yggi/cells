@@ -9,6 +9,7 @@ export const FOLDER_FACETS = {
     expression: 'expression',
     fills: 'fill',
     forms: 'form',
+    guides: 'guide',
     harmony: 'harmony',
     instruments: 'instrument',
     laws: 'law',
