@@ -188,6 +188,9 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       'modifier x(k,n,r)',
       'parameter legato',
       'generator meter("sig")',
+      // digits (decision 111): where the piece is, a meter's beat and pulse, a line's entry, each a held cell
+      'reference &name.beat',
+      'reference &name.step',
     ],
   },
   {
@@ -206,6 +209,8 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       'reference &name[a:b]',
       'reference &name^$n',
       'reference inverse(&name)',
+      // (a line there and back, #1030: Mirrors' &arch)
+      'line mirror',
       // variations: a copy, changed where it says
       'attribute base',
       'step =',
@@ -414,9 +419,10 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
   const ctx = context(parsed, DEFAULT_ENV);
   const seen = { decls, rateOf: ctx.rateOf };
 
-  const ref = (r: Pick<Ref, 'pick' | 'shift' | 'transpose' | 'slot'> & { values?: Extract<Atom, { kind: 'ref' }>['values'] }) => {
+  const ref = (r: Pick<Ref, 'pick' | 'shift' | 'transpose' | 'slot' | 'digit'> & { values?: Extract<Atom, { kind: 'ref' }>['values'] }) => {
     use('reference &name');
     if (r.slot) use('reference &name[slot]');
+    if (r.digit) use(r.digit === 'step' ? 'reference &name.step' : 'reference &name.beat');
     if (r.pick?.kind === 'at') use('reference &name[i]');
     if (r.pick?.kind === 'slice') use('reference &name[a:b]');
     if (r.shift) use('reference &name[<<n]');
@@ -571,6 +577,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
     }
     // (a ramp round its lap, #931)
     if (d.edge) use('line edge');
+    if (d.mirror) use('line mirror');
     // map=
     const m = d.map;
     if (m?.kind === 'table') {

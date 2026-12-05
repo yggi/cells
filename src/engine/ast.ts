@@ -59,6 +59,11 @@ export interface Ref {
    * compile as the slot's position as written (`pick` `[$2]`, `compiler/slots.ts`), so nothing after sees a name.
    */
   readonly slot?: string;
+  /**
+   * A digit by name (`&bar.beat`, decision 111): the digit at that level of where the cell is now. Read before compile
+   * as an unnamed cell that counts it (`compiler/digits.ts`), so nothing after sees a name.
+   */
+  readonly digit?: string;
   readonly shift: number;
   /** ^$n: what it plays, n grid steps up (^$-n down), after its tables (absolute: a semitone on the 12). */
   readonly transpose?: number;
@@ -121,6 +126,7 @@ export type Atom =
       readonly transpose?: number;
       readonly values?: ValueMap;
       readonly slot?: string;
+      readonly digit?: string;
     }
   /**
    * A mix chord `[&theme * &lead, …]`: its expressions as written; compile types them (algebra.ts). `gate`: the gate it
@@ -476,6 +482,8 @@ export interface CellDecl {
   readonly off: boolean;
   /** `edge`: a ramp's last value holds to the end of its lap, the next lap starting as a step; without it a ramp comes round (#1030). */
   readonly edge?: boolean;
+  /** `mirror`: the braid there and back, as written (#1030): the parser has reflected its tokens already. */
+  readonly mirror?: boolean;
   /** `oneshot`: a voice plays each note as long as its envelope's attack and decay, whatever its step (a drum hit). */
   readonly oneshot?: boolean;
   /** `note=36`: a kit member's MIDI note on its kit's channel (decision 075, #560 rung 1): its name gives none. */

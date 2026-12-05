@@ -589,6 +589,7 @@ export const LINE_SYNTAX = [
     syntax('line', '&name …', 'A cell: one per line, its name first, then its attributes (key=value) and its braid, in any order.', ['&theme over=&major step=&bar 0 2 4 5'], 'cell.md'),
     syntax('line', '&name label="…"', 'A note: a cell with only a label= (and tags=, about=) explains, in the graph; it does nothing.', ['&why label="The bass walks down a fifth each bar."'], 'display.md'),
     syntax('line', 'ramp', 'Values ramp from each to the next instead of holding: a glide, a fade, a triangle (#782; map=lin before). In a mix it is plain: a volume in a product, a pitch in a sum.', ['&swell ramp loop=&bar/8 .2 1', '&fade ramp step=1m/4 1 0'], 'sound.md'),
+    syntax('line', 'mirror', "The braid there and back (#1030): each lap the other way, its ends once each. Held steps reflect at the end of the braid, so each end sounds twice (0 1 2 plays 0 1 2 2 1 0); ramped values are points, reflected at the last one and come round (0 1 2 ramps up to 2 and back down to 0). Two laps of the braid's steps; on a lap rate (loop=) it is an error, for now.", ['&arp mirror step=8n 0 2 4 7', '&arc ramp mirror step=1m 0 .5 1'], 'sound.md'),
     syntax('line', 'edge', "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). Without it a ramp comes round, its last step ramping to the next lap's first, as that lap draws it (#1030; a one-step chance cell so ramped is a smooth random value).", ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'], 'sound.md'),
     syntax('line', 'off', 'Switched off: it, and everything that reads through it or plays it, is silent (and hidden from the graph).', ['&drums off over=&kit step=&bar 0 1'], 'cell.md'),
     syntax('line', '# … · // …', 'A comment, to the end of the line: # at the start of a line or after a space (a # glued to a number is a sharp), // anywhere.', ['&tune step=2 0 2 4  # the opening'], 'cell.md'),
@@ -667,6 +668,7 @@ export function parseBody(s, head) {
     const seen = new Map();
     let off = false;
     let edge = null;
+    let mirror = null;
     let ramp = null;
     let oneshot = false;
     const tokens = [];
@@ -866,6 +868,12 @@ export function parseBody(s, head) {
             s.fail('wrap is gone: a ramp comes round now (#1030); write ramp alone, or ramp edge to hold its last value', at, word.length);
             continue;
         }
+        if (word === 'mirror' && s.atBoundary()) {
+            if (mirror)
+                s.fail('mirror is given twice', at, word.length);
+            mirror = { at, len: word.length };
+            continue;
+        }
         if (word === 'edge' && s.atBoundary()) {
             if (edge)
                 s.fail('edge is given twice', at, word.length);
@@ -923,7 +931,7 @@ export function parseBody(s, head) {
             pushStep(inner, tokens, parseToken(inner));
         }
     }
-    const braid = generator ?? (tokens.length ? { kind: 'list', tokens } : { kind: 'blank' });
+    let braid = generator ?? (tokens.length ? { kind: 'list', tokens } : { kind: 'blank' });
     if (b.params.oneshot !== undefined) {
         const at = b.paramSpans.oneshot;
         const v = b.params.oneshot;
@@ -969,6 +977,19 @@ export function parseBody(s, head) {
     }
     else if (b.map?.kind === 'lin')
         s.warn('map=lin is ramp now (#782): write ramp (Migrate rewrites it)', b.mapAt ?? 0, 'map=lin'.length);
+    if (mirror) {
+        if (braid.kind !== 'list')
+            s.fail('mirror reflects a list of steps: this braid is a generator or empty', mirror.at, mirror.len);
+        else if (b.step?.whole)
+            s.fail('mirror takes two laps of the braid, and loop= fits one: write the rate as step= (loop=1 over n steps is step=n)', mirror.at, mirror.len);
+        else if (ramp && edge)
+            s.fail('mirror ramps back to where it began, so it has no edge: write mirror alone', mirror.at, mirror.len);
+        else {
+            const ts = braid.tokens;
+            const back = ramp ? ts.slice(1, -1).reverse() : [...ts].reverse();
+            braid = { ...braid, tokens: [...ts, ...back] };
+        }
+    }
     if (b.read && braid.kind !== 'blank')
         s.fail('read= is a read head’s, which has no braid: a gate plays its notes with play= (&out play=&tune &lead)', b.read.at, b.read.len);
     if (!b.read && typeof b.params.play === 'string' && braid.kind === 'blank') {
@@ -989,6 +1010,7 @@ export function parseBody(s, head) {
         shift,
         off,
         ...(edge ? { edge: true } : {}),
+        ...(mirror ? { mirror: true } : {}),
         ...(oneshot ? { oneshot } : {}),
         ...(drumNote !== undefined ? { drumNote } : {}),
         step,
@@ -1027,6 +1049,8 @@ export function parseCell(s) {
     if (s.text.startsWith('&(', s.i))
         s.fail('An unnamed cell &( … ) goes where a cell is used; a line declares a named one: &name …');
     const head = s.cellRef('a cell name like &theme', 'names the line');
+    if (head.digit)
+        s.fail(`&${head.name}.${head.digit} is a digit of &${head.name}, read where it is used; a line names a cell: &name …`, head.span.col - 1, head.span.len);
     if (head.pick || head.shift)
         s.fail('Brackets go where a cell is used (&x[0], &x[<<]), not where it is named — use shift= here', head.span.col - 1, head.span.len);
     if (s.peek() === '(')
