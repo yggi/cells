@@ -7,6 +7,8 @@ export const REFERENCE_SYNTAX = [
     syntax('reference', '&name[i]', 'One entry of its braid as it is turned now (a fixed reader: it follows shift=), counted from 0; negative from the end (&x[-1] the last). &name[$i]: as written.', ['&tune step=2 &motif[0] &motif[-1] &key[$0]'], 'braid.md'),
     syntax('reference', '&name[a:b] · &name[a:b:s]', 'A slice, Python-style: from a up to b (either may be left out), every s-th; [::-1] backwards (retrograde). As turned; [$a:b] as written.', ['&tune step=2 &motif[1:3] &motif[:-1] &motif[::-1] &motif[::2]'], 'braid.md'),
     syntax('reference', '&name[slot]', "One slot by its name, as its map names them (decision 063): an envelope's attack, decay, sustain, release (map=adsr); a style's axes (map=style). The slot's fixed position, as written: &env[sustain] is &env[$2].", ['&held step=4n &level[sustain] &level[attack]', '&leaning ramp step=1m &funk[bite] &swing[bite]'], 'style.md'),
+    syntax('reference', '&name.beat · &name.pulse', "A digit of where a meter is (decision 111), counted from 0: .beat, the beat of the bar (0 on the downbeat; 7/8's are 0 1 2, its first the longest); .pulse, the pulse of that beat, the next digit down (6/8's are 0 1 2 0 1 2, 4/4's always 0). A cell, held: it starts no note, and it comes round with the bar; read as any cell is, in a mix, a sum, an attribute.", ['&mix [(&tune + &bar.beat) * &lead]', '&mix [(&tune + &bar.pulse) * &lead]'], 'time.md'),
+    syntax('reference', '&name.step', "A line's own digit (decision 111): which of its entries is playing, counted from 0, on its clock (a repeat x!n is n entries, a subsequence one; each as long as it is). A cell, held, so a second line can follow the first one's place: &tune.step reads 0 1 2 3 under &tune step=8n 0 2 4 2.", ['&mix [(&bass + &tune.step) * &low]'], 'time.md'),
     syntax('reference', '&name[<<n] · &name[>>n]', 'Shifted back or forward n places (1 if left out), on top of its own shift=: rotating it, climbing the helix.', ['&canon step=2 &theme[>>4]', '&mode over=&scale[<<] 0 2 4'], 'braid.md'),
     syntax('reference', '&name^n · degree(&name, n)', 'In a braid, moved n steps of the table it is read through (degrees, in a scale; relative): its values plus n, before the table reads them. n may be negative. &name^n is the short form.', ['&tune over=&major step=2 &motif &motif^1 &motif^-2', '&tune over=&major step=2 degree(inverse(&motif), 4)'], 'braid.md'),
     syntax('reference', '&name^$n', 'In a braid, transposed: what it plays, n grid steps up (^$-n down) after its tables (absolute: semitones on the 12).', ['&answer step=2 &subject^$7 &subject^$-12'], 'braid.md'),
@@ -216,6 +218,11 @@ export class LineScanner {
         const at = this.i;
         this.expect('&', what);
         const name = this.peek() === '(' ? this.lambda() : this.ident('a name after &');
+        if (!name.startsWith('λ') && this.peek() === '.' && /[a-z]/.test(this.text[this.i + 1] ?? '')) {
+            this.i++;
+            const digit = this.ident(`a digit's name after &${name}., like &${name}.beat`);
+            return { name, pick: null, shift: 0, digit, span: this.span(at) };
+        }
         let pick = null;
         let shift = 0;
         if (this.peek() === '[') {

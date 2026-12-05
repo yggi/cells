@@ -133,6 +133,8 @@ export const TIERS = [
             'modifier x(k,n,r)',
             'parameter legato',
             'generator meter("sig")',
+            'reference &name.beat',
+            'reference &name.step',
         ],
     },
     {
@@ -321,6 +323,8 @@ export function formsUsed(source, options = {}) {
         use('reference &name');
         if (r.slot)
             use('reference &name[slot]');
+        if (r.digit)
+            use(r.digit === 'step' ? 'reference &name.step' : 'reference &name.beat');
         if (r.pick?.kind === 'at')
             use('reference &name[i]');
         if (r.pick?.kind === 'slice')

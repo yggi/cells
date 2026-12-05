@@ -59,6 +59,11 @@ export interface Ref {
    * compile as the slot's position as written (`pick` `[$2]`, `compiler/slots.ts`), so nothing after sees a name.
    */
   readonly slot?: string;
+  /**
+   * A digit by name (`&bar.beat`, decision 111): the digit at that level of where the cell is now. Read before compile
+   * as an unnamed cell that counts it (`compiler/digits.ts`), so nothing after sees a name.
+   */
+  readonly digit?: string;
   readonly shift: number;
   /** ^$n: what it plays, n grid steps up (^$-n down), after its tables (absolute: a semitone on the 12). */
   readonly transpose?: number;
@@ -121,6 +126,7 @@ export type Atom =
       readonly transpose?: number;
       readonly values?: ValueMap;
       readonly slot?: string;
+      readonly digit?: string;
     }
   /**
    * A mix chord `[&theme * &lead, …]`: its expressions as written; compile types them (algebra.ts). `gate`: the gate it

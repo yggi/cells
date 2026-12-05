@@ -16,6 +16,7 @@ export const ORDER = [
     'drums',
     'swing',
     'advanced-meter',
+    'digits',
     'strudel',
     'breve',
     'canon',

@@ -150,6 +150,18 @@ A line stepped by the meter cell's own steps (`step=&bar`, `step=&bar*2`) is an 
 &out loop=SAMPLE_RATE map=sample [&count * &click, &eighths * &click * .3, &tresillo * &click * .5]
 ```
 
+### A digit by name
+
+A piece's digits are read by name after a dot ([decision 111](https://github.com/yggi/cells/blob/main/docs/decisions/111-the-dot-reads-a-digit.md), [#51](https://github.com/yggi/cells/issues/51)): **`&bar.beat`** is the beat of the bar it is on, counted from 0, so `0 1 2 3` in 4/4 and `0 1 2` in 7/8 as 3+2+2, each as long as its beat is; **`&bar.pulse`** is the pulse of that beat, the next digit down (`0 1 2 0 1 0 1` in that 7/8, always 0 in 4/4, where a beat is a pulse); and any stepped line's **`&tune.step`** is which of its entries is playing, on its own clock (a repeat `x!n` is n entries, a subsequence one), so a line of one step a bar counts a phrase's bars. Each is a held value, like a `loop=` line's: it starts no notes, it moves the notes that start. The tutorial's *Digits* piece hears all three. A dot after a reference is the digit's, and a line can't be named by one (`&bar.beat step=…` is an error: a line names a cell). So far there are these three; the others (`.bar` and `.lap`, which grow, `.sub`, `.phase`) come one at a time, and a name that isn't one yet says what there is. Below, the tune climbs a semitone a beat and comes down at the bar line:
+
+```cells
+&bar meter("4/4") step=&tempo
+&tempo step=90bpm
+&tune over=scale(major) step=8n 0 2 4 2
+&lead s=saw loop=C4 env=&(map=adsr 0 .05 .3 .1)
+&out loop=SAMPLE_RATE map=sample [(&tune + &bar.beat) * &lead * .4]
+```
+
 ## Laws
 
 A **law** computes a cell's notes instead of writing them: `fiveto12` is the 5 to 12 cycle, a day of music (`src/engine/fiveto12.ts`), a plugin-fragment cells holds itself ([decision 085](https://github.com/yggi/cells/blob/main/docs/decisions/085-plugin-fragments.md)). A piece takes it from the clock it reads, its main argument: **`&cycle from five_to_twelve &day`**, where `&day` is a day meter, a clock whose loop is a day, `&day scan(1!24) loop=1d`. **`anchor=hh.mm`** on that clock is the time of day it stands at when play starts (`anchor=11.55`); written on the law's head, it is a warning that says where it goes. Its notes are read by the language: a `from` line copies the fragment file's cells into the piece, each fill carrying its first lap (`fill(five_to_twelve, notes, &day) …`), and realize plays the laps one by one: degrees over its key, its levels and places as cells ([plugins.md](plugins.md)). Drawn **`show=sun`** (a built-in plugin), the day meter is a 24-hour dial, noon at the top. Rates take time units: `min` `h` `d` `wk` (`loop=1d` is one lap a day). See the example *5 to 12*.
