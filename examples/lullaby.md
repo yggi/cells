@@ -20,7 +20,7 @@ description: Brahms' lullaby on a music box, its notes ringing on.
 
 &roots over=&key step=1m 0!3 4!4 0 3 0 4 0 3 0 4 0
 
-&ring ramp loop=&song 1 .35 .1           # each note rings and fades away: a ramped volume
+&ring ramp edge loop=&song 1 .35 .1           # each note rings and fades away: a ramped volume
 &box s=sine loop=C5 room=.5 env=&(map=adsr .005 .1 1 .9)
 &low s=tri loop=C3 env=&(map=adsr .05 .6 .4 .6)
 &mix postgain=2.37 map=sample [&song * &ring * &box, &roots * &low * 0.5]

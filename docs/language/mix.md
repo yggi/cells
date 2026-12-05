@@ -79,7 +79,7 @@ In a product with a voice, a sum of values is a level (decision 088): its weight
 &bar meter("4/4") step=120bpm
 &line step=8n 0 2 4 7
 &accent map=amp step=8n 1 .4 .7 .4
-&swell ramp step=1m 0 1
+&swell ramp edge step=1m 0 1
 &shape [&accent * .6 + &swell * .4]
 &pad s=saw loop=C3
 &out map=sample [&line * &shape * &pad * .3]
@@ -311,7 +311,7 @@ A mix can be used like a voice — an instrument: the pitches, volumes and gain 
 &tempo step=120bpm
 &tune step=8n 0 3 7 10 12 10 7 3
 &contour map=adsr .002 .2 .1 .1
-&sweep ramp loop=&bar/2 sin(12, 0..1)
+&sweep ramp edge loop=&bar/2 sin(12, 0..1)
 &saw s=saw loop=C2
 &sub s=square loop=C1
 &vcf lpf=70..4800 * &contour * &sweep lpq=8 [&saw, &sub * .5]

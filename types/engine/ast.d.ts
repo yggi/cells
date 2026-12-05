@@ -562,8 +562,8 @@ export interface CellDecl {
     };
     /** `off`: switched off — silences it and everything that reads through it or plays it. */
     readonly off: boolean;
-    /** `wrap`: a ramp's last step ramps to the next lap's first (#931). */
-    readonly wrap?: boolean;
+    /** `edge`: a ramp's last value holds to the end of its lap, the next lap starting as a step; without it a ramp comes round (#1030). */
+    readonly edge?: boolean;
     /** `oneshot`: a voice plays each note as long as its envelope's attack and decay, whatever its step (a drum hit). */
     readonly oneshot?: boolean;
     /** `note=36`: a kit member's MIDI note on its kit's channel (decision 075, #560 rung 1): its name gives none. */

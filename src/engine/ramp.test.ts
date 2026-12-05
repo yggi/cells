@@ -4,7 +4,7 @@ import { codeShifts } from './program';
 import { eventsBetween, plan } from './realize';
 import { migrate } from './migrate';
 
-// #782's rung 4: a level that ramps is `ramp`, a word of its own as `wrap` is; map=lin is its old spelling.
+// #782's rung 4: a level that ramps is `ramp`, a word of its own as `edge` is; map=lin is its old spelling.
 const said = (src: string) =>
   compileSource(src)
     .diagnostics.filter((d) => d.severity !== 'info')
@@ -15,7 +15,7 @@ const levels = (src: string) => {
 };
 
 describe('ramp (#782)', () => {
-  const piece = (ramp: string) => ['&bar meter("4/4") step=120bpm', `&swell ${ramp} step=1m .2 1`, '&t step=1m 0', '&v s=sine loop=C4', '&out [&t * &v * &swell]'].join('\n');
+  const piece = (ramp: string) => ['&bar meter("4/4") step=120bpm', `&swell ${ramp} edge step=1m .2 1`, '&t step=1m 0', '&v s=sine loop=C4', '&out [&t * &v * &swell]'].join('\n');
 
   it('is map=lin, read the same, as the frontends read it', () => {
     expect(levels(piece('ramp'))).toEqual(levels(piece('map=lin')));
@@ -25,7 +25,7 @@ describe('ramp (#782)', () => {
 
   it('map=lin reads for a release, and says ramp; Migrate rewrites it, inline too', () => {
     expect(said(piece('map=lin'))).toEqual([expect.stringMatching(/^warning: map=lin is ramp now \(#782\)/)]);
-    const src = '&v s=sine loop=C4 pitch=&(map=lin loop=5 0 .1 0) # a vibrato\n&swell map=lin loop=.25 .2 1\n&o [&v * &swell]';
+    const src = '&v s=sine loop=C4 pitch=&(map=lin loop=5 0 .1 0) # a vibrato\n&swell map=lin edge loop=.25 .2 1\n&o [&v * &swell]';
     const m = migrate(src);
     expect(m.source).toBe(src.replaceAll('map=lin', 'ramp'));
     expect(m.steps).toHaveLength(2);

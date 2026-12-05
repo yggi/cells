@@ -95,7 +95,7 @@ A sound parameter can be a range times cells, so it moves with the music: `lpf=1
 
 ```cells
 &t step=4 0 2 4 7
-&space ramp step=4 0 .33 .67 1
+&space ramp edge step=4 0 .33 .67 1
 &v s=tri loop=C4 pan=&space
 &out map=sample [&t * &v * .4]
 ```
@@ -104,7 +104,7 @@ A sound parameter can be a range times cells, so it moves with the music: `lpf=1
 
 ```cells
 &t step=4 pan=&space 0 2 4 7
-&space ramp step=4 1 .67 .33 0
+&space ramp edge step=4 1 .67 .33 0
 &v s=tri loop=C4 pan=.5
 &out map=sample [&t * &v * .4]
 ```
@@ -168,11 +168,15 @@ Written in place they hang as petals of the voice; named, one envelope serves se
 
 **`ramp`** (written `map=lin` before [#782](https://github.com/yggi/cells/issues/782); that spelling still reads for a release, with a warning, and Migrate rewrites it): values ramp to the next instead of holding: a voice's waveform (round its cycle), a volume (a fade, a swell — the last value holds until the braid starts again), a pitch (a gliding vibrato). In a product a `ramp` cell is a volume; inside a pitch sum, `(&theme + &vibrato)`, it's a pitch.
 
-**`wrap`** ramps the last step too ([#931](https://github.com/yggi/cells/issues/931)): to the next lap's first value, as that lap draws it, so a braid that comes round glides round instead of jumping. A triangle is two steps, `&tri ramp wrap step=4n 0 1`; a slow wander picked afresh each lap, `&drift ramp wrap step=1m/8 [0|.25|.5|.75|1]`, moves at most a step's span over its eight bars, never at once. Without `ramp` it does nothing, and says so.
+A ramp **comes round** ([#931](https://github.com/yggi/cells/issues/931), the default since [#1030](https://github.com/yggi/cells/issues/1030)): its last step ramps to the next lap's first value, as that lap draws it, so a braid that comes round glides round instead of jumping, as a wave table at audio rate always has. A triangle is two steps, `&tri ramp step=4n 0 1`; a slow wander picked afresh each lap, `&drift ramp step=1m/8 [0|.25|.5|.75|1]`, moves at most a step's span over its eight bars, never at once. (`wrap`, which asked for this before, is gone: an error that says so.)
+
+**`edge`** is the other end ([#1030](https://github.com/yggi/cells/issues/1030)): the last value holds to the end of the lap, and the next lap starts again as a step: a fade that stays faded, a riser, an envelope a note restarts (`&pluck ramp edge loop=&tune 1 .4 0`). A ramp that ends where it starts (`0 .3 0 -.3 0`) sounds the same either way. Without `ramp` it does nothing, and says so.
+
+A ramp on a line whose steps start notes (`&tune ramp …` read as a pitch) warns too: a line that starts notes holds its values, so the ramp is dropped (or, alone in a product, turns the melody into a volume). Notes that glide are the voice's, `glide=`.
 
 ```cells
 &bar meter("4/4") step=120bpm
-&drift ramp wrap step=1m/8 [0|.25|.5|.75|1]
+&drift ramp step=1m/8 [0|.25|.5|.75|1]
 &pad s=saw loop=C3
 &t step=1m 0
 &out [&t * &pad * &drift]
