@@ -20,7 +20,7 @@ One cell per line; attributes go anywhere.
 &theme over=&key step=4n 0@2 2@2 4@2 5@2 6#@2 ~ 7 6# 6 5# 5 4@2 ~@2
 
 &lead s=saw loop=261.63 lpf=2200          # a voice
-&vibrato loop=5 0 .1 .15 .1 0 -.1 -.15 -.1         # a pitch, ±0.15 semitones, 5 times a second
+&vibrato hold loop=5 0 .1 .15 .1 0 -.1 -.15 -.1    # a pitch, ±0.15 semitones, 5 times a second
 &mix [(&theme + &vibrato) * &lead]
 &out loop=SAMPLE_RATE map=sample &mix &mix
 ```

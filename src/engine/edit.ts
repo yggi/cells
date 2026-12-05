@@ -365,6 +365,17 @@ export function setBraid(source: string, name: string, braid: readonly string[])
   });
 }
 
+/**
+ * How &name reads its values (#1027's (a)): null, its steps are events (notes, in a product with a voice); `hold`, a held
+ * signal; `ramp`, a ramped one. One slot, so setting one clears the other (and a ramp's `edge`, or a `map=lin`, with it).
+ * Its clock is `setTiming`'s: `loop=` no longer holds by itself.
+ */
+export function setReading(source: string, name: string, reading: 'hold' | 'ramp' | null): string {
+  let out = attrsOf(source, name).get('map') === 'lin' ? setAttr(source, name, 'map', null) : source;
+  out = setFlag(setFlag(out, name, 'hold', reading === 'hold'), name, 'ramp', reading === 'ramp');
+  return reading === 'ramp' ? out : setFlag(out, name, 'edge', false);
+}
+
 /** step= and loop= are one setting written two ways: setting one clears the other. */
 export function setTiming(source: string, name: string, key: 'step' | 'loop', value: string | null): string {
   const other = key === 'step' ? 'loop' : 'step';

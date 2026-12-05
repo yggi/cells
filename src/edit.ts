@@ -1,6 +1,6 @@
 /**
  * `@yggi/cells/edit`: change a text, and the files and operators around it. Edit a line's attributes (`setAttr`,
- * `setTiming`, `setBraid`, `setShift`, `setOff`, `setFree`), add, rename and delete a cell, read what a text holds
+ * `setTiming`, `setReading`, `setBraid`, `setShift`, `setOff`, `setFree`), add, rename and delete a cell, read what a text holds
  * (`attrsOf`, `usersOf`, `declLine`), patch a cable (`patch`, `unpatch`), record a take into a cell (`recordTarget`),
  * hold a `free()` still (`withHeld`), vary a fragment (`variations`, `varied`, `anchorsOf`), write a piece shorter
  * (`shorten`), canonical (`normalise`), in the core grammar (`toCore`) or as the current version (`migrate`), and read
@@ -22,6 +22,7 @@ export {
   setBraid,
   setFree,
   setOff,
+  setReading,
   setShift,
   setTiming,
   spansLines,

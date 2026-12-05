@@ -75,6 +75,7 @@ export const TIERS = [
             'reference &( … )',
             'map map=adsr a d s r',
             'attribute pitch',
+            'line hold',
             'parameter lpf',
             'parameter lpq',
             'parameter hpf',
@@ -536,6 +537,8 @@ export function formsUsed(source, options = {}) {
         }
         if (d.edge)
             use('line edge');
+        if (d.hold)
+            use('line hold');
         if (d.mirror)
             use('line mirror');
         const m = d.map;

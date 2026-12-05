@@ -201,15 +201,15 @@ spelling, `&wander` here is today's fixed walk, and two lines need `loop=` only 
 &tune over=&key step=8n &m
 &echo over=&key step=8n &m[-1:] &m[:-1]
 &turn ramp step=1m 0 .25 .5 .75 1 .75 .5 .25
-&changes loop=&bar/32 0 0 -5 0 5 0 -5 0
-&dice loop=&bar/4 [.4|.6|.8|1]
+&changes hold loop=&bar/32 0 0 -5 0 5 0 -5 0
+&dice hold loop=&bar/4 [.4|.6|.8|1]
 &vib ramp loop=5 0 .1 0 -.1 0
 &pluck ramp loop=&tune 1 .4 0
 &seq over=&key step=8n &c &c^2 &c^4 &c^6
 &high over=&key step=8n 7 9 11
 &folded over=&key1 step=8n 7 9 11
 &two over=&key2 step=8n 7 9 11 14 16 18
-&steady loop=&bar/32 seed=2 white(8, .4..1)
+&steady hold loop=&bar/32 seed=2 white(8, .4..1)
 &wander ramp step=8n seed=3 brown(64, .08, 0..1)
 &lead s=saw loop=C4 lpf=400..3000 * &wander env=&(map=adsr .01 .2 .6 .2)
 &bass s=tri loop=C2 env=&(map=adsr .01 .3 .7 .2)
@@ -224,6 +224,9 @@ spelling, `&wander` here is today's fixed walk, and two lines need `loop=` only 
 Each re-counted when its rung is built:
 - **(a):** every `loop=` line that isn't a voice and has no `ramp` gains `hold` (about 5: korobeiniki's two, band-pass,
   effects, patchbay, and any in fragments); a voice's `loop=A4` is a lap rate already, its waveform's, and stays.
+  **Built 2026-12-05:** nine lines gained `hold` (korobeiniki's two changes, band-pass, effects' pitch, two vibratos
+  in the docs, three in this note); a wave's `loop=` (20 Hz and up) is its frequency, as a voice's, and takes none.
+  None sounds different (`changes/loop-rate.md`).
 - **Ends:** the 2 shapes per note gain `edge` (the same sound); the 2 jumping LFOs and style's `&turn` glide where
   they jump (a sound change); the 3 one-way ramps in the docs gain `edge`; `wrap`'s 3 lines lose the word.
 - **Lookup:** nothing by default (seam 1). The 3 `cycle=` uses on turning keys become a restart in their clock.

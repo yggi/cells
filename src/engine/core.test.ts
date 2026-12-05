@@ -264,14 +264,14 @@ describe('the spellings inside a core or outside row, sounding identical (#418)'
   });
 });
 
-describe('loop= is dilate, then a held ramp (decision 068, #438): the rate of step=r·k, read as a signal, starting no notes', () => {
+describe("loop= is a rate, the rate of step=r·k; hold reads a line as a signal (#1027's (a), option C of decision 068 §4)", () => {
   const vib = (rate: string) => {
     const r = compileSource(`&theme step=2 0 4\n&vib ${rate} 0 .1 -.1\n&lead s=sine loop=C4\n&out map=sample [(&theme + &vib) * &lead]`);
     expect(r.diagnostics).toEqual([]);
     return eventsBetween(plan(r, codeShifts(r)), 0, 1 - 1e-6);
   };
-  it('loop=5 over three steps bends the theme every 1/15 s, and starts none of its own: the theme’s 2 notes a second', () => {
-    const played = vib('loop=5');
+  it('hold loop=5 over three steps bends the theme every 1/15 s, and starts none of its own: the theme’s 2 notes a second', () => {
+    const played = vib('hold loop=5');
     expect(played).toHaveLength(2);
     expect(played[0]!.bends!.slice(0, 3).map((b) => [Number(b.at.toFixed(6)), Math.round(b.cents)])).toEqual([
       [Number((1 / 15).toFixed(6)), 10],
@@ -281,5 +281,20 @@ describe('loop= is dilate, then a held ramp (decision 068, #438): the rate of st
   });
   it('the same line at step=15, the same rate, starts a note each step: 15 a second', () => {
     expect(vib('step=15')).toHaveLength(15);
+  });
+  it('bare, loop=5 is step=15: the same 15 notes a second, at the same times', () => {
+    const at = (rate: string) => vib(rate).map((e) => [+e.at.toFixed(6), +e.freq.toFixed(3)]);
+    expect(at('loop=5')).toEqual(at('step=15'));
+  });
+  it('hold step=15 holds as hold loop=5 does: the reading is the word, not the unit', () => {
+    expect(vib('hold step=15')).toEqual(vib('hold loop=5'));
+  });
+  it('a wave’s loop= is its frequency, as a voice’s is: bare, at an audio rate, it is FM in a pitch sum, not notes (#1044)', () => {
+    const r = compileSource('&t step=4 0 2\n&v s=sine loop=C4\n&sq loop=C5 0 1\n&out map=sample [(&t + &sq) * &v]');
+    expect(r.diagnostics).toEqual([]);
+    expect(eventsBetween(plan(r, codeShifts(r)), 0, 1 - 1e-6)).toHaveLength(4);
+  });
+  it('hold and ramp are one slot', () => {
+    expect(compileSource('&x hold ramp step=1 0 1').diagnostics.map((d) => d.message)).toContainEqual(expect.stringMatching(/hold or ramp, not both/));
   });
 });

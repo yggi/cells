@@ -224,7 +224,7 @@ describe('the turn at a moment, and the live view', () => {
 });
 
 describe('modulation: &mix_ [(&theme + &vibrato) * &voice]\n&out_ loop=44k map=sample &mix_', () => {
-  const src = '&m step=1\n&t step=&m 0 7\n&vib loop=4 0 .5 0 -.5\n&v loop=440\n&mix_ [(&t + &vib) * &v]\n&out_ loop=44k map=sample &mix_';
+  const src = '&m step=1\n&t step=&m 0 7\n&vib hold loop=4 0 .5 0 -.5\n&v loop=440\n&mix_ [(&t + &vib) * &v]\n&out_ loop=44k map=sample &mix_';
   const r = compileSource(src);
   it('adds the modulator’s pitch at the start and bends while the note sounds', () => {
     const ev = events(r, 0, 2);
@@ -465,7 +465,7 @@ describe('unnamed cells &( … )', () => {
     const r = compileSource(`&m step=1
 &t over=&(scan(2 2 1 2 2 2 1) over=&(shift=7)) step=&(step=2) 0 1 2 &(4 5)[<<]
 &v s=tri loop=C4
-&mix [(&t + &(loop=5 0 .1)) * &v]
+&mix [(&t + &(hold loop=5 0 .1)) * &v]
 &out loop=SAMPLE_RATE map=sample &mix`);
     expect(r.diagnostics).toEqual([]);
     expect(
@@ -473,7 +473,7 @@ describe('unnamed cells &( … )', () => {
         .filter((c) => c.lambda)
         .map((c) => c.lambda)
         .sort(),
-    ).toEqual(['4 5', 'loop=5 0 .1', 'scan(2 2 1 2 2 2 1) over=&(shift=7)', 'shift=7', 'step=2']);
+    ).toEqual(['4 5', 'hold loop=5 0 .1', 'scan(2 2 1 2 2 2 1) over=&(shift=7)', 'shift=7', 'step=2']);
     // G major (the inner unnamed key), two steps a second, and the last part shifted back: 5 4
     const notes = events(r, 0, 2.4).map((e) => NAMES[midi(e.freq) % 12]);
     expect(notes).toEqual(['G', 'A', 'B', 'E', 'D']);
@@ -1495,7 +1495,7 @@ describe('chance: x?p, [a|b|c], chance=, seed= — reproducible, and new each la
     expect(cutoffs('sin(4)')).toEqual([0, 1000, 0, 0]);
     expect(cutoffs('sin(4, 0..1)')).toEqual([500, 1000, 500, 0]);
     // (as a pitch: a vibrato in semitones, either way)
-    const r = compileSource('&t step=10 0\n&vib loop=1 sin(4)\n&v s=sine loop=C4\n&out loop=SAMPLE_RATE map=sample [(&t + &vib) * &v]');
+    const r = compileSource('&t step=10 0\n&vib hold loop=1 sin(4)\n&v s=sine loop=C4\n&out loop=SAMPLE_RATE map=sample [(&t + &vib) * &v]');
     const semis = events(r, 0, 1).map((e) => Math.round(12 * Math.log2(e.freq / 261.6256)) + (e.bends[0] ? Math.round(e.bends[0].cents / 100) : 0));
     expect(Math.min(...semis)).toBe(-1);
     expect(Math.max(...semis)).toBe(1);

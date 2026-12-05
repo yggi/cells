@@ -183,6 +183,12 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
     visiting.pop();
     const o = tableOf(d);
     const b = d.braid;
+    // loop= is a rate (#1027's (a)): a line of steps written with it starts notes, as step= does, unless it says hold (or
+    // ramp); a voice's, a meter's, a mix's or the sound card's loop= reads no steps of its own, so it is a rate alone, and a
+    // wave's (a braid at an audio rate) is its frequency, as a voice's is: a waveform, or FM in a pitch sum (#1044)
+    const voice = Object.keys(d.params).some((k) => VOICE_MAKERS.has(k));
+    const stepped = (b.kind === 'list' && !units.every((u) => u.atom.kind === 'mix')) || b.kind === 'wave' || b.kind === 'noise';
+    const events = !!d.step?.whole && !d.hold && d.map?.kind !== 'lin' && d.map?.kind !== 'sample' && !voice && stepped && sortOf(name) !== 'wave';
     const cell: ResolvedCell = {
       name,
       span: d.span,
@@ -199,7 +205,7 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
       show: d.show ?? null,
       ...(d.paramSpans?.show ? { showSpan: d.paramSpans.show } : {}),
       laps: d.laps ?? null,
-      loops: !!d.step?.whole,
+      loops: (!!d.step?.whole && !events) || !!d.hold,
       chance: d.chance ?? 0.5,
       seed: d.seed ?? 0,
       seeded: d.seed !== null && d.seed !== undefined,
@@ -291,7 +297,7 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
         Object.entries(d.paramCells ?? {}).map(([k, v]) => [k, { range: v.range, factors: v.factors.map((f) => f.name), ...(v.to !== undefined ? { to: v.to } : {}) }]),
       ),
       // a sound parameter makes a voice; a physical cell's (motor=, write=, postgain= on the sound card …) doesn't
-      voice: Object.keys(d.params).some((k) => VOICE_MAKERS.has(k)),
+      voice,
       freq:
         d.step?.kind === 'rate' || d.step?.kind === 'env'
           ? d.step.whole

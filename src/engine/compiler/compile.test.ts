@@ -243,7 +243,7 @@ describe('step=, loop=, clocks and voices', () => {
   });
 
   it('&mix_ [(&theme + &mod - &x) * &v: the first term triggers, the rest modulate]\n&out_ loop=44k map=sample &mix_', () => {
-    const r = compileSource('&m step=1\n&t step=&m 0\n&vib loop=5 0 .1\n&x C#\n&v loop=440\n&mix_ [(&t + &vib - &x) * &v]\n&out_ loop=44k map=sample &mix_');
+    const r = compileSource('&m step=1\n&t step=&m 0\n&vib hold loop=5 0 .1\n&x C#\n&v loop=440\n&mix_ [(&t + &vib - &x) * &v]\n&out_ loop=44k map=sample &mix_');
     expect(r.ok).toBe(true);
     expect(r.outputs[0]).toMatchObject({
       voice: 'v',
@@ -319,8 +319,8 @@ describe('errors', () => {
 });
 
 describe('mix expressions: typing and articulation (rule 2)', () => {
-  const base = '&m step=1\n&a step=&m 0\n&b step=&m 7\n&vib loop=5 0 .1\n&up C5\n&x loop=440\n&y loop=110\n';
-  it('one output per voice; the step= term starts notes, loop= terms bend, static terms transpose', () => {
+  const base = '&m step=1\n&a step=&m 0\n&b step=&m 7\n&vib hold loop=5 0 .1\n&up C5\n&x loop=440\n&y loop=110\n';
+  it('one output per voice; the stepping term starts notes, hold terms bend, static terms transpose', () => {
     const r = compileSource(base + '&mix_ [(&a + &vib + &up) * &x, &b * &y]\n&out_ loop=44k map=sample &mix_');
     expect(r.ok).toBe(true);
     expect(r.outputs.map((o) => [o.voice, o.cell, o.mods.map((m) => m.cell)])).toEqual([
@@ -856,7 +856,7 @@ describe('about=: a note links to the cells it explains', () => {
   });
 
   it('a fast vibrato (a braid at audio rate, no sound of its own) is a pitch in a pitch sum (#28)', () => {
-    const r = compileSource('&m step=4\n&t step=&m 0 2\n&vib loop=30 0 .3 0 -.3\n&lead s=saw loop=C4\n&out loop=SAMPLE_RATE map=sample [(&t + &vib) * &lead]');
+    const r = compileSource('&m step=4\n&t step=&m 0 2\n&vib hold loop=30 0 .3 0 -.3\n&lead s=saw loop=C4\n&out loop=SAMPLE_RATE map=sample [(&t + &vib) * &lead]');
     expect(r.diagnostics).toEqual([]);
     expect(r.outputs[0]).toMatchObject({ voice: 'lead', cell: 't', mods: [{ cell: 'vib' }] });
   });

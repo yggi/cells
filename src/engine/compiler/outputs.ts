@@ -1,4 +1,4 @@
-/** Phase 6: the outputs — one per voice binding, articulated (the finest step= term starts notes; the others and loop= terms bend or hold). */
+/** Phase 6: the outputs — one per voice binding, articulated (the finest stepping term starts notes; the coarser ones hold, and hold or ramp terms bend or shape them). */
 import { pickLabel, type Atom, type CellDecl, type Pick, type Span } from '../ast';
 import { leaves } from '../subseq';
 import { adsrOf, balance, pickedUnits, pickProblem, pickSteps, type Clock, type Output, type Resonance, type ResolvedCell, type TapeReturn } from '../program';
@@ -14,11 +14,12 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
   const partsOfGates = new Set([...decls.values()].flatMap((d) => (d.gate ? [d.gate.notes, d.gate.plays, ...(d.gate.lines ?? []).flatMap((l) => [l.line, l.plays])] : [])));
   // ---- outputs: one per voice binding. Articulation (rule 2): the step= term
   // starts notes — of several, the finest (a melody over its harmony: the coarser
-  // ones hold, as loop= terms do); loop= terms bend them; terms that don't move hold.
+  // ones hold, as hold terms do); hold and ramp terms bend or shape them; terms that don't move hold. loop= is a rate like
+  // step= (#1027's (a)): what decides is the reading, `loops`.
   const outputs: Output[] = [];
   const returns: TapeReturn[] = [];
   const resonances: Resonance[] = [];
-  const articulates = (c: ResolvedCell) => !!c.clock && decls.get(c.name)?.step?.whole === false;
+  const articulates = (c: ResolvedCell) => !!c.clock && !!decls.get(c.name)?.step && !c.loops;
   /** Steps a second (at the code's tempo): what "finer" compares. */
   const stepsPerSecond = (c: ResolvedCell) => (clocks.get(c.clock!)?.perSecond ?? 0) * c.rate;
   /** Of several terms that would start notes, the finest one; null when two share the finest rate. */
@@ -227,7 +228,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
     if (lead.length === 0) {
       error(
         terms.length
-          ? `Nothing starts notes on &${voice.name}: give a pitch or a volume (map=amp) step= timing (step=4n); loop= terms only bend`
+          ? `Nothing starts notes on &${voice.name}: give a pitch or a volume (map=amp) step= timing (step=4n); hold and ramp terms only bend`
           : `&${voice.name} has nothing to play: a melody goes before it, like &melody * &${voice.name}`,
         span,
       );
@@ -237,7 +238,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
       const first = finest(lead);
       if (!first) {
         error(
-          `Both &${lead[0].c.name} and &${lead[1].c.name} would start notes on &${voice.name}, at the same rate — make one coarser (it then holds under the other) or loop= (it then bends or shapes them)`,
+          `Both &${lead[0].c.name} and &${lead[1].c.name} would start notes on &${voice.name}, at the same rate — make one coarser (it then holds under the other), or write hold on one (it then bends them)`,
           lead[1].t.ref.span,
         );
         continue;

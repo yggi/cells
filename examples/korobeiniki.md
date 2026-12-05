@@ -19,7 +19,7 @@ The Russian folk song a famous puzzle game made its own, as a 1980s console woul
 &c tags="lead" ~ 5@2 8 12@2 10 8 7@3 3 7@2 5 3
 &d tags="lead" 2@2 2 3 5@2 7@2
 &tune tags="lead" step=&leadABar*2 &a &b &end &c &d &end
-&changes tags="harmony" loop=&bar/32 0 0 -5 0 5 0 -5 0             # Am Am E Am Dm Am E Am — a bar each
+&changes tags="harmony" hold loop=&bar/32 0 0 -5 0 5 0 -5 0             # Am Am E Am Dm Am E Am — a bar each
 
 &octaves tags="bass" 0 12 0 12 0 12 0 12           # the bass jumps octaves, as they did
 &bassAOctaves tags="bass" step=&bassABar*2 &octaves
@@ -36,7 +36,7 @@ The Russian folk song a famous puzzle game made its own, as a 1980s console woul
 
 # B: half notes over Am and Em — our own (the game's middle section is its composer's)
 &chorale tags="lead" step=&leadBBar/2 3 2 0 -2 0 2 3 2 0 3 7 5 3 2 0@2
-&changesB tags="harmony" loop=&bar/32 0 -5 0 -5 0 -5 0 0                  # Am Em Am Em Am Em Am Am
+&changesB tags="harmony" hold loop=&bar/32 0 -5 0 -5 0 -5 0 0                  # Am Em Am Em Am Em Am Am
 &pulse50 tags="lead" loop=A4 0 1 env=&(map=adsr .01 .1 .8 .2)              # a 50% pulse, softer: for B
 
 # the sections &tetris switches: eight bars a step, A A B B A, round again

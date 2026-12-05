@@ -157,6 +157,9 @@ export function resolveCells(ctx, { decls, implicit, implicitRoot, overOk, stack
         visiting.pop();
         const o = tableOf(d);
         const b = d.braid;
+        const voice = Object.keys(d.params).some((k) => VOICE_MAKERS.has(k));
+        const stepped = (b.kind === 'list' && !units.every((u) => u.atom.kind === 'mix')) || b.kind === 'wave' || b.kind === 'noise';
+        const events = !!d.step?.whole && !d.hold && d.map?.kind !== 'lin' && d.map?.kind !== 'sample' && !voice && stepped && sortOf(name) !== 'wave';
         const cell = {
             name,
             span: d.span,
@@ -173,7 +176,7 @@ export function resolveCells(ctx, { decls, implicit, implicitRoot, overOk, stack
             show: d.show ?? null,
             ...(d.paramSpans?.show ? { showSpan: d.paramSpans.show } : {}),
             laps: d.laps ?? null,
-            loops: !!d.step?.whole,
+            loops: (!!d.step?.whole && !events) || !!d.hold,
             chance: d.chance ?? 0.5,
             seed: d.seed ?? 0,
             seeded: d.seed !== null && d.seed !== undefined,
@@ -252,7 +255,7 @@ export function resolveCells(ctx, { decls, implicit, implicitRoot, overOk, stack
             stride: d.stride ?? 1,
             params: d.params,
             paramCells: Object.fromEntries(Object.entries(d.paramCells ?? {}).map(([k, v]) => [k, { range: v.range, factors: v.factors.map((f) => f.name), ...(v.to !== undefined ? { to: v.to } : {}) }])),
-            voice: Object.keys(d.params).some((k) => VOICE_MAKERS.has(k)),
+            voice,
             freq: d.step?.kind === 'rate' || d.step?.kind === 'env'
                 ? d.step.whole
                     ? (rateOf(d.step) ?? DEFAULT_FREQ)

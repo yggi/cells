@@ -1,6 +1,6 @@
 /**
  * `@yggi/cells/edit`: change a text, and the files and operators around it. Edit a line's attributes (`setAttr`,
- * `setTiming`, `setBraid`, `setShift`, `setOff`, `setFree`), add, rename and delete a cell, read what a text holds
+ * `setTiming`, `setReading`, `setBraid`, `setShift`, `setOff`, `setFree`), add, rename and delete a cell, read what a text holds
  * (`attrsOf`, `usersOf`, `declLine`), patch a cable (`patch`, `unpatch`), record a take into a cell (`recordTarget`),
  * hold a `free()` still (`withHeld`), vary a fragment (`variations`, `varied`, `anchorsOf`), write a piece shorter
  * (`shorten`), canonical (`normalise`), in the core grammar (`toCore`) or as the current version (`migrate`), and read
@@ -8,7 +8,7 @@
  * reached by a module path (`docs/api.md` lists them), now from one place. A `Recording` here is
  * `engine/capture`'s `Take`, renamed: the root's `Take` is a score's take, a different type.
  */
-export { addCell, attrValue, attrsOf, declLine, declWords, deleteCell, nameProblem, offProblem, renameCell, setAttr, setBraid, setFree, setOff, setShift, setTiming, spansLines, splitComment, splitToken, splitWords, usersOf, } from './engine/edit';
+export { addCell, attrValue, attrsOf, declLine, declWords, deleteCell, nameProblem, offProblem, renameCell, setAttr, setBraid, setFree, setOff, setReading, setShift, setTiming, spansLines, splitComment, splitToken, splitWords, usersOf, } from './engine/edit';
 export { freeIndex, freeList, withHeld } from './engine/held';
 export { soundsIdentical } from './engine/sameness';
 export { recordTarget, tableReader, type RecordTarget, Take as Recording, type Written } from './engine/capture';

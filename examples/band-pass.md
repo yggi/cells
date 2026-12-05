@@ -17,7 +17,7 @@ Here the centre moves, `bpf=300..3000 * &sweep`: the range, scaled by a cell tha
 
 &tune step=8n 0 0 7 0 3 0 5 7 0 0 7 0 3 5 3 ~
 &line step=2n 0 7 5 3
-&sweep loop=&bar*2 0 .15 .4 .7 1 .7 .4 .15
+&sweep hold loop=&bar*2 0 .15 .4 .7 1 .7 .4 .15
 
 &wah s=saw loop=C3 bpf=300..3000 * &sweep bpq=4 env=&(map=adsr .005 .2 .5 .15)
 &wah24 s=saw loop=C3 bpf=300..3000 * &sweep bpq=4 ftype=24db env=&(map=adsr .01 .3 .6 .3)

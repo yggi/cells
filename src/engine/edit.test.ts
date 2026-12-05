@@ -12,6 +12,7 @@ import {
   setBraid,
   offProblem,
   setOff,
+  setReading,
   setShift,
   setTiming,
   splitComment,
@@ -279,6 +280,16 @@ describe('editor operations', () => {
     const a = setTiming(src, 'lead', 'step', '440');
     expect(attrsOf(a, 'lead').get('step')).toBe('440');
     expect(attrsOf(a, 'lead').has('loop')).toBe(false);
+  });
+
+  it('a line reads its values one way: events, hold or ramp (#1027)', () => {
+    const line = (s: string) => s.split('\n').find((l) => l.startsWith('&vib'));
+    const v = '&vib loop=5 0 .1 -.1\n&x step=1 0';
+    expect(line(setReading(v, 'vib', 'hold'))).toBe('&vib hold loop=5 0 .1 -.1');
+    expect(line(setReading(setReading(v, 'vib', 'hold'), 'vib', 'ramp'))).toBe('&vib ramp loop=5 0 .1 -.1');
+    expect(line(setReading('&vib ramp edge loop=5 0 .1 -.1', 'vib', 'hold'))).toBe('&vib hold loop=5 0 .1 -.1');
+    expect(line(setReading('&vib map=lin loop=5 0 .1 -.1', 'vib', null))).toBe('&vib loop=5 0 .1 -.1');
+    expect(setReading(v, 'vib', null)).toBe(v);
   });
 
   it('deletes a cell, continuation lines included, and knows who used it', () => {

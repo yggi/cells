@@ -18,7 +18,7 @@ description: "What shapes a voice after its source: filters, a reverb and an ech
 &bass part=bass step=4n 0 0 7 0 2 2 9 2
 &sparkle step=1m 12 14
 
-&warm s=saw loop=C4 lpf=1400 lpq=6 env=&(map=adsr .08 .2 .7 .4) pitch=&(loop=&bar*3 0 .15 0 -.15)
+&warm s=saw loop=C4 lpf=1400 lpq=6 env=&(map=adsr .08 .2 .7 .4) pitch=&(hold loop=&bar*3 0 .15 0 -.15)
 &thin s=saw loop=C4 hpf=2500 hpq=3 env=&(map=adsr .005 .2 .2 .2)
 &glass s=sine loop=C5 room=.6 delay=.4 delaytime=.33 delayfeedback=.5 env=&(map=adsr .01 .8 0 .8)
 &grit s=square loop=C2 lpf=900 distort=.3 crush=8 env=&pluck

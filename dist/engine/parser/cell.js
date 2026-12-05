@@ -621,6 +621,7 @@ export const LINE_SYNTAX = [
     syntax('line', '&name …', 'A cell: one per line, its name first, then its attributes (key=value) and its braid, in any order.', ['&theme over=&major step=&bar 0 2 4 5'], 'cell.md'),
     syntax('line', '&name label="…"', 'A note: a cell with only a label= (and tags=, about=) explains, in the graph; it does nothing.', ['&why label="The bass walks down a fifth each bar."'], 'display.md'),
     syntax('line', 'ramp', 'Values ramp from each to the next instead of holding: a glide, a fade, a triangle (#782; map=lin before). In a mix it is plain: a volume in a product, a pitch in a sum.', ['&swell ramp loop=&bar/8 .2 1', '&fade ramp step=1m/4 1 0'], 'sound.md'),
+    syntax('line', 'hold', 'Values held, a signal that starts no notes: chord changes under a melody, a stepped vibrato, a stepped wave (#1027). Without it (or ramp) a line with written steps starts notes, whether its rate is step= or loop=; a voice and a wave (an audio rate) read their loop= as a frequency, a meter and the sound card as a rate, and need none.', ['&changes hold loop=&bar/32 0 0 -5 0', '&vibrato hold loop=5 0 .1 0 -.1'], 'time.md'),
     syntax('line', 'mirror', "The braid there and back (#1030): each lap the other way, its ends once each. Held steps reflect at the end of the braid, so each end sounds twice (0 1 2 plays 0 1 2 2 1 0); ramped values are points, reflected at the last one and come round (0 1 2 ramps up to 2 and back down to 0). Two laps of the braid's steps; on a lap rate (loop=) it is an error, for now.", ['&arp mirror step=8n 0 2 4 7', '&arc ramp mirror step=1m 0 .5 1'], 'sound.md'),
     syntax('line', 'edge', "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). Without it a ramp comes round, its last step ramping to the next lap's first, as that lap draws it (#1030; a one-step chance cell so ramped is a smooth random value).", ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'], 'sound.md'),
     syntax('line', 'off', 'Switched off: it, and everything that reads through it or plays it, is silent (and hidden from the graph).', ['&drums off over=&kit step=&bar 0 1'], 'cell.md'),
@@ -701,6 +702,7 @@ export function parseBody(s, head) {
     let edge = null;
     let mirror = null;
     let ramp = null;
+    let hold = null;
     let oneshot = false;
     const tokens = [];
     let generator = null;
@@ -895,6 +897,12 @@ export function parseBody(s, head) {
             ramp = { at, len: word.length };
             continue;
         }
+        if (word === 'hold' && s.atBoundary()) {
+            if (hold)
+                s.fail('hold is given twice', at, word.length);
+            hold = { at, len: word.length };
+            continue;
+        }
         if (word === 'wrap' && s.atBoundary()) {
             s.fail('wrap is gone: a ramp comes round now (#1030); write ramp alone, or ramp edge to hold its last value', at, word.length);
             continue;
@@ -998,6 +1006,8 @@ export function parseBody(s, head) {
             s.fail('scale(…) reads through a key of its own: drop over=, or write the key as a cell (&mode over=&key scan(…))', b.over.span.col - 1, b.over.span.len);
         b.over = scaleKey;
     }
+    if (hold && (ramp || b.map?.kind === 'lin'))
+        s.fail('hold or ramp, not both: a line reads its values one way', hold.at, hold.len);
     if (ramp) {
         const span = { ...s.place(ramp.at), len: ramp.len };
         if (b.map?.kind === 'lin')
@@ -1006,7 +1016,7 @@ export function parseBody(s, head) {
             s.fail(`ramp ramps a level as written: with map=${b.map.kind === 'table' ? '&' + b.map.table.name : b.map.kind} it isn't read yet — write ramp alone`, ramp.at, ramp.len);
         b.map = { kind: 'lin', span };
     }
-    else if (b.map?.kind === 'lin')
+    else if (b.map?.kind === 'lin' && !hold)
         s.warn('map=lin is ramp now (#782): write ramp (Migrate rewrites it)', b.mapAt ?? 0, 'map=lin'.length);
     if (mirror) {
         if (braid.kind !== 'list')
@@ -1041,6 +1051,7 @@ export function parseBody(s, head) {
         shift,
         off,
         ...(edge ? { edge: true } : {}),
+        ...(hold ? { hold: true } : {}),
         ...(mirror ? { mirror: true } : {}),
         ...(oneshot ? { oneshot } : {}),
         ...(drumNote !== undefined ? { drumNote } : {}),

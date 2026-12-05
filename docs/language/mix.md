@@ -4,7 +4,7 @@ Output is cells too. A chord of sounds is a mix, and a cell with `map=sample` is
 
 ```cells
 &theme step=1 0 2 4 5
-&vibrato loop=5 0 .1 .15 .1 0 -.1 -.15 -.1
+&vibrato hold loop=5 0 .1 .15 .1 0 -.1 -.15 -.1
 &lead s=saw loop=261.63 lpf=2200
 &pedal step=4 0
 &bass s=saw loop=65.4
