@@ -36,7 +36,7 @@ Each step of the plan moves a count in the ledger: the symbols a frontend reache
 | `@yggi/cells/repository` | repository | query, fit and learn; a fragment read as cells means it | 25 |
 | `@yggi/cells/library` | library | the seed, styles, kit, roles, modes, the band; every vocabulary as values | 15 |
 | (leaves for Cell studio, decision 086) | | the view: drawing only | 0 |
-| (internal) | | named by no entry point | 54 |
+| (internal) | | named by no entry point | 55 |
 
 #### `@yggi/cells`
 
@@ -91,6 +91,10 @@ Planned modules: `engine/compiler/declare`, `engine/dough-params`, `engine/examp
 Exported by its entry point, `src/library.ts` (76): `AMBIENT`, `AXES`, `AXIS_NAMES`, `Axis`, `BOSSA_NOVA`, `CENTRE`, `DEEP_HOUSE`, `DOUGH_PARAMS`, `DOUGH_SOURCES`, `DRUM_ROLES`, `ELECTRO_SWING`, `EXAMPLES`, `Example`, `ExampleKey`, `FACETS`, `FEEL_PARTS`, `FUNK`, `FoundInstrument`, `GM_KIT`, `INSTRUMENT_REACH`, `KINDERLIED`, `LIBRARY`, `LO_FI`, `MIDI_FILE`, `NOTE_NAMES`, `NearStyle`, `ORDER`, `PARTS`, `PERFORMER_VOICES`, `POP`, `PartUse`, `SAILOR_WITH_KIT`, `SCALES`, `SECTION_KINDS`, `SECTION_TYPES`, `SEED`, `SEED_FILES`, `SLOTS`, `SPOOKY`, `STYLES`, `SWING_JAZZ`, `SYNTH_POP`, `Style`, `TECHNO`, `TIERS`, `TONAL_SCALES`, `TUTORIAL`, `TagKind`, `VOICE_KIT`, `VoicedPart`, `backbeatOf`, `bandAt`, `bandLine`, `bjorklund`, `canonicalTags`, `fragmentsOf`, `fromId`, `headOf`, `instrumentsAt`, `isLibraryFragment`, `kitVoiceOf`, `midiOf`, `mod`, `modeBrightness`, `modeName`, `nearestStyle`, `noteName`, `parseTag`, `pitchHue`, `resolveBand`, `resolveSeed`, `resolverOf`, `scoreStyle`, `tagKind`, `tagName`, `usesOf`.
 
 On the root index today (25): `AXES`, `AXIS_NAMES`, `Axis`, `EXAMPLES`, `Example`, `ExampleKey`, `FoundInstrument`, `LIBRARY`, `NearStyle`, `PARTS`, `PERFORMER_VOICES`, `PartUse`, `SLOTS`, `STYLES`, `Style`, `VoicedPart`, `bandAt`, `instrumentsAt`, `nearestStyle`, `resolveBand`, `resolveSeed`, `resolverOf`, `scoreStyle`, `usesOf`, `within`.
+
+#### On the root index, planned for no entry point
+
+`guideLines` (repository/guides), `guideOf` (repository/guides), `holdGuides` (repository/guides), `withGuides` (repository/guides), `GUIDE_CHANNEL` (repository/guides), `GUIDE_REGISTER` (repository/guides), `HOLD_SECONDS` (repository/guides), `Guide` (repository/guides).
 
 ### What the frontends reach by a module path
 

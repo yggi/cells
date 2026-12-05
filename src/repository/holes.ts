@@ -25,6 +25,7 @@
  */
 import type { Atom, CellDecl, Expr, Tap } from '../engine/ast';
 import { braidReadsOf, otherReadsOf } from '../engine/compiler/builtin';
+import { fillBuilt } from '../engine/compiler/built';
 import { parse } from '../engine/parser';
 import { tapPositions, type Meter } from '../engine/meter';
 import type { CompileResult, Resolve } from '../engine/program';
@@ -119,7 +120,8 @@ const splicesOnly = (d: CellDecl, result: CompileResult): boolean => {
  * main meter is a need unless the main meter is one of `own`. A cell that didn't compile states no need here.
  */
 export function clockNeeds(text: string, result: CompileResult, of?: ReadonlySet<string>, own?: ReadonlySet<string>): TappedNeed[] {
-  const decls = parse(text).cells;
+  // (a count read from a cell, `cycle=&bars`, as the piece is built reads it: decision 105)
+  const decls = fillBuilt(parse(text)).cells;
   const mine = own ?? new Set(decls.map((d) => d.name));
   const mainIsMine = result.mainMeter !== undefined && mine.has(result.mainMeter);
   return decls.flatMap((d) => {
