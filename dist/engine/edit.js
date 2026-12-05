@@ -160,7 +160,7 @@ export function setAttr(source, name, key, value) {
     }, true);
 }
 export function renameAttr(source, name, from, to) {
-    return editDecl(source, name, (code) => code.replace(new RegExp(`(\\s)${from}=`), `$1${to}=`));
+    return editDecl(source, name, (code) => code.replace(new RegExp(`(\\s)${from}=`), `$1${to}=`), true);
 }
 function setFlag(source, name, flag, on) {
     return editDecl(source, name, (code, head) => {
@@ -261,9 +261,8 @@ export function declWords(source, name) {
     return { head, attrs: rest.filter(isAttrWord), braid: rest.filter((w) => !isAttrWord(w)) };
 }
 export function attrsOf(source, name) {
-    const w = declWords(source, name);
     const out = new Map();
-    for (const a of w?.attrs ?? []) {
+    for (const a of declWords(source, name)?.attrs ?? headAttrs(source, name)) {
         const eq = a.indexOf('=');
         if (eq < 0)
             out.set(a, '');
@@ -271,6 +270,14 @@ export function attrsOf(source, name) {
             out.set(a.slice(0, eq), a.slice(eq + 1));
     }
     return out;
+}
+function headAttrs(source, name) {
+    const lines = source.split('\n');
+    const copy = copyHead(lines, name);
+    if (!copy)
+        return [];
+    const span = lines[copy.line].replace(/\r$/, '').slice(copy.start, copy.end);
+    return withFactors(splitWords(span)).slice(1).filter(isAttrWord);
 }
 export function setBraid(source, name, braid) {
     const w = declWords(source, name);
