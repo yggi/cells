@@ -175,7 +175,7 @@ export const TIERS = [
             'generator sin(n)',
             'generator white(n)',
             'line ramp',
-            'line wrap',
+            'line edge',
             'sort plain: ramp',
             'map map=&table',
             'rate nhz',
@@ -532,8 +532,8 @@ export function formsUsed(source, options = {}) {
             if (st.meter)
                 (use('rate step=&m:16n'), ref(st.meter));
         }
-        if (d.wrap)
-            use('line wrap');
+        if (d.edge)
+            use('line edge');
         const m = d.map;
         if (m?.kind === 'table') {
             use('map map=&table');

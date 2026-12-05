@@ -5,6 +5,7 @@ import { IMPLICIT } from "./tables.js";
 import { VOICE_PARAMS } from "../attributes.js";
 export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, soundHead }) {
     const { parsed, error, warn, unknownCell } = ctx;
+    const rampedLeads = new Set();
     const partsOfGates = new Set([...decls.values()].flatMap((d) => (d.gate ? [d.gate.notes, d.gate.plays, ...(d.gate.lines ?? []).flatMap((l) => [l.line, l.plays])] : [])));
     const outputs = [];
     const returns = [];
@@ -132,6 +133,11 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
         const gate = lead.length === 0;
         if (gate)
             lead = levels.filter((x) => articulates(x.c));
+        for (const x of lead)
+            if (x.c.map?.kind === 'lin' && (!gate || x.c.over) && !rampedLeads.has(x.c.name)) {
+                rampedLeads.add(x.c.name);
+                warn(`&${x.c.name} is ramped and starts &${voice.name}'s notes: a line that starts notes holds its values, so the ramp ${gate ? 'turns it into a volume' : 'is dropped'}; for notes that glide, write glide= on &${voice.name}; for a value that moves under the notes, give the ramp no notes of its own (loop=, or a held clock) (#1030)`, x.t.ref.span);
+            }
         const [vl, vr] = voice.kit ? [1, 1] : balance(voice.params.pan);
         const [pl, pr] = [...through].reduce(([l, r], n) => {
             const [a, b] = balance(cells.get(n)?.params.pan);

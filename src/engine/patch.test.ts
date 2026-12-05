@@ -12,7 +12,13 @@ const lines = (...xs: string[]) => xs.join('\n');
 const PATCHBAY = EXAMPLES.patchbay.source;
 const diagnostics = (text: string) => compileSource(text, undefined, { resolve: resolveSeed }).diagnostics.map((d) => d.message);
 const lineOf = (text: string, cell: string) => text.split('\n').find((l) => l.startsWith(`&${cell} `));
-const BASE = lines('&bar meter("4/4") step=120bpm', '&tune step=8n 0 3 7 10', '&eg map=adsr .002 .2 .1 .1', '&lfo ramp loop=&bar/2 sin(12)', '&wob ramp loop=&bar*2 sin(12)');
+const BASE = lines(
+  '&bar meter("4/4") step=120bpm',
+  '&tune step=8n 0 3 7 10',
+  '&eg map=adsr .002 .2 .1 .1',
+  '&lfo ramp edge loop=&bar/2 sin(12)',
+  '&wob ramp edge loop=&bar*2 sin(12)',
+);
 
 describe('a cell’s jacks', () => {
   it('a module’s: its optional parameters, each its knob or its cable, and its input', () => {

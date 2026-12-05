@@ -200,8 +200,8 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
         if (d.oneshot && cells.get(d.name) && !cells.get(d.name).voice)
             warn(`oneshot=1 is a voice's: &${d.name} is no voice, so it does nothing (put it on the voice that plays its notes)`, d.span);
     for (const d of decls.values())
-        if (d.wrap && d.map?.kind !== 'lin')
-            warn(`wrap is a ramp's: &${d.name} has no ramp, so it does nothing (write ramp wrap)`, d.span);
+        if (d.edge && d.map?.kind !== 'lin' && /^\w+$/.test(d.name))
+            warn(`edge is a ramp's: &${d.name} has no ramp, so it does nothing (write ramp edge)`, d.span);
     for (const d of decls.values()) {
         for (const [key, r] of [
             ['env', d.env],

@@ -56,7 +56,7 @@ describe('the smallest piece: &a loop=A4', () => {
     expect(e.bends.at(-1)!.at).toBeCloseTo(HELD, 6);
   });
   it('the levels in its product that don’t start notes move its volume; a number scales it', () => {
-    const r = compileSource('&swell ramp loop=.5 0 1\n&a loop=A4\n&m [&a * &swell * .5]');
+    const r = compileSource('&swell ramp edge loop=.5 0 1\n&a loop=A4\n&m [&a * &swell * .5]');
     expect(messages(r)).toEqual([]);
     const [e] = notes(r, 0, 1);
     expect(e.gains).toEqual([0.5, 0.5]);
