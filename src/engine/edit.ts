@@ -203,9 +203,9 @@ export function setAttr(source: string, name: string, key: string, value: string
   );
 }
 
-/** Respell a `key=` on &name as `to=`, its value and place kept (an alias as ours: cutoff=800 → lpf=800). */
+/** Respell a `key=` on &name as `to=`, its value and place kept (an alias as ours: cutoff=800 → lpf=800); on a template's copy, its head's. */
 export function renameAttr(source: string, name: string, from: string, to: string): string {
-  return editDecl(source, name, (code) => code.replace(new RegExp(`(\\s)${from}=`), `$1${to}=`));
+  return editDecl(source, name, (code) => code.replace(new RegExp(`(\\s)${from}=`), `$1${to}=`), true);
 }
 
 /** Add or remove a bare flag (`off`) on &name; on a template's copy, its head's, before `from` (#686: `&bar off from bar &tempo`). */
@@ -328,16 +328,27 @@ export function declWords(source: string, name: string): { head: string[]; attrs
   return { head, attrs: rest.filter(isAttrWord), braid: rest.filter((w) => !isAttrWord(w)) };
 }
 
-/** The attributes of &name as written: key → value text (`off` → ''). */
+/**
+ * The attributes of &name as written: key → value text (`off` → ''). On a template's copy, its head's, written before
+ * `from` (`&bar swing=8n:2/3 from bar &tempo`): the read side of what `setAttr`, `setOff` and `setFlag` write (#1019).
+ */
 export function attrsOf(source: string, name: string): Map<string, string> {
-  const w = declWords(source, name);
   const out = new Map<string, string>();
-  for (const a of w?.attrs ?? []) {
+  for (const a of declWords(source, name)?.attrs ?? headAttrs(source, name)) {
     const eq = a.indexOf('=');
     if (eq < 0) out.set(a, '');
     else out.set(a.slice(0, eq), a.slice(eq + 1));
   }
   return out;
+}
+
+/** A template copy's head's attributes (`copyHead`'s span, after its `&name`); none where &name is no copy's head. */
+function headAttrs(source: string, name: string): string[] {
+  const lines = source.split('\n');
+  const copy = copyHead(lines, name);
+  if (!copy) return [];
+  const span = lines[copy.line]!.replace(/\r$/, '').slice(copy.start, copy.end);
+  return withFactors(splitWords(span)).slice(1).filter(isAttrWord);
 }
 
 /**
