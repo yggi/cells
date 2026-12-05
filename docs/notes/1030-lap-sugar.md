@@ -1,6 +1,6 @@
 # Lap ends, part 2: the syntax, one spelling per configuration
 
-Date: 2026-12-04 · Status: open (a proposal for the owner; (a) and mirror decided) · Issue: [#1030](https://github.com/yggi/cells/issues/1030) (epic [#1027](https://github.com/yggi/cells/issues/1027); the engine is [#1029](https://github.com/yggi/cells/issues/1029), [1029-lap-engine.md](1029-lap-engine.md))
+Date: 2026-12-04 · Status: open (a proposal for the owner; (a), mirror, the ramp's ends and refinements 3 and 4 decided; `edge`, `mirror` and a ramp that comes round built, 2026-12-05) · Issue: [#1030](https://github.com/yggi/cells/issues/1030) (epic [#1027](https://github.com/yggi/cells/issues/1027); the engine is [#1029](https://github.com/yggi/cells/issues/1029), [1029-lap-engine.md](1029-lap-engine.md))
 
 **The question.** Over part 1's engine, a cell's inner and outer phase, its clock and a reader's lookup are each a choice. How
 are they written so that each choice is made once, every combination means something, and a wrong combination can't be
@@ -13,6 +13,22 @@ written at all? The core they spell, `value(i)` with its inner and outer rules, 
 - **(c) The true walk, now:** a walk that draws each lap and carries. It completes the grid below.
 - **Mirror joins the ends** (the owner, 2026-12-04), from the owner's list of what a braid does outside its range: error
   (you can't go there), 0 (a constant everywhere: `rest`), edge, circle, palindrome (`mirror`), helix.
+
+## Decided and built (the owner, 2026-12-04 and 12-05)
+
+- **A ramp comes round by default**, as an audio-rate wave always did; **`edge`** holds its last value to the lap's end
+  instead; **`wrap` is gone**, an error that says so. No release stages it with a warning: breaking changes are accepted
+  before 1.0 ([#1039](https://github.com/yggi/cells/pull/1039), `changes/ramp-edge.md`). The four circles of
+  [#1036](https://github.com/yggi/cells/pull/1036) are `ramp` alone now; the three edges (baustelle, the two per-note
+  envelopes) and every fragment or doc whose last value isn't its first write `edge`; none sounds different.
+- **Mirror's ends are the reading's** (refinement 3): held steps reflect at the end (`0 1 2 2 1 0`), ramped posts at the
+  last one, coming round (`0 1 2 1`). On `loop=`, with `edge`, or on a generator, an error for now
+  ([#1040](https://github.com/yggi/cells/pull/1040), the tutorial's *Mirrors*).
+- **The onsets stay the cell's** (refinement 4, as recommended below): `ramp` on a line that starts notes warns where it
+  is written, pointing to `glide=` (#1039).
+- **The dot reads a digit** (decision 111): `&bar.beat`, `&bar.pulse`, `&line.step`, 0-based, never implied
+  ([#1038](https://github.com/yggi/cells/pull/1038), the tutorial's *Digits*). `.bar` and `.lap` grow, so they wait on
+  the helix.
 
 ## The shape: what a cell declares, what a reader sets
 
@@ -266,7 +282,7 @@ circle. The other ten, read one by one:
 | lullaby `&ring ramp loop=&song 1 .35 .1` | each note rings and fades | the same | **edge** (keep) |
 | waveforms `&saw loop=C2 ramp` (0…11 of the grid) | the tutorial's saw | rises over 11/12 of a cycle and falls back over the last twelfth (`wave.ts` comes round) | **the phase:** a helix of span 12, restarted each lap, falls at once; it waits for #1030's spelling |
 
-**Decided (the owner, 2026-12-04): as recommended.** Four circles, written `ramp wrap` today (`&turn`, `&space`,
+**Decided (the owner, 2026-12-04): as recommended.** Four circles, written `ramp wrap` then and `ramp` since #1039 (`&turn`, `&space`,
 `&wander`, `&sweep`: [#1036](https://github.com/yggi/cells/pull/1036)); three edges kept; the saw when the helix can be
 written. The two waves first recommended as circles were circles already: audio-rate waves (`wave.ts`) come round, while
 control-rate ramps (`series.ts`) don't. That is one more inconsistency for part 1's inventory.
@@ -305,15 +321,12 @@ signal), or whether the reader decides (refinement 4: a voice takes a cell's ste
 
 ## Open (the owner's)
 
-- **The words:** `hold`, `ramp`, `smooth`; `circle`, `mirror`, `helix`, `edge`, `rest`; `>>` for a time offset. Events after
-  their lap: `rest` is silence, `edge` the last note sustained, so the earlier open question has a word each.
+- **The words left:** `hold`, `smooth`; `helix`, `rest`; `>>` for a time offset (`ramp`, `edge` and `mirror` are built, and
+  circle, the default, needs none). Events after their lap: `rest` is silence, `edge` the last note sustained, so the
+  earlier open question has a word each; `edge` is a ramp's alone so far.
 - **`%n` or `$`** for a lookup that comes round (above), and what `%` counts in a clock (a tap, or the driver's ticks).
 - **`[<<n]` on a braid of numbers:** today it climbs, under the shape it doesn't (no example reads one). Refinement 2
   proposes the answer: it climbs where a span is given.
-- **Onsets the reader's** (refinement 4): discussed above; recommended against, with its silent drop made a diagnostic.
-
-- **Mirror's ends:** each end once (`0 1 2 1 0`) or twice (`0 1 2 2 1 0`, Strudel's `palindrome`). Refinement 3
-  proposes both, by the reading: one reflection of time.
 - **`error` beyond:** for a lookup with no outside (a kit's fifth drum), checked where the index is written; never on time.
 - **The between rules besides these:** `next` (b), `mid`, `min`, a rest; none has a use in the library yet.
 - **S1 and a modulator:** reading a signal by what it plays, not by its spelling, before F2 can be a Normalise rule.

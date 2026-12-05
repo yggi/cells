@@ -1,6 +1,6 @@
 # The tower: a position as a mixed-radix number
 
-Date: 2026-12-04 · Status: open (a proposal; the engine's half built in [#1028](https://github.com/yggi/cells/pull/1028)) · Issue: [#1033](https://github.com/yggi/cells/issues/1033) (where [#1027](https://github.com/yggi/cells/issues/1027), lap ends, meets [#51](https://github.com/yggi/cells/issues/51), multiscale; the engine is [1029-lap-engine.md](1029-lap-engine.md), the syntax [1030-lap-sugar.md](1030-lap-sugar.md))
+Date: 2026-12-04 · Status: open (the frame approved, decision 111; the engine's half built in [#1028](https://github.com/yggi/cells/pull/1028), the first digits, `.beat` `.pulse` `.step`, in [#1038](https://github.com/yggi/cells/pull/1038)) · Issue: [#1033](https://github.com/yggi/cells/issues/1033) (where [#1027](https://github.com/yggi/cells/issues/1027), lap ends, meets [#51](https://github.com/yggi/cells/issues/51), multiscale; the engine is [1029-lap-engine.md](1029-lap-engine.md), the syntax [1030-lap-sugar.md](1030-lap-sugar.md))
 
 **The question** (the owner's, 2026-12-04). The tower of levels is a chain of `%`, so a position in a piece is a
 mixed-radix number. How can we use that to express where an event is, in several units (hours, minutes, seconds; bar,
