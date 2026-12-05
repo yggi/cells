@@ -719,7 +719,7 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   syntax(
     'line',
     'hold',
-    'Values held, a signal that starts no notes: chord changes under a melody, a stepped vibrato, a stepped wave (#1027). Without it (or ramp) a line with written steps starts notes, whether its rate is step= or loop=; a voice, a meter and the sound card read their loop= as a rate and need none.',
+    'Values held, a signal that starts no notes: chord changes under a melody, a stepped vibrato, a stepped wave (#1027). Without it (or ramp) a line with written steps starts notes, whether its rate is step= or loop=; a voice and a wave (an audio rate) read their loop= as a frequency, a meter and the sound card as a rate, and need none.',
     ['&changes hold loop=&bar/32 0 0 -5 0', '&vibrato hold loop=5 0 .1 0 -.1'],
     'time.md',
   ),

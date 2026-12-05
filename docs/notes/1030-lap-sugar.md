@@ -204,8 +204,8 @@ spelling, `&wander` here is today's fixed walk, and two lines need `loop=` only 
 Each re-counted when its rung is built:
 - **(a):** every `loop=` line that isn't a voice and has no `ramp` gains `hold` (about 5: korobeiniki's two, band-pass,
   effects, patchbay, and any in fragments); a voice's `loop=A4` is a lap rate already, its waveform's, and stays.
-  **Built 2026-12-05:** twelve lines gained `hold` (korobeiniki's two changes and its arpeggio, band-pass, effects'
-  pitch, waveforms' three tables, two vibratos in the docs, three in this note); patchbay's ramps already had a word.
+  **Built 2026-12-05:** nine lines gained `hold` (korobeiniki's two changes, band-pass, effects' pitch, two vibratos
+  in the docs, three in this note); a wave's `loop=` (20 Hz and up) is its frequency, as a voice's, and takes none.
   None sounds different (`changes/loop-rate.md`).
 - **Ends:** the 2 shapes per note gain `edge` (the same sound); the 2 jumping LFOs and style's `&turn` glide where
   they jump (a sound change); the 3 one-way ramps in the docs gain `edge`; `wrap`'s 3 lines lose the word.

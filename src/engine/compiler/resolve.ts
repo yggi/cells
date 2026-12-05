@@ -184,10 +184,11 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
     const o = tableOf(d);
     const b = d.braid;
     // loop= is a rate (#1027's (a)): a line of steps written with it starts notes, as step= does, unless it says hold (or
-    // ramp); a voice's, a meter's, a mix's or the sound card's loop= reads no steps of its own, so it is a rate alone
+    // ramp); a voice's, a meter's, a mix's or the sound card's loop= reads no steps of its own, so it is a rate alone, and a
+    // wave's (a braid at an audio rate) is its frequency, as a voice's is: a waveform, or FM in a pitch sum (#1044)
     const voice = Object.keys(d.params).some((k) => VOICE_MAKERS.has(k));
     const stepped = (b.kind === 'list' && !units.every((u) => u.atom.kind === 'mix')) || b.kind === 'wave' || b.kind === 'noise';
-    const events = !!d.step?.whole && !d.hold && d.map?.kind !== 'lin' && d.map?.kind !== 'sample' && !voice && stepped;
+    const events = !!d.step?.whole && !d.hold && d.map?.kind !== 'lin' && d.map?.kind !== 'sample' && !voice && stepped && sortOf(name) !== 'wave';
     const cell: ResolvedCell = {
       name,
       span: d.span,

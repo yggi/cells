@@ -289,6 +289,11 @@ describe("loop= is a rate, the rate of step=r·k; hold reads a line as a signal 
   it('hold step=15 holds as hold loop=5 does: the reading is the word, not the unit', () => {
     expect(vib('hold step=15')).toEqual(vib('hold loop=5'));
   });
+  it('a wave’s loop= is its frequency, as a voice’s is: bare, at an audio rate, it is FM in a pitch sum, not notes (#1044)', () => {
+    const r = compileSource('&t step=4 0 2\n&v s=sine loop=C4\n&sq loop=C5 0 1\n&out map=sample [(&t + &sq) * &v]');
+    expect(r.diagnostics).toEqual([]);
+    expect(eventsBetween(plan(r, codeShifts(r)), 0, 1 - 1e-6)).toHaveLength(4);
+  });
   it('hold and ramp are one slot', () => {
     expect(compileSource('&x hold ramp step=1 0 1').diagnostics.map((d) => d.message)).toContainEqual(expect.stringMatching(/hold or ramp, not both/));
   });

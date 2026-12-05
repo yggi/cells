@@ -159,7 +159,7 @@ export function resolveCells(ctx, { decls, implicit, implicitRoot, overOk, stack
         const b = d.braid;
         const voice = Object.keys(d.params).some((k) => VOICE_MAKERS.has(k));
         const stepped = (b.kind === 'list' && !units.every((u) => u.atom.kind === 'mix')) || b.kind === 'wave' || b.kind === 'noise';
-        const events = !!d.step?.whole && !d.hold && d.map?.kind !== 'lin' && d.map?.kind !== 'sample' && !voice && stepped;
+        const events = !!d.step?.whole && !d.hold && d.map?.kind !== 'lin' && d.map?.kind !== 'sample' && !voice && stepped && sortOf(name) !== 'wave';
         const cell = {
             name,
             span: d.span,
