@@ -4,7 +4,7 @@ import { codeShifts } from './program';
 import { eventsBetween, plan } from './realize';
 import { migrate } from './migrate';
 
-// #782's rung 4: a level that ramps is `ramp`, a word of its own as `wrap` is; map=lin is its old spelling.
+// #782's rung 4: a level that ramps is `ramp`, a word of its own as `edge` is; map=lin is its old spelling.
 const said = (src: string) =>
   compileSource(src)
     .diagnostics.filter((d) => d.severity !== 'info')

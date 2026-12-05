@@ -589,9 +589,8 @@ export const LINE_SYNTAX = [
     syntax('line', '&name …', 'A cell: one per line, its name first, then its attributes (key=value) and its braid, in any order.', ['&theme over=&major step=&bar 0 2 4 5'], 'cell.md'),
     syntax('line', '&name label="…"', 'A note: a cell with only a label= (and tags=, about=) explains, in the graph; it does nothing.', ['&why label="The bass walks down a fifth each bar."'], 'display.md'),
     syntax('line', 'ramp', 'Values ramp from each to the next instead of holding: a glide, a fade, a triangle (#782; map=lin before). In a mix it is plain: a volume in a product, a pitch in a sum.', ['&swell ramp loop=&bar/8 .2 1', '&fade ramp step=1m/4 1 0'], 'sound.md'),
-    syntax('line', 'wrap', "A ramp that wraps: its last step ramps to the next lap's first, as that lap draws it (a chance-drawn line: the next draw; a table: its first value), where without it the last value holds and the next lap starts as a step (#931). A one-step chance cell ramped so is a smooth random value.", ['&w ramp wrap step=1m/8 [0|.25|.5|.75|1]', '&tri ramp wrap step=4n 0 1'], 'sound.md'),
-    syntax('line', 'mirror', "The braid there and back (#1030): each lap the other way, its ends once each. Held steps reflect at the end of the braid, so each end sounds twice (0 1 2 plays 0 1 2 2 1 0); ramped values are points, reflected at the last one and ramped round (0 1 2 ramps up to 2 and back down to 0). Two laps of the braid's steps; on a lap rate (loop=) it is an error, for now.", ['&arp mirror step=8n 0 2 4 7', '&arc ramp mirror step=1m 0 .5 1'], 'sound.md'),
-    syntax('line', 'edge', "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). The other end a ramp can have, wrap's opposite (#1030). Until the default is decided, a ramp whose last value isn't its first says which it means: written with neither, it holds as edge does, and warns.", ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'], 'sound.md'),
+    syntax('line', 'mirror', "The braid there and back (#1030): each lap the other way, its ends once each. Held steps reflect at the end of the braid, so each end sounds twice (0 1 2 plays 0 1 2 2 1 0); ramped values are points, reflected at the last one and come round (0 1 2 ramps up to 2 and back down to 0). Two laps of the braid's steps; on a lap rate (loop=) it is an error, for now.", ['&arp mirror step=8n 0 2 4 7', '&arc ramp mirror step=1m 0 .5 1'], 'sound.md'),
+    syntax('line', 'edge', "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). Without it a ramp comes round, its last step ramping to the next lap's first, as that lap draws it (#1030; a one-step chance cell so ramped is a smooth random value).", ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'], 'sound.md'),
     syntax('line', 'off', 'Switched off: it, and everything that reads through it or plays it, is silent (and hidden from the graph).', ['&drums off over=&kit step=&bar 0 1'], 'cell.md'),
     syntax('line', '# … · // …', 'A comment, to the end of the line: # at the start of a line or after a space (a # glued to a number is a sharp), // anywhere.', ['&tune step=2 0 2 4  # the opening'], 'cell.md'),
     syntax('line', '… + · … * · … , · … [', 'A line ending in +, *, a comma or [ continues on the next one (a long mix).', [], 'cell.md'),
@@ -668,7 +667,6 @@ export function parseBody(s, head) {
     };
     const seen = new Map();
     let off = false;
-    let wrap = false;
     let edge = null;
     let mirror = null;
     let ramp = null;
@@ -867,11 +865,7 @@ export function parseBody(s, head) {
             continue;
         }
         if (word === 'wrap' && s.atBoundary()) {
-            if (wrap)
-                s.fail('wrap is given twice', at, word.length);
-            if (edge)
-                s.fail('wrap and edge are two ends: a ramp has one (wrap comes round, edge holds its last value)', at, word.length);
-            wrap = true;
+            s.fail('wrap is gone: a ramp comes round now (#1030); write ramp alone, or ramp edge to hold its last value', at, word.length);
             continue;
         }
         if (word === 'mirror' && s.atBoundary()) {
@@ -883,8 +877,6 @@ export function parseBody(s, head) {
         if (word === 'edge' && s.atBoundary()) {
             if (edge)
                 s.fail('edge is given twice', at, word.length);
-            if (wrap)
-                s.fail('wrap and edge are two ends: a ramp has one (wrap comes round, edge holds its last value)', at, word.length);
             edge = { at, len: word.length };
             continue;
         }
@@ -996,8 +988,6 @@ export function parseBody(s, head) {
             const ts = braid.tokens;
             const back = ramp ? ts.slice(1, -1).reverse() : [...ts].reverse();
             braid = { ...braid, tokens: [...ts, ...back] };
-            if (ramp)
-                wrap = true;
         }
     }
     if (b.read && braid.kind !== 'blank')
@@ -1019,7 +1009,6 @@ export function parseBody(s, head) {
         ...(b.reach ? { reach: b.reach } : {}),
         shift,
         off,
-        ...(wrap ? { wrap } : {}),
         ...(edge ? { edge: true } : {}),
         ...(mirror ? { mirror: true } : {}),
         ...(oneshot ? { oneshot } : {}),

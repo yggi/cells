@@ -562,9 +562,7 @@ export interface CellDecl {
     };
     /** `off`: switched off — silences it and everything that reads through it or plays it. */
     readonly off: boolean;
-    /** `wrap`: a ramp's last step ramps to the next lap's first (#931). */
-    readonly wrap?: boolean;
-    /** `edge`: a ramp's last value holds to the end of its lap, the next lap starting as a step: wrap's opposite (#1030). */
+    /** `edge`: a ramp's last value holds to the end of its lap, the next lap starting as a step; without it a ramp comes round (#1030). */
     readonly edge?: boolean;
     /** `mirror`: the braid there and back, as written (#1030): the parser has reflected its tokens already. */
     readonly mirror?: boolean;

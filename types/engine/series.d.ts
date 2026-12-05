@@ -4,8 +4,11 @@ export interface Series {
     readonly sign: 1 | -1;
     /** ramp: values ramp from step to step instead of holding. */
     readonly lin: boolean;
-    /** `wrap` on a ramp: its last step ramps to the next lap's first, as that lap draws it, where it would hold (#931). */
-    readonly wrap?: boolean;
+    /**
+     * A ramp's end (#1030): its last step ramps to the next lap's first, as that lap draws it (the default, the circle), or,
+     * with `edge`, holds to the end of the lap, the next starting as a step.
+     */
+    readonly edge?: boolean;
     /** map=db: values are decibels (0 full, −6 about half). */
     readonly db: boolean;
     /** null: a static term (no clock) — it holds its first value. */

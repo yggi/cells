@@ -12,8 +12,11 @@ export interface Series {
   readonly sign: 1 | -1;
   /** ramp: values ramp from step to step instead of holding. */
   readonly lin: boolean;
-  /** `wrap` on a ramp: its last step ramps to the next lap's first, as that lap draws it, where it would hold (#931). */
-  readonly wrap?: boolean;
+  /**
+   * A ramp's end (#1030): its last step ramps to the next lap's first, as that lap draws it (the default, the circle), or,
+   * with `edge`, holds to the end of the lap, the next starting as a step.
+   */
+  readonly edge?: boolean;
   /** map=db: values are decibels (0 full, −6 about half). */
   readonly db: boolean;
   /** null: a static term (no clock) — it holds its first value. */
@@ -254,10 +257,10 @@ function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e:
     const a = starts[i];
     const aStep = a.step > local + EPS ? a.step - m.period : a.step;
     const va = value(a, aStep < 0 ? lap - 1 : lap, at(lap * m.period + aStep));
-    // the last value holds: a braid ramps through its values, and starting again is a step; or, wrapped (#931), it ramps
-    // to the next lap's first as that lap draws it
+    // a ramp comes round (#1030): its last step ramps to the next lap's first as that lap draws it; with edge, the last
+    // value holds, and starting again is a step
     const last = i === starts.length - 1 || aStep < 0;
-    if (last && !m.wrap) return va;
+    if (last && m.edge) return va;
     const into = last ? (aStep < 0 ? lap : lap + 1) : lap;
     const b = last ? starts[0]! : starts[i + 1]!;
     const bStep = last && aStep >= 0 ? b.step + m.period : b.step;
@@ -276,7 +279,7 @@ function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e:
     for (let k = firstFrom(startSteps, c0 - base); k < starts.length && starts[k]!.step + base < c1; k++) {
       const e = starts[k]!;
       const c = base + e.step;
-      if (c > c0 + EPS && c < c1 - EPS) out.push({ at: at(c), v: value(e, lap, at(c)), ramp: !!m.wrap || e !== starts[0] });
+      if (c > c0 + EPS && c < c1 - EPS) out.push({ at: at(c), v: value(e, lap, at(c)), ramp: !m.edge || e !== starts[0] });
     }
   }
   out.push({ at: to, v: valueAt(c1 - 1e-6), ramp: true }); // just before the end, not the next pass's start

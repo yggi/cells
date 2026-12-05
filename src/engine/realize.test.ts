@@ -538,9 +538,9 @@ describe('ramp: values ramp', () => {
   });
 });
 
-describe('ramp: the last value holds', () => {
+describe('ramp edge: the last value holds', () => {
   it('an envelope fades and stays down until the next note (no swell back up)', () => {
-    const r = compileSource('&m step=1\n&t step=&m 0 7\n&v s=tri loop=C4\n&env ramp loop=&t 1 .5 0\n&mix loop=SAMPLE_RATE map=sample [&t * &env * &v]');
+    const r = compileSource('&m step=1\n&t step=&m 0 7\n&v s=tri loop=C4\n&env ramp edge loop=&t 1 .5 0\n&mix loop=SAMPLE_RATE map=sample [&t * &env * &v]');
     const e = events(r, 0, 0.99)[0];
     const at = (t: number) => {
       let i = 0;
