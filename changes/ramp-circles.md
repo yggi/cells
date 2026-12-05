@@ -1,2 +1,0 @@
-### Changed
-- Four example ramps that jumped at the end of each lap now ramp back to their first value (written `ramp wrap` here; since `wrap` is gone and a ramp comes round by default, `ramp` alone: see ramp-edge), as the owner chose on #1030: style's `&turn` (the turn between two styles, a triangle that held .25 for a bar and then jumped to 0), noises' `&space` (a pan) and `&wander` (a filter), and cellscape's `&sweep` (a 16-bar filter sweep, which held .2 for its last third and then stepped to .1). The language is unchanged.

@@ -10,6 +10,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.34.0 — 2026-12-05
+
+### Added
+
+- `attrsOf(source, name)` reads a template copy's head: the attributes written before `from` (`&bar swing=8n:2/3 from bar &tempo` gives `swing → 8n:2/3`; a head among several, `&a, &b off from …`, its own), the read side of what `setAttr`, `setOff` and `setFlag` already write there (#1019). A frontend can now list, change and delete a head's attributes. `declLine`, `declWords`, `spansLines` and `setBraid` are as they were: a head has no line of its own. `renameAttr` respells a head's attribute too, as `setAttr` writes one.
+
+- **Guides: a frontend's own lines beside the score** (#1035, decision 112): `withGuides(score, guides)`, `guideLines(guides)`, `guideOf(note, guides)`, `holdGuides(plan, notes, guides)`, `GUIDE_CHANNEL` (15), `GUIDE_REGISTER` (C4), `HOLD_SECONDS` (60) and the type `Guide` (`{ name, id, over, args?, channel?, port?, level?, hold? }`), and a facet `guide` in the library: `tonic_guide` (the key's tonic, one note a bar, held the bar), `chord_guide` (the chord in force, its triad, each step of the harmony), `root_guide` (its root each step of the harmony) and `phrase_guide` (the tonic on a phrase's first bar, `bars=` long, 4 by default: a guide's `args: { bars: 8 }`), each a template over the key or the harmony.
+  - A frontend compiles the score it is given with its guides after it, locally, with the resolver it compiles the score with: `withGuides(score, [{ name: 'tonic', id: 'tonic_guide', over: 'key' }])` adds `&tonicLine=guide from tonic_guide &key`, its voice at C4 and a MIDI card `&tonic`, on channel 15 unless the guide names another. It reads each note back by its card, `guideOf(note, guides)` (`'tonic'`, or null for a note of the score's), not by its channel.
+  - A guide strikes at each step, as its line is written, or holds, `hold: true` (the owner's ruling on #1037): `holdGuides(plan, notes, guides)` takes a window's notes and gives a chord a holding guide strikes again on the next step as one note, held until the chord changes or the guide rests, struck again each whole minute (`HOLD_SECONDS`, 60); the same notes however the windows are cut. A frontend that offers `chord_guide` or `root_guide` to an arpeggiator sets it.
+  - A guide's note is a pitch class from C4 (a tonic 60 to 71): the frontend's output places the octave its device reads.
+  - **What a frontend sees at its next pin:** nothing moves. The score's text and the band are unchanged, and the click (decision 110) is as it was; a frontend that passes no guides plays as before. The library has one more folder, `guides`, and one more facet, `guide`. A guide never changes what the piece sounds like: a score that writes no card of its own keeps its built-in card, which `withGuides` writes out beside the guides' (a `map=sample` line of the same sounds at .8).
+
+- **Digits by name** (decision 111, #51): where the piece is, each a held cell counted from 0 that starts no notes. `&bar.beat` is the beat of the bar (`0 1 2 3` in 4/4, `0 1 2` in 7/8 as 3+2+2), `&bar.pulse` the pulse of that beat (`0 1 2 0 1 0 1` in that 7/8), and `&tune.step` which of a stepped line's entries is playing, so `[(&tune + &bar.beat) * &lead]` lifts the tune a step a beat. A dot after a reference reads a digit; a line named with one (`&bar.beat step=…`) is an error. Nothing a piece already writes changes: a name never held a dot. The tutorial gains *Digits: where in the bar* (tier 4).
+
+- **`mirror`, a line there and back** (#1030, the owner's palindrome): each lap the other way. Held steps and notes reflect at the braid's end, each end twice (`0 1 2` plays `0 1 2 2 1 0`); a ramp's values reflect at the last one and ramp round (`0 1 2` rises and falls, each end once). On `loop=` it is an error for now (two laps of the braid, where `loop=` fits one). The tutorial's *Mirrors* (tier 5) gains a bass that goes there and back; its other voices play as before.
+
+- **A ramp on a line that starts notes warns** (refinement 4 of #1030): the ramp is dropped there (or, alone in a product, a melody becomes a volume); notes that glide take `glide=` on their voice.
+
+### Changed
+
+- Four example ramps that jumped at the end of each lap now ramp back to their first value (written `ramp wrap` here; since `wrap` is gone and a ramp comes round by default, `ramp` alone: see ramp-edge), as the owner chose on #1030: style's `&turn` (the turn between two styles, a triangle that held .25 for a bar and then jumped to 0), noises' `&space` (a pan) and `&wander` (a filter), and cellscape's `&sweep` (a 16-bar filter sweep, which held .2 for its last third and then stepped to .1). The language is unchanged.
+
+- **A ramp comes round** (#1030, the owner on #1039): its last step ramps to the next lap's first, as a wave table at audio rate always did, where it held its last value and jumped. **`wrap`, which asked for that, is gone**: an error that says so. **`edge`** is the new word for the hold: a fade that stays, a riser, an envelope a note restarts. Migration: a ramp line written with `wrap` drops it; one whose last value isn't its first, and that should keep holding (a one-way fade, a per-note envelope `ramp loop=&tune …`), adds `edge` after `ramp`. A ramp that ends where it starts (a vibrato `0 .3 0 -.3 0`) sounds the same either way. The examples, fragments and docs are migrated, and none sounds different.
+
 ## v0.33.0 — 2026-12-03
 
 ### Added
