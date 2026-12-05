@@ -173,8 +173,8 @@ export interface ResolvedCell {
   readonly phase?: { readonly cell: string; readonly k: number; readonly n: number; readonly key: string };
   /** `off` as written. */
   readonly off: boolean;
-  /** `wrap` as written: a ramp's last step ramps to the next lap's first (#931); not `wrap`, which is `cycle=`'s. */
-  readonly rampWraps?: boolean;
+  /** `edge` as written: a ramp's last value holds to the end of its lap, where a ramp comes round by default (#1030). */
+  readonly rampEdge?: boolean;
   /** `oneshot` as written: a voice's note lasts its envelope's attack and decay, not its step. */
   readonly oneshot: boolean;
   /**

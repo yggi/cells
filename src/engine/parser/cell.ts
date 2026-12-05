@@ -718,15 +718,8 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'line',
-    'wrap',
-    "A ramp that wraps: its last step ramps to the next lap's first, as that lap draws it (a chance-drawn line: the next draw; a table: its first value), where without it the last value holds and the next lap starts as a step (#931). A one-step chance cell ramped so is a smooth random value.",
-    ['&w ramp wrap step=1m/8 [0|.25|.5|.75|1]', '&tri ramp wrap step=4n 0 1'],
-    'sound.md',
-  ),
-  syntax(
-    'line',
     'edge',
-    "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). The other end a ramp can have, wrap's opposite (#1030). Until the default is decided, a ramp whose last value isn't its first says which it means: written with neither, it holds as edge does, and warns.",
+    "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). Without it a ramp comes round, its last step ramping to the next lap's first, as that lap draws it (#1030; a one-step chance cell so ramped is a smooth random value).",
     ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'],
     'sound.md',
   ),
@@ -836,7 +829,6 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
   // each setting, as it was first written
   const seen = new Map<string, string>();
   let off = false;
-  let wrap = false;
   let edge: { at: number; len: number } | null = null;
   // ramp (#782's rung 4): values ramp to the next, where map=lin said it; where it is written, for what says it
   let ramp: { at: number; len: number } | null = null;
@@ -1038,16 +1030,13 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       continue;
     }
     if (word === 'wrap' && s.atBoundary()) {
-      // a ramp's last step ramps to the next lap's first, as that lap draws it (#931)
-      if (wrap) s.fail('wrap is given twice', at, word.length);
-      if (edge) s.fail('wrap and edge are two ends: a ramp has one (wrap comes round, edge holds its last value)', at, word.length);
-      wrap = true;
+      // (retired, #1030: a ramp comes round by default; before 1.0 a retired form is an error)
+      s.fail('wrap is gone: a ramp comes round now (#1030); write ramp alone, or ramp edge to hold its last value', at, word.length);
       continue;
     }
     if (word === 'edge' && s.atBoundary()) {
       // a ramp's last value holds to the end of its lap, the next lap starting as a step (#1030): wrap's opposite
       if (edge) s.fail('edge is given twice', at, word.length);
-      if (wrap) s.fail('wrap and edge are two ends: a ramp has one (wrap comes round, edge holds its last value)', at, word.length);
       edge = { at, len: word.length };
       continue;
     }
@@ -1202,7 +1191,6 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     ...(b.reach ? { reach: b.reach } : {}),
     shift,
     off,
-    ...(wrap ? { wrap } : {}),
     ...(edge ? { edge: true } : {}),
     ...(oneshot ? { oneshot } : {}),
     ...(drumNote !== undefined ? { drumNote } : {}),

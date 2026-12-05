@@ -159,7 +159,7 @@ function rampedSeries(p, m, from, to, valueOf) {
         const aStep = a.step > local + EPS ? a.step - m.period : a.step;
         const va = value(a, aStep < 0 ? lap - 1 : lap, at(lap * m.period + aStep));
         const last = i === starts.length - 1 || aStep < 0;
-        if (last && !m.wrap)
+        if (last && m.edge)
             return va;
         const into = last ? (aStep < 0 ? lap : lap + 1) : lap;
         const b = last ? starts[0] : starts[i + 1];
@@ -180,7 +180,7 @@ function rampedSeries(p, m, from, to, valueOf) {
             const e = starts[k];
             const c = base + e.step;
             if (c > c0 + EPS && c < c1 - EPS)
-                out.push({ at: at(c), v: value(e, lap, at(c)), ramp: !!m.wrap || e !== starts[0] });
+                out.push({ at: at(c), v: value(e, lap, at(c)), ramp: !m.edge || e !== starts[0] });
         }
     }
     out.push({ at: to, v: valueAt(c1 - 1e-6), ramp: true });

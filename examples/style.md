@@ -17,7 +17,7 @@ The tune turns the minor scale's i, VI, III and VII, a bar each, and the bass pl
 &calm map=style sync=.1 harm=.3 bite=.1 mood=.9 label="Calm: on the beat, paddy, bright"
 &tense map=style sync=.3 harm=.3 bite=.9 mood=.2 label="Tense: stabby and dark"
 &style style=&calm..&tense * &turn
-&turn ramp wrap step=1m 0 .25 .5 .75 1 .75 .5 .25
+&turn ramp step=1m 0 .25 .5 .75 1 .75 .5 .25
 &styleNote label="&style turns between the two styles as &turn says, and &style[bite] and &style[mood] read one axis each: the bass's cutoff opens as the style grows stabby, the lead's closes as its mood darkens." about=(&bassV &leadV)
 &levelNote label="A cell that is one number plays as the number: &leadLevel is the lead's level in the mix. &bassLevel is a sum of values, [&leadLevel + .1]: the bass sits a little above the lead, whatever the lead's level is." about=(&leadLevel &bassLevel)
 &key scan(2 1 2 2 1 2 2)

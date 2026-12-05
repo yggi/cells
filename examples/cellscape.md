@@ -23,7 +23,7 @@ description: A cycle of twelve scenes, each a fifth from the last, and home.
 
 # slow hands on the filters
 &breath tags="drone" ramp loop=&bar/24 .1 1 .3 .1
-&sweep tags="sequence" ramp wrap loop=&bar/16 .1 .9 .2
+&sweep tags="sequence" ramp loop=&bar/16 .1 .9 .2
 
 # the layers
 &pad part=pad tags="drone" over=&lydian step=&droneBar/8 label="drone: an open ninth" [0,4,6,9]

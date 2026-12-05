@@ -1,4 +1,7 @@
+### Changed
+
+- **A ramp comes round** (#1030, the owner on #1039): its last step ramps to the next lap's first, as a wave table at audio rate always did, where it held its last value and jumped. **`wrap`, which asked for that, is gone**: an error that says so. **`edge`** is the new word for the hold: a fade that stays, a riser, an envelope a note restarts. Migration: a ramp line written with `wrap` drops it; one whose last value isn't its first, and that should keep holding (a one-way fade, a per-note envelope `ramp loop=&tune …`), adds `edge` after `ramp`. A ramp that ends where it starts (a vibrato `0 .3 0 -.3 0`) sounds the same either way. The examples, fragments and docs are migrated, and none sounds different.
+
 ### Added
 
-- **`edge`, a ramp's other end** (#1030): its last value holds to the end of the lap and the next lap starts as a step, as a ramp does today; `wrap` is its opposite, and the two together are an error. A ramp whose last value isn't its first and that names neither end now warns ("a ramp's ends: … write edge to say so, or wrap"); it plays as before, as `edge`. The examples, fragments and docs that warned write `edge` (16 lines), so nothing sounds different. In a frontend's pieces, add `edge` after `ramp` where the warning stands; it is the step before coming round becomes the default.
-- **A ramp on a line that starts notes warns** (refinement 4 of #1030): the ramp is dropped there (or, alone in a product, a melody becomes a volume); notes that glide take `glide=` on their voice. Nothing sounds different.
+- **A ramp on a line that starts notes warns** (refinement 4 of #1030): the ramp is dropped there (or, alone in a product, a melody becomes a volume); notes that glide take `glide=` on their voice.
