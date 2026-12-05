@@ -33,6 +33,8 @@ export interface Guide {
     readonly id: string;
     /** The cell of the score it reads, bare (`key`, `harm`): the fragment's main argument. */
     readonly over: string;
+    /** The fragment's optional arguments, by name (`{ bars: 8 }`: `phrase_guide(bars=8)`): a number or a word each. */
+    readonly args?: Readonly<Record<string, string | number>>;
     /** Its MIDI channel, 1–16: `GUIDE_CHANNEL` where it names none. */
     readonly channel?: number;
     /** Its output slot, 1 the first: 1 where it names none (midi.md: a slot is the nth output, not a device). */
@@ -63,10 +65,12 @@ export declare const GUIDE_REGISTER = "C4";
 export declare function guideLines(guides: readonly Guide[], resolve?: Resolve): string;
 /**
  * A score with a frontend's guides after it: what the frontend compiles, with the resolver it compiles the score with
- * (`resolveBand`'s answers every other id as the seed library does). The score itself is unchanged, so it plays as it
- * did; with no guides it is the score.
+ * (`resolveBand`'s answers every other id as the seed library does). A guide never changes what the piece itself
+ * sounds like: the score's lines are unchanged, and where it writes no card of its own, so that it is heard through the
+ * built-in one (decision 028), which a written card would replace (064), its built-in card is written out beside the
+ * guides' (`soundCard`), the same sounds at the same master. With no guides it is the score.
  */
-export declare const withGuides: (score: string, guides: readonly Guide[], resolve?: Resolve) => string;
+export declare function withGuides(score: string, guides: readonly Guide[], resolve?: Resolve): string;
 /** The guide a played note comes from, by the MIDI card it goes out on (a guide's card is named as it is); null for a note of the score's own. */
 export declare function guideOf(note: Pick<Played, 'midi'>, guides: readonly Pick<Guide, 'name'>[]): string | null;
 /**

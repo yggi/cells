@@ -25,6 +25,7 @@
  */
 import { eventsBetween, type Plan, type Played } from '../engine/realize';
 import type { Resolve } from '../engine/program';
+import { compileSource } from '../engine/compile';
 import { signatureOf } from '../engine/use';
 import { resolveSeed } from './library';
 
@@ -36,6 +37,8 @@ export interface Guide {
   readonly id: string;
   /** The cell of the score it reads, bare (`key`, `harm`): the fragment's main argument. */
   readonly over: string;
+  /** The fragment's optional arguments, by name (`{ bars: 8 }`: `phrase_guide(bars=8)`): a number or a word each. */
+  readonly args?: Readonly<Record<string, string | number>>;
   /** Its MIDI channel, 1–16: `GUIDE_CHANNEL` where it names none. */
   readonly channel?: number;
   /** Its output slot, 1 the first: 1 where it names none (midi.md: a slot is the nth output, not a device). */
@@ -80,8 +83,14 @@ function linesOf(g: Guide, resolve: Resolve): string[] {
   if (!signature) throw new Error(`${where}: ${g.id} is ${text === null ? 'no fragment the resolver gives' : 'no template (a guide is a line taken by its signature)'}`);
   if (signature.main === null) throw new Error(`${where}: ${g.id} has no main parameter, the cell of the score it reads`);
   const head = signature.names[0]!.slice(1);
+  const args = Object.entries(g.args ?? {});
+  for (const [k, v] of args) {
+    if (!signature.optional.includes(`&${k}`)) throw new Error(`${where}: ${g.id} takes no ${k}= (its optional parameters: ${signature.optional.join(', ') || 'none'})`);
+    if (!/^[A-Za-z0-9.#-]+$/.test(String(v))) throw new Error(`${where}: ${k}=${JSON.stringify(v)} is not a number or a word`);
+  }
+  const taken = args.length ? `${g.id}(${args.map(([k, v]) => `${k}=${v}`).join(', ')})` : g.id;
   return [
-    `&${g.name}Line=${head} from ${g.id} &${g.over}`,
+    `&${g.name}Line=${head} from ${taken} &${g.over}`,
     `&${g.name}V loop=${GUIDE_REGISTER}`,
     `&${g.name} map=midi(${channel}, ${port}) [&${g.name}Line * &${g.name}V * ${level}]`,
   ];
@@ -105,10 +114,38 @@ export function guideLines(guides: readonly Guide[], resolve: Resolve = resolveS
 
 /**
  * A score with a frontend's guides after it: what the frontend compiles, with the resolver it compiles the score with
- * (`resolveBand`'s answers every other id as the seed library does). The score itself is unchanged, so it plays as it
- * did; with no guides it is the score.
+ * (`resolveBand`'s answers every other id as the seed library does). A guide never changes what the piece itself
+ * sounds like: the score's lines are unchanged, and where it writes no card of its own, so that it is heard through the
+ * built-in one (decision 028), which a written card would replace (064), its built-in card is written out beside the
+ * guides' (`soundCard`), the same sounds at the same master. With no guides it is the score.
  */
-export const withGuides = (score: string, guides: readonly Guide[], resolve: Resolve = resolveSeed): string => (guides.length ? `${score}\n${guideLines(guides, resolve)}` : score);
+export function withGuides(score: string, guides: readonly Guide[], resolve: Resolve = resolveSeed): string {
+  if (!guides.length) return score;
+  const lines = guideLines(guides, resolve);
+  const card = soundCard(score, resolve, lines);
+  return [score, ...(card ? [card] : []), lines].join('\n');
+}
+
+/** A name no word of the texts is: `base`, else `base2`, … */
+const unused = (texts: readonly string[], base: string): string => {
+  const taken = new Set(texts.flatMap((t) => t.match(/[A-Za-z_]\w*/g) ?? []));
+  let name = base;
+  for (let k = 2; taken.has(name); k++) name = `${base}${k}`;
+  return name;
+};
+
+/**
+ * The score's built-in card as a line, where it writes no card of its own and is heard through it (decision 028): a
+ * sound card of the sounds it hears, at its master, under a name neither the score nor the guides write. Null where the
+ * score writes a card (a band's score does), or hears nothing.
+ */
+function soundCard(score: string, resolve: Resolve, lines: string): string | null {
+  const result = compileSource(score, undefined, { resolve });
+  const builtin = result.builtinCard === undefined ? undefined : result.cells.get(result.builtinCard);
+  if (!builtin?.mix?.length) return null;
+  const postgain = builtin.params.postgain;
+  return `&${unused([score, lines], 'guidesSound')} map=sample${postgain === undefined ? '' : ` postgain=${postgain}`} [${builtin.mix.map((m) => `&${m.voice.name}`).join(', ')}]`;
+}
 
 /** The guide a played note comes from, by the MIDI card it goes out on (a guide's card is named as it is); null for a note of the score's own. */
 export function guideOf(note: Pick<Played, 'midi'>, guides: readonly Pick<Guide, 'name'>[]): string | null {

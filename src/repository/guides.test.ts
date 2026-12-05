@@ -75,10 +75,33 @@ describe('a frontend’s guides beside the score it is given (decision 112)', ()
     expect(guided.length).toBeGreaterThan(before.length);
   });
 
-  it('gives way where a score writes no card of its own: the guides’ card replaces the built-in one (decision 064)', () => {
-    const bare = ['&bar meter("4/4") step=120bpm', '&key scale(major, D)', '&tune over=&key step=4n 0 2 4', '&v loop=C4', '&out [&tune * &v]'].join('\n');
-    expect(played(bare, 1).map((e) => e.voice)).toEqual(['v', 'v']);
-    expect(played(withGuides(bare, [TONIC]), 1).map((e) => e.voice)).toEqual(['tonicV']);
+  it('never silences a score that writes no card of its own: its built-in card is written out beside the guides’ (decision 064)', () => {
+    const bare = ['&bar meter("4/4") step=120bpm', '&key scale(major, D)', '&tune over=&key step=4n 0 2 4', '&v loop=C4', '&out [&tune * &v]', '&drone loop=A2'].join('\n');
+    const key = (e: Played) => `${show(e)} ${e.voice} ${e.gains.join()} ${e.unheard ?? false}`;
+    const alone = played(bare, 4).map(key).sort();
+    expect(alone.length).toBeGreaterThan(2);
+    const guided = withGuides(bare, [TONIC]);
+    expect(guided.split('\n')).toContain('&guidesSound map=sample postgain=0.8 [&out, &drone]');
+    expect(
+      played(guided, 4)
+        .filter((e) => !guideOf(e, [TONIC]))
+        .map(key)
+        .sort(),
+    ).toEqual(alone);
+    // (the same sound through the audio: the card's master is the built-in one's)
+    expect(compileSource(guided, undefined, { resolve: resolveSeed }).diagnostics.filter((d) => d.severity !== 'info')).toEqual(
+      compileSource(bare, undefined, { resolve: resolveSeed }).diagnostics.filter((d) => d.severity !== 'info'),
+    );
+  });
+
+  it('writes no card beside a score that has one (a band’s), and names its own clear of the score’s words', () => {
+    expect(
+      withGuides(BAND_SCORE, [TONIC])
+        .split('\n')
+        .some((l) => l.includes('map=sample') && !BAND_SCORE.includes(l)),
+    ).toBe(false);
+    const bare = '&a loop=A4\n&guidesSound loop=A3\n&key scale(major, C)';
+    expect(withGuides(bare, [TONIC]).split('\n')).toContain('&guidesSound2 map=sample postgain=0.8 [&a, &guidesSound]');
   });
 
   it('reads each note back by its guide, not its channel: two guides on one channel, and one on the click’s 16, told apart', () => {
@@ -130,8 +153,12 @@ describe('the chord guides read the harmony in force', () => {
     expect(notes(ROOT)).toEqual(['0 2 62', '2 2 62', '4 2 73']);
   });
 
-  it('phrase_guide: the tonic on the first bar of each four, held the bar', () => {
+  it('phrase_guide: the tonic on the first bar of each phrase, held the bar, four bars where it is passed no length', () => {
     expect(notes(PHRASE, 16)).toEqual(['0 2 62', '8 2 62']);
+    expect(notes({ ...PHRASE, args: { bars: 8 } }, 40)).toEqual(['0 2 62', '16 2 62', '32 2 62']);
+    expect(notes({ ...PHRASE, args: { bars: 3 } }, 14)).toEqual(['0 2 62', '6 2 62', '12 2 62']);
+    expect(notes({ ...PHRASE, args: { bars: 64 } }, 260)).toEqual(['0 2 62', '128 2 62', '256 2 62']);
+    expect(notes({ ...PHRASE, args: { bars: 2 } }, 10)).toEqual(['0 2 62', '4 2 62', '8 2 62']);
   });
 });
 
@@ -239,6 +266,8 @@ describe('guideLines refuses a guide it can’t write', () => {
     [{ ...TONIC, level: -1 }, /0 or more/],
     [{ ...TONIC, id: 'no_such_guide' }, /no fragment/],
     [{ ...TONIC, id: 'gm_kit' }, /no template/],
+    [{ ...PHRASE, args: { beats: 4 } }, /takes no beats=/],
+    [{ ...PHRASE, args: { bars: '4 ~' } }, /not a number or a word/],
   ] as const)('%o', (g, message) => {
     expect(() => guideLines([g])).toThrow(message);
   });
@@ -248,6 +277,7 @@ describe('guideLines refuses a guide it can’t write', () => {
   });
 
   it('writes three lines a guide: its copy over the score’s cell, its voice at C4, its card', () => {
+    expect(guideLines([{ ...PHRASE, args: { bars: 8 } }]).split('\n')[0]).toBe('&phraseLine=guide from phrase_guide(bars=8) &key');
     expect(guideLines([TONIC]).split('\n')).toEqual(['&tonicLine=guide from tonic_guide &key', '&tonicV loop=C4', '&tonic map=midi(15, 1) [&tonicLine * &tonicV * 0.8]']);
   });
 });
