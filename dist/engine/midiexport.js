@@ -98,7 +98,8 @@ export function pieceMidi(result, shifts, muted = result.off, name, span = {}) {
         bends: t.at.map((b) => ({ ...b, channel })),
         programs: [],
     }));
-    const m = meter ? meterOf(result, meter.cell) : undefined;
+    const once = meter !== null && result.cells.get(meter.cell)?.meter?.written === 'scan' && result.cells.get(meter.cell)?.laps === 1;
+    const m = meter && !once ? meterOf(result, meter.cell) : undefined;
     const meters = m && m.unit === 4 && m.beats.every((b) => b === 1) && m.pulses > 0 ? [{ tick: 0, num: m.pulses, den: 4 }] : [];
     return { smf: { format: 1, ppq: PPQ, ...(name !== undefined ? { name } : {}), tracks, tempos, meters }, dropped };
 }

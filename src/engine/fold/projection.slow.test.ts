@@ -28,16 +28,7 @@ function roundTrip(source: string, title: string): string | null {
 const sameCells = (a: string, b: string) => identityOf(a, 'free').hash === identityOf(b, 'free').hash;
 
 /** The examples whose second round trip writes another text, each with its issue. */
-const NOT_YET: Readonly<Record<string, string>> = {
-  circle: 'one pass short of its fixed point (#980)',
-  coltrane: 'one pass short of its fixed point (#980)',
-  fifths: 'one pass short of its fixed point (#980)',
-  idm: 'one pass short of its fixed point (#980)',
-  metronome: 'one pass short of its fixed point (#980)',
-  phase: 'one pass short of its fixed point (#980)',
-  ricercar: 'one pass short of its fixed point (#980)',
-  tone: 'one pass short of its fixed point (#980)',
-};
+const NOT_YET: Readonly<Record<string, string>> = {};
 
 describe('C7: the conversion is a projection, R(R(P)) ≡ R(P) up to renaming', () => {
   it('holds for every example but those listed, and every one listed still breaks it', () => {

@@ -44,7 +44,10 @@ function kitOf(name, notes) {
         const sound = (own ? own.replace(/ ?loop=\S+/, '') : pitch ? TUNED : NOISE).replace(/^note=\d+ /, '');
         out.set(key, { member, sound: `note=${key} ${pitch ? sound.replace(/^(s=\S+)/, `$1 loop=${pitch}`) : sound}` });
     }
-    return notes.every((n) => out.has(n.key)) ? out : null;
+    if (!notes.every((n) => out.has(n.key)))
+        return null;
+    const struck = new Set(notes.map((n) => n.key));
+    return new Map([...out].filter(([key]) => struck.has(key)));
 }
 const TAKEN = new Set(['out', 'piece', 'tempo', 'bar', ...Object.keys(DRUMS)]);
 const short = (x, digits = 5) => String(Number(x.toPrecision(digits)));
@@ -111,7 +114,7 @@ export function cellsFromMidi(smf, title, { free = true, shorten = false, credit
     smf.tracks.forEach((t, i) => {
         const channels = [...new Set(t.notes.map((n) => n.channel))].sort((a, b) => a - b);
         for (const c of channels) {
-            const base = nameOf(t.name, `track${i + 1}`);
+            const base = nameOf(t.name, `track${i + 1}`).replace(/(?<=[A-Za-z0-9])Voice$/, '');
             const notes = t.notes.filter((n) => n.channel === c);
             const kit = c === 10 ? kitOf(t.name, notes) : null;
             const name = kit ? nameOf([...new Set([...kit.values()].map((k) => k.member))].join(' '), `track${i + 1}`) : base;
@@ -181,8 +184,10 @@ export function cellsFromMidi(smf, title, { free = true, shorten = false, credit
         const layers = [];
         const kit = kits[pi];
         const legato = p.drums ? null : legatoOf(p.notes, smf);
-        for (const n of legato?.notes ?? [...p.notes].sort((a, b) => a.tick - b.tick || a.key - b.key)) {
-            const value = kit ? kit.get(n.key) : p.drums ? DRUM_OF[n.key] : String(n.key - 60);
+        const valueOf = (n) => (kit ? kit.get(n.key) : p.drums ? DRUM_OF[n.key] : String(n.key - 60));
+        const byStep = (a, b) => at(a.tick) - at(b.tick) || (p.drums ? (valueOf(a) ?? '').localeCompare(valueOf(b) ?? '') : 0) || a.key - b.key || a.tick - b.tick;
+        for (const n of legato?.notes ?? [...p.notes].sort(byStep)) {
+            const value = valueOf(n);
             if (value === undefined) {
                 dropped++;
                 continue;
@@ -237,7 +242,7 @@ export function cellsFromMidi(smf, title, { free = true, shorten = false, credit
     };
     const flatWith = () => write([
         '# every note, a line a track (and one beside for notes that overlap); melodies as semitones from C4',
-        ...lines.map((l) => `&${l.name} step=${time.tap} ${braidOf(l.chords, l.length)}`),
+        ...lines.map((l) => `&${l.name} step=${time.tap} ${braidOf(l.chords, time.lines.length ? l.length : length)}`),
     ], 'written out in full: Shorten folds it');
     const time = { lines: [], tap: 'pulse' };
     const asMapped = flatWith();
@@ -251,6 +256,8 @@ export function cellsFromMidi(smf, title, { free = true, shorten = false, credit
         }
         Object.assign(time, { lines: [], tap: 'pulse' });
     }
+    if (!time.lines.length)
+        lines.splice(0, lines.length, ...lines.map((l) => ({ ...l, length })));
     let source = flat;
     let folded = false;
     let inKey = null;

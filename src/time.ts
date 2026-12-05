@@ -8,7 +8,7 @@
  * `foldScalogram`, and the found meter's `Found` as `FoundMeter`: the folder's `fold` and the repository's `Found`
  * are other things.
  */
-export { cones, novelty, sectionsOver, swells, type Boundary } from './engine/time/boundaries';
+export { cones, novelty, score as scoreBoundaries, sectionsOver, swells, type Boundary } from './engine/time/boundaries';
 export { findMeter, meterText, type Found as FoundMeter } from './engine/time/cycles';
 export { motifs, multiscale, type Motif } from './engine/time/motifs';
 export { alike, foldings, levelsOf, pulseOf, type Folding, type Level, type Necklace } from './engine/time/necklace';

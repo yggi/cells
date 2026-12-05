@@ -1,3 +1,0 @@
-### Changed
-- A tape's read head reads its tape with `read=&tape`, the twin of a tape's `write=`; `play=` is a gate's alone (#782). The old spelling, `play=&tape` on a cell with no braid, still reads for this release, with a warning naming `read=`; Migrate rewrites it (rule `readhead`), and the next minor version makes it an error. **Migrate:** run Migrate, or write `read=` for `play=` on each read head (a line with `at=` and no braid). Nothing plays otherwise.
-- `gain=` is a voice's alone: on a gate it is an error that names `level=`, a gate's level (#782). It did nothing there before: write the number in `level=` (`&g play=&t level=.5 &a`).

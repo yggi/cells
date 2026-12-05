@@ -124,7 +124,10 @@ function kitOf(name: string | undefined, notes: readonly SmfNote[]): Map<number,
     const sound = (own ? own.replace(/ ?loop=\S+/, '') : pitch ? TUNED : NOISE).replace(/^note=\d+ /, '');
     out.set(key, { member, sound: `note=${key} ${pitch ? sound.replace(/^(s=\S+)/, `$1 loop=${pitch}`) : sound}` });
   }
-  return notes.every((n) => out.has(n.key)) ? out : null;
+  if (!notes.every((n) => out.has(n.key))) return null;
+  // (the members it plays: a member the track names and never strikes isn't one of the piece's drums, #980)
+  const struck = new Set(notes.map((n) => n.key));
+  return new Map([...out].filter(([key]) => struck.has(key)));
 }
 
 /** Names a line can't take: the piece's own cells, and the drums'. */
@@ -236,7 +239,9 @@ export function cellsFromMidi(
   smf.tracks.forEach((t, i) => {
     const channels = [...new Set(t.notes.map((n) => n.channel))].sort((a, b) => a - b);
     for (const c of channels) {
-      const base = nameOf(t.name, `track${i + 1}`);
+      // (a track this import's own text wrote is named for its voice, `&<line>Voice`: read back as the line it was, so a
+      // text the round trip writes comes back under its own names, and a fold weighed by length weighs it alike, #980)
+      const base = nameOf(t.name, `track${i + 1}`).replace(/(?<=[A-Za-z0-9])Voice$/, '');
       const notes = t.notes.filter((n) => n.channel === c);
       // (the app's own drum track names its kit: its members come back as the piece's drums, at their pitches)
       const kit = c === 10 ? kitOf(t.name, notes) : null;
@@ -320,8 +325,12 @@ export function cellsFromMidi(
     const kit = kits[pi];
     // (a legato line, each note held into the next by one slide: a glide's run, its notes tied, the voice gliding)
     const legato = p.drums ? null : legatoOf(p.notes, smf);
-    for (const n of legato?.notes ?? [...p.notes].sort((a, b) => a.tick - b.tick || a.key - b.key)) {
-      const value = kit ? kit.get(n.key) : p.drums ? DRUM_OF[n.key] : String(n.key - 60);
+    const valueOf = (n: SmfNote) => (kit ? kit.get(n.key) : p.drums ? DRUM_OF[n.key] : String(n.key - 60));
+    // (in order of the step each starts on, then a chord's notes from the lowest, a drum's by its name: the order a text
+    // this import wrote comes back in, whatever ticks its notes were rounded from or keys its kit gave its drums, #980)
+    const byStep = (a: SmfNote, b: SmfNote) => at(a.tick) - at(b.tick) || (p.drums ? (valueOf(a) ?? '').localeCompare(valueOf(b) ?? '') : 0) || a.key - b.key || a.tick - b.tick;
+    for (const n of legato?.notes ?? [...p.notes].sort(byStep)) {
+      const value = valueOf(n);
       if (value === undefined) {
         dropped++;
         continue;
@@ -375,7 +384,8 @@ export function cellsFromMidi(
     write(
       [
         '# every note, a line a track (and one beside for notes that overlap); melodies as semitones from C4',
-        ...lines.map((l) => `&${l.name} step=${time.tap} ${braidOf(l.chords, l.length)}`),
+        // (as long as the meter's bars where it is the meter's; else as long as its notes, the tempo map's own length, #980)
+        ...lines.map((l) => `&${l.name} step=${time.tap} ${braidOf(l.chords, time.lines.length ? l.length : length)}`),
       ],
       'written out in full: Shorten folds it',
     );
@@ -392,6 +402,8 @@ export function cellsFromMidi(
     }
     Object.assign(time, { lines: [], tap: 'pulse' });
   }
+  // (the lines the folder folds, as long as the text written: a tempo map's, where the meter isn't the time taken)
+  if (!time.lines.length) lines.splice(0, lines.length, ...lines.map((l) => ({ ...l, length })));
   let source = flat;
   let folded = false;
   let inKey: string | null = null;

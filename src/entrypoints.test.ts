@@ -25,3 +25,34 @@ describe('every entry point loads first, in a fresh process (#1001)', () => {
     expect(() => execFileSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(url)})`], { stdio: 'pipe' })).not.toThrow();
   });
 });
+
+describe("the names Cell studio's tools read are the modules' own (#1020)", () => {
+  it('TIERS, SEED and fragmentsOf are on /library, and scoreBoundaries on /time is score', async () => {
+    const library = await import('./library');
+    const time = await import('./time');
+    expect(library.TIERS).toBe((await import('./engine/ladder')).TIERS);
+    const seed = await import('./repository/seed');
+    expect(library.SEED).toBe(seed.SEED);
+    expect(library.fragmentsOf).toBe(seed.fragmentsOf);
+    expect(time.scoreBoundaries).toBe((await import('./engine/time/boundaries')).score);
+  });
+});
+
+describe("the names a frontend took a copy of are the engine's own (#1016, #1017)", () => {
+  it('HARMONY_OPERATORS, FORM_OPERATORS and fixedStepsOf are on the root and /edit, one object each', async () => {
+    const vary = await import('./engine/vary');
+    const root = await import('./index');
+    const edit = await import('./edit');
+    for (const name of ['HARMONY_OPERATORS', 'FORM_OPERATORS', 'fixedStepsOf'] as const) {
+      expect(root[name], `root ${name}`).toBe(vary[name]);
+      expect(edit[name], `/edit ${name}`).toBe(vary[name]);
+    }
+  });
+
+  it('meterGrades and metricWeights are on /inspect, one object each', async () => {
+    const accent = await import('./engine/accent');
+    const inspect = await import('./inspect');
+    expect(inspect.meterGrades).toBe(accent.meterGrades);
+    expect(inspect.metricWeights).toBe(accent.metricWeights);
+  });
+});
