@@ -321,28 +321,28 @@ A progression and three of its 11 variations, on its workbench; the fourth bar, 
 # source: I vi IV V, a bar each, the host's meter and key first
 &bar meter("4/4") step=120bpm
 &key scale(major, C)
-&harm over=&key step=1m cycle=4 [0,2,4] [5,7,9] [3,5,7] [4,6,8]
+&harm over=&key step=1m%4 [0,2,4] [5,7,9] [3,5,7] [4,6,8]
 ```
 
 ```cells
 # by: rotate &harm
 &bar meter("4/4") step=120bpm
 &key scale(major, C)
-&harm over=&key step=1m cycle=4 [3,5,7] [0,2,4] [5,7,9] [4,6,8]
+&harm over=&key step=1m%4 [3,5,7] [0,2,4] [5,7,9] [4,6,8]
 ```
 
 ```cells
 # by: third &harm 2 -2
 &bar meter("4/4") step=120bpm
 &key scale(major, C)
-&harm over=&key step=1m cycle=4 [0,2,4] [5,7,9] [1,3,5] [4,6,8]
+&harm over=&key step=1m%4 [0,2,4] [5,7,9] [1,3,5] [4,6,8]
 ```
 
 ```cells
 # by: dominant &harm 0
 &bar meter("4/4") step=120bpm
 &key scale(major, C)
-&harm over=&key step=1m cycle=4 [[0,2,4] [2,4#,6]] [5,7,9] [3,5,7] [4,6,8]
+&harm over=&key step=1m%4 [[0,2,4] [2,4#,6]] [5,7,9] [3,5,7] [4,6,8]
 ```
 
 ### 9. A variation replayed by its `by:` (#208)

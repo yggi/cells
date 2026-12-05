@@ -125,7 +125,7 @@ export function notesProductOf(name, decls, sounds, seen = new Set()) {
 export function numberCellOf(d) {
     if (!d || d.off || d.gate || d.step || d.over || d.map || d.base || d.tonic || d.env || d.pitch)
         return null;
-    if (d.shift !== null || d.stride !== null || d.cycle !== null || Object.keys(d.params).length)
+    if (d.shift !== null || d.stride !== null || d.bound !== null || Object.keys(d.params).length)
         return null;
     if (d.braid.kind !== 'list' || d.braid.tokens.length !== 1)
         return null;

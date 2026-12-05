@@ -1,6 +1,6 @@
 # 003 · `cycle=n` has one job; grids say `map=edo`
 
-**Date:** 2026-10-06 · **Status:** accepted (recorded from TODO.md and the README)
+**Date:** 2026-10-06 · **Status:** accepted (recorded from TODO.md and the README); `cycle=` retired by [113](113-lap-ends.md)
 
 ## Decision
 

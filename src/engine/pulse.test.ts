@@ -135,9 +135,9 @@ describe('taps by pulse, beat and note value (decision 040)', () => {
     expect([...eighths.slice(1), 8].map((p, i) => p - eighths[i])).toEqual([3, 3, 2]);
   });
 
-  it('cycle=n on a tap runs it n bars before it comes round: step=1n cycle=4 in 3/4 is three whole notes over four bars', () => {
-    expect(positions('meter("3/4")', '1n', 4, ' cycle=4')).toEqual([0, 4, 8]);
-    expect(positions('meter("3/4")', '1n', 8, ' cycle=4')).toEqual([0, 4, 8, 12, 16, 20]);
+  it('%nm on a tap runs it n bars before it comes round: step=1n%4m in 3/4 is three whole notes over four bars', () => {
+    expect(positions('meter("3/4")', '1n', 4, '%4m')).toEqual([0, 4, 8]);
+    expect(positions('meter("3/4")', '1n', 8, '%4m')).toEqual([0, 4, 8, 12, 16, 20]);
   });
 
   it('swing written on the meter moves no tap’s count, only its positions', () => {
@@ -327,7 +327,7 @@ describe('taps by pulse, beat and note value (decision 040)', () => {
   });
 });
 
-describe('a tapped line comes round where cycle= says, every n bars (#116, decision 040)', () => {
+describe('a tapped line comes round where its restart says, every n bars (#116, decisions 040, 113)', () => {
   const kick = '&bd oneshot=1 s=sine loop=A1 env=&(map=adsr 0 .1 0 0)';
   /** The onsets of &k over its first `bars` bars of 7/8, in sixteenths (14 a bar), read off the bar's own length. */
   const hits = (line: string, bars = 3) => {
@@ -342,16 +342,16 @@ describe('a tapped line comes round where cycle= says, every n bars (#116, decis
       .filter((x) => x < bars * 14 - 1e-6);
   };
   const funk = '&bd ~ ~ ~ ~ ~ ~ ~ &bd ~ ~ ~ ~ ~ ~ &bd'; // (16 sixteenths: a 4/4 kick, its last a push into the next bar)
-  it('without cycle=, a line walks its braid across the bar line: 16 sixteenths against bars of 14', () => {
+  it('without a restart, a line walks its braid across the bar line: 16 sixteenths against bars of 14', () => {
     expect(hits(`&k step=16n ${funk}`)).toEqual([0, 8, 15, 16, 24, 31, 32, 40]);
   });
-  it('with cycle=1 it comes round at every bar line: the steps past the bar are dropped', () => {
-    expect(hits(`&k step=16n cycle=1 ${funk}`)).toEqual([0, 8, 14, 22, 28, 36]);
+  it('with %1m it comes round at every bar line: the steps past the bar are dropped', () => {
+    expect(hits(`&k step=16n%1m ${funk}`)).toEqual([0, 8, 14, 22, 28, 36]);
   });
   it('a braid shorter than its lap repeats up to the bar line, and begins again there', () => {
-    expect(hits('&k step=16n cycle=1 &bd ~ ~ ~ ~ ~', 2)).toEqual([0, 6, 12, 14, 20, 26]);
+    expect(hits('&k step=16n%1m &bd ~ ~ ~ ~ ~', 2)).toEqual([0, 6, 12, 14, 20, 26]);
   });
-  it('cycle=2 comes round every two bars', () => {
-    expect(hits(`&k step=16n cycle=2 ${funk}`, 4)).toEqual([0, 8, 15, 16, 24, 28, 36, 43, 44, 52]);
+  it('%2m comes round every two bars', () => {
+    expect(hits(`&k step=16n%2m ${funk}`, 4)).toEqual([0, 8, 15, 16, 24, 28, 36, 43, 44, 52]);
   });
 });

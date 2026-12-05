@@ -94,7 +94,7 @@ export function pieceTime(result: CompileResult, seen?: number[]): PieceTime {
         const s = m.clock && onThePiece(m.clock) ? secondsOf(m.clock, m.period / m.rate) : null;
         if (s) periods.push(s);
       }
-  // tables that turn (stride=, cycle=): back where they began after cycle / gcd(cycle, stride) turns
+  // tables that turn (stride=, a restart): back where they began after length / gcd(length, stride) turns, or the restart
   // (only what something reads as a table turns, played too, #167: a selector steps, it doesn't)
   const read = new Set([...result.cells.values()].flatMap((c) => (c.over ? [c.over] : [])));
   for (const c of result.cells.values()) {
@@ -102,9 +102,7 @@ export function pieceTime(result: CompileResult, seen?: number[]): PieceTime {
     const turn = secondsOf(c.clock, 1 / c.rate);
     if (!turn) continue;
     const stride = Math.max(1, Math.abs(Math.round(c.stride || 1)));
-    // (where its turns wrap: its cycle= laps of its own number of steps, else one, or a tapped table's tap's lap — as
-    // shiftsAt turns it; cycle=0 doesn't turn)
-    if (c.wrap === 0) continue;
+    // (where its turns wrap: one lap of its own number of steps, or its clock's restart — as shiftsAt turns it)
     const { per, laps } = turnLap(result, c);
     const wrap = Math.max(1, Math.round(laps * ownLength(result, c.name)));
     const turns = per ?? wrap / Number(gcd(BigInt(wrap), BigInt(stride)));

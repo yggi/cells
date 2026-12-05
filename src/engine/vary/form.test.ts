@@ -188,7 +188,7 @@ describe('the slot operators, one set at every scale', () => {
   });
 
   it('the same mask on a progression: its first and last bar fixed, as a form’s, in place of its cadence', () => {
-    const text = '&harm over=&key step=1m cycle=4 [0,2,4] [5,7,9] [3,5,7] [4,6,8]';
+    const text = '&harm over=&key step=1m%4 [0,2,4] [5,7,9] [3,5,7] [4,6,8]';
     const bench = '&bar meter("4/4") step=120bpm\n&key scale(major, C)';
     const options = { workbench: bench, operators: ['rotate', 'reverse', 'swap', 'substitute'] as const, fixed: { '&harm': [0, -1] } };
     const asForm = variations(text, { ...options, operators: [...options.operators] }).map((v) => v.by);

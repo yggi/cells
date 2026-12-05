@@ -222,7 +222,7 @@ export function clockCells(
     if (!meter) return null;
     const m = cells.get(meter)!.meter!;
     tapped.set(name, meter);
-    const bars = Math.max(1, Math.round(decls.get(name)?.cycle ?? 1));
+    const bars = st.restart?.bars ? Math.max(1, st.restart.n) : 1;
     // (a swung meter, #18: a chain of k on the tap is k steps between each two of its own, each placed through the swing,
     //  so step=pulse*2 swings as step=8n does)
     const split = m.swing && Number.isInteger(st.ratio) && st.ratio > 1 ? st.ratio : 1;

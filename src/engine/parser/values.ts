@@ -26,6 +26,13 @@ export const STEP_SYNTAX: readonly Syntax[] = [
   syntax('rate', 'step=cycle(&x)', 'A step per cycle of &x (each time its braid comes round).', ['&key step=cycle(&theme) stride=7'], 'time.md'),
   syntax(
     'rate',
+    'step=x%n',
+    "Where a clock comes round (decision 113): after n of its own steps, step=cycle(&theme)%12; on a tap after n bars, step=16n%2m (the bar's own steps are bars: step=1m%4). Its steps begin again there, and a turning table's turns with them, climbing until then.",
+    ['&key step=cycle(&theme)%12 stride=2', '&harm over=&key step=1m%4 [0,2,4] [3,5,7] [4,6,8] [0,2,4]', '&clave step=16n%2m 0 ~!5 0'],
+    'time.md',
+  ),
+  syntax(
+    'rate',
     'step=&x*n · step=&x/n · step=&x*n/d',
     "A chain read left to right, as Strudel's fast and slow: *n n steps per step of &x, /n one per n steps; *3/2 is three per two (triplets).",
     ['&fast step=&clock*2 0 1', '&trip step=&clock*3/2 0 2 4'],
@@ -41,8 +48,8 @@ export const STEP_SYNTAX: readonly Syntax[] = [
   syntax(
     'rate',
     'step=16n · step=8t · step=4n. · step=1m',
-    'A tap by note value: 1n 2n 4n 8n 16n 32n, triplets (4t 8t 16t), dotted (2n. 4n. 8n.), the bar (1m); one longer than what is left of the bar is cut at the bar line. cycle=n runs it n bars before it comes round.',
-    ['&drums step=16n 0 ~ 1 ~', '&tresillo step=4n. 0 0 0', '&roots step=1n cycle=4 0 5 7'],
+    'A tap by note value: 1n 2n 4n 8n 16n 32n, triplets (4t 8t 16t), dotted (2n. 4n. 8n.), the bar (1m); one longer than what is left of the bar is cut at the bar line. %nm runs it n bars before it comes round (step=1m%n: the bar’s steps are bars).',
+    ['&drums step=16n 0 ~ 1 ~', '&tresillo step=4n. 0 0 0', '&roots step=1n%4m 0 5 7'],
     'time.md',
   ),
   syntax('rate', 'step=&m:16n', 'A tap of another meter than the main one: step=&m:pulse, &m:beat*3, &m:8n.', ['&comp step=&bar2:8n 0 2'], 'time.md'),
@@ -231,7 +238,7 @@ export function parseMap(s: LineScanner): MapSpec {
   const w = s.match(MAP_WORD);
   if (w === null) s.fail(`map= takes ${Object.keys(MAP_KINDS).join(', ')}, ed(r), midi(c, p) or a table cell (&curve)`);
   if (w === 'edo') {
-    // edo(n): n equal steps to the octave (#75: the grid's size, where cycle= said it before)
+    // edo(n): n equal steps to the octave (#75: the grid's size)
     let steps: number | null = null;
     if (s.peek() === '(') {
       s.i++;

@@ -5,7 +5,7 @@ source: seed
 
 ```cells
 &harm from &key style=(&happyHardcore * .4 | &elektro * .4 | &synthPop * .4)
-&harm over=&key step=1m cycle=4 [0,2,4] [5,7,9] [2,4,6] [6,8,10]
+&harm over=&key step=1m%4 [0,2,4] [5,7,9] [2,4,6] [6,8,10]
 ```
 
 A minor key's i, VI, III and VII, a bar each: in A minor, A F C G, the progression [Hypercell](../../examples/hypercell.md) and [Zelluläre Aktivität](../../examples/zell.md) both turn on (the axis progression begun on its minor chord, vi IV I V of the relative major).

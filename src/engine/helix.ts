@@ -117,12 +117,11 @@ export function lookup(result: CompileResult, name: string, x: number, shifts: S
   if (c.root) return { value: x + shifts(name) + extra, alter: 0 };
   const es = entries(result, name, shifts(name) + extra, true);
   if (es.length === 0) return { value: 0, alter: 0 };
-  // (cycle= in laps, decision 040, #75: 0 holds the first entry; n climbs n laps and comes round; absent walks for ever)
-  if (c.wrap === 0) return es[0]!;
+  // (a reader's bound, over=&t%n, decision 113: %0 holds the first entry; %n climbs n laps and comes round; none walks for ever)
+  if (c.bound === 0) return es[0]!;
   const xi = Math.floor(x);
   const walked = Math.floor(xi / es.length);
-  // (a tapped table's cycle= counts its tap's bars, not its laps: an index read through it walks)
-  const lap = c.wrap === null || c.step?.tap ? walked : mod(walked, c.wrap);
+  const lap = c.bound === null ? walked : mod(walked, c.bound);
   const e = es[xi - walked * es.length]!;
   return { value: e.value + lap * period(result, name), alter: e.alter };
 }
@@ -186,7 +185,7 @@ export function semitones(result: CompileResult, root: string, position: number)
     const ratio = Math.pow(r[i] / r[0], 1 - f) * Math.pow(r[i + 1] / r[0], f);
     return 12 * Math.log2(Math.pow(period, lap) * ratio);
   }
-  // cycle= equal steps to the grid's period: an octave (2), or ed(r)'s ratio
+  // its size in equal steps to the grid's period: an octave (2), or ed(r)'s ratio
   const period = c?.map?.kind === 'edo' ? c.map.period : 2;
   return (position * 12 * Math.log2(period)) / (c?.cycle ?? 12);
 }

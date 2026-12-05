@@ -1,7 +1,7 @@
 /**
  * A fragment's progressions as Vary reads them (decision 052, point 8, rung 3): the line one level up (#51). A
  * progression is a harmony the fragment defines itself, a cell no line plays, stepped on the meter, each step a stack of
- * degrees of the table it reads (`&harm over=&key step=1m cycle=8 [0,2,4] [5,7,9]`), a run of one written `!n`, or a
+ * degrees of the table it reads (`&harm over=&key step=1m%8 [0,2,4] [5,7,9]`), a run of one written `!n`, or a
  * step's two halves, a subsequence of two stacks (`[[1,3,5] [4,6#,8]]`). A tone is a whole degree with at most one
  * accidental (`6#`, `1b`). A progression written any other way (a rest, a splice, a hold, a choice) is not read, and so
  * not varied.

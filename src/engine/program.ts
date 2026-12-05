@@ -69,11 +69,12 @@ export interface ResolvedCell {
   /** Grid size (roots) / number of entries (tables). */
   readonly cycle: number;
   /**
-   * cycle= as written, in laps of the cell's own length (decision 040, #75): a turning cell comes round after this many
-   * laps (absent: one, decision 008), an index read through it climbs this many laps and comes round (absent: it walks
-   * the helix for ever), and 0 holds the first entry. On a grid, its size is its map's (`cycle`).
+   * How many laps a read past its end climbs before it comes round (0: its first entry; null: it climbs for ever, the
+   * helix): set only on the bounded copy a reader's `over=&t%n` reads (decision 113).
    */
-  readonly wrap: number | null;
+  readonly bound: number | null;
+  /** Where its clock comes round, `%n` (decision 113): in its own steps, or on a tap in bars (`%4m`); null where none is written. */
+  readonly restart: number | null;
   /** An unnamed cell (`&( … )`): its body as written. */
   readonly lambda: string | null;
   /** Numbers left free for the performer (free(…)): sliders on the node. */
@@ -345,7 +346,7 @@ export interface Clock {
   readonly swung?: readonly number[];
   /**
    * A tap of a meter (decision 040: `step=16n`, `step=beat`): its steps at these positions, in the meter's steps, in a lap
-   * of `lap` of them (the bar, or cycle= bars), laid through the meter's time map. `cell` is the meter. `written`: the
+   * of `lap` of them (the bar, or a restart's bars, `%2m`), laid through the meter's time map. `cell` is the meter. `written`: the
    * positions as written, before a swung meter's swing (#287: where a level line is read for a note); absent when the same.
    */
   readonly tap?: {

@@ -35,7 +35,7 @@ export interface HitLine {
   readonly role: DrumRole | null;
 }
 
-/** A groove read: the bars of its lap (`cycle=` of its longest line, at least one), each of its lines, and its hits by step then key. */
+/** A groove read: the bars of its lap (the restart, `%2m`, of its longest line, at least one), each of its lines, and its hits by step then key. */
 export interface HitsRead {
   readonly bars: number;
   readonly lines: readonly HitLine[];

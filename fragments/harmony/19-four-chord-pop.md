@@ -5,7 +5,7 @@ source: seed
 
 ```cells
 &harm from &key style=[&pop + &(map=style mood=-.1)]
-&harm over=&key step=1m cycle=4 [0,2,4] [4,6,8] [5,7,9] [3,5,7]
+&harm over=&key step=1m%4 [0,2,4] [4,6,8] [5,7,9] [3,5,7]
 ```
 
 The key's I, V, vi and IV, a bar each: in C, C G Am F, the four chords of a thousand pop songs (#947).

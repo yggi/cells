@@ -5,7 +5,7 @@ source: seed
 
 ```cells
 &harm from &key style=&spooky * .4
-&harm over=&key step=1m cycle=4 [0,2,4] [5,7,9] [3,5,7] [4,6,8]
+&harm over=&key step=1m%4 [0,2,4] [5,7,9] [3,5,7] [4,6,8]
 ```
 
 Four bars over the host's key, a chord a bar: the tonic, the sixth, the fourth, the fifth (i, ♭VI, iv, V in a minor key), then round again, the fifth pulling back to the tonic.

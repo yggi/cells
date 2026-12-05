@@ -11,7 +11,7 @@ export const isNote = (d) => !!d.label &&
     d.over === null &&
     d.step === null &&
     d.map === null &&
-    d.cycle === null &&
+    d.bound === null &&
     d.shift === null &&
     d.stride === null &&
     !d.off &&

@@ -29,6 +29,10 @@ written at all? The core they spell, `value(i)` with its inner and outer rules, 
 - **The dot reads a digit** (decision 111): `&bar.beat`, `&bar.pulse`, `&line.step`, 0-based, never implied
   ([#1038](https://github.com/yggi/cells/pull/1038), the tutorial's *Digits*). `.bar` and `.lap` grow, so they wait on
   the helix.
+- **`%` says where a thing comes round; `cycle=` retires** ([decision 113](../decisions/113-lap-ends.md),
+  `changes/percent.md`): `%n` after a clock restarts it, its own steps (`step=cycle(&theme)%12`) or a tap's bars
+  (`step=16n%2m`, `step=1m%4`); `%n` after a table read through bounds the lookup, the reader's own (`over=&key%2`, `%0`
+  the first entry). B3 and D3 as recommended; rest is `laps=`. The corpus's 34 lines are migrated and sound the same.
 
 ## The shape: what a cell declares, what a reader sets
 

@@ -139,7 +139,7 @@ export const TIERS = [
     },
     {
         name: 'Development',
-        concept: 'canon: a theme shifted; mirrors: retrograde, slices, picks, transposing, inverse(); variations: a copy changed where it says (base=, =); chance and choice; turning tables: stride=, cycle(&x), the laps they come round after (cycle=), the circle of fifths, even(k, n), the generator under them; arrangement: sections stepped by the bar, a selector, laps=, off',
+        concept: 'canon: a theme shifted; mirrors: retrograde, slices, picks, transposing, inverse(); variations: a copy changed where it says (base=, =); chance and choice; turning tables: stride=, cycle(&x), where they come round (%n), the circle of fifths, even(k, n), the generator under them; arrangement: sections stepped by the bar, a selector, laps=, off',
         forms: [
             'parameter role',
             'parameter gain',
@@ -157,7 +157,7 @@ export const TIERS = [
             'attribute seed',
             'attribute stride',
             'rate step=cycle(&x)',
-            'attribute cycle',
+            'rate step=x%n',
             'generator fifths()',
             'generator even(k, n)',
             'line &sections step=&bar &a &b',
@@ -475,7 +475,6 @@ export function formsUsed(source, options = {}) {
             ['label', d.label],
             ['env', d.env],
             ['pitch', d.pitch ?? d.paramCells?.pitch],
-            ['cycle', d.cycle],
             ['size', d.size],
             ['laps', d.laps],
             ['chance', d.chance],
@@ -514,6 +513,8 @@ export function formsUsed(source, options = {}) {
             if (st.kind === 'driven')
                 ref(st.driver);
         const st = d.step;
+        if (st?.restart)
+            use('rate step=x%n');
         if (st?.kind === 'rate') {
             use(st.free ? 'rate step=free(r, lo..hi)' : 'rate step=r');
             const unit = st.free ? st.free.unit : UNIT_AFTER.exec(textOf(st.span))?.[1];

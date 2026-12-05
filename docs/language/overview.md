@@ -33,7 +33,7 @@ Everything is indexing and moving a helix.
 | [foundations.md](foundations.md) | a piece's ground: tempo, meter, tonic and key, the two wheels side by side |
 | [braid.md](braid.md) | what a braid is made of: generators, picks, slices, shifts, transposing |
 | [tables.md](tables.md) | `over=`, `shift=`, `scale()`: reading through a table |
-| [time.md](time.md) | `step=`, `loop=`, `cycle=`, `stride=`, meters, laps, selectors |
+| [time.md](time.md) | `step=`, `loop=`, `%n`, `stride=`, meters, laps, selectors |
 | [tuning.md](tuning.md) | grids: `map=edo`, `ed(r)`, `ratios`; note names; colour |
 | [free.md](free.md) | `free()`: a number left to the performer |
 | [mix.md](mix.md) | mixes, pitches and signals, the sound card |

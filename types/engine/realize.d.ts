@@ -170,9 +170,9 @@ export declare function outputSounds(result: CompileResult, o: Output, muted: Re
 /** Does it play at all: heard (`outputSounds`), or sent on a MIDI card that is on (`outputSent`)? What the plan plays. */
 export declare function outputPlays(result: CompileResult, o: Output, muted: ReadonlySet<string>): boolean;
 /**
- * A line's events laid on a lap of `lap` steps, which it comes round at (#116, decision 040: `cycle=n` on a tapped line
+ * A line's events laid on a lap of `lap` steps, which it comes round at (#116, decision 040: a restart, `%nm`, on a tapped line
  * runs it n bars before it comes round): its braid begins again at each lap, a step past the lap is dropped (a note
- * that crosses it cut there), and a braid shorter than the lap repeats up to its end. Without cycle= a tapped line walks
+ * that crosses it cut there), and a braid shorter than the lap repeats up to its end. Without one a tapped line walks
  * its own braid across the bar line, as a melody does.
  */
 export declare function comeRound(events: readonly StepEvent[], period: number, lap: number): {

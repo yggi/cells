@@ -196,7 +196,7 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
   {
     name: 'Development',
     concept:
-      'canon: a theme shifted; mirrors: retrograde, slices, picks, transposing, inverse(); variations: a copy changed where it says (base=, =); chance and choice; turning tables: stride=, cycle(&x), the laps they come round after (cycle=), the circle of fifths, even(k, n), the generator under them; arrangement: sections stepped by the bar, a selector, laps=, off',
+      'canon: a theme shifted; mirrors: retrograde, slices, picks, transposing, inverse(); variations: a copy changed where it says (base=, =); chance and choice; turning tables: stride=, cycle(&x), where they come round (%n), the circle of fifths, even(k, n), the generator under them; arrangement: sections stepped by the bar, a selector, laps=, off',
     forms: [
       // (a drum line's role, for the default performer: the arrangement's kick, decision 075)
       'parameter role',
@@ -222,8 +222,8 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       // turning tables
       'attribute stride',
       'rate step=cycle(&x)',
-      // the laps a turning table comes round after (#75, decision 040)
-      'attribute cycle',
+      // where a clock comes round, and a turning table's turns with it (decision 113)
+      'rate step=x%n',
       'generator fifths()',
       // the one generator under the scales and the rhythms (decision 072), a table of even places
       'generator even(k, n)',
@@ -530,7 +530,6 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
       ['label', d.label],
       ['env', d.env],
       ['pitch', d.pitch ?? d.paramCells?.pitch],
-      ['cycle', d.cycle],
       ['size', d.size],
       ['laps', d.laps],
       ['chance', d.chance],
@@ -561,6 +560,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
     for (const st of Object.values(d.paramClocks ?? {})) if (st.kind === 'driven') ref(st.driver);
     // step= and loop=
     const st = d.step;
+    if (st?.restart) use('rate step=x%n');
     if (st?.kind === 'rate') {
       use(st.free ? 'rate step=free(r, lo..hi)' : 'rate step=r');
       const unit = st.free ? st.free.unit : UNIT_AFTER.exec(textOf(st.span))?.[1];

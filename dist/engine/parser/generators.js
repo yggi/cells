@@ -622,7 +622,7 @@ export function parseScale(s, start) {
         step: null,
         map: null,
         stride: null,
-        cycle: null,
+        bound: null,
         params: {},
         paramSpans: {},
         braid: { kind: 'blank' },

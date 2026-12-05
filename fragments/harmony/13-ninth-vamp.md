@@ -5,7 +5,7 @@ source: seed
 
 ```cells
 &harm from &key style=&deepHouse
-&harm over=&key step=1m cycle=4 [0,2,4,6,8]!2 [3,5,7,9,11]!2
+&harm over=&key step=1m%4 [0,2,4,6,8]!2 [3,5,7,9,11]!2
 ```
 
 Deep house's vamp: the tonic's ninth chord for two bars, then the fourth's for two, round and round. In a dorian key, D, it is Dm9 to G9, the minor ninth over the dorian's major fourth: the warm, unresolved sway of a deep house pad.

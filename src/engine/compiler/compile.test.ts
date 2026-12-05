@@ -592,11 +592,13 @@ describe('the sound card holds its mix', () => {
   });
 });
 
-describe('map=edo: grids say so; cycle= has one job', () => {
-  it('a blank cell with cycle= is not a grid: it reads the default grid and wraps there', () => {
+describe('map=edo: grids say so; cycle= is retired (decision 113)', () => {
+  it('cycle= is an error that names what says it now', () => {
     const r = compileSource('&k cycle=24\n&edo19 map=edo(19)');
-    expect(r.cells.get('k')).toMatchObject({ root: false, wrap: 24, steps: 12 }); // as long as the grid below
-    expect(r.cells.get('edo19')).toMatchObject({ root: true, cycle: 19 });
+    expect(r.diagnostics.find((d) => d.severity === 'error')?.message).toMatch(/cycle= is retired .*step=1m%4m.*over=&key%2.*map=edo\(19\)/);
+  });
+  it('a grid is its map: map=edo(19), nineteen steps', () => {
+    expect(compileSource('&edo19 map=edo(19)').cells.get('edo19')).toMatchObject({ root: true, cycle: 19 });
   });
   it('a grid reads nothing and has no braid', () => {
     const msgs = (s: string) =>

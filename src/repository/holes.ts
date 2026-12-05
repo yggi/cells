@@ -9,8 +9,8 @@
  *   union still says it (`fit.ts`).
  * - **Clock needs:** each line that taps a meter it doesn't define (`step=16n`, the main meter; `step=&m:16n`) needs its
  *   lap to hold its braid a whole number of times, so that it comes round at the lap's end and not before or after: the
- *   taps of its level in its `cycle=` bars, times its rate (`16n*2`: 2), a multiple of its steps. Stated as the smallest
- *   bar that does: a braid of 32 sixteenths on `cycle=2` needs bars of 16 sixteenths (or 32, 48 …), so a two-bar clave
+ *   taps of its level in its restart's bars (`%2m`), times its rate (`16n*2`: 2), a multiple of its steps. Stated as the smallest
+ *   bar that does: a braid of 32 sixteenths on `%2m` needs bars of 16 sixteenths (or 32, 48 …), so a two-bar clave
  *   compiles under 7/8 (bars of 14) but doesn't fit it; a line of one step on `1m` needs bars of 1, any meter.
  * - **Sounds:** the uses read only as a sound, a step of a braid or a term of a mix (a groove's `&bd`), never as a table,
  *   a clock or a parameter: decision 054 rules that such a hole doesn't block the fit (the composer asks for the
@@ -40,7 +40,7 @@ export interface ClockNeed {
   readonly meter: string | null;
   /** The tap as written: `16n`, `pulse`, `beat`, `1m`. */
   readonly tap: string;
-  /** Its lap in bars (`cycle=`; 1 when it says none). */
+  /** Its lap in bars (its clock's restart, `%2m`; 1 when it says none). */
   readonly bars: number;
   /** Its braid's length in steps. */
   readonly steps: number;
@@ -95,7 +95,7 @@ export interface TappedNeed {
 }
 
 /**
- * A braid of nothing but spliced lines and rests (`&phrase step=8n &call &answer`) and no `cycle=`: a form, the splice of its
+ * A braid of nothing but spliced lines and rests (`&phrase step=8n &call &answer`) and no restart (`%n`): a form, the splice of its
  * parts. Its lap is its parts' laps end to end, as long as they are, and it comes round after as many bars as that takes (a
  * one-bar call and answer, two), so it can't know a lap of bars to state a need for: each part states its own, where it is
  * written (#322). A step that names a sound (`&bd`, a voice, a kit, a mix or a gate) is a hit, not a spliced line: a line of
@@ -107,7 +107,7 @@ const splicesOnly = (d: CellDecl, result: CompileResult): boolean => {
     return !!c && !c.voice && !c.kit && !c.mix && !c.gate;
   };
   return (
-    d.cycle == null &&
+    !d.step?.restart &&
     d.braid.kind === 'list' &&
     d.braid.tokens.some((t) => t.atom.kind === 'ref') &&
     d.braid.tokens.every((t) => (t.atom.kind === 'ref' && line(t.atom.name)) || t.atom.kind === 'rest')
@@ -120,7 +120,7 @@ const splicesOnly = (d: CellDecl, result: CompileResult): boolean => {
  * main meter is a need unless the main meter is one of `own`. A cell that didn't compile states no need here.
  */
 export function clockNeeds(text: string, result: CompileResult, of?: ReadonlySet<string>, own?: ReadonlySet<string>): TappedNeed[] {
-  // (a count read from a cell, `cycle=&bars`, as the piece is built reads it: decision 105)
+  // (a count read from a cell, `step=1m%&bars`, as the piece is built reads it: decision 105)
   const decls = fillBuilt(parse(text)).cells;
   const mine = own ?? new Set(decls.map((d) => d.name));
   const mainIsMine = result.mainMeter !== undefined && mine.has(result.mainMeter);
@@ -130,7 +130,7 @@ export function clockNeeds(text: string, result: CompileResult, of?: ReadonlySet
     if (step.meter ? mine.has(step.meter.name) : mainIsMine) return [];
     const cell = result.cells.get(d.name);
     if (!cell || cell.voice || cell.steps <= 0) return [];
-    const bars = Math.max(1, Math.round(d.cycle ?? 1));
+    const bars = step.restart?.bars ? Math.max(1, step.restart.n) : 1;
     const base = { cell: `&${d.name}`, meter: step.meter ? `&${step.meter.name}` : null, tap: step.tap.written, bars, steps: cell.steps, rate: step.ratio };
     return [{ need: { ...base, bar: fewestBar(base) }, tap: step.tap }];
   });

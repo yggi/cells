@@ -19,7 +19,7 @@ const splicesOnly = (d, result) => {
         const c = result.cells.get(name);
         return !!c && !c.voice && !c.kit && !c.mix && !c.gate;
     };
-    return (d.cycle == null &&
+    return (!d.step?.restart &&
         d.braid.kind === 'list' &&
         d.braid.tokens.some((t) => t.atom.kind === 'ref') &&
         d.braid.tokens.every((t) => (t.atom.kind === 'ref' && line(t.atom.name)) || t.atom.kind === 'rest'));
@@ -37,7 +37,7 @@ export function clockNeeds(text, result, of, own) {
         const cell = result.cells.get(d.name);
         if (!cell || cell.voice || cell.steps <= 0)
             return [];
-        const bars = Math.max(1, Math.round(d.cycle ?? 1));
+        const bars = step.restart?.bars ? Math.max(1, step.restart.n) : 1;
         const base = { cell: `&${d.name}`, meter: step.meter ? `&${step.meter.name}` : null, tap: step.tap.written, bars, steps: cell.steps, rate: step.ratio };
         return [{ need: { ...base, bar: fewestBar(base) }, tap: step.tap }];
     });

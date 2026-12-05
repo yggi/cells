@@ -7,7 +7,6 @@ interface Body {
     over: Ref | null;
     base: Ref | null;
     shift: number | null;
-    cycle: number | null;
     step: StepSpec | null;
     map: MapSpec | null;
     stride: number | null;

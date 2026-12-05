@@ -20,7 +20,7 @@ import type { Atom, CellDecl, Diagnostic, ParseResult, Ref, Token } from '../ast
 import { innerSteps, mapLeaves } from '../subseq';
 
 /** What a cell takes from its base when it sets none of its own. */
-const INHERITED = ['over', 'shift', 'step', 'map', 'stride', 'cycle', 'env', 'pitch', 'show', 'chance', 'seed', 'size'] as const;
+const INHERITED = ['over', 'shift', 'step', 'map', 'stride', 'env', 'pitch', 'show', 'chance', 'seed', 'size'] as const;
 
 /** A braid's tokens, a run `x!n` as n tokens. */
 const steps = (tokens: readonly Token[]): Token[] => tokens.flatMap((t) => (t.repeat > 1 ? Array.from({ length: t.repeat }, () => ({ ...t, repeat: 1 })) : [t]));

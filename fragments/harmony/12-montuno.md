@@ -5,7 +5,7 @@ source: seed
 
 ```cells
 &harm from &key style=&salsa * .4
-&harm over=&key step=1m cycle=4 [0,2,4] [3,5,7] [4,6,8] [3,5,7]
+&harm over=&key step=1m%4 [0,2,4] [3,5,7] [4,6,8] [3,5,7]
 ```
 
 The montuno's vamp: I IV V IV, a bar each, round and round under the soloists and the coro.

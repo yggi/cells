@@ -1,6 +1,6 @@
 # 008 · A turning table comes round after its own length
 
-**Date:** 2026-10-07 · **Status:** accepted (owner, #10); amends the default under decision 003
+**Date:** 2026-10-07 · **Status:** accepted (owner, #10); amends the default under decision 003; amended by [113](113-lap-ends.md)
 
 ## Decision
 

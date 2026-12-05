@@ -184,7 +184,7 @@ export function notesProductOf(
  */
 export function numberCellOf(d: CellDecl | undefined): number | null {
   if (!d || d.off || d.gate || d.step || d.over || d.map || d.base || d.tonic || d.env || d.pitch) return null;
-  if (d.shift !== null || d.stride !== null || d.cycle !== null || Object.keys(d.params).length) return null;
+  if (d.shift !== null || d.stride !== null || d.bound !== null || Object.keys(d.params).length) return null;
   if (d.braid.kind !== 'list' || d.braid.tokens.length !== 1) return null;
   const t = d.braid.tokens[0]!;
   if (t.atom.kind !== 'note' || t.atom.pitched || t.atom.alter !== 0) return null;

@@ -9,8 +9,8 @@
  *   union still says it (`fit.ts`).
  * - **Clock needs:** each line that taps a meter it doesn't define (`step=16n`, the main meter; `step=&m:16n`) needs its
  *   lap to hold its braid a whole number of times, so that it comes round at the lap's end and not before or after: the
- *   taps of its level in its `cycle=` bars, times its rate (`16n*2`: 2), a multiple of its steps. Stated as the smallest
- *   bar that does: a braid of 32 sixteenths on `cycle=2` needs bars of 16 sixteenths (or 32, 48 …), so a two-bar clave
+ *   taps of its level in its restart's bars (`%2m`), times its rate (`16n*2`: 2), a multiple of its steps. Stated as the smallest
+ *   bar that does: a braid of 32 sixteenths on `%2m` needs bars of 16 sixteenths (or 32, 48 …), so a two-bar clave
  *   compiles under 7/8 (bars of 14) but doesn't fit it; a line of one step on `1m` needs bars of 1, any meter.
  * - **Sounds:** the uses read only as a sound, a step of a braid or a term of a mix (a groove's `&bd`), never as a table,
  *   a clock or a parameter: decision 054 rules that such a hole doesn't block the fit (the composer asks for the
@@ -34,7 +34,7 @@ export interface ClockNeed {
     readonly meter: string | null;
     /** The tap as written: `16n`, `pulse`, `beat`, `1m`. */
     readonly tap: string;
-    /** Its lap in bars (`cycle=`; 1 when it says none). */
+    /** Its lap in bars (its clock's restart, `%2m`; 1 when it says none). */
     readonly bars: number;
     /** Its braid's length in steps. */
     readonly steps: number;

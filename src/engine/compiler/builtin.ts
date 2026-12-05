@@ -86,7 +86,7 @@ export function builtinCard(ctx: Ctx, declared: Declared, used: ReadonlySet<stri
     step: null,
     map: { kind: 'sample', span },
     stride: null,
-    cycle: null,
+    bound: null,
     params: { postgain: BUILTIN_POSTGAIN },
     paramSpans: {},
     braid: { kind: 'list', tokens: [{ atom: { kind: 'mix', exprs }, repeat: 1, subdivide: 1, elongate: 1, span }] },

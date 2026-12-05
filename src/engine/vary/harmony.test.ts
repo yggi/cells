@@ -137,7 +137,7 @@ describe("a progression's variation by reference (point 7)", () => {
   });
 
   it('writes only the steps it changes', () => {
-    const text = '&harm over=&key step=1m cycle=4 [0,2,4] [5,7,9] [3,5,7] [4,6,8]';
+    const text = '&harm over=&key step=1m%4 [0,2,4] [5,7,9] [3,5,7] [4,6,8]';
     const ref = (by: string) => variationBy(text, by, OPTIONS('major'))!.reference?.form;
     expect(ref('third &harm 2 -2')).toBe('base=&harm =!2 [1,3,5]');
     expect(ref('dominant &harm 0')).toBe('base=&harm [[0,2,4] [2,4#,6]]');
@@ -146,7 +146,7 @@ describe("a progression's variation by reference (point 7)", () => {
 });
 
 describe('a progression varied, by example', () => {
-  const text = '&harm over=&key step=1m cycle=4 [0,2,4] [5,7,9] [3,5,7] [4,6,8]';
+  const text = '&harm over=&key step=1m%4 [0,2,4] [5,7,9] [3,5,7] [4,6,8]';
   const bys = (mode: string) => variations(text, OPTIONS(mode)).map((v) => v.by);
 
   it('I–vi–IV–V in C major: a rotation, a retrograde, six thirds, three dominants, two swaps and seven substitutions, the V kept', () => {
@@ -176,21 +176,21 @@ describe('a progression varied, by example', () => {
 
   it('writes each as the seeds write a progression', () => {
     const after = (by: string) => variationBy(text, by, OPTIONS('major'))!.after;
-    expect(after('rotate &harm')).toBe('&harm over=&key step=1m cycle=4 [3,5,7] [0,2,4] [5,7,9] [4,6,8]');
-    expect(after('reverse &harm')).toBe('&harm over=&key step=1m cycle=4 [3,5,7] [5,7,9] [0,2,4] [4,6,8]');
-    expect(after('third &harm 2 -2')).toBe('&harm over=&key step=1m cycle=4 [0,2,4] [5,7,9] [1,3,5] [4,6,8]');
+    expect(after('rotate &harm')).toBe('&harm over=&key step=1m%4 [3,5,7] [0,2,4] [5,7,9] [4,6,8]');
+    expect(after('reverse &harm')).toBe('&harm over=&key step=1m%4 [3,5,7] [5,7,9] [0,2,4] [4,6,8]');
+    expect(after('third &harm 2 -2')).toBe('&harm over=&key step=1m%4 [0,2,4] [5,7,9] [1,3,5] [4,6,8]');
     // (V/vi, E major, after I; V/IV, C major, after vi; V/V, D major, after IV; each in the octave nearest its chord)
-    expect(after('dominant &harm 0')).toBe('&harm over=&key step=1m cycle=4 [[0,2,4] [2,4#,6]] [5,7,9] [3,5,7] [4,6,8]');
-    expect(after('dominant &harm 1')).toBe('&harm over=&key step=1m cycle=4 [0,2,4] [[5,7,9] [7,9,11]] [3,5,7] [4,6,8]');
-    expect(after('dominant &harm 2')).toBe('&harm over=&key step=1m cycle=4 [0,2,4] [5,7,9] [[3,5,7] [1,3#,5]] [4,6,8]');
+    expect(after('dominant &harm 0')).toBe('&harm over=&key step=1m%4 [[0,2,4] [2,4#,6]] [5,7,9] [3,5,7] [4,6,8]');
+    expect(after('dominant &harm 1')).toBe('&harm over=&key step=1m%4 [0,2,4] [[5,7,9] [7,9,11]] [3,5,7] [4,6,8]');
+    expect(after('dominant &harm 2')).toBe('&harm over=&key step=1m%4 [0,2,4] [5,7,9] [[3,5,7] [1,3#,5]] [4,6,8]');
   });
 
   it("spells a dominant by the key: V/VI in C minor is E♭ major, the key's own III", () => {
-    expect(variationBy(text, 'dominant &harm 0', OPTIONS('minor'))!.after).toBe('&harm over=&key step=1m cycle=4 [[0,2,4] [2,4,6]] [5,7,9] [3,5,7] [4,6,8]');
+    expect(variationBy(text, 'dominant &harm 0', OPTIONS('minor'))!.after).toBe('&harm over=&key step=1m%4 [[0,2,4] [2,4,6]] [5,7,9] [3,5,7] [4,6,8]');
   });
 
   it('gives no dominant into a chord already led to by its own (ii–V–I)', () => {
-    expect(variations('&harm over=&key step=1m cycle=4 [1,3,5,7] [4,6,8,10] [0,2,4,6]!2', OPTIONS('major')).filter((v) => v.rule === 'dominant')).toEqual([]);
+    expect(variations('&harm over=&key step=1m%4 [1,3,5,7] [4,6,8,10] [0,2,4,6]!2', OPTIONS('major')).filter((v) => v.rule === 'dominant')).toEqual([]);
   });
 
   it('gives null for a by: its text has none of: an unknown operator, a line it lacks, a cadence step', () => {

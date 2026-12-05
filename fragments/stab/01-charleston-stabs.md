@@ -6,7 +6,7 @@ lifted: yggi/cells examples/electroswing.md @ 2c120d4
 
 ```cells
 &stabline from &harm style=&electroSwing * .4
-&stabline step=8n cycle=4 &charleston!3 &push
+&stabline step=8n%4m &charleston!3 &push
 &charleston over=&harm step=8n [0,1,2] ~ ~ [0,1,2] ~@4
 &push over=&harm step=8n [0,1,2] ~ ~ [0,1,2] ~ [0,1,2] ~ &ahead
 &ahead over=&harm[>>] [1,2,3]

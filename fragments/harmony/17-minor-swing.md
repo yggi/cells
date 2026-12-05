@@ -5,7 +5,7 @@ source: seed
 
 ```cells
 &harm from &key style=&electroSwing
-&harm over=&key step=1m cycle=8 [0,2,4]!2 [3,5,7]!2 [0,2,4]!2 [4,6,8,10]!2
+&harm over=&key step=1m%8 [0,2,4]!2 [3,5,7]!2 [0,2,4]!2 [4,6,8,10]!2
 ```
 
 Gypsy jazz's minor swing: i and iv, two bars each, then i and the dominant seventh, as Django Reinhardt's *Minor Swing* turns (in A, Am Dm Am E7 in a harmonic minor key). Electro swing's harmony, sampled from the hot club records it loops.

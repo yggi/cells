@@ -5,7 +5,7 @@ source: seed
 
 ```cells
 &harm from &key style=&pop
-&harm over=&key step=1m cycle=4 [0,2,4] [3,5,7] [4,6,8] [0,2,4]
+&harm over=&key step=1m%4 [0,2,4] [3,5,7] [4,6,8] [0,2,4]
 ```
 
 The key's I, IV, V and I, a bar each: in C, C F G C, the authentic cadence (#947).

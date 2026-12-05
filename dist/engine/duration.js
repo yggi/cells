@@ -79,8 +79,6 @@ export function pieceTime(result, seen) {
         if (!turn)
             continue;
         const stride = Math.max(1, Math.abs(Math.round(c.stride || 1)));
-        if (c.wrap === 0)
-            continue;
         const { per, laps } = turnLap(result, c);
         const wrap = Math.max(1, Math.round(laps * ownLength(result, c.name)));
         const turns = per ?? wrap / Number(gcd(BigInt(wrap), BigInt(stride)));
