@@ -6,6 +6,7 @@
  * It knows its pulse, its beats and the note value of a pulse (decision 040): a line taps the meter by
  * pulse, beat or note value (`tapPositions`), never by the meter cell's own steps.
  */
+import { retime } from './lap';
 import type { Tap } from './ast';
 
 export interface Meter {
@@ -239,13 +240,9 @@ function throughKnots(m: Meter, x: number, back: boolean): number {
   const knots = builtKnots.get(m);
   if (!knots) return x;
   const [from, to] = back ? [knots.swung, knots.written] : [knots.written, knots.swung];
-  const P = m.pulses;
-  const bar = Math.floor(x / P + 1e-12);
-  const within = x - bar * P;
-  let i = 0;
-  while (i + 2 < from.length && from[i + 1]! <= within + 1e-12) i++;
-  const span = from[i + 1]! - from[i]!;
-  return bar * P + to[i]! + (span > 0 ? ((within - from[i]!) / span) * (to[i + 1]! - to[i]!) : 0);
+  // (up through one braid of knots, down through the other, a helix by the bar: lap.ts's retime; the bar's end, the
+  // last knot, is the next bar's first)
+  return retime(from.slice(0, -1), to.slice(0, -1), x, m.pulses);
 }
 
 /**
