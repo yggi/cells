@@ -718,6 +718,13 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'line',
+    'mirror',
+    "The braid there and back (#1030): each lap the other way, its ends once each. Held steps reflect at the end of the braid, so each end sounds twice (0 1 2 plays 0 1 2 2 1 0); ramped values are points, reflected at the last one and come round (0 1 2 ramps up to 2 and back down to 0). Two laps of the braid's steps; on a lap rate (loop=) it is an error, for now.",
+    ['&arp mirror step=8n 0 2 4 7', '&arc ramp mirror step=1m 0 .5 1'],
+    'sound.md',
+  ),
+  syntax(
+    'line',
     'edge',
     "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). Without it a ramp comes round, its last step ramping to the next lap's first, as that lap draws it (#1030; a one-step chance cell so ramped is a smooth random value).",
     ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'],
@@ -830,6 +837,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
   const seen = new Map<string, string>();
   let off = false;
   let edge: { at: number; len: number } | null = null;
+  let mirror: { at: number; len: number } | null = null;
   // ramp (#782's rung 4): values ramp to the next, where map=lin said it; where it is written, for what says it
   let ramp: { at: number; len: number } | null = null;
   let oneshot = false;
@@ -1034,8 +1042,14 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       s.fail('wrap is gone: a ramp comes round now (#1030); write ramp alone, or ramp edge to hold its last value', at, word.length);
       continue;
     }
+    if (word === 'mirror' && s.atBoundary()) {
+      // the braid there and back, each lap the other way (#1030, the owner's palindrome): read below, once the braid is
+      if (mirror) s.fail('mirror is given twice', at, word.length);
+      mirror = { at, len: word.length };
+      continue;
+    }
     if (word === 'edge' && s.atBoundary()) {
-      // a ramp's last value holds to the end of its lap, the next lap starting as a step (#1030): wrap's opposite
+      // a ramp's last value holds to the end of its lap, the next lap starting as a step (#1030)
       if (edge) s.fail('edge is given twice', at, word.length);
       edge = { at, len: word.length };
       continue;
@@ -1096,7 +1110,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       pushStep(inner, tokens, parseToken(inner));
     }
   }
-  const braid: Braid = generator ?? (tokens.length ? { kind: 'list', tokens } : { kind: 'blank' });
+  let braid: Braid = generator ?? (tokens.length ? { kind: 'list', tokens } : { kind: 'blank' });
   // oneshot=1, a voice's parameter (#440): the same as the bare word, read off the parameters
   if (b.params.oneshot !== undefined) {
     const at = b.paramSpans.oneshot;
@@ -1139,6 +1153,20 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       s.fail(`ramp ramps a level as written: with map=${b.map.kind === 'table' ? '&' + b.map.table.name : b.map.kind} it isn't read yet — write ramp alone`, ramp.at, ramp.len);
     b.map = { kind: 'lin', span };
   } else if (b.map?.kind === 'lin') s.warn('map=lin is ramp now (#782): write ramp (Migrate rewrites it)', b.mapAt ?? 0, 'map=lin'.length);
+  // mirror (#1030): the braid read out and back. Held steps reflect at the braid's end, each end twice (`0 1 2` is
+  // `0 1 2 2 1 0`); ramped values are posts and reflect at the last one, each end once, coming round (`0 1 2` ramps
+  // `0 1 2 1` round: 0 to 2 and back to 0). Two laps of the braid's steps: so a lap rate (loop=), which fits the
+  // braid to its lap, takes it later
+  if (mirror) {
+    if (braid.kind !== 'list') s.fail('mirror reflects a list of steps: this braid is a generator or empty', mirror.at, mirror.len);
+    else if (b.step?.whole) s.fail('mirror takes two laps of the braid, and loop= fits one: write the rate as step= (loop=1 over n steps is step=n)', mirror.at, mirror.len);
+    else if (ramp && edge) s.fail('mirror ramps back to where it began, so it has no edge: write mirror alone', mirror.at, mirror.len);
+    else {
+      const ts = braid.tokens;
+      const back = ramp ? ts.slice(1, -1).reverse() : [...ts].reverse();
+      braid = { ...braid, tokens: [...ts, ...back] };
+    }
+  }
   // (read= is a read head's, and a gate's notes are play='s: #782)
   if (b.read && braid.kind !== 'blank') s.fail('read= is a read head’s, which has no braid: a gate plays its notes with play= (&out play=&tune &lead)', b.read.at, b.read.len);
   if (!b.read && typeof b.params.play === 'string' && braid.kind === 'blank') {
@@ -1192,6 +1220,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     shift,
     off,
     ...(edge ? { edge: true } : {}),
+    ...(mirror ? { mirror: true } : {}),
     ...(oneshot ? { oneshot } : {}),
     ...(drumNote !== undefined ? { drumNote } : {}),
     step,

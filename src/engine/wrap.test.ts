@@ -45,3 +45,25 @@ describe('a ramp comes round; edge holds (#931, #1030)', () => {
     expect(said('&w ramp edge edge step=4n 0 1')).toContainEqual(expect.stringContaining('edge is given twice'));
   });
 });
+
+describe('mirror (#1030)', () => {
+  const notes = (line: string) => {
+    const r = compileSource(['&bar meter("4/4") step=60bpm', line, '&v s=sine loop=C4', '&out [&m * &v]'].join('\n'));
+    expect(r.diagnostics).toEqual([]);
+    return eventsBetween(plan(r, codeShifts(r)), 0, 12).map((e) => Math.round(12 * Math.log2(e.freq / 261.63)) + 0);
+  };
+  it('held steps go there and back, each end twice: 0 1 2 is 0 1 2 2 1 0', () => {
+    expect(notes('&m mirror step=4n 0 1 2')).toEqual([0, 1, 2, 2, 1, 0, 0, 1, 2, 2, 1, 0]);
+  });
+  it('ramped values are points, reflected at the last one and ramped round: 0 .5 1 rises and falls', () => {
+    const r = compileSource(['&bar meter("4/4") step=60bpm', '&arc ramp mirror step=1 0 .5 1', '&t step=4n 0', '&v s=sine loop=C4', '&out [&t * &v * &arc]'].join('\n'));
+    expect(r.diagnostics).toEqual([]);
+    expect(eventsBetween(plan(r, codeShifts(r)), 0, 9).map((e) => +e.levels[0]!.level.toFixed(2))).toEqual([0, 0.5, 1, 0.5, 0, 0.5, 1, 0.5, 0]);
+  });
+  it('on a lap rate, with edge, or on a generator, says why not', () => {
+    const messages = (src: string) => compileSource(src).diagnostics.map((d) => d.message);
+    expect(messages('&x mirror loop=1 0 1')).toContainEqual(expect.stringMatching(/mirror takes two laps of the braid, and loop= fits one/));
+    expect(messages('&x ramp edge mirror step=1 0 1')).toContainEqual(expect.stringMatching(/mirror ramps back to where it began, so it has no edge/));
+    expect(messages('&x mirror step=1 sin(8)')).toContainEqual(expect.stringMatching(/mirror reflects a list of steps/));
+  });
+});

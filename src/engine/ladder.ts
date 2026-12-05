@@ -209,6 +209,8 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       'reference &name[a:b]',
       'reference &name^$n',
       'reference inverse(&name)',
+      // (a line there and back, #1030: Mirrors' &arch)
+      'line mirror',
       // variations: a copy, changed where it says
       'attribute base',
       'step =',
@@ -575,6 +577,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
     }
     // (a ramp round its lap, #931)
     if (d.edge) use('line edge');
+    if (d.mirror) use('line mirror');
     // map=
     const m = d.map;
     if (m?.kind === 'table') {
