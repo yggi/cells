@@ -5,7 +5,7 @@
  *   amp (default)  lerp the braid's own range onto −1…1   (`0 1` is a square)
  *   lin            as amp, but each value ramps to the next (`0 1` is a triangle)
  *   &table         look each value up in the table, then amp
- * With no braid a voice holds the identity of its grid, 0…11: a 12-step saw.
+ * With no braid a voice holds the identity of its grid, 0…11; ramped on a helix of 12 (`ramp helix=12`), a saw.
  * A sine is a braid too: sin(12).
  */
 import { flatten, type StepEvent } from './flatten';
@@ -27,14 +27,19 @@ export function waveform(result: CompileResult, voice: string, shifts: Shifts, s
       const at = events.filter((e) => Math.abs(e.step - step) < 1e-9);
       return { step, value: at.reduce((a, e) => a + raw(e), 0) / at.length };
     });
+  // (a helix, decision 113: the last point ramps to the first a span higher, and the next cycle falls back at once — the saw)
+  const span = c.helix ?? 0;
   const ramped = (p: number) => {
     let i = points.length - 1;
     for (let k = 0; k < points.length; k++) if (points[k].step <= p + 1e-9) i = k;
     const a = points[i];
     const b = points[(i + 1) % points.length];
-    const from = a.step > p + 1e-9 ? a.step - total : a.step; // before the first point: from the last, a lap back
+    const back = a.step > p + 1e-9; // before the first point: from the last, a lap back
+    const from = back ? a.step - total : a.step;
     const to = b.step <= from + 1e-9 ? b.step + total : b.step;
-    return a.value + ((b.value - a.value) * (p - from)) / Math.max(1e-9, to - from);
+    const av = back ? a.value - span : a.value;
+    const bv = i === points.length - 1 && !back ? b.value + span : b.value;
+    return av + ((bv - av) * (p - from)) / Math.max(1e-9, to - from);
   };
   const vals: (number | null)[] = Array.from({ length: samples }, (_, n) => {
     const p = (n / samples) * total;

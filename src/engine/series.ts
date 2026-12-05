@@ -129,8 +129,11 @@ export function modulation(p: Plan, m: Series, from: number, to: number, pick?: 
     for (const e of m.events) {
       const s = lap * m.period + e.step;
       if (s <= c0 + EPS || s >= c1 - EPS) continue;
+      // (as drawn on its lap: a helix's span, decision 113; a step that doesn't play holds the one before)
+      const d = drawnOf(m, e, lap);
+      if (!d) continue;
       const at = tm.q(s / m.rate);
-      out.push({ at, semis: m.sign * pitchOf(p, e, at) });
+      out.push({ at, semis: m.sign * pitchOf(p, d, at) });
     }
   }
   return out;
@@ -145,15 +148,15 @@ function lapOf(c: number, period: number): number {
   return Math.floor((c + EPS) / period);
 }
 
-/** The step in force at step c of a series: the last one starting at or before it (this lap or the one before). */
+/** The step in force at step c of a series, as drawn on its lap: the last one starting at or before it (this lap or the one before). */
 function inForce(m: Series, c: number): StepEvent | null {
   const lap0 = lapOf(c, m.period);
-  let last: StepEvent | null = null;
   for (const lap of [lap0, lap0 - 1]) {
-    for (const e of m.events) if (lap * m.period + e.step <= c + EPS) last = e;
-    if (last) break;
+    let last: StepEvent | null = null;
+    for (const e of m.events) if (lap * m.period + e.step <= c + EPS) last = drawnOf(m, e, lap) ?? last;
+    if (last) return last;
   }
-  return last;
+  return null;
 }
 
 /** The entries of the chord a step belongs to (a step alone: itself), in the order written. */

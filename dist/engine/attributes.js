@@ -14,6 +14,7 @@ export const CORE = {
     env: core('a voice’s own volume on every note: an envelope', 'sound.md', ['voice']),
     pitch: { ...core('a voice’s own pitch on every note: a vibrato, or a shape in semitones (pitch=0..30 * &(map=adsr 0 .04 0 0): a drop)', 'sound.md', ['voice']), moves: true },
     size: core('how large it’s drawn, against the others: 2 twice, .5 half', 'display.md'),
+    helix: core('how much higher each lap plays than the last: a sequence, a glissando under ramp, the saw (decision 113)', 'time.md'),
     laps: core('how many laps it plays, then it ends', 'time.md'),
     chance: core('what a bare x? means here: the probability it is dropped, or free() for a slider', 'cell.md'),
     seed: core("the seed a cell's chance is thrown from, which no edit to the cell moves", 'cell.md'),

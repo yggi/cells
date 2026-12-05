@@ -1,13 +1,13 @@
 {
   "examples": {
-    "cases": 72,
-    "beat": 58,
-    "bar": 57,
-    "start": 53,
-    "level": 59,
-    "beats": 59,
-    "groups": 52,
-    "swing": 65
+    "cases": 73,
+    "beat": 59,
+    "bar": 58,
+    "start": 54,
+    "level": 60,
+    "beats": 60,
+    "groups": 53,
+    "swing": 66
   },
   "synthetic": {
     "cases": 1035,

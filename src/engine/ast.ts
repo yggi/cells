@@ -502,6 +502,12 @@ export interface CellDecl {
   readonly hold?: boolean;
   /** `mirror`: the braid there and back, as written (#1030): the parser has reflected its tokens already. */
   readonly mirror?: boolean;
+  /**
+   * `helix=span`: each lap of the line plays its values `span` higher than the lap before (decision 113's ends, #1030): a
+   * sequence (`helix=2` over a key, a third a lap), an endless glissando under `ramp`, the saw. A restart (`%n`) brings it
+   * back to its first lap.
+   */
+  readonly helix?: number;
   /** `oneshot`: a voice plays each note as long as its envelope's attack and decay, whatever its step (a drum hit). */
   readonly oneshot?: boolean;
   /** `note=36`: a kit member's MIDI note on its kit's channel (decision 075, #560 rung 1): its name gives none. */

@@ -182,6 +182,18 @@ export const KEYS = {
             b.size = +n;
         },
     },
+    helix: {
+        form: 'helix=span',
+        examples: ['&seq over=&key helix=1 step=8n%4m 0 2 4 2 4 6 4 2', '&saw loop=C2 ramp helix=12', '&glide ramp helix=12 loop=.25 0'],
+        read: (s, b, word, at) => {
+            const f = s.freeNumber(NUMBER_PLACES.helix);
+            const n = f === null ? s.match(/-?[0-9]*\.?[0-9]+/y) : String(f);
+            if (n === null)
+                s.fail('helix= takes a span, how much higher each lap plays: helix=2 (a negative one descends)', at, word.length + 1);
+            b.helix = +n;
+            b.paramSpans.helix = s.place(at);
+        },
+    },
     laps: {
         form: 'laps=n',
         examples: ['&bar meter("4/4") step=84bpm laps=30'],
@@ -622,7 +634,7 @@ export const LINE_SYNTAX = [
     syntax('line', '&name label="…"', 'A note: a cell with only a label= (and tags=, about=) explains, in the graph; it does nothing.', ['&why label="The bass walks down a fifth each bar."'], 'display.md'),
     syntax('line', 'ramp', 'Values ramp from each to the next instead of holding: a glide, a fade, a triangle (#782; map=lin before). In a mix it is plain: a volume in a product, a pitch in a sum.', ['&swell ramp loop=&bar/8 .2 1', '&fade ramp step=1m/4 1 0'], 'sound.md'),
     syntax('line', 'hold', 'Values held, a signal that starts no notes: chord changes under a melody, a stepped vibrato, a stepped wave (#1027). Without it (or ramp) a line with written steps starts notes, whether its rate is step= or loop=; a voice and a wave (an audio rate) read their loop= as a frequency, a meter and the sound card as a rate, and need none.', ['&changes hold loop=&bar/32 0 0 -5 0', '&vibrato hold loop=5 0 .1 0 -.1'], 'time.md'),
-    syntax('line', 'mirror', "The braid there and back (#1030): each lap the other way, its ends once each. Held steps reflect at the end of the braid, so each end sounds twice (0 1 2 plays 0 1 2 2 1 0); ramped values are points, reflected at the last one and come round (0 1 2 ramps up to 2 and back down to 0). Two laps of the braid's steps; on a lap rate (loop=) it is an error, for now.", ['&arp mirror step=8n 0 2 4 7', '&arc ramp mirror step=1m 0 .5 1'], 'sound.md'),
+    syntax('line', 'mirror', "The braid there and back (#1030): each lap the other way, its ends once each. Held steps reflect at the end of the braid, so each end sounds twice (0 1 2 plays 0 1 2 2 1 0); ramped values are points, reflected at the last one and come round (0 1 2 ramps up to 2 and back down to 0). Two laps of the braid's steps; on a lap rate (loop=), out and back is one lap.", ['&arp mirror step=8n 0 2 4 7', '&arc ramp mirror step=1m 0 .5 1'], 'sound.md'),
     syntax('line', 'edge', "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). Without it a ramp comes round, its last step ramping to the next lap's first, as that lap draws it (#1030; a one-step chance cell so ramped is a smooth random value).", ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'], 'sound.md'),
     syntax('line', 'off', 'Switched off: it, and everything that reads through it or plays it, is silent (and hidden from the graph).', ['&drums off over=&kit step=&bar 0 1'], 'cell.md'),
     syntax('line', '# … · // …', 'A comment, to the end of the line: # at the start of a line or after a space (a # glued to a number is a sharp), // anywhere.', ['&tune step=2 0 2 4  # the opening'], 'cell.md'),
@@ -678,6 +690,7 @@ export function parseBody(s, head) {
         show: null,
         label: null,
         laps: null,
+        helix: null,
         tags: null,
         about: null,
         style: null,
@@ -1021,8 +1034,6 @@ export function parseBody(s, head) {
     if (mirror) {
         if (braid.kind !== 'list')
             s.fail('mirror reflects a list of steps: this braid is a generator or empty', mirror.at, mirror.len);
-        else if (b.step?.whole)
-            s.fail('mirror takes two laps of the braid, and loop= fits one: write the rate as step= (loop=1 over n steps is step=n)', mirror.at, mirror.len);
         else if (ramp && edge)
             s.fail('mirror ramps back to where it began, so it has no edge: write mirror alone', mirror.at, mirror.len);
         else {
@@ -1031,6 +1042,8 @@ export function parseBody(s, head) {
             braid = { ...braid, tokens: [...ts, ...back] };
         }
     }
+    if (b.helix !== null && edge)
+        s.fail('edge holds the last value, and helix= climbs on from it: a line has one end, write one', edge.at, edge.len);
     if (b.read && braid.kind !== 'blank')
         s.fail('read= is a read head’s, which has no braid: a gate plays its notes with play= (&out play=&tune &lead)', b.read.at, b.read.len);
     if (!b.read && typeof b.params.play === 'string' && braid.kind === 'blank') {
@@ -1066,6 +1079,7 @@ export function parseBody(s, head) {
         tags,
         about: about ?? undefined,
         ...(style ? { style } : {}),
+        ...(b.helix !== null ? { helix: b.helix } : {}),
         laps,
         chance,
         seed,

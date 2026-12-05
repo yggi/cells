@@ -68,13 +68,35 @@ describe('&line.step', () => {
   });
 });
 
+describe('&bar.bar and &line.lap: the digits that grow (decision 113)', () => {
+  // (a held cell on a helix of 1: what it is read as is heard, so the tests listen; a bar of 4/4 at 60 bpm is 4 s)
+  const heard = (src: string, until: number) => {
+    const r = compileSource(src);
+    expect(r.diagnostics.filter((d) => d.severity === 'error').map((d) => d.message)).toEqual([]);
+    return (eventsBetween(plan(r, codeShifts(r), r.off), 0, until, true) as { freq: number }[]).map((e) => Math.round(12 * Math.log2(e.freq / 261.63)) + 0);
+  };
+  it('&bar.bar counts the bars from 0, and never comes round', () => {
+    expect(heard(piece('4/4', '&bar.bar').replace('step=4n 0', 'step=1m 0'), 20 - 1e-6)).toEqual([0, 1, 2, 3, 4]);
+  });
+  it("&line.lap counts the times a line comes round, on the line's own clock", () => {
+    const src = piece('4/4', '&m.lap').replace('step=4n 0', 'step=2n 0') + '\n&m step=4n 0 1 2';
+    // (&m comes round every three beats: the halves at 0, 2, 4, 6, 8 s read laps 0, 0, 1, 2, 2)
+    expect(heard(src, 10 - 1e-6)).toEqual([0, 0, 1, 2, 2]);
+  });
+  it('on a cell that is no meter, or has no clock, says so', () => {
+    const messages = (src: string) => compileSource(src).diagnostics.map((d) => d.message);
+    expect(messages(piece('4/4', '&t.bar') + '\n&t step=4n 0')).toContainEqual(expect.stringMatching(/\.bar is a meter's digit, and &t is no meter/));
+    expect(messages(piece('4/4', '&t.lap') + '\n&t 0 1 2')).toContainEqual(expect.stringMatching(/&t has no clock/));
+  });
+});
+
 describe('a digit that cannot be read', () => {
   const messages = (src: string) => compileSource(src).diagnostics.map((d) => d.message);
   it('on a cell that is no meter says so', () => {
     expect(messages('&bar step=1\n&tune step=&bar 0\n&lead s=saw loop=C4\n&mix [(&tune + &bar.beat) * &lead]')).toContainEqual(expect.stringMatching(/&bar is no meter/));
   });
   it('by a name that is no digit yet says what there is', () => {
-    expect(messages(piece('4/4', '&bar.bogus'))).toContainEqual(expect.stringMatching(/no digit is called bogus; so far a meter has \.beat and \.pulse/));
+    expect(messages(piece('4/4', '&bar.bogus'))).toContainEqual(expect.stringMatching(/no digit is called bogus; so far a meter has \.bar, \.beat and \.pulse/));
   });
   it('as a line head is an error: a line names a cell', () => {
     expect(messages('&bar.beat step=1 0')).toContainEqual(expect.stringMatching(/is a digit of &bar, read where it is used/));

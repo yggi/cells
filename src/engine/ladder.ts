@@ -252,6 +252,8 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       'line ramp',
       // (a ramp that holds its last value to its lap's end, where a ramp comes round, #1030: waveforms' &pluck, one shape a note)
       'line edge',
+      // (a helix, decision 113: each lap a span higher; waveforms' &saw, ramped on a helix of 12)
+      'attribute helix',
       'sort plain: ramp',
       'map map=&table',
       'rate nhz',
@@ -534,6 +536,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
       ['pitch', d.pitch ?? d.paramCells?.pitch],
       ['size', d.size],
       ['laps', d.laps],
+      ['helix', d.helix],
       ['chance', d.chance],
       ['seed', d.seed],
       ['tags', d.tags],

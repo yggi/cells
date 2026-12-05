@@ -15,6 +15,7 @@ interface Body {
     show: string | null;
     label: string | null;
     laps: number | null;
+    helix: number | null;
     tags: string | null;
     about: Ref[] | null;
     style: StyleSpec | null;

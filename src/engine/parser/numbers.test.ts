@@ -41,6 +41,7 @@ const ROWS: Readonly<Record<keyof typeof NUMBER_PLACES, readonly [string, string
   shift: ['&key step=cycle(&theme) shift=X', '3', 'free(0, 0..11)', 'ok', BUILT],
   stride: ['&key step=cycle(&theme) stride=X', '2', 'free(0, 0..7)', 'ok', BUILT],
   restart: ['&key step=cycle(&theme)%X stride=2', '12', 'free(12, 1..24)', 'ok', BUILT],
+  helix: ['&seq helix=X step=8n 0 2 4', '1', 'free(1, -7..7)', BUILT, BUILT],
   laps: ['&bar meter("4/4") step=84bpm laps=X', '30', 'free(30, 1..60)', 'ok', BUILT],
   chance: ['&ghost chance=X step=4 0? 0?', '.7', 'free(.7, 0..1)', 'ok', BUILT],
   seed: ['&ghost seed=X step=4 0? 0?', '7', 'free(7, 0..99)', 'ok', BUILT],

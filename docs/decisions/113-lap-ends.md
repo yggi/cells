@@ -60,8 +60,16 @@ values. A default set by the table would move those 14. Set by the reader, it mo
 - **Other between-rules,** beyond the held, the ramped and the stepped.
 - **`edge` on events:** a line that starts notes holds no value between them.
 - **`>>d`:** a time offset on a clock.
-- **`helix=span`** (the saw, `.bar` and `.lap`, the true walk of (c)) and **`mirror` on `loop=`** come next, each its
-  own rung of #1027.
+- **The true walk** of (c): a bare `helix` on a generator (`brown`), each lap drawn on from where the last ended. A
+  generator is drawn when it is read, once, so it needs draws per lap first (#1029's fill slot).
+
+## Built after
+
+- **`helix=span`** (#1027's next rung): each lap of a line plays span higher than the last, held or ramped; under a
+  restart it starts again at the bottom. A ramp's closing segment reaches the next lap's first value, so `ramp helix=12`
+  on the twelve of a grid is the saw. The digits that grow, `.bar` and `.lap`, are held 0s on a helix of 1. `edge` and
+  `helix=` together are an error (a line has one end).
+- **`mirror` on `loop=`:** there and back is one lap of the loop, so a mirrored wave keeps its pitch.
 
 ## Consequences
 
