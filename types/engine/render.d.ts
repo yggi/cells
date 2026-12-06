@@ -47,6 +47,38 @@ export interface Renderer {
     /** The next `frames` frames. */
     render(frames: number): Rendered;
 }
+/** A compressor's settings (#1055): Web Audio's DynamicsCompressorNode's, superdough's compressor, its defaults theirs. */
+export interface CompressorSettings {
+    /** The level above which it compresses, dB below full scale at the voice's level into the mix (`compressor=`). */
+    readonly threshold: number;
+    /** How much a level over the threshold is reduced: 4 lets a quarter of it through (`compratio=`, 1 to 20). */
+    readonly ratio: number;
+    /** The width of the soft knee around the threshold, dB (`compknee=`, 0 hard). */
+    readonly knee: number;
+    /** How fast it clamps down, seconds (`compattack=`), and lets go (`comprelease=`). */
+    readonly attack: number;
+    readonly release: number;
+}
+export declare const COMPRESSOR_DEFAULTS: Omit<CompressorSettings, 'threshold'>;
+/**
+ * A feed-forward compressor (Giannoulis, Massberg and Reiss, "Digital dynamic range compressor design", JAES 60(6),
+ * 2012): its level read by a smooth decoupled peak detector (held at a peak, falling by the release, rising by the
+ * attack), then the static curve's gain, a soft knee around the threshold. Stereo-linked: both channels read as their
+ * louder and take one gain, so the image stays. Each sample in turn, its state carried from frame to frame, so a render
+ * in chunks is the render whole. No make-up gain: what it takes away stays away.
+ */
+export declare class Compressor {
+    private readonly s;
+    private held;
+    private level;
+    private readonly attack;
+    private readonly release;
+    constructor(s: CompressorSettings, rate: number);
+    /** The gain the static curve gives a level (dB, ≤ 0). */
+    curve(db: number): number;
+    /** The linear gain for a frame whose louder channel is `peak` (linear, full scale 1). */
+    next(peak: number): number;
+}
 /** A renderer for a compiled piece's voices (see the module's comment). */
 export declare function createRenderer(result: CompileResult, shifts: Shifts, options?: RenderOptions): Renderer;
 /** A render's loudness: the RMS of its channels and its peak, in dB below full scale, and how many samples reached it. */

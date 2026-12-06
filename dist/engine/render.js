@@ -397,6 +397,46 @@ function gritOf(params, keep) {
         out.push(distortion(distort));
     return out;
 }
+export const COMPRESSOR_DEFAULTS = { ratio: 12, knee: 30, attack: 0.003, release: 0.25 };
+export class Compressor {
+    s;
+    held = 0;
+    level = 0;
+    attack;
+    release;
+    constructor(s, rate) {
+        this.s = s;
+        this.attack = s.attack > 0 ? Math.exp(-1 / (s.attack * rate)) : 0;
+        this.release = s.release > 0 ? Math.exp(-1 / (s.release * rate)) : 0;
+    }
+    curve(db) {
+        const { threshold: t, ratio: r, knee: w } = this.s;
+        const over = db - t;
+        if (2 * over < -w)
+            return 0;
+        if (2 * Math.abs(over) <= w)
+            return ((1 / r - 1) * (over + w / 2) ** 2) / (2 * w);
+        return t + over / r - db;
+    }
+    next(peak) {
+        this.held = Math.max(peak, this.release * this.held + (1 - this.release) * peak);
+        this.level = this.attack * this.level + (1 - this.attack) * this.held;
+        const g = this.curve(this.level > 1e-9 ? 20 * Math.log10(this.level) : -180);
+        return g === 0 ? 1 : Math.pow(10, g / 20);
+    }
+}
+function compressorOf(params, keep) {
+    const n = (k, d) => (keep(k) && typeof params[k] === 'number' ? params[k] : d);
+    if (!keep('compressor') || typeof params.compressor !== 'number')
+        return null;
+    return {
+        threshold: params.compressor,
+        ratio: Math.min(20, Math.max(1, n('compratio', COMPRESSOR_DEFAULTS.ratio))),
+        knee: Math.min(40, Math.max(0, n('compknee', COMPRESSOR_DEFAULTS.knee))),
+        attack: Math.min(1, Math.max(0, n('compattack', COMPRESSOR_DEFAULTS.attack))),
+        release: Math.min(1, Math.max(0, n('comprelease', COMPRESSOR_DEFAULTS.release))),
+    };
+}
 function swing(m, t, rate) {
     const hz = m.freq + (m.inner ? swing(m.inner, t, rate) : 0);
     const table = tableFor(m.wave, Math.abs(hz), rate);
@@ -551,6 +591,7 @@ export function createRenderer(result, shifts, options = {}) {
             blend,
             noise: isNoise ? noise(src, rate) : null,
             grit: gritOf(c.params, (k) => !c.inherited?.[k]),
+            compressor: compressorOf(c.params, (k) => !c.inherited?.[k]),
             has,
             autos,
             stages,
@@ -646,6 +687,7 @@ export function createRenderer(result, shifts, options = {}) {
             ch = {
                 key,
                 filters: biquads(v),
+                compressor: v.compressor ? new Compressor(v.compressor, rate) : null,
                 stages: inside.map((stage) => ({ stage, filters: biquads(stage) })),
                 notes: [],
                 dry: [new Float64Array(BLOCK), new Float64Array(BLOCK)],
@@ -878,7 +920,10 @@ export function createRenderer(result, shifts, options = {}) {
     };
     const filter = (v, ch, from, to, blockStart) => {
         const t = blockStart / rate;
-        for (const [filters, autos] of [[ch.filters, v.autos], ...ch.stages.map((s) => [s.filters, s.stage.autos])])
+        const steps = [[ch.filters, v.autos], ...ch.stages.map((s) => [s.filters, s.stage.autos])];
+        steps.forEach(([filters, autos], j) => {
+            if (j === 1 && ch.compressor)
+                compress(ch, from, to, blockStart);
             for (const { key: k } of FILTERS) {
                 const q = QOF[k];
                 for (const bq of filters[k] ?? []) {
@@ -890,6 +935,18 @@ export function createRenderer(result, shifts, options = {}) {
                     }
                 }
             }
+        });
+        if (steps.length === 1 && ch.compressor)
+            compress(ch, from, to, blockStart);
+    };
+    const compress = (ch, from, to, blockStart) => {
+        const c = ch.compressor;
+        for (let f = from; f < to; f++) {
+            const i = f - blockStart;
+            const g = c.next(Math.max(Math.abs(ch.dry[0][i]), Math.abs(ch.dry[1][i])) * VOICE_GAIN);
+            ch.dry[0][i] *= g;
+            ch.dry[1][i] *= g;
+        }
     };
     const render = (frames) => {
         const n = Math.max(0, Math.floor(frames));
@@ -922,7 +979,7 @@ export function createRenderer(result, shifts, options = {}) {
                     for (const { stage } of ch.stages)
                         for (const sd of stage.sends)
                             levels(sd, from, to, blockStart);
-                    if (!ch.notes.length && !FILTERS.some(({ key }) => ch.filters[key]?.length) && !ch.stages.length)
+                    if (!ch.notes.length && !FILTERS.some(({ key }) => ch.filters[key]?.length) && !ch.stages.length && !ch.compressor)
                         continue;
                     sound(v, ch, from, to, blockStart);
                     for (const g of v.grit)

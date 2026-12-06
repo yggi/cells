@@ -139,6 +139,14 @@ export const PARAMS: Readonly<Record<string, Attribute>> = {
     { moves: true, on: ['voice', 'clock', 'driven'] },
   ),
   distort: sound('distortion: 0 clean, .3 gritty, 1 and more harsh'),
+  // dynamics (#1055): superdough's compressor, Web Audio's DynamicsCompressorNode's settings and defaults
+  compressor: sound(
+    'a compressor: its threshold, dB below full scale at the voice’s level into the mix (-24 gentle, -40 hard); it turns the compressor on, after the voice’s filters',
+  ),
+  compratio: sound('the compressor’s ratio: 4 lets a quarter of what passes the threshold through (1 to 20, 12)'),
+  compknee: sound('the compressor’s soft knee around the threshold, dB (0 hard to 40, 30)'),
+  compattack: sound('how fast the compressor clamps down, seconds (0 to 1, .003)'),
+  comprelease: sound('how fast the compressor lets go, seconds (0 to 1, .25)'),
   crush: sound('bit depth: 16 clean, 8 grainy, 3 and fewer: rubble'),
   // FM
   fm: sound('frequency modulation: the voice that modulates this one (fm=&op); it may have its own fm=', { doc: 'physics.md', value: 'cell' }),

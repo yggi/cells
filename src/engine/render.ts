@@ -584,6 +584,72 @@ function gritOf(params: Readonly<Record<string, number | string>>, keep: (k: str
   return out;
 }
 
+// ---- dynamics: a compressor on a voice ----
+
+/** A compressor's settings (#1055): Web Audio's DynamicsCompressorNode's, superdough's compressor, its defaults theirs. */
+export interface CompressorSettings {
+  /** The level above which it compresses, dB below full scale at the voice's level into the mix (`compressor=`). */
+  readonly threshold: number;
+  /** How much a level over the threshold is reduced: 4 lets a quarter of it through (`compratio=`, 1 to 20). */
+  readonly ratio: number;
+  /** The width of the soft knee around the threshold, dB (`compknee=`, 0 hard). */
+  readonly knee: number;
+  /** How fast it clamps down, seconds (`compattack=`), and lets go (`comprelease=`). */
+  readonly attack: number;
+  readonly release: number;
+}
+
+export const COMPRESSOR_DEFAULTS: Omit<CompressorSettings, 'threshold'> = { ratio: 12, knee: 30, attack: 0.003, release: 0.25 };
+
+/**
+ * A feed-forward compressor (Giannoulis, Massberg and Reiss, "Digital dynamic range compressor design", JAES 60(6),
+ * 2012): its level read by a smooth decoupled peak detector (held at a peak, falling by the release, rising by the
+ * attack), then the static curve's gain, a soft knee around the threshold. Stereo-linked: both channels read as their
+ * louder and take one gain, so the image stays. Each sample in turn, its state carried from frame to frame, so a render
+ * in chunks is the render whole. No make-up gain: what it takes away stays away.
+ */
+export class Compressor {
+  private held = 0;
+  private level = 0;
+  private readonly attack: number;
+  private readonly release: number;
+  constructor(
+    private readonly s: CompressorSettings,
+    rate: number,
+  ) {
+    this.attack = s.attack > 0 ? Math.exp(-1 / (s.attack * rate)) : 0;
+    this.release = s.release > 0 ? Math.exp(-1 / (s.release * rate)) : 0;
+  }
+  /** The gain the static curve gives a level (dB, ≤ 0). */
+  curve(db: number): number {
+    const { threshold: t, ratio: r, knee: w } = this.s;
+    const over = db - t;
+    if (2 * over < -w) return 0;
+    if (2 * Math.abs(over) <= w) return ((1 / r - 1) * (over + w / 2) ** 2) / (2 * w);
+    return t + over / r - db;
+  }
+  /** The linear gain for a frame whose louder channel is `peak` (linear, full scale 1). */
+  next(peak: number): number {
+    this.held = Math.max(peak, this.release * this.held + (1 - this.release) * peak);
+    this.level = this.attack * this.level + (1 - this.attack) * this.held;
+    const g = this.curve(this.level > 1e-9 ? 20 * Math.log10(this.level) : -180);
+    return g === 0 ? 1 : Math.pow(10, g / 20);
+  }
+}
+
+/** A cell's compressor, from its parameters, or none: `compressor=` its threshold turns it on. */
+function compressorOf(params: Readonly<Record<string, number | string>>, keep: (k: string) => boolean): CompressorSettings | null {
+  const n = (k: string, d: number) => (keep(k) && typeof params[k] === 'number' ? (params[k] as number) : d);
+  if (!keep('compressor') || typeof params.compressor !== 'number') return null;
+  return {
+    threshold: params.compressor,
+    ratio: Math.min(20, Math.max(1, n('compratio', COMPRESSOR_DEFAULTS.ratio))),
+    knee: Math.min(40, Math.max(0, n('compknee', COMPRESSOR_DEFAULTS.knee))),
+    attack: Math.min(1, Math.max(0, n('compattack', COMPRESSOR_DEFAULTS.attack))),
+    release: Math.min(1, Math.max(0, n('comprelease', COMPRESSOR_DEFAULTS.release))),
+  };
+}
+
 // ---- FM: a modulator swinging its carrier's frequency ----
 
 /**
@@ -661,6 +727,8 @@ interface Voice {
   readonly noise: Float32Array | null;
   /** Its grit (`crush=`, `distort=`), on its notes' sum, before its filters. */
   readonly grit: readonly Shaper[];
+  /** Its compressor's settings (`compressor=`, #1055), after its own filters; each chain runs one of its own. */
+  readonly compressor: CompressorSettings | null;
   /** Which filters it has; their parameters move for all its chains alike. */
   readonly has: Readonly<Record<Filter, boolean>>;
   /** How many biquads each of its filters is: 1, or 2 under `ftype=24db` (decision 074). */
@@ -712,6 +780,8 @@ interface Chain {
   /** The stem it goes to: '' (the voice's own), or an entry's key; then the instruments it goes through. */
   readonly key: string;
   readonly filters: Partial<Record<Filter, (Biquad | Ladder)[]>>;
+  /** Its voice's compressor, its state this chain's, after the voice's filters and before the instruments' stages. */
+  readonly compressor: Compressor | null;
   /** The instruments' stages after its own filters, the innermost first, each with its filters for this chain. */
   readonly stages: readonly { readonly stage: Stage; readonly filters: Partial<Record<Filter, (Biquad | Ladder)[]>> }[];
   /** Its notes sounding or to come, in order of their start. */
@@ -869,6 +939,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       blend,
       noise: isNoise ? noise(src, rate) : null,
       grit: gritOf(c.params, (k) => !c.inherited?.[k]),
+      compressor: compressorOf(c.params, (k) => !c.inherited?.[k]),
       has,
       autos,
       stages,
@@ -982,6 +1053,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       ch = {
         key,
         filters: biquads(v),
+        compressor: v.compressor ? new Compressor(v.compressor, rate) : null,
         stages: inside.map((stage) => ({ stage, filters: biquads(stage) })),
         notes: [],
         dry: [new Float64Array(BLOCK), new Float64Array(BLOCK)],
@@ -1193,7 +1265,10 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   /** A chain's filters over the frames, their coefficients the voice's, then each stage's the instrument's, from the block's first frame. */
   const filter = (v: Voice, ch: Chain, from: number, to: number, blockStart: number) => {
     const t = blockStart / rate;
-    for (const [filters, autos] of [[ch.filters, v.autos] as const, ...ch.stages.map((s) => [s.filters, s.stage.autos] as const)])
+    const steps = [[ch.filters, v.autos] as const, ...ch.stages.map((s) => [s.filters, s.stage.autos] as const)];
+    steps.forEach(([filters, autos], j) => {
+      // (the voice's compressor after its own filters, before the instruments': its level as it leaves into the mix)
+      if (j === 1 && ch.compressor) compress(ch, from, to, blockStart);
       for (const { key: k } of FILTERS) {
         const q = QOF[k];
         // (each stage of it in turn, at one cutoff and Q: two under ftype=24db, decision 074)
@@ -1206,6 +1281,19 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
           }
         }
       }
+    });
+    if (steps.length === 1 && ch.compressor) compress(ch, from, to, blockStart);
+  };
+
+  /** A chain's compressor over the frames: one gain a frame, from its louder channel at the level it leaves its voice. */
+  const compress = (ch: Chain, from: number, to: number, blockStart: number) => {
+    const c = ch.compressor!;
+    for (let f = from; f < to; f++) {
+      const i = f - blockStart;
+      const g = c.next(Math.max(Math.abs(ch.dry[0][i]!), Math.abs(ch.dry[1][i]!)) * VOICE_GAIN);
+      ch.dry[0][i]! *= g;
+      ch.dry[1][i]! *= g;
+    }
   };
 
   const render = (frames: number): Rendered => {
@@ -1237,7 +1325,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         for (const sd of v.sends) levels(sd, from, to, blockStart);
         for (const ch of v.chains) {
           for (const { stage } of ch.stages) for (const sd of stage.sends) levels(sd, from, to, blockStart);
-          if (!ch.notes.length && !FILTERS.some(({ key }) => ch.filters[key]?.length) && !ch.stages.length) continue;
+          if (!ch.notes.length && !FILTERS.some(({ key }) => ch.filters[key]?.length) && !ch.stages.length && !ch.compressor) continue;
           sound(v, ch, from, to, blockStart);
           for (const g of v.grit)
             for (let f = from; f < to; f++) {
