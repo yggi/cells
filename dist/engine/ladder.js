@@ -19,6 +19,11 @@ export const PENDING = new Set([
     'free free(v, lo..hi, unit=bpm)',
     'map map=lin',
     'parameter play',
+    'parameter compressor',
+    'parameter compratio',
+    'parameter compknee',
+    'parameter compattack',
+    'parameter comprelease',
 ]);
 export function formKey(e) {
     if (e.section === 'attribute' || e.section === 'parameter')
