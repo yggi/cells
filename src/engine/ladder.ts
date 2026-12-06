@@ -42,13 +42,13 @@ export const PENDING: ReadonlySet<string> = new Set([
   // (play= on a read head, the old spelling of read=, #782: read for a release with a warning, then an error; a gate's
   // play= is the gate's form)
   'parameter play',
-  // (a compressor on a voice, decision 114: proposed, its spelling the owner's to rule; it joins "Time and voice"'s
-  // filters and effects with a tutorial piece once ruled, #1055)
+  // (a compressor on a voice, decision 114, #1055: it joins "Time and voice"'s filters and effects with a tutorial
+  // piece, a change to how that piece sounds, and so the owner's)
   'parameter compressor',
-  'parameter compratio',
-  'parameter compknee',
-  'parameter compattack',
-  'parameter comprelease',
+  'parameter compressorRatio',
+  'parameter compressorKnee',
+  'parameter compressorAttack',
+  'parameter compressorRelease',
 ]);
 
 /**

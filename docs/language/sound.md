@@ -162,12 +162,12 @@ Written in place they hang as petals of the voice; named, one envelope serves se
 
 ## Dynamics: a compressor
 
-**`compressor=`** puts a compressor on a voice: its threshold in dB below full scale, read at the voice's level as it leaves into the mix, after its filters ([decision 114](https://github.com/yggi/cells/blob/main/docs/decisions/114-a-compressor-on-a-voice.md), [#1055](https://github.com/yggi/cells/issues/1055)). A level over the threshold is cut by **`compratio=`** (4 lets a quarter of the excess through), round a soft knee **`compknee=`** dB wide, clamping in **`compattack=`** seconds and letting go in **`comprelease=`**. These are the settings of superdough's compressor, Web Audio's DynamicsCompressorNode, and its defaults: ratio 12, knee 30, attack .003, release .25. There is no make-up gain: what it takes away stays away, so a piece sets the voice's level after it.
+**`compressor=`** puts a compressor on a voice: its threshold in dB below full scale, read at the voice's level as it leaves into the mix, after its filters ([decision 114](https://github.com/yggi/cells/blob/main/docs/decisions/114-a-compressor-on-a-voice.md), [#1055](https://github.com/yggi/cells/issues/1055)). A level over the threshold is cut by **`compressorRatio=`** (4 lets a quarter of the excess through), round a soft knee **`compressorKnee=`** dB wide, clamping in **`compressorAttack=`** seconds and letting go in **`compressorRelease=`**. These are the settings of superdough's compressor, Web Audio's DynamicsCompressorNode, and its defaults: ratio 12, knee 30, attack .003, release .25. There is no make-up gain: what it takes away stays away, so a piece sets the voice's level after it.
 
 ```cells
 &bar meter("4/4") step=120bpm
 &k step=8n 0 ~ 0 0 ~ 0 ~ 0
-&bassV s=saw loop=A1 lpf=900 compressor=-30 compratio=6 compknee=6
+&bassV s=saw loop=A1 lpf=900 compressor=-30 compressorRatio=6 compressorKnee=6
 &out map=sample [&k * &bassV]
 ```
 

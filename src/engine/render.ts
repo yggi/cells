@@ -590,11 +590,11 @@ function gritOf(params: Readonly<Record<string, number | string>>, keep: (k: str
 export interface CompressorSettings {
   /** The level above which it compresses, dB below full scale at the voice's level into the mix (`compressor=`). */
   readonly threshold: number;
-  /** How much a level over the threshold is reduced: 4 lets a quarter of it through (`compratio=`, 1 to 20). */
+  /** How much a level over the threshold is reduced: 4 lets a quarter of it through (`compressorRatio=`, 1 to 20). */
   readonly ratio: number;
-  /** The width of the soft knee around the threshold, dB (`compknee=`, 0 hard). */
+  /** The width of the soft knee around the threshold, dB (`compressorKnee=`, 0 hard). */
   readonly knee: number;
-  /** How fast it clamps down, seconds (`compattack=`), and lets go (`comprelease=`). */
+  /** How fast it clamps down, seconds (`compressorAttack=`), and lets go (`compressorRelease=`). */
   readonly attack: number;
   readonly release: number;
 }
@@ -643,10 +643,10 @@ function compressorOf(params: Readonly<Record<string, number | string>>, keep: (
   if (!keep('compressor') || typeof params.compressor !== 'number') return null;
   return {
     threshold: params.compressor,
-    ratio: Math.min(20, Math.max(1, n('compratio', COMPRESSOR_DEFAULTS.ratio))),
-    knee: Math.min(40, Math.max(0, n('compknee', COMPRESSOR_DEFAULTS.knee))),
-    attack: Math.min(1, Math.max(0, n('compattack', COMPRESSOR_DEFAULTS.attack))),
-    release: Math.min(1, Math.max(0, n('comprelease', COMPRESSOR_DEFAULTS.release))),
+    ratio: Math.min(20, Math.max(1, n('compressorRatio', COMPRESSOR_DEFAULTS.ratio))),
+    knee: Math.min(40, Math.max(0, n('compressorKnee', COMPRESSOR_DEFAULTS.knee))),
+    attack: Math.min(1, Math.max(0, n('compressorAttack', COMPRESSOR_DEFAULTS.attack))),
+    release: Math.min(1, Math.max(0, n('compressorRelease', COMPRESSOR_DEFAULTS.release))),
   };
 }
 

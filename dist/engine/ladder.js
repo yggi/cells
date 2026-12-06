@@ -20,10 +20,10 @@ export const PENDING = new Set([
     'map map=lin',
     'parameter play',
     'parameter compressor',
-    'parameter compratio',
-    'parameter compknee',
-    'parameter compattack',
-    'parameter comprelease',
+    'parameter compressorRatio',
+    'parameter compressorKnee',
+    'parameter compressorAttack',
+    'parameter compressorRelease',
 ]);
 export function formKey(e) {
     if (e.section === 'attribute' || e.section === 'parameter')

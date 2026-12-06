@@ -51,11 +51,11 @@ export interface Renderer {
 export interface CompressorSettings {
     /** The level above which it compresses, dB below full scale at the voice's level into the mix (`compressor=`). */
     readonly threshold: number;
-    /** How much a level over the threshold is reduced: 4 lets a quarter of it through (`compratio=`, 1 to 20). */
+    /** How much a level over the threshold is reduced: 4 lets a quarter of it through (`compressorRatio=`, 1 to 20). */
     readonly ratio: number;
-    /** The width of the soft knee around the threshold, dB (`compknee=`, 0 hard). */
+    /** The width of the soft knee around the threshold, dB (`compressorKnee=`, 0 hard). */
     readonly knee: number;
-    /** How fast it clamps down, seconds (`compattack=`), and lets go (`comprelease=`). */
+    /** How fast it clamps down, seconds (`compressorAttack=`), and lets go (`compressorRelease=`). */
     readonly attack: number;
     readonly release: number;
 }

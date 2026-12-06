@@ -431,10 +431,10 @@ function compressorOf(params, keep) {
         return null;
     return {
         threshold: params.compressor,
-        ratio: Math.min(20, Math.max(1, n('compratio', COMPRESSOR_DEFAULTS.ratio))),
-        knee: Math.min(40, Math.max(0, n('compknee', COMPRESSOR_DEFAULTS.knee))),
-        attack: Math.min(1, Math.max(0, n('compattack', COMPRESSOR_DEFAULTS.attack))),
-        release: Math.min(1, Math.max(0, n('comprelease', COMPRESSOR_DEFAULTS.release))),
+        ratio: Math.min(20, Math.max(1, n('compressorRatio', COMPRESSOR_DEFAULTS.ratio))),
+        knee: Math.min(40, Math.max(0, n('compressorKnee', COMPRESSOR_DEFAULTS.knee))),
+        attack: Math.min(1, Math.max(0, n('compressorAttack', COMPRESSOR_DEFAULTS.attack))),
+        release: Math.min(1, Math.max(0, n('compressorRelease', COMPRESSOR_DEFAULTS.release))),
     };
 }
 function swing(m, t, rate) {

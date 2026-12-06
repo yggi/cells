@@ -46,7 +46,7 @@ describe('a compressor (#1055)', () => {
 
   it('takes a loud voice down by its ratio, once its attack has passed', () => {
     const dry = audio(held(''), { seconds: 1, tail: 0 });
-    const wet = audio(held('compressor=-40 compratio=4 compknee=0 compattack=.001 comprelease=.1'), { seconds: 1, tail: 0 });
+    const wet = audio(held('compressor=-40 compressorRatio=4 compressorKnee=0 compressorAttack=.001 compressorRelease=.1'), { seconds: 1, tail: 0 });
     // its level into the mix (postgain=1) is the mix's; past the attack, its excess over -40 dB is a quarter
     const want = -40 + (db(peak(dry.mix[0], 24000)) + 40) / 4;
     expect(db(peak(wet.mix[0], 24000))).toBeCloseTo(want, 0);
@@ -54,12 +54,12 @@ describe('a compressor (#1055)', () => {
 
   it('leaves a voice below its threshold as it was, sample for sample', () => {
     const dry = audio(held(''), { seconds: 1, tail: 0 });
-    const wet = audio(held('compressor=0 compknee=0'), { seconds: 1, tail: 0 });
+    const wet = audio(held('compressor=0 compressorKnee=0'), { seconds: 1, tail: 0 });
     expect(bits(wet.mix)).toEqual(bits(dry.mix));
   });
 
   it('a render in chunks of any size is the render whole, and the stems sum to the mix', () => {
-    const text = `&bar meter("4/4") step=120bpm\n&k step=8n 0 ~ 0 0 ~ 0 ~ 0\n&v s=saw loop=A2 compressor=-30 compratio=6\n&p s=tri loop=E4\n&t step=4n 0 4 7 4\n&out map=sample [&k * &v, &t * &p]`;
+    const text = `&bar meter("4/4") step=120bpm\n&k step=8n 0 ~ 0 0 ~ 0 ~ 0\n&v s=saw loop=A2 compressor=-30 compressorRatio=6\n&p s=tri loop=E4\n&t step=4n 0 4 7 4\n&out map=sample [&k * &v, &t * &p]`;
     const r = compiled(text);
     expect(r.ok).toBe(true);
     const whole = inChunks(r, 2, [2 * 48000]);
