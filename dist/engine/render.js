@@ -404,24 +404,26 @@ export class Compressor {
     level = 0;
     attack;
     release;
+    makeup;
     constructor(s, rate) {
         this.s = s;
         this.attack = s.attack > 0 ? Math.exp(-1 / (s.attack * rate)) : 0;
         this.release = s.release > 0 ? Math.exp(-1 / (s.release * rate)) : 0;
+        this.makeup = -0.6 * this.curve(0) + 0;
     }
     curve(db) {
         const { threshold: t, ratio: r, knee: w } = this.s;
         const over = db - t;
         if (2 * over < -w)
             return 0;
-        if (2 * Math.abs(over) <= w)
+        if (w > 0 && 2 * Math.abs(over) <= w)
             return ((1 / r - 1) * (over + w / 2) ** 2) / (2 * w);
         return t + over / r - db;
     }
     next(peak) {
         this.held = Math.max(peak, this.release * this.held + (1 - this.release) * peak);
         this.level = this.attack * this.level + (1 - this.attack) * this.held;
-        const g = this.curve(this.level > 1e-9 ? 20 * Math.log10(this.level) : -180);
+        const g = this.curve(this.level > 1e-9 ? 20 * Math.log10(this.level) : -180) + this.makeup;
         return g === 0 ? 1 : Math.pow(10, g / 20);
     }
 }

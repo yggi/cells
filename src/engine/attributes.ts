@@ -141,7 +141,7 @@ export const PARAMS: Readonly<Record<string, Attribute>> = {
   distort: sound('distortion: 0 clean, .3 gritty, 1 and more harsh'),
   // dynamics (#1055): superdough's compressor, Web Audio's DynamicsCompressorNode's settings and defaults
   compressor: sound(
-    'a compressor: its threshold, dB below full scale at the voice’s level into the mix (-24 gentle, -40 hard); it turns the compressor on, after the voice’s filters',
+    'a compressor: its threshold, dB below full scale at the voice’s level into the mix (-24 gentle, -40 hard); it turns the compressor on, after the voice’s filters. Or Strudel’s one value, threshold:ratio:knee:attack:release, any left off at their defaults: compressor=-30:6:6:.003:.25',
   ),
   compressorRatio: sound('the compressor’s ratio: 4 lets a quarter of what passes the threshold through (1 to 20, 12)'),
   compressorKnee: sound('the compressor’s soft knee around the threshold, dB (0 hard to 40, 30)'),

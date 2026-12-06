@@ -68,7 +68,7 @@ export const PARAMS = {
     },
     pan: sound('where it sits in stereo: 0 left, .5 centre (as without it), 1 right — the far side fades; it can move, read at each note’s start (pan=&space, pan=0..1 * &lfo); on a line, as legato= is: the place of the notes it plays, after its voice’s own (#739)', { moves: true, on: ['voice', 'clock', 'driven'] }),
     distort: sound('distortion: 0 clean, .3 gritty, 1 and more harsh'),
-    compressor: sound('a compressor: its threshold, dB below full scale at the voice’s level into the mix (-24 gentle, -40 hard); it turns the compressor on, after the voice’s filters'),
+    compressor: sound('a compressor: its threshold, dB below full scale at the voice’s level into the mix (-24 gentle, -40 hard); it turns the compressor on, after the voice’s filters. Or Strudel’s one value, threshold:ratio:knee:attack:release, any left off at their defaults: compressor=-30:6:6:.003:.25'),
     compressorRatio: sound('the compressor’s ratio: 4 lets a quarter of what passes the threshold through (1 to 20, 12)'),
     compressorKnee: sound('the compressor’s soft knee around the threshold, dB (0 hard to 40, 30)'),
     compressorAttack: sound('how fast the compressor clamps down, seconds (0 to 1, .003)'),

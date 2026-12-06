@@ -19,11 +19,6 @@ export const PENDING = new Set([
     'free free(v, lo..hi, unit=bpm)',
     'map map=lin',
     'parameter play',
-    'parameter compressor',
-    'parameter compressorRatio',
-    'parameter compressorKnee',
-    'parameter compressorAttack',
-    'parameter compressorRelease',
 ]);
 export function formKey(e) {
     if (e.section === 'attribute' || e.section === 'parameter')
@@ -94,6 +89,11 @@ export const TIERS = [
             'parameter delayfeedback',
             'parameter distort',
             'parameter crush',
+            'parameter compressor',
+            'parameter compressorRatio',
+            'parameter compressorKnee',
+            'parameter compressorAttack',
+            'parameter compressorRelease',
         ],
     },
     {

@@ -162,12 +162,14 @@ Written in place they hang as petals of the voice; named, one envelope serves se
 
 ## Dynamics: a compressor
 
-**`compressor=`** puts a compressor on a voice: its threshold in dB below full scale, read at the voice's level as it leaves into the mix, after its filters ([decision 114](https://github.com/yggi/cells/blob/main/docs/decisions/114-a-compressor-on-a-voice.md), [#1055](https://github.com/yggi/cells/issues/1055)). A level over the threshold is cut by **`compressorRatio=`** (4 lets a quarter of the excess through), round a soft knee **`compressorKnee=`** dB wide, clamping in **`compressorAttack=`** seconds and letting go in **`compressorRelease=`**. These are the settings of superdough's compressor, Web Audio's DynamicsCompressorNode, and its defaults: ratio 12, knee 30, attack .003, release .25. There is no make-up gain: what it takes away stays away, so a piece sets the voice's level after it.
+**`compressor=`** puts a compressor on a voice: its threshold in dB below full scale, read at the voice's level as it leaves into the mix, after its filters ([decision 114](https://github.com/yggi/cells/blob/main/docs/decisions/114-a-compressor-on-a-voice.md), [#1055](https://github.com/yggi/cells/issues/1055)). A level over the threshold is cut by **`compressorRatio=`** (4 lets a quarter of the excess through), round a soft knee **`compressorKnee=`** dB wide, clamping in **`compressorAttack=`** seconds and letting go in **`compressorRelease=`**. These are the settings of superdough's compressor, Web Audio's DynamicsCompressorNode, and its defaults: ratio 12, knee 30, attack .003, release .25. What it takes away it gives back as Web Audio does, a make-up gain: the cut at full scale, to the power .6 (`compressor=-40 compressorRatio=6 compressorKnee=0`: 33 dB cut at full scale, 20 dB given back). A voice well under full scale comes out louder for it, so a piece weighs it down.
+
+Strudel's one value says them all in its order, **`compressor=-30:6:6:.003:.25`**: the threshold, then the ratio, knee, attack and release, any left off at their defaults (`compressor=-30:6` sets the threshold and the ratio). A setting written both ways is given twice. The tutorial's [compressor](../../examples/compressor.md) hears a bass as it is, compressed at once, and after 10 ms.
 
 ```cells
 &bar meter("4/4") step=120bpm
 &k step=8n 0 ~ 0 0 ~ 0 ~ 0
-&bassV s=saw loop=A1 lpf=900 compressor=-30 compressorRatio=6 compressorKnee=6
+&bassV s=saw loop=A1 lpf=900 compressor=-30:6:6
 &out map=sample [&k * &bassV]
 ```
 

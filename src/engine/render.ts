@@ -606,33 +606,39 @@ export const COMPRESSOR_DEFAULTS: Omit<CompressorSettings, 'threshold'> = { rati
  * 2012): its level read by a smooth decoupled peak detector (held at a peak, falling by the release, rising by the
  * attack), then the static curve's gain, a soft knee around the threshold. Stereo-linked: both channels read as their
  * louder and take one gain, so the image stays. Each sample in turn, its state carried from frame to frame, so a render
- * in chunks is the render whole. No make-up gain: what it takes away stays away.
+ * in chunks is the render whole. Web Audio's make-up gain after it (`makeup`).
  */
 export class Compressor {
   private held = 0;
   private level = 0;
   private readonly attack: number;
   private readonly release: number;
+  /**
+   * Its make-up gain, dB: Web Audio's (the DynamicsCompressorNode's, superdough's), the curve's cut at full scale
+   * given back to the power .6, `(1 / curve(1))^0.6`; 0 where full scale is under the knee, and the voice is as it was.
+   */
+  readonly makeup: number;
   constructor(
     private readonly s: CompressorSettings,
     rate: number,
   ) {
     this.attack = s.attack > 0 ? Math.exp(-1 / (s.attack * rate)) : 0;
     this.release = s.release > 0 ? Math.exp(-1 / (s.release * rate)) : 0;
+    this.makeup = -0.6 * this.curve(0) + 0; // (+ 0: not -0)
   }
   /** The gain the static curve gives a level (dB, ≤ 0). */
   curve(db: number): number {
     const { threshold: t, ratio: r, knee: w } = this.s;
     const over = db - t;
     if (2 * over < -w) return 0;
-    if (2 * Math.abs(over) <= w) return ((1 / r - 1) * (over + w / 2) ** 2) / (2 * w);
+    if (w > 0 && 2 * Math.abs(over) <= w) return ((1 / r - 1) * (over + w / 2) ** 2) / (2 * w);
     return t + over / r - db;
   }
   /** The linear gain for a frame whose louder channel is `peak` (linear, full scale 1). */
   next(peak: number): number {
     this.held = Math.max(peak, this.release * this.held + (1 - this.release) * peak);
     this.level = this.attack * this.level + (1 - this.attack) * this.held;
-    const g = this.curve(this.level > 1e-9 ? 20 * Math.log10(this.level) : -180);
+    const g = this.curve(this.level > 1e-9 ? 20 * Math.log10(this.level) : -180) + this.makeup;
     return g === 0 ? 1 : Math.pow(10, g / 20);
   }
 }

@@ -65,7 +65,7 @@ export declare const COMPRESSOR_DEFAULTS: Omit<CompressorSettings, 'threshold'>;
  * 2012): its level read by a smooth decoupled peak detector (held at a peak, falling by the release, rising by the
  * attack), then the static curve's gain, a soft knee around the threshold. Stereo-linked: both channels read as their
  * louder and take one gain, so the image stays. Each sample in turn, its state carried from frame to frame, so a render
- * in chunks is the render whole. No make-up gain: what it takes away stays away.
+ * in chunks is the render whole. Web Audio's make-up gain after it (`makeup`).
  */
 export declare class Compressor {
     private readonly s;
@@ -73,6 +73,11 @@ export declare class Compressor {
     private level;
     private readonly attack;
     private readonly release;
+    /**
+     * Its make-up gain, dB: Web Audio's (the DynamicsCompressorNode's, superdough's), the curve's cut at full scale
+     * given back to the power .6, `(1 / curve(1))^0.6`; 0 where full scale is under the knee, and the voice is as it was.
+     */
+    readonly makeup: number;
     constructor(s: CompressorSettings, rate: number);
     /** The gain the static curve gives a level (dB, ≤ 0). */
     curve(db: number): number;
