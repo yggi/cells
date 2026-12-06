@@ -16,6 +16,9 @@ export const STUBS = new Set([
         .map((k) => `parameter ${k}`),
 ]);
 export const PENDING = new Set([
+    'parameter begin',
+    'parameter end',
+    'parameter root',
     'free free(v, lo..hi, unit=bpm)',
     'map map=lin',
     'parameter play',

@@ -34,6 +34,10 @@ export const STUBS: ReadonlySet<string> = new Set([
  * (decision 047): it goes on a tier with a piece whose cells it clusters.
  */
 export const PENDING: ReadonlySet<string> = new Set([
+  // (a recording's part and pitch, decision 115, #1054: a tutorial piece can't carry a recording, cells holding none)
+  'parameter begin',
+  'parameter end',
+  'parameter root',
   // (a slider's unit as an argument, the core's spelling, decision 069: toCore writes it, a tutorial piece doesn't, the
   // examples staying in their normal form, the unit written after the number): the core tier teaches it (#850)
   'free free(v, lo..hi, unit=bpm)',
