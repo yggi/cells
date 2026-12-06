@@ -131,6 +131,11 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       'parameter delayfeedback',
       'parameter distort',
       'parameter crush',
+      'parameter compressor',
+      'parameter compressorRatio',
+      'parameter compressorKnee',
+      'parameter compressorAttack',
+      'parameter compressorRelease',
     ],
   },
   {

@@ -429,6 +429,31 @@ const readBend = (s, b) => {
     b.bend = { level: level, table, ...(depth !== undefined ? { depth } : {}), ...(depthMoves ? { depthMoves } : {}) };
     b.paramSpans.bend = s.place(at);
 };
+const COMPRESSOR_FIELDS = ['compressorRatio', 'compressorKnee', 'compressorAttack', 'compressorRelease'];
+const readCompressor = (s, b, word) => {
+    const vs = s.i;
+    if (word !== 'compressor') {
+        if (b.params[word] !== undefined)
+            s.fail(`${word}= is given twice: compressor= sets it too, its ${['second', 'third', 'fourth', 'fifth'][COMPRESSOR_FIELDS.indexOf(word)]} value`);
+        return readParam(s, b, word);
+    }
+    const all = s.text.slice(s.i).match(/^(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))((?::(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))+)(?![0-9.:])/);
+    if (!all)
+        return readParam(s, b, word);
+    const rest = all[2].slice(1).split(':');
+    if (rest.length > COMPRESSOR_FIELDS.length)
+        s.fail(`compressor= is five values at most, the threshold, ratio, knee, attack and release: compressor=-20:4:10:.002:.1`, vs, all[0].length);
+    s.i += all[0].length;
+    b.params.compressor = parseFloat(all[1]);
+    b.paramSpans.compressor = s.span(vs);
+    rest.forEach((v, i) => {
+        const name = COMPRESSOR_FIELDS[i];
+        if (b.params[name] !== undefined)
+            s.fail(`${name}= is given twice: compressor=${all[0]} sets it too`, vs, all[0].length);
+        b.params[name] = parseFloat(v);
+        b.paramSpans[name] = s.span(vs);
+    });
+};
 const readLevels = (s, b, word) => {
     if (!/^[1-9][0-9]*(?:n\.?|t):/.test(s.text.slice(s.i)))
         return readParam(s, b, word);
@@ -817,7 +842,15 @@ export function parseBody(s, head) {
             if (word === 'clip')
                 s.warn("clip= is Strudel's name for legato= — write legato= (Normalise rewrites it)", at, word.length);
             const read = KEYS[key]?.read ??
-                (key === 'swing' || key === 'legato' ? readLevels : key === 'bend' ? readBend : CELL_PARAMS.has(key) ? readCellParam : readParam);
+                (key === 'swing' || key === 'legato'
+                    ? readLevels
+                    : key === 'bend'
+                        ? readBend
+                        : key.startsWith('compressor')
+                            ? readCompressor
+                            : CELL_PARAMS.has(key)
+                                ? readCellParam
+                                : readParam);
             read(s, b, key, at);
             if (!s.atBoundary())
                 s.fail(`Unexpected '${s.peek()}'`);

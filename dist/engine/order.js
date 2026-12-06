@@ -9,6 +9,7 @@ export const ORDER = [
     'voice',
     'effects',
     'band-pass',
+    'compressor',
     'transpose',
     'twinkle',
     'chords',

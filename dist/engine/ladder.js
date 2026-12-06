@@ -89,6 +89,11 @@ export const TIERS = [
             'parameter delayfeedback',
             'parameter distort',
             'parameter crush',
+            'parameter compressor',
+            'parameter compressorRatio',
+            'parameter compressorKnee',
+            'parameter compressorAttack',
+            'parameter compressorRelease',
         ],
     },
     {

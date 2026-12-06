@@ -160,6 +160,21 @@ Written in place they hang as petals of the voice; named, one envelope serves se
 &bd note=36 s=sine loop=A1 pitch=0..30 * &(map=adsr 0 .04 0 0) env=&(map=adsr 0 .3 0 .05)
 ```
 
+## Dynamics: a compressor
+
+**`compressor=`** puts a compressor on a voice: its threshold in dB below full scale, read at the voice's level as it leaves into the mix, after its filters ([decision 114](https://github.com/yggi/cells/blob/main/docs/decisions/114-a-compressor-on-a-voice.md), [#1055](https://github.com/yggi/cells/issues/1055)). A level over the threshold is cut by **`compressorRatio=`** (4 lets a quarter of the excess through), round a soft knee **`compressorKnee=`** dB wide, clamping in **`compressorAttack=`** seconds and letting go in **`compressorRelease=`**. These are the settings of superdough's compressor, Web Audio's DynamicsCompressorNode, and its defaults: ratio 12, knee 30, attack .003, release .25. What it takes away it gives back as Web Audio does, a make-up gain: the cut at full scale, to the power .6 (`compressor=-40 compressorRatio=6 compressorKnee=0`: 33 dB cut at full scale, 20 dB given back). A voice well under full scale comes out louder for it, so a piece weighs it down.
+
+Strudel's one value says them all in its order, **`compressor=-30:6:6:.003:.25`**: the threshold, then the ratio, knee, attack and release, any left off at their defaults (`compressor=-30:6` sets the threshold and the ratio). A setting written both ways is given twice. The tutorial's [compressor](../../examples/compressor.md) hears a bass as it is, compressed at once, and after 10 ms.
+
+```cells
+&bar meter("4/4") step=120bpm
+&k step=8n 0 ~ 0 0 ~ 0 ~ 0
+&bassV s=saw loop=A1 lpf=900 compressor=-30:6:6
+&out map=sample [&k * &bassV]
+```
+
+A compressor is a voice's. Each of the voice's chains runs its own (an entry of the card a stem), so the stems still sum to the mix. On an instrument it is an error: an instrument's processors are on its voices' sum, and a compressor there waits for its own decision.
+
 ## Volume streams
 
 `map=db` takes decibels: 0 full, −6 about half. A cell with **`map=amp`** in a product is a volume, not a pitch: its values multiply the level while notes sound (1 full, 0 silent; a rest is silence). A note whose level stays below silence, −100 dB, from start to end is no note at all, whatever wrote the level: a level of 0, or a sum that comes to a hair above it (`[.9 + &bar * -.3]` on a 7/8's eighths); nothing is sent, on a MIDI card either ([#943](https://github.com/yggi/cells/issues/943), decision 070's silence). A note whose level rises from 0 sounds. `&accent map=amp step=&bar*2 1 .3 .6 .3` accents eighths; `&env map=amp loop=&theme 1 .7 .5 .3 0` is an envelope — one shape per note. With no moving pitch, a volume with `step=` starts the notes itself (a gate): `&mix [&hats * &hh]` plays a hi-hat on its steps, at their levels. (Planned: `gate(&rhythm) * …` to articulate explicitly; see [../roadmap.md](https://github.com/yggi/cell-studio/blob/main/docs/roadmap.md).)

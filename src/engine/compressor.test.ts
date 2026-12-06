@@ -1,0 +1,112 @@
+// A compressor on a voice (#1055): its static curve, what it takes from a loud voice and leaves of a quiet one, a render
+// in chunks the render whole, the stems still summing to the mix, and where it may be written.
+import { describe, expect, it } from 'vitest';
+import { compileSource } from './compile';
+import { codeShifts, type CompileResult } from './program';
+import { eventsBetween, plan } from './realize';
+import { COMPRESSOR_DEFAULTS, Compressor, createRenderer } from './render';
+import { pieceAudio } from './audioexport';
+import { resolveSeed } from '../repository/library';
+
+const compiled = (text: string) => compileSource(text, undefined, { resolve: resolveSeed });
+const audio = (text: string, options: Parameters<typeof pieceAudio>[2]) => {
+  const r = compiled(text);
+  expect(r.ok, r.diagnostics.map((d) => d.message).join('; ')).toBe(true);
+  return pieceAudio(r, codeShifts(r), options);
+};
+const bits = (channels: readonly Float32Array[]) => channels.map((c) => [...new Uint32Array(c.buffer, c.byteOffset, c.length)].join(','));
+const peak = (c: Float32Array, from = 0) => c.subarray(from).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+const db = (x: number) => 20 * Math.log10(x);
+
+/** A saw held a second, its compressor's settings written after `s=saw`. */
+const held = (settings: string) => `&v s=saw loop=A3 ${settings}\n&n step=1 0\n&out map=sample postgain=1 [&n * &v]`;
+
+function inChunks(r: CompileResult, seconds: number, sizes: readonly number[]) {
+  const rr = createRenderer(r, codeShifts(r), { tracks: 'voices' });
+  rr.add(eventsBetween(plan(r, codeShifts(r)), 0, seconds, true, { until: seconds }));
+  const total = Math.round(seconds * rr.sampleRate);
+  const mix = [new Float32Array(total), new Float32Array(total)];
+  for (let at = 0, i = 0; at < total; i++) {
+    const n = Math.min(total - at, sizes[i % sizes.length]!);
+    const out = rr.render(n);
+    mix[0]!.set(out.mix[0], at);
+    mix[1]!.set(out.mix[1], at);
+    at += n;
+  }
+  return mix;
+}
+
+describe('a compressor (#1055)', () => {
+  it('its curve: nothing below the knee, the ratio above it, continuous through the knee', () => {
+    const c = new Compressor({ threshold: -24, ...COMPRESSOR_DEFAULTS, ratio: 4, knee: 6 }, 48000);
+    expect(c.curve(-40)).toBe(0);
+    // (a hard knee, exactly at its threshold: no cut, and no 0 / 0)
+    expect(new Compressor({ ...COMPRESSOR_DEFAULTS, threshold: -24, knee: 0 }, 48000).curve(-24)).toBe(0);
+    expect(c.curve(-12)).toBeCloseTo(-24 + 12 / 4 - -12, 9); // 12 dB over, 3 let through: 9 dB taken
+    for (const edge of [-27, -21]) expect(c.curve(edge - 1e-9)).toBeCloseTo(c.curve(edge + 1e-9), 6);
+  });
+
+  it('takes a loud voice down by its ratio, once its attack has passed', () => {
+    const dry = audio(held(''), { seconds: 1, tail: 0 });
+    const wet = audio(held('compressor=-40 compressorRatio=4 compressorKnee=0 compressorAttack=.001 compressorRelease=.1'), { seconds: 1, tail: 0 });
+    // its level into the mix (postgain=1) is the mix's; past the attack, its excess over -40 dB is a quarter, then the
+    // make-up gain: full scale's 40 dB over cut to 10, 30 dB taken, .6 of it given back
+    const want = -40 + (db(peak(dry.mix[0], 24000)) + 40) / 4 + 0.6 * 30;
+    expect(db(peak(wet.mix[0], 24000))).toBeCloseTo(want, 0);
+  });
+
+  it('gives back Web Audio’s make-up gain, (1 / the curve at full scale)^0.6, and none where full scale is under the knee', () => {
+    const at = (threshold: number, ratio: number, knee: number) => new Compressor({ ...COMPRESSOR_DEFAULTS, threshold, ratio, knee }, 48000).makeup;
+    expect(at(-40, 4, 0)).toBeCloseTo(0.6 * 30, 9);
+    expect(at(-24, 12, 30)).toBeCloseTo(-0.6 * new Compressor({ ...COMPRESSOR_DEFAULTS, threshold: -24 }, 48000).curve(0), 9);
+    expect(at(-24, 12, 30)).toBeGreaterThan(0);
+    expect(at(0, 4, 0)).toBe(0);
+    // a quiet voice, under the threshold, comes up by the make-up gain alone
+    const dry = audio(held('gain=.05'), { seconds: 1, tail: 0 });
+    const wet = audio(held('gain=.05 compressor=-6 compressorRatio=4 compressorKnee=0'), { seconds: 1, tail: 0 });
+    expect(db(peak(wet.mix[0], 24000)) - db(peak(dry.mix[0], 24000))).toBeCloseTo(0.6 * (6 - 6 / 4), 1);
+  });
+
+  it('leaves a voice below its threshold, with full scale under it too, as it was, sample for sample', () => {
+    const dry = audio(held(''), { seconds: 1, tail: 0 });
+    const wet = audio(held('compressor=0 compressorKnee=0'), { seconds: 1, tail: 0 });
+    expect(bits(wet.mix)).toEqual(bits(dry.mix));
+  });
+
+  it('a render in chunks of any size is the render whole, and the stems sum to the mix', () => {
+    const text = `&bar meter("4/4") step=120bpm\n&k step=8n 0 ~ 0 0 ~ 0 ~ 0\n&v s=saw loop=A2 compressor=-30 compressorRatio=6\n&p s=tri loop=E4\n&t step=4n 0 4 7 4\n&out map=sample [&k * &v, &t * &p]`;
+    const r = compiled(text);
+    expect(r.ok).toBe(true);
+    const whole = inChunks(r, 2, [2 * 48000]);
+    expect(bits(inChunks(r, 2, [1, 31, 128, 777, 5000]))).toEqual(bits(whole));
+    const a = pieceAudio(r, codeShifts(r), { seconds: 2, tracks: 'voices' });
+    for (const ch of [0, 1] as const) {
+      const sum = new Float32Array(a.mix[ch].length);
+      for (const s of a.stems) for (let i = 0; i < sum.length; i++) sum[i]! += s.channels[ch][i]!;
+      expect([...sum]).toEqual([...a.mix[ch]]);
+    }
+  });
+
+  it('is a voice’s: on an instrument it is an error that says so', () => {
+    const r = compiled('&v s=saw loop=A3\n&inst compressor=-30 [&v]\n&n step=1 0\n&out map=sample [&n * &inst]');
+    expect(r.ok).toBe(false);
+  });
+  it('takes Strudel’s one value, threshold:ratio:knee:attack:release, the rest at their defaults where left off', () => {
+    const spelled = audio(held('compressor=-40 compressorRatio=4 compressorKnee=0 compressorAttack=.001 compressorRelease=.1'), { seconds: 1, tail: 0 });
+    expect(bits(audio(held('compressor=-40:4:0:.001:.1'), { seconds: 1, tail: 0 }).mix)).toEqual(bits(spelled.mix));
+    const short = audio(held('compressor=-40 compressorRatio=4'), { seconds: 1, tail: 0 });
+    expect(bits(audio(held('compressor=-40:4'), { seconds: 1, tail: 0 }).mix)).toEqual(bits(short.mix));
+  });
+
+  it('a setting given both ways, or a sixth value, is an error that says so', () => {
+    for (const [settings, says] of [
+      ['compressor=-40:4 compressorRatio=8', /compressorRatio= is given twice/],
+      ['compressorKnee=6 compressor=-40:4:10', /compressorKnee= is given twice/],
+      ['compressor=-40:4:0:.001:.1:2', /five values at most/],
+    ] as const) {
+      const r = compiled(held(settings));
+      expect(r.ok, settings).toBe(false);
+      expect(r.diagnostics.map((d) => d.message).join('; ')).toMatch(says);
+    }
+  });
+});

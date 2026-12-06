@@ -8,6 +8,7 @@ clock  195 notes  notes 86543701f9572577  events 814281b2e85ad67b  values 0e74ee
 voice  285 notes  notes 5abd963378323175  events a95f8e9c117ae300  values 2f64ceffe76111a2
 effects  266 notes  notes 20946c4ba3533afd  events f8430851ad1b5d00  values 9179631be9323451
 band-pass  181 notes  notes 6e2eccc597ebf3d3  events 411fe226af987a1d  values 1b4dd548aa0ff6c1
+compressor  152 notes  notes 5b741e68df758ca0  events 2ebac83433b172ab  values df25b4c2c679b83f
 transpose  56 notes  notes c57f554a57c452a3  events 598bdfcd55451367  values 8727787934a9649d
 twinkle  88 notes  notes d155bb9ef41b1673  events 2b5728cb222dff65  values 3eae0b53d2b85b88
 chords  202 notes  notes 6ae93781f7640c9e  events cf2027510e5ec54e  values 1f865881af6d8a3a
