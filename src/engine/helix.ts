@@ -71,11 +71,28 @@ export function tableUnits(result: CompileResult, name: string): readonly Unit[]
   return us;
 }
 
-/** A braid every step of which is a stack (`[0,2,4] [5,7,9]`): read through, it is the chord in force (#95). */
+/**
+ * A braid every step of which is a stack (`[0,2,4] [5,7,9]`), or a rest between stacks (`[0,2,4] ~ [5,7,9]`, #1052):
+ * read through, it is the chord in force (#95).
+ */
 const isStacks = (result: CompileResult, name: string) => {
   const us = tableUnits(result, name);
-  return us.length > 0 && us.every((u) => u.atom.kind === 'chord');
+  return us.some((u) => u.atom.kind === 'chord') && us.every((u) => u.atom.kind === 'chord' || u.atom.kind === 'rest');
 };
+
+/**
+ * Where a braid of stacks is a rest at a turn, the turn of the chord in force (#1052): the last struck before it, round
+ * the braid's end as a lap that opens on a rest keeps the entry before it (#122), at the pitch the braid writes it.
+ */
+function struck(result: CompileResult, name: string, shift: number): number {
+  const us = tableUnits(result, name);
+  const k = us.length;
+  for (let back = 0; back < k; back++) {
+    const s = shift - back;
+    if (us[mod(s, k)]!.atom.kind === 'chord') return s < 0 && shift >= 0 ? mod(s, k) : s;
+  }
+  return shift;
+}
 
 /**
  * `entries` is asked for the same table at the same shift over and over (every note of every glyph that reads
@@ -94,6 +111,10 @@ export function entries(result: CompileResult, name: string, shift: number, inFo
   let cache = entryCache.get(result);
   if (!cache) entryCache.set(result, (cache = new Map()));
   const stacks = inForce && isStacks(result, name);
+  if (stacks) {
+    const s = struck(result, name, shift);
+    if (s !== shift) return entries(result, name, s, true);
+  }
   const key = `${name}|${shift}${stacks ? '|in force' : ''}`;
   const hit = cache.get(key);
   if (hit) return hit;

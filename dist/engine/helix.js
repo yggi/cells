@@ -51,8 +51,18 @@ export function tableUnits(result, name) {
 }
 const isStacks = (result, name) => {
     const us = tableUnits(result, name);
-    return us.length > 0 && us.every((u) => u.atom.kind === 'chord');
+    return us.some((u) => u.atom.kind === 'chord') && us.every((u) => u.atom.kind === 'chord' || u.atom.kind === 'rest');
 };
+function struck(result, name, shift) {
+    const us = tableUnits(result, name);
+    const k = us.length;
+    for (let back = 0; back < k; back++) {
+        const s = shift - back;
+        if (us[mod(s, k)].atom.kind === 'chord')
+            return s < 0 && shift >= 0 ? mod(s, k) : s;
+    }
+    return shift;
+}
 const ENTRY_CACHE = 256;
 const entryCache = new WeakMap();
 export function entries(result, name, shift, inForce = false) {
@@ -60,6 +70,11 @@ export function entries(result, name, shift, inForce = false) {
     if (!cache)
         entryCache.set(result, (cache = new Map()));
     const stacks = inForce && isStacks(result, name);
+    if (stacks) {
+        const s = struck(result, name, shift);
+        if (s !== shift)
+            return entries(result, name, s, true);
+    }
     const key = `${name}|${shift}${stacks ? '|in force' : ''}`;
     const hit = cache.get(key);
     if (hit)

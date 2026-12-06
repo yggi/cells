@@ -124,6 +124,36 @@ describe('over= a braid of stacks reads the chord in force (#95, #125)', () => {
   });
 });
 
+describe('a rest between stacks keeps the chord struck before it in force (#1052)', () => {
+  const C = degree(0);
+  const A = degree(5);
+
+  it('[0,2,4] ~ [5,7,9] ~ reads C through its rest and A through its own, root and index 3 alike', () => {
+    expect(plays('&harm over=&key step=4n [0,2,4] ~ [5,7,9] ~', '&x over=&harm step=4n 0')).toEqual([C, C, A, A, C, C, A, A]);
+    // index 3 is the chord's root a lap up, not the next chord's: C5 under C, A5 under A
+    expect(plays('&harm over=&key step=4n [0,2,4] ~ [5,7,9] ~', '&x over=&harm step=4n 3', 4)).toEqual([7, 7, 12, 12].map((d) => degree(d)));
+  });
+
+  it('a chord held short of its step, as an import writes stabs: [0,2,4]@3 ~ [5,7,9]@3 ~ in force over every rest', () => {
+    expect(plays('&harm over=&key step=8n [0,2,4]@3 ~ [5,7,9]@3 ~', '&x over=&harm step=8n 0')).toEqual([C, C, C, C, A, A, A, A, C, C, C, C, A, A, A, A]);
+  });
+
+  it('a lap that opens on a rest keeps the braid’s last chord in force, round its end, at the pitch it is written', () => {
+    expect(plays('&harm over=&key step=4n ~ [0,2,4] [5,7,9] ~', '&x over=&harm step=4n 0')).toEqual([A, C, A, A, A, C, A, A]);
+  });
+
+  it('a braid of rests alone, or of rests and single numbers, reads as before', () => {
+    expect(plays('&harm over=&key step=4n [0,2,4] ~ 5', '&x over=&harm step=4n 3', 1)).toEqual([degree(5)]);
+  });
+
+  it('what the table plays is unchanged: its rests are silent', () => {
+    const r = compileSource('&bar meter("4/4") step=60bpm\n&key scale(major, C)\n&harm over=&key step=4n [0,2,4] ~ [5,7,9] ~\n&v s=tri loop=C4\n&out map=sample [&harm * &v]');
+    expect(r.diagnostics).toEqual([]);
+    const onsets = eventsBetween(plan(r, codeShifts(r)), 0, 4 - 1e-3).map((e) => e.at);
+    expect([...new Set(onsets)]).toEqual([0, 2]);
+  });
+});
+
 describe('a table that also plays turns for the lines read through it (#167)', () => {
   // #167's witness: &pad reads each beat's chord root over &harm, C3 D3 E3 F3, whether or not a line plays &harm too
   const head =
