@@ -35,6 +35,7 @@ export { readMidi, writeMidi, isMidi } from './engine/midifile';
 export { pieceAudio, type AudioOptions, type PieceAudio } from './engine/audioexport';
 export { createRenderer, loudness, DEFAULT_RATE, type Renderer, type RenderOptions, type RenderDiagnostic, type Rendered, type Tracks } from './engine/render';
 export { writeWav, type WavFormat } from './engine/wavfile';
+export { readWav, readSoundRef, soundOf, inlineSounds, inlineSoundFence, fromBase64, toBase64, INLINE_LIMIT, type Sound, type SoundRef, type InlineSound } from './engine/sounds';
 export { EXAMPLES, type Example, type ExampleKey } from './engine/examples';
 export { isPieceFile, lockChanges, lockfileOf, readPiece, textLockfile, withLockfile, writePiece, type LockChange, type PieceFile, type PieceFileProblems, type PieceFrontmatter, } from './engine/piecefile';
 export { fileLine, readLiterate, rewrite, type CodeLine, type Layout, type Literate, type LiterateProblems } from './engine/literate';

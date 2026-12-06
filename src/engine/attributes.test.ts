@@ -32,6 +32,9 @@ describe('the attribute table', () => {
     expect([...VOICE_PARAMS].sort()).toEqual(
       [
         's',
+        'begin',
+        'end',
+        'root',
         'lpf',
         'lpq',
         'hpf',
@@ -59,7 +62,7 @@ describe('the attribute table', () => {
         'hard',
       ].sort(),
     );
-    expect(Object.keys(PARAMS).length).toBe(74);
+    expect(Object.keys(PARAMS).length).toBe(77);
   });
 
   test('a misspelling finds its nearest attribute', () => {

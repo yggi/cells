@@ -1,4 +1,5 @@
-import type { CompileResult, Shifts } from './program';
+import { type Sound } from './sounds';
+import { type CompileResult, type Shifts } from './program';
 import { type Played } from './realize';
 /** A render's sample rate when none is given (Hz): cells' `SAMPLE_RATE`. */
 export declare const DEFAULT_RATE = 48000;
@@ -19,6 +20,8 @@ export interface RenderOptions {
     readonly tracks?: Tracks;
     /** What is switched off (graph ids): the piece's `off` cells where left out. */
     readonly muted?: ReadonlySet<string>;
+    /** The recordings its `s=sound(…)` voices play, by what is inside the parentheses (decision 115): the host's to hand in. */
+    readonly sounds?: ReadonlyMap<string, Sound>;
 }
 /** Something the renderer couldn't sound as written: a voice's parameter of a later stage, which it renders dry. */
 export interface RenderDiagnostic {

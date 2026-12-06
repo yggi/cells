@@ -5,7 +5,7 @@
  * is compiled at that rate, so a cell reading it (`loop=SAMPLE_RATE`) agrees with what it is rendered at.
  */
 import { eventsBetween, plan } from './realize';
-import { createRenderer, loudness, type RenderDiagnostic, type Tracks } from './render';
+import { createRenderer, loudness, type RenderDiagnostic, type RenderOptions, type Tracks } from './render';
 import { retime, windowAt } from './schedule';
 import { spanOf, type Span, type SpanOptions } from './span';
 import type { CompileResult, Shifts } from './program';
@@ -16,6 +16,8 @@ export interface AudioOptions extends SpanOptions {
   readonly tracks?: Tracks;
   /** What is switched off (graph ids): the piece's `off` cells where left out. */
   readonly muted?: ReadonlySet<string>;
+  /** The recordings its `s=sound(…)` voices play (decision 115), as the renderer takes them. */
+  readonly sounds?: RenderOptions['sounds'];
 }
 
 export interface PieceAudio {
@@ -36,7 +38,7 @@ export function pieceAudio(result: CompileResult, shifts: Shifts, options: Audio
   const p = plan(result, shifts, muted);
   const span = spanOf(result, p, options);
   const seconds = span.to - span.from;
-  const r = createRenderer(result, shifts, { sampleRate: options.sampleRate, tracks: options.tracks, muted });
+  const r = createRenderer(result, shifts, { sampleRate: options.sampleRate, tracks: options.tracks, muted, sounds: options.sounds });
   // (a drone's note held to the span's end; begun later, the notes from then on, moved to the render's start)
   if (span.from > 0) r.add(retime(windowAt(p, span.from, seconds, { begins: span.from, until: span.to }), 0, 1).events);
   else r.add(eventsBetween(p, 0, seconds, true, { until: seconds }));

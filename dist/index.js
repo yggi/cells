@@ -19,6 +19,7 @@ export { readMidi, writeMidi, isMidi } from "./engine/midifile.js";
 export { pieceAudio } from "./engine/audioexport.js";
 export { createRenderer, loudness, DEFAULT_RATE } from "./engine/render.js";
 export { writeWav } from "./engine/wavfile.js";
+export { readWav, readSoundRef, soundOf, inlineSounds, inlineSoundFence, fromBase64, toBase64, INLINE_LIMIT } from "./engine/sounds.js";
 export { EXAMPLES } from "./engine/examples.js";
 export { isPieceFile, lockChanges, lockfileOf, readPiece, textLockfile, withLockfile, writePiece, } from "./engine/piecefile.js";
 export { fileLine, readLiterate, rewrite } from "./engine/literate.js";

@@ -1,4 +1,5 @@
 import { DOUGH_SOURCES } from "../dough-params.js";
+import { soundOf } from "../sounds.js";
 import { ATTRIBUTES, memberParams, VOICE_MAKERS, VOICE_PARAMS } from "../attributes.js";
 import { isMidiCard } from "../program.js";
 import { notesCells } from "./sorts.js";
@@ -218,10 +219,10 @@ export function bindVoices(ctx, decls, given, typed) {
         if (!c.voice)
             continue;
         const src = d.params.s;
-        if (src !== undefined && !(String(src) in DOUGH_SOURCES))
+        if (src !== undefined && !(String(src) in DOUGH_SOURCES) && soundOf(src) === null)
             error(`Unknown sound '${src}' (${Object.keys(DOUGH_SOURCES).join(', ')})`, d.paramSpans.s ?? d.span);
         if (src !== undefined && d.braid.kind !== 'blank')
-            warn(`s=${src} plays a built-in waveform; the braid is ignored`, d.paramSpans.s);
+            warn(`s=${src} plays ${soundOf(src) === null ? 'a built-in waveform' : 'a recording'}; the braid is ignored`, d.paramSpans.s);
         const own = Object.keys(d.params).find((k) => VOICE_MAKERS.has(k));
         const named = src === undefined && own ? refsOf(c).find((n) => n !== name && (cells.get(n)?.voice || cells.get(n)?.kit)) : undefined;
         if (named)

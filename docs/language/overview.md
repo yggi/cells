@@ -78,7 +78,7 @@ Cells sits on top of Strudel and dough as TypeScript sits on JavaScript ([decisi
 | `.lpq(q)` | `lpq=` | Strudel's Q, not dough's 0–1 |
 | `.distort(d)` | `distort=` | on a scale of its own: 0 clean, 1 harsh |
 | `.legato(n)` · `.clip(n)` | `legato=n` | Strudel's: a note's written length times n, before any swing; a tie that slides is dough's `glide=` ([sound.md](sound.md)) |
-| `s("bd")` and samples | voices made of braids, `s=saw` | no samples |
+| `s("bd")` and samples | voices made of braids, `s=saw`; a recording of your own, `s=sound(sha256:…)` | no sample bank: cells holds no samples and its built-in voices use none, but a voice may play a recording the host hands in ([sound.md](sound.md), decision 115) |
 
 ```cells
 &bar meter("4/4") step=&tempo                                 # setcps(.5): this meter's own clock
