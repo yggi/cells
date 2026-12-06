@@ -74,6 +74,8 @@ export interface StoryStep {
 const DIVISIONS = [1, 2, 3, 4, 6, 8, 12, 16];
 /** The share of starts that must fall on a grid for it to be the file's. */
 const ON_GRID = 0.995;
+/** At most this many notes in a stack of the harmony (decision 119): past it, the lowest. */
+const MAX_HELD = 16;
 
 /**
  * General MIDI's drums as the voices a piece writes for them: each of its 47 notes its own voice, under its kit name
@@ -172,8 +174,45 @@ function gridOf(ppq: number, starts: readonly number[], ends: readonly number[] 
   return { step: ppq / 4, perQuarter: 4, moved: off(ppq / 4) };
 }
 
+/**
+ * Every note sounding, a stack at each change (decision 119, #1066): a stack starts where a note starts, or where one
+ * ends and others sound on; its notes in the order struck (ties low to high), as semitones from C4; its level the
+ * loudest velocity's on the square law MIDI out reads a gain by (`(v/127)²`). At most `MAX_HELD` notes a stack, the
+ * lowest, and how many stacks were cut.
+ */
+function heldOf(notes: readonly SmfNote[], at: (tick: number) => number, length: number): { stacks: Chord[]; levels: Chord[]; cut: number } {
+  const span = notes.map((n) => ({ n, from: at(n.tick), to: Math.max(at(n.tick) + 1, at(n.end)) }));
+  const starts = new Set(span.map((s) => s.from));
+  const changes = [...new Set(span.flatMap((s) => [s.from, s.to]))].filter((c) => c < length).sort((a, b) => a - b);
+  const stacks: Chord[] = [];
+  const levels: Chord[] = [];
+  let cut = 0;
+  for (const [i, c] of changes.entries()) {
+    const next = changes[i + 1] ?? length;
+    let sounding = span.filter((s) => s.from <= c && s.to > c).sort((a, b) => a.from - b.from || a.n.tick - b.n.tick || a.n.key - b.n.key);
+    if (!sounding.length) continue;
+    if (sounding.length > MAX_HELD) {
+      cut++;
+      const lowest = new Set([...sounding].sort((a, b) => a.n.key - b.n.key).slice(0, MAX_HELD));
+      sounding = sounding.filter((s) => lowest.has(s));
+    }
+    const values = sounding.map((s) => String(s.n.key - 60));
+    const level = short((Math.max(...sounding.map((s) => s.n.velocity)) / 127) ** 2, 2);
+    const last = stacks[stacks.length - 1];
+    // (an end that leaves the same notes sounding, none struck, holds the stack on)
+    if (last && last.at + last.dur === c && !starts.has(c) && last.values.join() === values.join()) {
+      stacks[stacks.length - 1] = { ...last, dur: next - last.at };
+      levels[levels.length - 1] = { ...levels[levels.length - 1]!, dur: next - last.at };
+      continue;
+    }
+    stacks.push({ at: c, dur: next - c, values });
+    levels.push({ at: c, dur: next - c, values: [level] });
+  }
+  return { stacks, levels, cut };
+}
+
 /** A line's notes (steps), as a braid's tokens, `length` steps long. */
-function braidOf(chords: readonly Chord[], length: number): string {
+function braidOf(chords: readonly Chord[], length: number, stacks = false): string {
   const out: string[] = [];
   let now = 0;
   // (a rest longer than a step may be held (`MAX_REPS`) in pieces: a voice that enters late in a long piece)
@@ -183,7 +222,7 @@ function braidOf(chords: readonly Chord[], length: number): string {
   };
   for (const c of chords) {
     rest(c.at - now);
-    const v = c.values.length === 1 ? c.values[0]! : `[${c.values.join(',')}]`;
+    const v = c.values.length === 1 && !stacks ? c.values[0]! : `[${c.values.join(',')}]`;
     out.push(c.dur === 1 ? v : `${v}@${c.dur}`);
     now = c.at + c.dur;
   }
@@ -210,6 +249,8 @@ export function cellsFromMidi(
     split = 'auto',
     watch,
     story = false,
+    harmony = false,
+    levels = false,
   }: {
     free?: boolean;
     shorten?: boolean;
@@ -219,6 +260,10 @@ export function cellsFromMidi(
     watch?: (source: () => string, stage: Stage) => void;
     /** Tell how the fold taken comes about (`Imported.story`). */
     story?: boolean;
+    /** Write a line of every note sounding, `&held`, a stack at each change in the order struck (decision 119, #1066). */
+    harmony?: boolean;
+    /** With `harmony`, its levels too, `&heldLevel map=amp`: each stack's loudest velocity on the square law. */
+    levels?: boolean;
   } = {},
 ): Imported {
   // a line a track, and a line a voice where a track holds several (a fugue's hands): the shorter fold (`bare`) taken, told
@@ -227,7 +272,7 @@ export function cellsFromMidi(
     const apart = byVoice(smf);
     const told = (how: string) =>
       watch && ((source: () => string, stage: Stage) => stage.tool !== 'done' && watch(source, how ? { ...stage, tool: `${stage.tool}, ${how}` } : stage));
-    const options = { free, shorten, credit, pitches, story, split: 'tracks' as const };
+    const options = { free, shorten, credit, pitches, story, harmony, levels, split: 'tracks' as const };
     const inTracks = split === 'voices' && apart ? null : cellsFromMidi(smf, title, { ...options, watch: told('') });
     const inVoices = apart && cellsFromMidi(apart, title, { ...options, watch: told('in voices') });
     const taken = inVoices?.folded && (!inTracks || !inTracks.folded || bare(inVoices.source) < bare(inTracks.source)) ? inVoices : inTracks!;
@@ -293,6 +338,15 @@ export function cellsFromMidi(
   // (the meter the file has, where its tempo map is a rate and a lean that repeats: #760)
   const metered = meterOf(smf, perQuarter, weights.map(Number), Number(short(bpm, 6)), length, free);
 
+  // the harmony (decision 119): every note sounding, a stack at each change, the order struck, its loudest level
+  const held = harmony
+    ? heldOf(
+        all.filter((n) => n.channel !== 10),
+        at,
+        length,
+      )
+    : null;
+
   // the lines: chords where notes start and end together, a line beside for a note that overlaps
   const taken = new Set(TAKEN);
   const unique = (name: string) => {
@@ -301,6 +355,8 @@ export function cellsFromMidi(
     taken.add(n);
     return n;
   };
+  const heldName = held ? unique('held') : '';
+  if (held && levels) taken.add(`${heldName}Level`);
   const lines: Line[] = [];
   const mix: string[] = [];
   const voices: string[] = [];
@@ -370,6 +426,14 @@ export function cellsFromMidi(
         : [`# the file's tempo map: a step each ${perQuarter === 4 ? 'sixteenth' : `1/${perQuarter} of a quarter note`}; laps=1, so the piece ends`, tempo]),
       '',
       ...body,
+      ...(held
+        ? [
+            '',
+            `# every note sounding, a stack at each change, in the order struck: a harmony for over= to read (it plays nothing)${held.cut ? `; ${held.cut} stack${held.cut === 1 ? '' : 's'} cut to the lowest ${MAX_HELD}` : ''}`,
+            `&${heldName} step=${time.tap} ${braidOf(held.stacks, time.lines.length && metered ? metered.steps : length, true)}`,
+            ...(levels ? [`&${heldName}Level map=amp step=${time.tap} ${braidOf(held.levels, time.lines.length && metered ? metered.steps : length)}`] : []),
+          ]
+        : []),
       '',
       ...voices,
       ...[...drumsUsed].sort().map((d) => `&${d} ${DRUMS[d]}`),
