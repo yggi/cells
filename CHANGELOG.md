@@ -10,6 +10,41 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.35.0 — 2026-12-06
+
+### Added
+
+- **A compressor on a voice** (decision 114, #1055): `compressor=` its threshold (dB), `compressorRatio=`, `compressorKnee=`, `compressorAttack=`, `compressorRelease=`, Web Audio's DynamicsCompressorNode's settings and defaults, superdough's compressor. cells' renderer plays it after the voice's filters, each chain its own, with Web Audio's make-up gain. A frontend that builds its own voices (Cell studio's Tone.js chain) plays it once it adds one: a DynamicsCompressorNode after the filters, at the same settings, sounds as cells' render does. Strudel's one value, `compressor=-30:6:6:.003:.25` (threshold, ratio, knee, attack, release, any left off at their defaults), is read into the five settings, so a frontend sees only those. A tutorial piece of tier 2 shows it, `examples/compressor.md`; no other piece writes it, and none sounds different.
+
+- **`helix=span`: each lap a span higher** (decision 113, #1027). A line on a helix plays each lap span higher than the last: `&seq over=&key helix=1 step=8n%4m 0 2 4 2` climbs a degree a bar and, with the restart, starts again after four. Held, it counts (`&count hold helix=1 step=1m%4 0` is 0 1 2 3); ramped, its closing segment reaches the next lap's first value, so `ramp helix=12` on a wave is the saw. A negative span descends. `edge` and `helix=` together are an error; `helix=` on a line with no clock, or on a table read through, warns. Its span can be free (`helix=free(1, -7..7)`). The tutorial's *Helix* plays it.
+- **The digits that grow:** `&bar.bar`, the bar the piece is on from 0, and `&line.lap`, the times a line has come round. Each is a held 0 on a helix of 1.
+- **`mirror` on `loop=`** is no longer an error: there and back is one lap, so `&tri ramp mirror loop=C3 -1 1` is a triangle at C3.
+- `CellDecl.helix` and `ResolvedCell.helix` (the span).
+
+- **`hold`**, on `step=` as on `loop=`: `&changes hold step=1m 0 5` holds as a `loop=` line did. With `ramp` it is an error (one reading).
+- **`setReading(source, name, 'hold' | 'ramp' | null)`** in `@yggi/cells/edit`: a line's reading, one slot, as `setTiming` sets its clock. A frontend that switched a line to `loop=` to make it a signal writes `hold` with this instead.
+
+- **`%n` after a clock** comes round after n of its own steps (`step=cycle(&theme)%12`), or on a tap after n bars (`step=16n%2m`). A turning table's turns begin again with it.
+- **`over=&t%n` bounds a read past a table's end, per reader:** it climbs n laps, then comes round. `%1` is the circle, `%0` the first entry.
+- `ResolvedCell` loses `wrap` and gains `bound` (the reader's lookup bound, on the unnamed copy `t%n` that a bounded reader reads through) and `restart` (the clock's `%n`). `CellDecl.cycle` is now `bound`, and a clock's `%n` is `StepSpec.restart`.
+
+### Changed
+
+- **A rest between stacks keeps the chord in force** (#1052): a braid whose steps are stacks and rests (`[0,2,4] ~ [5,7,9] ~`, as `cellsFromMidi` writes chords held short of their step) is read through as a braid of stacks. At a rest, a line `over=` it reads the chord struck before it, round the braid's end where a lap opens on a rest. Before, such a braid read as a plain table, its chords' tones in order. No example, fragment or doc reads over such a braid, and none sounds different (the event snapshot is unchanged).
+
+- **The saw in *Waveforms* is a saw** (the owner, 2026-12-04: "the saw when the helix can be written"): written `ramp helix=12`, it rises through the cycle and falls at once, where it fell back over the last step before. Its notes and events are unchanged; its values move (the event snapshot's values hash).
+- A held pitch term drawn by chance or alternation (`<a b>`, `?`) is drawn per lap where it is added to a pitch, as it is where it is read; no example sounds different.
+
+- **`loop=` is a rate, and only a rate** (#1027's (a), the owner, 2026-12-03; option C of decision 068 §4): on k steps, `loop=r` is `step=r·k` and starts the same notes. How a line reads its values is a word of its own: bare, its steps are events; **`hold`**, a held signal that starts no notes; `ramp`, a ramped one. A voice's `loop=C4` is its frequency, and so is a wave's (a braid at 20 Hz or more: a waveform, or FM in a pitch sum); a meter's, a mix's or the sound card's `loop=` is a rate alone. None of them takes a word. Migration: a `loop=` line of steps or a generator below 20 Hz that isn't a voice, a meter, a mix or the sound card, and has no `ramp`, adds `hold` after its name (a vibrato `&vib hold loop=5 0 .1 0 -.1`, chord changes under a melody, a slow `pitch=&(hold loop=&bar*3 …)`). Without it, such a line in a product with a voice starts notes at its rate. The examples, fragments and docs are migrated, and none sounds different.
+
+- **`cycle=` is retired; `%` says where a thing comes round** (decision 113, #1027). Writing `cycle=` is now an error that names what replaces it. **A frontend that writes `cycle=` breaks at this pin:** Jambot does, in `packages/engine/src/progressions.ts` and `rhythms.ts`. Rewrite each use by what it did:
+  - **On a tap, its bars:** `step=1m cycle=8` → `step=1m%8`, since the bar's own steps are bars. `step=16n cycle=2` → `step=16n%2m`. A count from a cell works the same way: `step=1m cycle=&bars` → `step=1m%&bars`.
+  - **On a turning table, its laps:** `step=cycle(&theme) stride=2 cycle=2` → `step=cycle(&theme)%12 stride=2`. The `%` counts the clock's own steps: laps × table length ÷ stride.
+  - **On a table read through, a bound on the lookup:** `&wheel cycle=1 0 4 7` read by `over=&wheel` → `over=&wheel%1` on each reader. `cycle=0` → `%0`, the first entry.
+  - **On a grid, its size:** `&g cycle=19` → `&g map=edo(19)`.
+
+  The examples, fragments and docs are migrated, and none sounds different (the event snapshot is unchanged).
+
 ## v0.34.0 — 2026-12-05
 
 ### Added
