@@ -61,7 +61,7 @@ export interface StoryStep {
  * `split`: a line a track (`tracks`), a line a voice (`voices`: a keyboard part's notes as the voices a fugue is
  * written in, `fold/voices.ts`), or each and the shorter fold taken (`auto`).
  */
-export declare function cellsFromMidi(smf: Smf, title: string, { free, shorten, credit, pitches, split, watch, story, }?: {
+export declare function cellsFromMidi(smf: Smf, title: string, { free, shorten, credit, pitches, split, watch, story, harmony, levels, }?: {
     free?: boolean;
     shorten?: boolean;
     credit?: readonly string[];
@@ -70,6 +70,10 @@ export declare function cellsFromMidi(smf: Smf, title: string, { free, shorten, 
     watch?: (source: () => string, stage: Stage) => void;
     /** Tell how the fold taken comes about (`Imported.story`). */
     story?: boolean;
+    /** Write a line of every note sounding, `&held`, a stack at each change in the order struck (decision 119, #1066). */
+    harmony?: boolean;
+    /** With `harmony`, its levels too, `&heldLevel map=amp`: each stack's loudest velocity on the square law. */
+    levels?: boolean;
 }): Imported;
 /**
  * A file's melodic notes a track a voice (`fold/voices.ts`), its drums as they were: where the tracks are one instrument
