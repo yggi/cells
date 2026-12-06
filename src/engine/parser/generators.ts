@@ -1,5 +1,5 @@
-/** Generators: a braid written as a rule — scan(…), even(…), euclid(…), sin(…) saw(…) tri(…) square(…), white(…) pink(…) brown(…), scale(…), fifths(…), meter(…), spell(…). */
-import type { Braid, EvenArgs, NoiseColor, Ref, Span, WaveShape } from '../ast';
+/** Generators: a braid written as a rule — scan(…), even(…), euclid(…), sin(…) saw(…) tri(…) square(…), white(…) pink(…) brown(…), scale(…), fifths(…), meter(…), spell(…), and the figures up(…) down(…) updown(…) played(…) pick(…). */
+import type { Braid, EvenArgs, Figure, NoiseColor, Ref, Span, WaveShape } from '../ast';
 import { seeded, seedOf } from '../seeded';
 import { MAX_EVENTS } from '../program';
 import { noteName, noteValue, type Signature } from '../meter';
@@ -407,6 +407,40 @@ function parseEuclid(s: LineScanner, start: number): Braid {
   });
   return { kind: 'list', tokens, span } as Braid;
 }
+
+/** At most this many laps a figure climbs (decision 120). */
+export const MAX_FIGURE_LAPS = 8;
+
+/**
+ * A figure over the chord in force (decision 120): `up(n)` and its siblings, one step read anew at each step of the line,
+ * n laps (1 where left out) of however many tones the chord in force has.
+ */
+const parseFigure =
+  (kind: Figure['kind']): Generator =>
+  (s, start) => {
+    let laps = 1;
+    let span: Span;
+    if (s.text[s.i + 1] === ')') {
+      s.i += 2;
+      span = s.span(start);
+    } else {
+      const got = numbers(s, kind, start);
+      if (got.args.length !== 1 || !(got.args[0]! >= 1 && got.args[0]! <= MAX_FIGURE_LAPS))
+        s.fail(`${kind}(n): n laps of the chord in force, 1 to ${MAX_FIGURE_LAPS}`, start, got.span.len);
+      laps = got.args[0]!;
+      span = got.span;
+    }
+    const tokens = [{ atom: { kind: 'note' as const, value: 0, alter: 0 }, repeat: 1, subdivide: 1, elongate: 1, span }];
+    return { kind: 'list', tokens, span, figure: { kind, laps } } as Braid;
+  };
+
+const FIGURE_SYNTAX = syntax(
+  'generator',
+  'up(n) · down(n) · updown(n) · played(n) · pick(n)',
+  "A figure over the chord in force (decision 120): n laps (1 where left out, at most 8) of however many tones the chord has, counted from where it was struck, so a new chord starts it again. up low to high, down high to low, updown there and back without repeating its ends, played as the chord is written (the import's &held writes it in the order struck), pick one of them drawn from the line's seed= at each step. It needs over=, and reads it as a chord in force.",
+  ['&arp over=&chords step=16n up(2)', '&arp over=&held step=8t updown(1)', '&arp over=&chords step=16n seed=7 pick(2)'],
+  'time.md',
+);
 
 /** A diatonic mode's name, as even(7, 12, …)'s phase (braid.ts reads the same words as a step). */
 const MODE_NAME = new RegExp(`(?:${Object.keys(MODE_WORDS).join('|')})(?![A-Za-z0-9_])`, 'y');
@@ -832,6 +866,11 @@ export const GENERATORS: Readonly<Record<string, { readonly parse: Generator; re
       'tables.md',
     ),
   },
+  up: { parse: parseFigure('up'), syntax: FIGURE_SYNTAX },
+  down: { parse: parseFigure('down'), syntax: FIGURE_SYNTAX },
+  updown: { parse: parseFigure('updown'), syntax: FIGURE_SYNTAX },
+  played: { parse: parseFigure('played'), syntax: FIGURE_SYNTAX },
+  pick: { parse: parseFigure('pick'), syntax: FIGURE_SYNTAX },
   sin: { parse: parseWave('sin'), syntax: WAVE_SYNTAX },
   saw: { parse: parseWave('saw'), syntax: WAVE_SYNTAX },
   tri: { parse: parseWave('tri'), syntax: WAVE_SYNTAX },

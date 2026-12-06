@@ -349,6 +349,25 @@ function parseEuclid(s, start) {
     });
     return { kind: 'list', tokens, span };
 }
+export const MAX_FIGURE_LAPS = 8;
+const parseFigure = (kind) => (s, start) => {
+    let laps = 1;
+    let span;
+    if (s.text[s.i + 1] === ')') {
+        s.i += 2;
+        span = s.span(start);
+    }
+    else {
+        const got = numbers(s, kind, start);
+        if (got.args.length !== 1 || !(got.args[0] >= 1 && got.args[0] <= MAX_FIGURE_LAPS))
+            s.fail(`${kind}(n): n laps of the chord in force, 1 to ${MAX_FIGURE_LAPS}`, start, got.span.len);
+        laps = got.args[0];
+        span = got.span;
+    }
+    const tokens = [{ atom: { kind: 'note', value: 0, alter: 0 }, repeat: 1, subdivide: 1, elongate: 1, span }];
+    return { kind: 'list', tokens, span, figure: { kind, laps } };
+};
+const FIGURE_SYNTAX = syntax('generator', 'up(n) · down(n) · updown(n) · played(n) · pick(n)', "A figure over the chord in force (decision 120): n laps (1 where left out, at most 8) of however many tones the chord has, counted from where it was struck, so a new chord starts it again. up low to high, down high to low, updown there and back without repeating its ends, played as the chord is written (the import's &held writes it in the order struck), pick one of them drawn from the line's seed= at each step. It needs over=, and reads it as a chord in force.", ['&arp over=&chords step=16n up(2)', '&arp over=&held step=8t updown(1)', '&arp over=&chords step=16n seed=7 pick(2)'], 'time.md');
 const MODE_NAME = new RegExp(`(?:${Object.keys(MODE_WORDS).join('|')})(?![A-Za-z0-9_])`, 'y');
 function parseEven(s, start) {
     const braid = evenTable(s, start);
@@ -668,6 +687,11 @@ export const GENERATORS = {
         parse: parseEven,
         syntax: syntax('generator', 'even(k, n) · even(k, n, phase)', "k places spread as evenly as they go over n: a table (the scan of its intervals), its phase its mode, 0 to k − 1, each one place moved; each argument a number or a cell that is one (`even(7, 12, &mode)`, filled as the piece is built: decision 093), a mode's name the phase only of even(7, 12). The one generator under the diatonic (even(7, 12), its phases the seven modes), the pentatonic, the standard bell, the tresillo and a meter's groups (decision 072); euclid(k, n, r) is its places as a rhythm of n steps, turned as Strudel's.", ['&ionian even(7, 12, 5)', '&pentatonic even(5, 12)', '&minorPentatonic even(5, 12, 3)', '&tresillo even(3, 8, 2)'], 'tables.md'),
     },
+    up: { parse: parseFigure('up'), syntax: FIGURE_SYNTAX },
+    down: { parse: parseFigure('down'), syntax: FIGURE_SYNTAX },
+    updown: { parse: parseFigure('updown'), syntax: FIGURE_SYNTAX },
+    played: { parse: parseFigure('played'), syntax: FIGURE_SYNTAX },
+    pick: { parse: parseFigure('pick'), syntax: FIGURE_SYNTAX },
     sin: { parse: parseWave('sin'), syntax: WAVE_SYNTAX },
     saw: { parse: parseWave('saw'), syntax: WAVE_SYNTAX },
     tri: { parse: parseWave('tri'), syntax: WAVE_SYNTAX },

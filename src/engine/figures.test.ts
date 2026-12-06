@@ -1,0 +1,95 @@
+// Reading a harmony (decision 120, #1066): figures over the chord in force, counted from where it was struck, and gaps.
+import { describe, expect, it } from 'vitest';
+import { compileSource } from './compile';
+import { pieceMidi } from './midiexport';
+import { readMidi, writeMidi } from './midifile';
+import { codeShifts } from './program';
+
+/** A text's first notes as MIDI out sends them: [key, tick] at 480 a quarter; its diagnostics where it has any. */
+function notes(text: string, count: number): number[][] | string {
+  const r = compileSource(text);
+  const said = r.diagnostics.filter((d) => d.severity !== 'info');
+  if (said.length) return said.map((d) => d.message).join('; ');
+  const f = readMidi(writeMidi(pieceMidi(r, codeShifts(r), r.off, 'x', { seconds: 4 }).smf));
+  return f.tracks
+    .flatMap((t) => t.notes)
+    .sort((a, b) => a.tick - b.tick)
+    .slice(0, count)
+    .map((n) => [n.key, n.tick]);
+}
+const keys = (x: number[][] | string) => (typeof x === 'string' ? x : x.map((n) => n[0]));
+const line = (harmony: string, reader: string, laps = 2) =>
+  `&bar meter("4/4") step=120bpm laps=${laps}\n&in step=4n ${harmony}\n&v s=saw loop=C4\n&arp over=&in ${reader}\n&out map=sample [&arp * &v]`;
+// a triad for two beats, then a four-note chord: a figure starts again on the new chord, mid-bar
+const TWO = '[0,4,7]@2 [5,9,12,16]@6';
+
+describe('figures over the chord in force (decision 120)', () => {
+  it('up(2): two laps of however many tones, starting again on a new chord', () => {
+    expect(notes(line(TWO, 'step=16n up(2)'), 14)).toEqual([
+      [60, 0],
+      [64, 120],
+      [67, 240],
+      [72, 360],
+      [76, 480],
+      [79, 600],
+      [60, 720],
+      [64, 840],
+      [65, 960],
+      [69, 1080],
+      [72, 1200],
+      [76, 1320],
+      [77, 1440],
+      [81, 1560],
+    ]);
+  });
+
+  it('low to high whatever the written order; played(n) as written', () => {
+    const one = (reader: string) =>
+      keys(notes(`&bar meter("4/4") step=120bpm laps=1\n&in step=1m [7,0,4]\n&v s=saw loop=C4\n&arp over=&in ${reader}\n&out map=sample [&arp * &v]`, 4));
+    expect(one('step=16n up(1)')).toEqual([60, 64, 67, 60]);
+    expect(one('step=16n played(1)')).toEqual([67, 60, 64, 67]);
+  });
+
+  it('down(n), and updown(n) without repeating its ends', () => {
+    expect(keys(notes(line(TWO, 'step=16n down(1)'), 4))).toEqual([67, 64, 60, 67]);
+    expect(keys(notes(line(TWO, 'step=16n updown(1)'), 6))).toEqual([60, 64, 67, 64, 60, 64]);
+  });
+
+  it('pick(n): drawn from the seed, the same every time, within its laps', () => {
+    const a = keys(notes(line(TWO, 'step=16n seed=7 pick(2)'), 8));
+    expect(a).toEqual(keys(notes(line(TWO, 'step=16n seed=7 pick(2)'), 8)));
+    expect(a).not.toEqual(keys(notes(line(TWO, 'step=16n seed=8 pick(2)'), 8)));
+    expect(Array.isArray(a) && a.every((k) => [60, 64, 67, 72, 76, 79].includes(k))).toBe(true);
+  });
+
+  it('over the seed’s progression, as an arpeggiator up two octaves in sixteenths plays it: each chord from its root', () => {
+    const text = line('[-3,0,4]@4 [-7,-3,0]@4 [-5,0,4]@4 [-5,-1,2]@4', 'step=16n up(2)', 4);
+    const r = notes(text, 64);
+    expect(Array.isArray(r) && r.filter((n) => n[1]! % 1920 === 0).map((n) => n[0])).toEqual([57, 53]); // (4 s: two bars, Am then F)
+    expect(keys(notes(text, 6))).toEqual([57, 60, 64, 69, 72, 76]);
+  });
+
+  it('needs over=, and n from 1 to 8', () => {
+    expect(notes('&v s=saw loop=C4\n&arp step=16n up(2)\n&out map=sample [&arp * &v]', 1)).toMatch(/up\(2\) plays over the chord in force: it needs over=/);
+    expect(notes(line(TWO, 'step=16n up(9)'), 1)).toMatch(/1 to 8/);
+  });
+});
+
+describe('gaps (decision 120)', () => {
+  const REST = '[0,4,7]@2 ~@2';
+  it('rests where the harmony rests; without it the chord before stays in force (#1052)', () => {
+    expect(notes(line(REST, 'gaps step=4n up(1)', 1), 8)).toEqual([
+      [60, 0],
+      [64, 480],
+    ]);
+    expect(keys(notes(line(REST, 'step=4n up(1)', 1), 8))).toEqual([60, 64, 67, 60]);
+  });
+
+  it('on any reader, a written one too', () => {
+    expect(keys(notes(line(REST, 'gaps step=4n 0 1 2 0', 1), 8))).toEqual([60, 64]);
+  });
+
+  it('needs over=', () => {
+    expect(notes('&v s=saw loop=C4\n&arp gaps step=4n 0\n&out map=sample [&arp * &v]', 1)).toMatch(/gaps rests where the harmony it reads rests/);
+  });
+});

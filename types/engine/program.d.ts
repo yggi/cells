@@ -186,6 +186,10 @@ export interface ResolvedCell {
     readonly off: boolean;
     /** `edge` as written: a ramp's last value holds to the end of its lap, where a ramp comes round by default (#1030). */
     readonly rampEdge?: boolean;
+    /** `gaps` as written: it rests where the table it reads rests (decision 120). */
+    readonly gaps?: boolean;
+    /** A figure over the chord in force, `up(2)` (decision 120): its step's entry worked out as it plays. */
+    readonly figure?: import('./ast').Figure;
     /** `helix=span` as written: each lap of the line plays its values span higher than the last (decision 113). */
     readonly helix?: number;
     /** `oneshot` as written: a voice's note lasts its envelope's attack and decay, not its step. */

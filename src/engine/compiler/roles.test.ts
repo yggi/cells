@@ -21,16 +21,16 @@ describe('the roles an attribute acts on, over every example (#782)', () => {
     }
     expect(Object.fromEntries([...count].sort())).toMatchInlineSnapshot(`
       {
-        "(none)": 976,
-        "card": 99,
+        "(none)": 982,
+        "card": 100,
         "card + clock": 1,
         "carrier + voice": 12,
-        "clock": 149,
-        "clock + driven": 87,
+        "clock": 150,
+        "clock + driven": 88,
         "clock + driven + motor": 3,
         "clock + law": 6,
         "clock + motor": 5,
-        "driven": 461,
+        "driven": 464,
         "driven + section": 70,
         "driven + selector": 14,
         "driven + tape": 6,
@@ -38,10 +38,10 @@ describe('the roles an attribute acts on, over every example (#782)', () => {
         "head": 15,
         "law": 6,
         "modulator + voice": 11,
-        "note": 219,
+        "note": 221,
         "resonator + voice": 15,
         "scope": 10,
-        "voice": 398,
+        "voice": 400,
       }
     `);
   });

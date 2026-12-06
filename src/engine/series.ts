@@ -3,7 +3,7 @@
  * volume stream, a voice's moving parameter), and how a stream is sampled over
  * one note. Tables are looked up as they stand at each moment (`pitchOf`).
  */
-import { resolveIn, semitones } from './helix';
+import { entries, resolveIn, restsAt, semitones, struckTurn } from './helix';
 import { clocking, EPS, playing, shiftsAt } from './clocking';
 import { tapped, type StepEvent } from './flatten';
 import type { Plan } from './realize';
@@ -95,10 +95,77 @@ export function pitchOf(p: Plan, e: StepEvent, at: number): number {
   // (the tables it reads through as they stand, turning whether they also play or not: #167; its own cell, if played, as written)
   const now = shiftsAt(p.result, p.statics, at + EPS);
   const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
-  const t = tapped(p.result, e, own);
+  const reader = p.result.cells.get(e.cell);
+  // (a reader of a harmony that rests where it rests, or plays a figure over the chord in force: decision 120)
+  if (reader?.gaps && restsAt(p.result, e.table, own(e.table) + e.tableShift)) return NaN;
+  const t = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
+  if (!Number.isFinite(t.value)) return NaN;
   const found = resolveIn(p.result, e.table, e.tableShift, t.value, t.alter, own);
   const r = e.transpose ? { ...found, position: found.position + e.transpose } : found; // ^$n: grid steps up
   return semitones(p.result, r.root, r.position);
+}
+
+/** At most this many of its steps back a figure counts to find where the chord in force began (decision 120). */
+const FIGURE_REACH = 4096;
+
+/**
+ * Which entry of the chord in force a figure's step reads (decision 120), as an index its table looks up (past the chord's
+ * last tone a lap up): the steps counted since the chord was struck, on the reader's own clock, so a new chord starts
+ * the figure again; `up` low to high over n laps of however many tones the chord has, `down` high to low, `updown` there
+ * and back without repeating its ends, `played` as the chord is written (the order struck, decision 119), `pick` one of
+ * them drawn from the reader's seed at each step. NaN where the table has no chord.
+ */
+function figureIndex(p: Plan, e: StepEvent, reader: NonNullable<ReturnType<Plan['result']['cells']['get']>>, own: (name: string) => number, at: number): number {
+  const fig = reader.figure!;
+  const table = e.table;
+  const shift = own(table) + e.tableShift;
+  const es = entries(p.result, table, shift, true);
+  const k = es.length;
+  if (k === 0) return NaN;
+  const turn = struckTurn(p.result, table, shift);
+  // (the steps since the chord was struck, on the reader's clock: back a step at a time while the same chord is in force)
+  let count = 0;
+  let step = 0;
+  if (reader.clock) {
+    const tm = clocking(p.result, p.statics).map(reader.clock);
+    const rate = reader.rate || 1;
+    step = Math.floor(tm.stepAt(Math.max(0, at)) * rate + EPS);
+    for (let back = 1; back <= FIGURE_REACH && step - back >= 0; back++) {
+      const then = tm.q((step - back) / rate);
+      if (!Number.isFinite(then) || then < 0) break;
+      const was = shiftsAt(p.result, p.statics, then + EPS)(table) + e.tableShift;
+      if (struckTurn(p.result, table, was) !== turn) break;
+      count = back;
+    }
+  }
+  const total = fig.laps * k;
+  let at_: number;
+  if (fig.kind === 'up' || fig.kind === 'played') at_ = count % total;
+  else if (fig.kind === 'down') at_ = total - 1 - (count % total);
+  else if (fig.kind === 'updown') {
+    const len = Math.max(1, 2 * total - 2);
+    const r = count % len;
+    at_ = r < total ? r : len - r;
+  } else at_ = Math.floor(draw(reader.seed, step) * total);
+  const lap = Math.floor(at_ / k);
+  const i = at_ - lap * k;
+  // (low to high, a tie by where it is written; `played` as written)
+  const order =
+    fig.kind === 'played'
+      ? es.map((_, j) => j)
+      : es
+          .map((x, j) => ({ v: x.value + x.alter, j }))
+          .sort((a, b) => a.v - b.v || a.j - b.j)
+          .map((x) => x.j);
+  return order[i]! + lap * k;
+}
+
+/** A draw in [0, 1) keyed on a seed and a step: the same every time (a figure's `pick`). */
+function draw(seed: number, step: number): number {
+  let h = (Math.imul(seed | 0, 0x9e3779b1) ^ Math.imul(step | 0, 0x85ebca6b)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 /**
@@ -133,7 +200,9 @@ export function modulation(p: Plan, m: Series, from: number, to: number, pick?: 
       const d = drawnOf(m, e, lap);
       if (!d) continue;
       const at = tm.q(s / m.rate);
-      out.push({ at, semis: m.sign * pitchOf(p, d, at) });
+      // (a reader that rests with its harmony, decision 120: a held note keeps its pitch through the rest)
+      const semis = m.sign * pitchOf(p, d, at);
+      if (Number.isFinite(semis)) out.push({ at, semis });
     }
   }
   return out;

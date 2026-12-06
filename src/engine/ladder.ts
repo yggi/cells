@@ -163,6 +163,9 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       'step n#',
       'mix a + b',
       'mix ( … )',
+      // (an arpeggio over the chord in force, and its rests, decision 120: arpeggio's &arp)
+      'generator up(n)',
+      'line gaps',
     ],
   },
   {
@@ -419,6 +422,11 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
     ['spell', 'spell("text", &table, "names")'],
     ['scale', 'scale(name)'],
     ['fifths', 'fifths()'],
+    ['up', 'up(n)'],
+    ['down', 'up(n)'],
+    ['updown', 'up(n)'],
+    ['played', 'up(n)'],
+    ['pick', 'up(n)'],
   ])
     if (new RegExp(`\\b${word}\\(`).test(code)) use(`generator ${form}`);
   if (TEMPO_MARKINGS.test(code)) use('free free(marking)');
@@ -591,6 +599,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
     }
     // (a ramp round its lap, #931)
     if (d.edge) use('line edge');
+    if (d.gaps) use('line gaps');
     if (d.hold) use('line hold');
     if (d.mirror) use('line mirror');
     // map=

@@ -22,6 +22,14 @@ export declare function shiftedUnits(result: CompileResult, name: string, shift:
  */
 export declare function tableUnits(result: CompileResult, name: string): readonly Unit[];
 /**
+ * The turn whose chord is in force at `shift` (decision 120): through a braid of stacks, the last struck at or before it
+ * (#1052); any other table, `shift` itself. Two shifts in the same chord's time give the same turn; a chord struck again
+ * is a new one.
+ */
+export declare function struckTurn(result: CompileResult, name: string, shift: number): number;
+/** Whether a table's step at `shift` is a rest (decision 120's `gaps`: a reader rests where its harmony does). */
+export declare function restsAt(result: CompileResult, name: string, shift: number): boolean;
+/**
  * The cell as a lookup table: its numbers in order (chords contribute each member, subsequences theirs in order), turned
  * by `shift` entries (a subsequence's steps each one). With `inForce`, a braid of stacks is the stack the turn has
  * brought round, its tones the entries (#95); any other table, all its numbers. Shared: don't change it.

@@ -1,4 +1,4 @@
-import { resolveIn, semitones } from "./helix.js";
+import { entries, resolveIn, restsAt, semitones, struckTurn } from "./helix.js";
 import { clocking, EPS, playing, shiftsAt } from "./clocking.js";
 import { tapped } from "./flatten.js";
 const drawnOf = (m, e, lap) => (m.drawn ? m.drawn(e, lap) : e);
@@ -37,10 +37,70 @@ export function paramTracks(p, voice, at, dur) {
 export function pitchOf(p, e, at) {
     const now = shiftsAt(p.result, p.statics, at + EPS);
     const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
-    const t = tapped(p.result, e, own);
+    const reader = p.result.cells.get(e.cell);
+    if (reader?.gaps && restsAt(p.result, e.table, own(e.table) + e.tableShift))
+        return NaN;
+    const t = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
+    if (!Number.isFinite(t.value))
+        return NaN;
     const found = resolveIn(p.result, e.table, e.tableShift, t.value, t.alter, own);
     const r = e.transpose ? { ...found, position: found.position + e.transpose } : found;
     return semitones(p.result, r.root, r.position);
+}
+const FIGURE_REACH = 4096;
+function figureIndex(p, e, reader, own, at) {
+    const fig = reader.figure;
+    const table = e.table;
+    const shift = own(table) + e.tableShift;
+    const es = entries(p.result, table, shift, true);
+    const k = es.length;
+    if (k === 0)
+        return NaN;
+    const turn = struckTurn(p.result, table, shift);
+    let count = 0;
+    let step = 0;
+    if (reader.clock) {
+        const tm = clocking(p.result, p.statics).map(reader.clock);
+        const rate = reader.rate || 1;
+        step = Math.floor(tm.stepAt(Math.max(0, at)) * rate + EPS);
+        for (let back = 1; back <= FIGURE_REACH && step - back >= 0; back++) {
+            const then = tm.q((step - back) / rate);
+            if (!Number.isFinite(then) || then < 0)
+                break;
+            const was = shiftsAt(p.result, p.statics, then + EPS)(table) + e.tableShift;
+            if (struckTurn(p.result, table, was) !== turn)
+                break;
+            count = back;
+        }
+    }
+    const total = fig.laps * k;
+    let at_;
+    if (fig.kind === 'up' || fig.kind === 'played')
+        at_ = count % total;
+    else if (fig.kind === 'down')
+        at_ = total - 1 - (count % total);
+    else if (fig.kind === 'updown') {
+        const len = Math.max(1, 2 * total - 2);
+        const r = count % len;
+        at_ = r < total ? r : len - r;
+    }
+    else
+        at_ = Math.floor(draw(reader.seed, step) * total);
+    const lap = Math.floor(at_ / k);
+    const i = at_ - lap * k;
+    const order = fig.kind === 'played'
+        ? es.map((_, j) => j)
+        : es
+            .map((x, j) => ({ v: x.value + x.alter, j }))
+            .sort((a, b) => a.v - b.v || a.j - b.j)
+            .map((x) => x.j);
+    return order[i] + lap * k;
+}
+function draw(seed, step) {
+    let h = (Math.imul(seed | 0, 0x9e3779b1) ^ Math.imul(step | 0, 0x85ebca6b)) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 export function modulation(p, m, from, to, pick) {
     if (m.events.length === 0)
@@ -73,7 +133,9 @@ export function modulation(p, m, from, to, pick) {
             if (!d)
                 continue;
             const at = tm.q(s / m.rate);
-            out.push({ at, semis: m.sign * pitchOf(p, d, at) });
+            const semis = m.sign * pitchOf(p, d, at);
+            if (Number.isFinite(semis))
+                out.push({ at, semis });
         }
     }
     return out;

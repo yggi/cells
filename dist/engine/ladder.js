@@ -115,6 +115,8 @@ export const TIERS = [
             'step n#',
             'mix a + b',
             'mix ( … )',
+            'generator up(n)',
+            'line gaps',
         ],
     },
     {
@@ -317,6 +319,11 @@ export function formsUsed(source, options = {}) {
         ['spell', 'spell("text", &table, "names")'],
         ['scale', 'scale(name)'],
         ['fifths', 'fifths()'],
+        ['up', 'up(n)'],
+        ['down', 'up(n)'],
+        ['updown', 'up(n)'],
+        ['played', 'up(n)'],
+        ['pick', 'up(n)'],
     ])
         if (new RegExp(`\\b${word}\\(`).test(code))
             use(`generator ${form}`);
@@ -547,6 +554,8 @@ export function formsUsed(source, options = {}) {
         }
         if (d.edge)
             use('line edge');
+        if (d.gaps)
+            use('line gaps');
         if (d.hold)
             use('line hold');
         if (d.mirror)

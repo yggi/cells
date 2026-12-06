@@ -63,6 +63,13 @@ function struck(result, name, shift) {
     }
     return shift;
 }
+export function struckTurn(result, name, shift) {
+    return isStacks(result, name) ? struck(result, name, shift) : shift;
+}
+export function restsAt(result, name, shift) {
+    const us = tableUnits(result, name);
+    return us.length > 0 && us[mod(shift, us.length)].atom.kind === 'rest';
+}
 const ENTRY_CACHE = 256;
 const entryCache = new WeakMap();
 export function entries(result, name, shift, inForce = false) {
