@@ -23,7 +23,12 @@ export const CORE = {
     style: core('its style: a map=style cell, &(map=style …), or a mix of them by weight; or a range from one to another over its scope (style=&funk..&bossa). On the note &style, the section’s, read by axis (&style[bite])', 'style.md'),
 };
 export const PARAMS = {
-    s: sound('sound source: sine tri saw square pulse white pink brown; or a blend of two waves, the share of the second moved by cells: s=tri..square * &style[bite]', {
+    s: sound('sound source: sine tri saw square pulse white pink brown; or a blend of two waves, the share of the second moved by cells: s=tri..square * &style[bite]; or a recording the host hands in, by its hash, a name or a URI: s=sound(sha256:…), s=sound(breakbeat)', {
+        value: 'word',
+    }),
+    begin: sound('where a recording starts playing, a share of its length (0 its start, .5 halfway; Strudel’s begin)'),
+    end: sound('where a recording stops playing, a share of its length (1 its end; Strudel’s end)'),
+    root: sound('the pitch a recording was made at, a note name (C3) in concert pitch or Hz: a note at that pitch plays it as recorded (the voice’s own pitch where none)', {
         value: 'word',
     }),
     lpf: sound('low-pass cutoff, Hz', { moves: true, hz: true }),

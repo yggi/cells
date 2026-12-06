@@ -1,4 +1,4 @@
-import { type RenderDiagnostic, type Tracks } from './render';
+import { type RenderDiagnostic, type RenderOptions, type Tracks } from './render';
 import { type Span, type SpanOptions } from './span';
 import type { CompileResult, Shifts } from './program';
 export interface AudioOptions extends SpanOptions {
@@ -7,6 +7,8 @@ export interface AudioOptions extends SpanOptions {
     readonly tracks?: Tracks;
     /** What is switched off (graph ids): the piece's `off` cells where left out. */
     readonly muted?: ReadonlySet<string>;
+    /** The recordings its `s=sound(…)` voices play (decision 115), as the renderer takes them. */
+    readonly sounds?: RenderOptions['sounds'];
 }
 export interface PieceAudio {
     readonly sampleRate: number;

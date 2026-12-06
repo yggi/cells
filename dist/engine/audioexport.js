@@ -7,7 +7,7 @@ export function pieceAudio(result, shifts, options = {}) {
     const p = plan(result, shifts, muted);
     const span = spanOf(result, p, options);
     const seconds = span.to - span.from;
-    const r = createRenderer(result, shifts, { sampleRate: options.sampleRate, tracks: options.tracks, muted });
+    const r = createRenderer(result, shifts, { sampleRate: options.sampleRate, tracks: options.tracks, muted, sounds: options.sounds });
     if (span.from > 0)
         r.add(retime(windowAt(p, span.from, seconds, { begins: span.from, until: span.to }), 0, 1).events);
     else

@@ -1,6 +1,7 @@
 /** Phase 3: who plays what — kits, the sound card's channels, MIDI cards' channels, mixes expanded (instruments, sends), voices marked. */
 import type { Binding, CellDecl, Ref, Span, StylePoint, StyleSpec } from '../ast';
 import { DOUGH_SOURCES } from '../dough-params';
+import { soundOf } from '../sounds';
 import { ATTRIBUTES, memberParams, VOICE_MAKERS, VOICE_PARAMS } from '../attributes';
 import { isMidiCard, type MidiDest, type Output, type ResolvedCell } from '../program';
 import type { Cells, Ctx } from './context';
@@ -243,8 +244,10 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
     }
     if (!c.voice) continue;
     const src = d.params.s;
-    if (src !== undefined && !(String(src) in DOUGH_SOURCES)) error(`Unknown sound '${src}' (${Object.keys(DOUGH_SOURCES).join(', ')})`, d.paramSpans.s ?? d.span);
-    if (src !== undefined && d.braid.kind !== 'blank') warn(`s=${src} plays a built-in waveform; the braid is ignored`, d.paramSpans.s);
+    if (src !== undefined && !(String(src) in DOUGH_SOURCES) && soundOf(src) === null)
+      error(`Unknown sound '${src}' (${Object.keys(DOUGH_SOURCES).join(', ')})`, d.paramSpans.s ?? d.span);
+    if (src !== undefined && d.braid.kind !== 'blank')
+      warn(`s=${src} plays ${soundOf(src) === null ? 'a built-in waveform' : 'a recording'}; the braid is ignored`, d.paramSpans.s);
     // (#425: a voice by its own sound parameters whose braid names a voice — a voice's braid is its waveform, and a voice
     // is no waveform; the mix of it is an instrument, decision 067)
     const own = Object.keys(d.params).find((k) => VOICE_MAKERS.has(k));

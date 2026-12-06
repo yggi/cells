@@ -83,6 +83,23 @@ A braid of voices with no `step=` (`&kit &bd &sd &hh`) is a table of voices: a p
 &out map=sample [&beat * .6]
 ```
 
+## Recordings: s=sound(…)
+
+cells holds no samples and its built-in voices use none, but a voice may play a recording the host hands in ([decision 115](https://github.com/yggi/cells/blob/main/docs/decisions/115-audio-in-a-recording-as-a-voice.md), [#1054](https://github.com/yggi/cells/issues/1054)): **`s=sound(…)`**, named by its bytes' hash, `sound(sha256:…)`, by a unique name, `sound(breakbeat)`, or by a URI, `sound(https://…)`. The text names it; the bytes are the host's (its sound store, a file beside the piece, or a ```` ```sound sha256:… ```` fence in the piece file, base64, at most 1,000,000 bytes a file). One the host hasn't handed in is silent, and said.
+
+```cells
+&bar meter("4/4") step=120bpm
+&brk s=sound(breakbeat) root=C3 begin=0 end=.5 oneshot=1 lpf=2500
+&n step=4n 0 ~ 7 0
+&out map=sample [&n * &brk]
+```
+
+- **Its pitch:** a note at **`root=`** plays it as recorded, an octave up twice as fast. `root=` is a note name in concert pitch (A4 = 440, whatever the piece's tuning) or Hz; where none, the voice's own pitch, so its note 0 plays it as recorded.
+- **Its part:** **`begin=`** and **`end=`**, shares of its length from 0 to 1, as Strudel's.
+- **Its length:** as long as its step, as any voice's note, its part at most; under `oneshot=1` its part played through, a hit.
+- **Its level:** at level 1 it leaves its voice as recorded; mono is panned as a wave is, stereo as Web Audio's stereo panner pans it, each side as it was at the centre.
+- Everything a voice has acts on it: its envelope (none: it starts at once), filters, grit, the compressor, sends, the instruments it plays through: `&f from lowpass(cutoff=.2) [&brk]`.
+
 ## Parameters as cells
 
 A sound parameter can be a range times cells, so it moves with the music: `lpf=110..3800 * &fenv * &accent * &knob` sweeps the filter from 110 to 3800 Hz by an envelope per note (`map=adsr`), accents (`map=amp`) and a slow knob (`ramp`); `lpq=&res` takes a cell too. Parameters that are times take a clock as well as seconds: `delaytime=&bar*4/3` is a dotted eighth at whatever the tempo is. Each factor is a value that moves (a CV), not a sound: a voice in it (`&lfo s=sine loop=.5`) moves nothing and says so; write its braid, `&lfo loop=.5 sin(12)`. A factor turning 20 laps a second or faster (`CV_LAPS`, the sorts' edge between a pitch and a wave) is a warning, and one faster than 20 is read turning at 20: a sound moved at an audio rate is FM's (`fm=`).

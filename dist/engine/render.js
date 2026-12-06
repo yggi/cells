@@ -1,7 +1,9 @@
 import { DOUGH_SOURCES } from "./dough-params.js";
+import { soundOf } from "./sounds.js";
 import { filterModel } from "./attributes.js";
 import { cellId } from "./ids.js";
 import { grainKeyOf, grainOffset, noise, NOISE_SECONDS } from "./noise.js";
+import { DEFAULT_FREQ, noteFrequency } from "./program.js";
 import { outputSounds } from "./realize.js";
 import { harmonics, waveform } from "./wave.js";
 export const DEFAULT_RATE = 48000;
@@ -29,6 +31,25 @@ const NOISE_PEAK = 2.8;
 const VOICE_GAIN = 0.4;
 const ARTICULATION = 0.9;
 const DEFAULT_ENV = { attack: 0.005, decay: 0.1, sustain: 1, release: 0.05 };
+const SOUND_ENV = { attack: 0, decay: 0, sustain: 1, release: 0.05 };
+const SOUND_PEAK = 1 / VOICE_GAIN;
+function rootOf(root, own) {
+    if (typeof root === 'number' && root > 0)
+        return root;
+    if (typeof root === 'string')
+        return noteFrequency(root) ?? own;
+    return own;
+}
+function readAt(x, pos, from, to) {
+    const i = Math.floor(pos);
+    const f = pos - i;
+    const at = (k) => (k >= from && k < to ? x[k] : 0);
+    const y0 = at(i - 1);
+    const y1 = at(i);
+    const y2 = at(i + 1);
+    const y3 = at(i + 2);
+    return y1 + 0.5 * f * (y2 - y0 + f * (2 * y0 - 5 * y1 + 4 * y2 - y3 + f * (3 * (y1 - y2) + y3 - y0)));
+}
 class Auto {
     initial;
     events = [];
@@ -573,12 +594,25 @@ export function createRenderer(result, shifts, options = {}) {
         for (const k of Object.keys(c.paramCells ?? {}))
             if (LATER[k])
                 say(name, k, `&${name}'s ${k}= is sounded from stage ${LATER[k]}: rendered without it`);
-        const src = c.params.s !== undefined ? DOUGH_SOURCES[String(c.params.s)] : null;
+        const ref = soundOf(c.params.s);
+        const src = c.params.s !== undefined && ref === null ? DOUGH_SOURCES[String(c.params.s)] : null;
         const isNoise = src === 'white' || src === 'pink' || src === 'brown';
         let wave = null;
         const to = c.paramCells?.s?.to !== undefined ? DOUGH_SOURCES[c.paramCells.s.to] : undefined;
         const blend = src && !isNoise && to && to !== 'white' && to !== 'pink' && to !== 'brown' ? { from: src, to } : null;
-        if (src && !isNoise)
+        let recording = null;
+        if (ref !== null) {
+            const got = options.sounds?.get(ref);
+            if (got && got.channels.length && got.channels[0].length) {
+                const n = got.channels[0].length;
+                const at = (k, d) => (typeof c.params[k] === 'number' ? Math.min(1, Math.max(0, c.params[k])) : d);
+                const root = rootOf(c.params.root, c.freq || DEFAULT_FREQ);
+                recording = { sound: got, from: Math.floor(at('begin', 0) * n), to: Math.ceil(at('end', 1) * n), root };
+            }
+            else
+                say(name, 's', `&${name} plays sound(${ref}), which the host hasn't handed in: silent`);
+        }
+        else if (src && !isNoise)
             wave = builtinWave(src);
         else if (!src) {
             const { real, imag } = harmonics(waveform(result, name, shifts));
@@ -592,6 +626,7 @@ export function createRenderer(result, shifts, options = {}) {
             wave,
             blend,
             noise: isNoise ? noise(src, rate) : null,
+            sound: recording,
             grit: gritOf(c.params, (k) => !c.inherited?.[k]),
             compressor: compressorOf(c.params, (k) => !c.inherited?.[k]),
             has,
@@ -762,6 +797,8 @@ export function createRenderer(result, shifts, options = {}) {
             const v = voiceOf(e.voice);
             if (!v)
                 continue;
+            if (!v.sound && !v.wave && !v.noise)
+                continue;
             const c = result.cells.get(e.voice);
             if (typeof c.params.body === 'string')
                 continue;
@@ -772,8 +809,10 @@ export function createRenderer(result, shifts, options = {}) {
             const level = g0 + g1 < 0 ? -size : size;
             const pan = (4 / Math.PI) * Math.atan2(Math.abs(g1), Math.abs(g0)) - 1;
             const x = ((pan + 1) / 2) * (Math.PI / 2);
-            const env = e.env ?? DEFAULT_ENV;
-            const dur = Math.max(0.02, e.held ? e.dur : e.dur * ARTICULATION);
+            const env = e.env ?? (v.sound ? SOUND_ENV : DEFAULT_ENV);
+            const ratio = v.sound ? (e.freq / v.sound.root) * (v.sound.sound.rate / rate) : 1;
+            const part = v.sound ? (v.sound.to - v.sound.from) / ratio / rate : Infinity;
+            const dur = v.sound && c.oneshot ? part : Math.min(part, Math.max(0.02, e.held ? e.dur : e.dur * ARTICULATION));
             const gateEnd = e.at + dur;
             const end = gateEnd + env.release * 4 + 0.05;
             const levels = e.levels.filter((l) => finite(l.at) && finite(l.level));
@@ -844,14 +883,17 @@ export function createRenderer(result, shifts, options = {}) {
             for (const share of shares) {
                 if (!share.left && !share.right)
                     continue;
+                const start = Math.max(0, Math.ceil(e.at * rate - 1e-9));
                 const note = {
-                    start: Math.max(0, Math.ceil(e.at * rate - 1e-9)),
+                    start,
                     at: e.at,
                     end,
                     gateEnd,
-                    peak: NOTE_PEAK * level * (v.noise ? NOISE_PEAK : 1),
+                    peak: (v.sound ? SOUND_PEAK : NOTE_PEAK) * level * (v.noise ? NOISE_PEAK : 1),
                     left: Math.cos(x) * share.left,
                     right: Math.sin(x) * share.right,
+                    pan,
+                    share: [share.left, share.right],
                     env,
                     ...(blended ? { wave: blended } : {}),
                     level: lvl(),
@@ -859,8 +901,10 @@ export function createRenderer(result, shifts, options = {}) {
                     semis: semis(),
                     cents: cents(),
                     grain: v.noise ? Math.floor(grainOffset(grainKey(e.voice).seed, grainKey(e.voice).place, e.code ?? e.at, NOISE_SECONDS) * rate) : 0,
-                    fm: v.noise ? null : fmOf(e.voice, e.freq, 0, params.index, e.at, end - e.at),
+                    fm: v.noise || v.sound ? null : fmOf(e.voice, e.freq, 0, params.index, e.at, end - e.at),
                     phase: 0,
+                    pos: v.sound ? v.sound.from + (start - e.at * rate) * ratio : 0,
+                    ratio,
                 };
                 const chain = chainOf(v, share.key, through);
                 let i = chain.notes.length;
@@ -885,6 +929,31 @@ export function createRenderer(result, shifts, options = {}) {
                 if (f === n.start)
                     n.phase = 0;
                 let s;
+                if (v.sound) {
+                    const { sound: rec, from: lo, to: hi } = v.sound;
+                    let amp = envelopeAt(n, t);
+                    if (n.level)
+                        amp *= n.level.at(t);
+                    const l = readAt(rec.channels[0], n.pos, lo, hi) * amp;
+                    if (rec.channels.length > 1) {
+                        const r = readAt(rec.channels[1], n.pos, lo, hi) * amp;
+                        const p = n.pan;
+                        const [gl, gr] = p <= 0 ? [Math.cos(((p + 1) * Math.PI) / 2), Math.sin(((p + 1) * Math.PI) / 2)] : [Math.cos((p * Math.PI) / 2), Math.sin((p * Math.PI) / 2)];
+                        dl[f - blockStart] += (p <= 0 ? l + r * gl : l * gl) * n.share[0];
+                        dr[f - blockStart] += (p <= 0 ? r * gr : r + l * gr) * n.share[1];
+                    }
+                    else {
+                        dl[f - blockStart] += l * n.left;
+                        dr[f - blockStart] += l * n.right;
+                    }
+                    let k = n.ratio;
+                    if (n.semis)
+                        k *= Math.pow(2, n.semis.at(t) / 12);
+                    if (n.cents)
+                        k *= Math.pow(2, n.cents.at(t) / 1200);
+                    n.pos += k;
+                    continue;
+                }
                 if (v.noise)
                     s = v.noise[(n.grain + (f - n.start)) % v.noise.length];
                 else {

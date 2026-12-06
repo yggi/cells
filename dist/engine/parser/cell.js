@@ -7,6 +7,7 @@ import { IDENT, LineScanner } from "./scanner.js";
 import { OPERATIONS, parseToken, pushStep } from "./braid.js";
 import { FREE_BRAID_WHOLE } from "./free.js";
 import { NUMBER_PLACES } from "./numbers.js";
+import { readSoundRef } from "../sounds.js";
 import { isGenerator, parseFifths, parseGeneratorCall, parseScale } from "./generators.js";
 import { MODE_WORDS } from "../../theory/modes.js";
 import { atTap, parseMap, parseStep } from "./values.js";
@@ -558,6 +559,16 @@ function readParam(s, b, key) {
             s.fail(`${key}= takes seconds, a clock or a tap: ${key}=&bar*2, ${key}=8n`, vs, s.i - vs);
         b.paramClocks[key] = st;
         b.paramSpans[key] = s.span(vs);
+        return;
+    }
+    if (key === 's' && s.text.startsWith('sound(', s.i)) {
+        const close = s.text.indexOf(')', s.i);
+        const inner = close < 0 ? '' : s.text.slice(s.i + 6, close);
+        if (close < 0 || !readSoundRef(inner))
+            s.fail('s=sound(…) names a recording: by its hash, sound(sha256:<64 hex digits>); by a name, sound(breakbeat); or by a URI, sound(https://…)', vs, (close < 0 ? s.text.length : close + 1) - vs);
+        s.i = close + 1;
+        b.params.s = `sound(${inner})`;
+        b.paramSpans.s = s.span(vs);
         return;
     }
     const blend = key === 's' ? s.text.slice(s.i).match(/^([A-Za-z]+)\.\.([A-Za-z]+)/) : null;
