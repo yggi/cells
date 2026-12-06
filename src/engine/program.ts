@@ -75,6 +75,8 @@ export interface ResolvedCell {
   readonly bound: number | null;
   /** Where its clock comes round, `%n` (decision 113): in its own steps, or on a tap in bars (`%4m`); null where none is written. */
   readonly restart: number | null;
+  /** `%&c` (decision 121): it comes round wherever &c strikes, a lap as long as each of &c's steps; absent where it doesn't. */
+  readonly restartOn?: string;
   /** An unnamed cell (`&( … )`): its body as written. */
   readonly lambda: string | null;
   /** Numbers left free for the performer (free(…)): sliders on the node. */

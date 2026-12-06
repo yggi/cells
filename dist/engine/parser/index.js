@@ -7,8 +7,10 @@ import { splitPlugins } from "../plugins.js";
 import { FROM_FORM, isUse, readFrom, USE_RETIRED } from "./use.js";
 export { groupingOf, meterLevels } from "./generators.js";
 export { readFrom, USE_RETIRED } from "./use.js";
-export function rereadLine(built, filled) {
+export function rereadLine(built, filled, strikes) {
     const s = new LineScanner(filled, built.line, 0, [], built.parts, [], 0, parseBody);
+    if (strikes?.size)
+        s.strikes = strikes;
     const decl = parseCell(s);
     return { decl, lambdas: s.lambdas };
 }

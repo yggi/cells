@@ -1,6 +1,6 @@
 # 120 · Reading a harmony: figures over the chord in force, and gaps
 
-**Date:** 2026-12-06 · **Status:** accepted (the owner, 2026-12-06, through cell-universe: "go ahead", on the forms proposed on #1066), `%&in` left for later (below).
+**Date:** 2026-12-06 · **Status:** accepted (the owner, 2026-12-06, through cell-universe: "go ahead", on the forms proposed on #1066), `%&in` left for later (below), and since built as [decision 121](121-coming-round-on-strikes.md).
 
 ## Context
 

@@ -34,7 +34,7 @@ The places, from the parser's own table:
 | step=&bar*n · step=&bar/n | ✓ | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&fast step=&bar*free(2, 1..4) 0 2` |
 | shift=n | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&key step=cycle(&theme) shift=free(0, 0..11)` |
 | stride=n | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&key step=cycle(&theme) stride=free(0, 0..7)` |
-| %n | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&key step=cycle(&theme)%free(12, 1..24) stride=2` |
+| %n | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105); a stepped line, where it strikes (decision 121: step=16n%&chords) | `&key step=cycle(&theme)%free(12, 1..24) stride=2` |
 | helix=span | ✓ | ✗ read as the piece is built | `&seq over=&key helix=free(1, -7..7) step=8n%4m 0 2 4 2 4 6 4 2` |
 | laps=n | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&bar meter("4/4") step=84bpm laps=free(30, 1..60)` |
 | chance=p | ✓ | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&ghost chance=free(.7, 0..1) step=4 0? 0?` |

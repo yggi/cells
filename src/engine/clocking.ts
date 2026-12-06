@@ -677,6 +677,20 @@ export function turnLap(result: CompileResult, c: ResolvedCell): { per: number |
   return { per: c.restart, laps: 0 };
 }
 
+/**
+ * How many of a line's steps one step of `on` lasts, where the line comes round on its strikes (`%&on`, decision 121):
+ * on one clock their rates', on two taps of one meter their steps' within its steps; null where the two keep times
+ * that aren't one (two meters, a cycle(…)'s steps), said as an error.
+ */
+export function strikeRatio(clocks: ReadonlyMap<string, Clock>, line: ResolvedCell, on: ResolvedCell): number | null {
+  if (!line.clock || !on.clock || !(line.rate > 0) || !(on.rate > 0)) return null;
+  if (line.clock === on.clock) return line.rate / on.rate;
+  const a = clocks.get(line.clock)?.tap;
+  const b = clocks.get(on.clock)?.tap;
+  if (!a || !b || a.meter !== b.meter || !(a.lap > 0) || !(b.lap > 0) || !b.positions.length) return null;
+  return ((a.positions.length / a.lap) * line.rate) / ((b.positions.length / b.lap) * on.rate);
+}
+
 /** Where a turning table comes round by itself: its braid's own length in steps (a key of 12 after 12, `[0,2,4]@3 [5,7,9]` after 4). */
 export const ownLength = (result: CompileResult, name: string) => {
   const c = result.cells.get(name)!;

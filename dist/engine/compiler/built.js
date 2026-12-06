@@ -78,13 +78,13 @@ function respanned(x, line, back, seen = new Map()) {
         out[k] = respanned(v, line, back, seen);
     return out;
 }
-function filledLine(b, texts) {
+function filledLine(b, texts, strikes) {
     const sorted = [...texts].sort((a, c) => c.hole.from - a.hole.from);
     let filled = b.text;
     for (const t of sorted)
         filled = filled.slice(0, t.hole.from) + t.text + filled.slice(t.hole.to);
     try {
-        const again = rereadLine(b, filled);
+        const again = rereadLine(b, filled, strikes);
         if (b.parts.length > 1)
             return again;
         const back = unfilled([...texts].sort((a, c) => a.hole.from - c.hole.from).map((t) => ({ from: t.hole.from, to: t.hole.to, length: t.text.length })));
@@ -109,9 +109,21 @@ export function fillBuilt(parsed) {
         if (!b)
             continue;
         const texts = [];
+        const strikes = new Set();
         let ok = true;
         for (const h of b.holes) {
             const place = FILLING.get(h.form);
+            const c = decls.get(h.ref.name);
+            if (place === NUMBER_PLACES.restart && h.ref.name === d.name) {
+                diagnostics.push({ severity: 'error', message: `%&${d.name} comes round where &${d.name} strikes: a line comes round on another's (step=16n%&chords)`, span: h.ref.span });
+                ok = false;
+                continue;
+            }
+            if (place === NUMBER_PLACES.restart && c?.step && !(c.fill && c.braid.kind === 'blank') && constantOf(decls, c.name) === null) {
+                strikes.add(c.name);
+                texts.push({ hole: h, text: `&${c.name}` });
+                continue;
+            }
             const got = readBuilt(decls, h.ref, place.fills.read);
             if ('problem' in got)
                 diagnostics.push({ severity: 'error', message: got.problem, span: got.at });
@@ -129,7 +141,7 @@ export function fillBuilt(parsed) {
         }
         if (!ok)
             continue;
-        const again = filledLine(b, texts);
+        const again = filledLine(b, texts, strikes);
         if ('problem' in again) {
             diagnostics.push({ severity: 'error', message: again.problem, span: d.span });
             continue;

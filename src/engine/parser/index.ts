@@ -29,8 +29,9 @@ export { readFrom, USE_RETIRED, type FromForm } from './use';
  * unnamed cells it declares. Warnings aren't said twice (the first reading said them); an error is the line's own, a
  * `LineError` the caller says with the line as filled.
  */
-export function rereadLine(built: BuiltLine, filled: string): { readonly decl: CellDecl; readonly lambdas: readonly CellDecl[] } {
+export function rereadLine(built: BuiltLine, filled: string, strikes?: ReadonlySet<string>): { readonly decl: CellDecl; readonly lambdas: readonly CellDecl[] } {
   const s = new LineScanner(filled, built.line, 0, [], built.parts, [], 0, parseBody);
+  if (strikes?.size) s.strikes = strikes;
   const decl = parseCell(s);
   return { decl, lambdas: s.lambdas };
 }

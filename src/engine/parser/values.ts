@@ -27,8 +27,13 @@ export const STEP_SYNTAX: readonly Syntax[] = [
   syntax(
     'rate',
     'step=x%n',
-    "Where a clock comes round (decision 113): after n of its own steps, step=cycle(&theme)%12; on a tap after n bars, step=16n%2m (the bar's own steps are bars: step=1m%4). Its steps begin again there, and a turning table's turns with them, climbing until then.",
-    ['&key step=cycle(&theme)%12 stride=2', '&harm over=&key step=1m%4 [0,2,4] [3,5,7] [4,6,8] [0,2,4]', '&clave step=16n%2m 0 ~!5 0'],
+    "Where a clock comes round (decision 113): after n of its own steps, step=cycle(&theme)%12; on a tap after n bars, step=16n%2m (the bar's own steps are bars: step=1m%4). Its steps begin again there, and a turning table's turns with them, climbing until then. n may be a cell: one number is its count, a stepped line where it comes round (decision 121): step=16n%&chords begins the braid again at each strike of &chords, cut at the next, on one clock or two taps of one meter.",
+    [
+      '&key step=cycle(&theme)%12 stride=2',
+      '&harm over=&key step=1m%4 [0,2,4] [3,5,7] [4,6,8] [0,2,4]',
+      '&clave step=16n%2m 0 ~!5 0',
+      '&arp over=&chords step=16n%&chords 0 2 1 2',
+    ],
     'time.md',
   ),
   syntax(

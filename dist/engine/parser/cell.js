@@ -44,6 +44,15 @@ function readRestart(s, step) {
         return null;
     const at = s.i++;
     const vs = s.i;
+    const on = strikesAt(s);
+    if (on) {
+        const fail = (message) => s.fail(message, at, s.i - at);
+        if (step.whole)
+            fail('loop= comes round by itself (a loop is its own lap): % restarts a step= clock');
+        if (s.match(/m(?![A-Za-z0-9_])/y) !== null)
+            fail(`%&${on.name} comes round where &${on.name} strikes: it counts no bars (step=16n%&${on.name})`);
+        return { n: 0, bars: false, on, span: s.span(at) };
+    }
     const n = s.int('a whole number after %, like step=1m%4m or step=cycle(&theme)%12', NUMBER_PLACES.restart);
     const unit = s.match(/m(?![A-Za-z0-9_])/y) !== null;
     const bars = unit || (step.kind === 'tap' && step.tap.kind === 'bar' && step.ratio === 1);
@@ -61,10 +70,23 @@ function readRestart(s, step) {
         fail(`%${n}m counts bars, and only a tap has them (step=1m%${n}m): this clock counts its own steps, %${n}`);
     return { n, bars, span };
 }
+function strikesAt(s) {
+    if (!s.strikes || s.peek() !== '&')
+        return null;
+    const m = /^&([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_[:^<>$.*/(])/.exec(s.text.slice(s.i));
+    if (!m || !s.strikes.has(m[1]))
+        return null;
+    const from = s.i;
+    s.i += m[0].length;
+    return { name: m[1], pick: null, shift: 0, span: s.span(from) };
+}
 function readBound(s) {
     if (s.peek() !== '%')
         return null;
     const at = s.i++;
+    const on = strikesAt(s);
+    if (on)
+        s.fail(`a table read through comes round after laps, a number (over=&key%2): %&${on.name}, where a stepped cell strikes, restarts a clock (step=16n%&${on.name})`, at, s.i - at);
     const n = s.int('a whole number after %, like over=&key%2 (two laps, then round) or over=&key%0 (its first entry)', NUMBER_PLACES.restart);
     if (n < 0)
         s.fail('% counts laps: 0 or more', at, s.i - at);

@@ -111,12 +111,16 @@ function respanned<T>(x: T, line: number, back: (p: number) => number, seen = ne
 }
 
 /** One line read again with its holes' values written in: its cell and its unnamed cells, or the reason it could not. */
-function filledLine(b: BuiltLine, texts: readonly { readonly hole: BuiltHole; readonly text: string }[]): { decl: CellDecl; lambdas: readonly CellDecl[] } | { problem: string } {
+function filledLine(
+  b: BuiltLine,
+  texts: readonly { readonly hole: BuiltHole; readonly text: string }[],
+  strikes: ReadonlySet<string>,
+): { decl: CellDecl; lambdas: readonly CellDecl[] } | { problem: string } {
   const sorted = [...texts].sort((a, c) => c.hole.from - a.hole.from);
   let filled = b.text;
   for (const t of sorted) filled = filled.slice(0, t.hole.from) + t.text + filled.slice(t.hole.to);
   try {
-    const again = rereadLine(b, filled);
+    const again = rereadLine(b, filled, strikes);
     // (the line's single physical line, its spans given back where they were written; a continued line keeps the filled ones)
     if (b.parts.length > 1) return again;
     const back = unfilled([...texts].sort((a, c) => a.hole.from - c.hole.from).map((t) => ({ from: t.hole.from, to: t.hole.to, length: t.text.length })));
@@ -144,9 +148,22 @@ export function fillBuilt(parsed: ParseResult): ParseResult {
     const b = d.built;
     if (!b) continue;
     const texts: { hole: BuiltHole; text: string }[] = [];
+    const strikes = new Set<string>();
     let ok = true;
     for (const h of b.holes) {
       const place = FILLING.get(h.form)!;
+      // (a stepped cell after %: where it strikes, the line comes round, decision 121; the line keeps its name)
+      const c = decls.get(h.ref.name);
+      if (place === NUMBER_PLACES.restart && h.ref.name === d.name) {
+        diagnostics.push({ severity: 'error', message: `%&${d.name} comes round where &${d.name} strikes: a line comes round on another's (step=16n%&chords)`, span: h.ref.span });
+        ok = false;
+        continue;
+      }
+      if (place === NUMBER_PLACES.restart && c?.step && !(c.fill && c.braid.kind === 'blank') && constantOf(decls, c.name) === null) {
+        strikes.add(c.name);
+        texts.push({ hole: h, text: `&${c.name}` });
+        continue;
+      }
       const got = readBuilt(decls, h.ref, place.fills!.read);
       if ('problem' in got) diagnostics.push({ severity: 'error', message: got.problem, span: got.at });
       if (!('value' in got)) {
@@ -162,7 +179,7 @@ export function fillBuilt(parsed: ParseResult): ParseResult {
       texts.push({ hole: h, text: numberText(place.whole || place.rounds ? Math.round(got.value) : got.value) });
     }
     if (!ok) continue;
-    const again = filledLine(b, texts);
+    const again = filledLine(b, texts, strikes);
     if ('problem' in again) {
       diagnostics.push({ severity: 'error', message: again.problem, span: d.span });
       continue;

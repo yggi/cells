@@ -5,6 +5,26 @@ import { FILTER_MODELS, filterModel, HEAD_PROCESSORS, isHeadDecl, MOVING_PARAMS,
 import { DOUGH_SOURCES } from "../dough-params.js";
 import { ownRate, refsOf } from "../readers.js";
 import { leaves } from "../subseq.js";
+import { strikeRatio } from "../clocking.js";
+export function checkStrikes(ctx, decls, cells, clocks) {
+    for (const d of decls.values()) {
+        const on = d.step?.restart?.on;
+        if (!on)
+            continue;
+        const line = cells.get(d.name);
+        const c = cells.get(on.name);
+        if (!line || !c)
+            continue;
+        if (on.name === d.name)
+            ctx.error(`%&${on.name} comes round where &${on.name} strikes: a line comes round on another's (step=16n%&chords)`, on.span);
+        else if (c.restartOn)
+            ctx.error(`&${on.name} comes round where &${c.restartOn} strikes: %&${on.name} reads a line that keeps its own lap`, on.span);
+        else if (!c.units.length)
+            ctx.error(`&${on.name} has no steps to strike: %&${on.name} comes round where it strikes`, on.span);
+        else if (line.clock && c.clock && strikeRatio(clocks, line, c) === null)
+            ctx.error(`%&${on.name}: &${d.name} and &${on.name} keep different times, so where &${on.name} strikes falls on none of &${d.name}'s steps: tap one meter (&${on.name} step=2n, &${d.name} step=16n%&${on.name})`, on.span);
+    }
+}
 export function checkSplices(ctx, decls, cells, clocks) {
     const perSecond = (c) => (c.clock ? (clocks.get(c.clock)?.perSecond ?? null) : null);
     const rate = (c) => {
@@ -248,7 +268,7 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
     const readThrough = new Set([...decls.values()].flatMap((d) => (d.over ? [d.over.name] : [])));
     for (const d of decls.values()) {
         const r = d.step?.restart;
-        if (!r || d.step.kind === 'tap' || readThrough.has(d.name) || [...readThrough].some((n) => n.startsWith(`${d.name}%`)))
+        if (!r || r.on || d.step.kind === 'tap' || readThrough.has(d.name) || [...readThrough].some((n) => n.startsWith(`${d.name}%`)))
             continue;
         warn(`%${r.n} begins a turning table's turns again, and nothing reads through &${d.name}: a line comes round on a tap, step=16n%2m (decision 113)`, r.span);
     }

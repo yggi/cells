@@ -60,8 +60,12 @@ export class LineScanner {
         this.body = body;
         this.holes = holes;
     }
+    strikes;
     within(text, start, depth = this.depth) {
-        return new LineScanner(text, this.line, this.offset + start, this.lambdas, this.parts, this.warnings, depth, this.body, this.holes);
+        const s = new LineScanner(text, this.line, this.offset + start, this.lambdas, this.parts, this.warnings, depth, this.body, this.holes);
+        if (this.strikes)
+            s.strikes = this.strikes;
+        return s;
     }
     warn(message, start, len) {
         this.warnings.push({ severity: 'warning', message, span: { ...this.place(start), len } });

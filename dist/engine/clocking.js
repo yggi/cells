@@ -530,6 +530,17 @@ export function turnLap(result, c) {
         return { per: Math.max(1, Math.round(tap.positions.length * c.rate)), laps: 0 };
     return { per: c.restart, laps: 0 };
 }
+export function strikeRatio(clocks, line, on) {
+    if (!line.clock || !on.clock || !(line.rate > 0) || !(on.rate > 0))
+        return null;
+    if (line.clock === on.clock)
+        return line.rate / on.rate;
+    const a = clocks.get(line.clock)?.tap;
+    const b = clocks.get(on.clock)?.tap;
+    if (!a || !b || a.meter !== b.meter || !(a.lap > 0) || !(b.lap > 0) || !b.positions.length)
+        return null;
+    return ((a.positions.length / a.lap) * line.rate) / ((b.positions.length / b.lap) * on.rate);
+}
 export const ownLength = (result, name) => {
     const c = result.cells.get(name);
     return ownSteps(result, name)?.length ?? (c.units.length || c.cycle);

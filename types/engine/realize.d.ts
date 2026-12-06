@@ -179,6 +179,16 @@ export declare function comeRound(events: readonly StepEvent[], period: number, 
     period: number;
     events: StepEvent[];
 };
+/**
+ * A line's events where it comes round on another's strikes (`step=16n%&chords`, decision 121): its braid begins again at
+ * each strike and lasts until the next, cut there (a note that crosses it cut too), repeating up to it where it is
+ * shorter; the lap is the other's, in the line's steps. A strike after the lap's first is wrapped round its end, so
+ * what plays before the first strike is the last one's.
+ */
+export declare function strikeRound(events: readonly StepEvent[], period: number, strikes: readonly number[], lap: number): {
+    period: number;
+    events: StepEvent[];
+};
 /** What to play. A program with errors plays nothing: it may name cells it doesn't have. */
 export declare function plan(result: CompileResult, statics: Shifts, muted?: ReadonlySet<string>): Plan;
 /**
