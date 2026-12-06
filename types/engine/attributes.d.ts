@@ -34,8 +34,6 @@ export interface Attribute {
 }
 /** The attributes with a syntax of their own (the parser reads each): every cell can carry these. */
 export declare const CORE: Readonly<Record<string, Attribute>>;
-/** Parameters: `key=value`, a number (or free()), a word or a cell — the voice's, and the physical cells'. */
-export declare const PARAMS: Readonly<Record<string, Attribute>>;
 /**
  * Strudel's and dough's other names for parameters that mean the same here, in the same units (decision 027,
  * #337): each reads as ours. The text keeps what was written; the parser and everything after it see ours, so an
@@ -50,6 +48,14 @@ export declare const PARAM_ALIASES: Readonly<Record<string, string>>;
 /** A parameter's own name for a key as written: ours for an alias (cutoff → lpf), the key itself otherwise. */
 export declare const canonicalParam: (key: string) => string;
 /** Every attribute: the core ones, then the parameters. */
+/**
+ * What a read head of a sound tape takes of a voice's (decision 116, #1058): its processors, colouring that head's read after
+ * the tape and leaving the tape alone. A tape's wear (tone=, drive=, hiss=) is the medium's, each pass a generation more.
+ */
+export declare const HEAD_PROCESSORS: ReadonlySet<string>;
+/** A sound tape's wear, which a tape of notes ignores (decision 116): said where written there. */
+export declare const NOTE_TAPE_IGNORES: readonly string[];
+export declare const PARAMS: Readonly<Record<string, Attribute>>;
 export declare const ATTRIBUTES: Readonly<Record<string, Attribute>>;
 /** Parameters that name a cell (fm=&op, write=&melody …): the parser reads a reference. */
 export declare const CELL_PARAMS: ReadonlySet<string>;
@@ -64,6 +70,19 @@ export declare const VOICE_PARAMS: ReadonlySet<string>;
  * (#739): the place of the notes it plays. A cell with pan= alone is no voice.
  */
 export declare const VOICE_MAKERS: ReadonlySet<string>;
+/** A read head: play= (or read=) naming a tape, with no braid of notes, which would make it a gate. */
+export declare const isHeadDecl: (d: {
+    readonly params: Readonly<Record<string, unknown>>;
+    readonly gate?: unknown;
+}) => boolean;
+/**
+ * Do a cell's own sound parameters make it a voice? A read head's never do: a head takes a voice's processors
+ * (`HEAD_PROCESSORS`, decision 116) and stays a head.
+ */
+export declare const makesVoice: (d: {
+    readonly params: Readonly<Record<string, unknown>>;
+    readonly gate?: unknown;
+} | undefined) => boolean;
 /** A line's own parameters, its timing (legato= swing= beat= …), acting on a clocked or driven line and never on a voice; not a motor's. */
 export declare const LINE_PARAMS: ReadonlySet<string>;
 /** What a line is played as by the default performer (part= role=, decision 075): a word about the line, which makes it no kit's member and keeps a stack a stack (#708). */

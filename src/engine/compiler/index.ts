@@ -4,6 +4,7 @@
  * pass from phase to phase, each refining phase handing on a new map. They share only the
  * diagnostics and the environment (context.ts).
  */
+import { HEAD_PROCESSORS } from '../attributes';
 import type { ParseResult, Span } from '../ast';
 import type { AudioTape, CompileResult, Env, ResolvedCell } from '../program';
 import type { ShowPlugin } from '../plugins';
@@ -91,7 +92,13 @@ export function compile(written: ParseResult, env: Env, used: ReadonlySet<string
       dropout: num(c, 'dropout', 0),
       heads: [...cells.values()]
         .filter((h) => h.params.play === c.name)
-        .map((h) => ({ head: h.name, at: num(h, 'at', 0), wander: num(h, 'wander', 0), wanderhz: num(h, 'wanderhz', 0.2) })),
+        .map((h) => ({
+          head: h.name,
+          at: num(h, 'at', 0),
+          wander: num(h, 'wander', 0),
+          wanderhz: num(h, 'wanderhz', 0.2),
+          processors: Object.fromEntries(Object.entries(h.params).filter(([k]) => HEAD_PROCESSORS.has(k))),
+        })),
     }));
   const plugins = pluginsOf(parsed);
   return {

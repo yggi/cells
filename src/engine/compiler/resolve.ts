@@ -3,7 +3,7 @@ import { numberCellOf, valueSumOf } from '../valuesum';
 import { isNote, type Atom, type CellDecl, type Expr, type Span, type Token } from '../ast';
 import { footOf, innerSteps, leaves } from '../subseq';
 import { DEFAULT_FREQ, MAX_SPLICE_DEPTH, ROOT, pickProblem, pickSteps, type ResolvedCell, type Unit } from '../program';
-import { VOICE_MAKERS } from '../attributes';
+import { makesVoice } from '../attributes';
 import { scan as scanOf } from '../../theory/modes';
 import { beatCount, bentSteps, meterOfLevels, meterOfScan, noteValue, stepsPerPulse, withPulse, withSwing, bareSwingLevel, type Meter } from '../meter';
 import { gridSteps, lengthOf as lengthIn, tableOf, unitsOf as unitsIn } from './tables';
@@ -186,7 +186,7 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
     // loop= is a rate (#1027's (a)): a line of steps written with it starts notes, as step= does, unless it says hold (or
     // ramp); a voice's, a meter's, a mix's or the sound card's loop= reads no steps of its own, so it is a rate alone, and a
     // wave's (a braid at an audio rate) is its frequency, as a voice's is: a waveform, or FM in a pitch sum (#1044)
-    const voice = Object.keys(d.params).some((k) => VOICE_MAKERS.has(k));
+    const voice = makesVoice(d);
     const stepped = (b.kind === 'list' && !units.every((u) => u.atom.kind === 'mix')) || b.kind === 'wave' || b.kind === 'noise';
     const events = !!d.step?.whole && !d.hold && d.map?.kind !== 'lin' && d.map?.kind !== 'sample' && !voice && stepped && sortOf(name) !== 'wave';
     const cell: ResolvedCell = {
