@@ -2,7 +2,7 @@
 import { AXES, SLOTS } from '../style';
 import { BODIES, CV_LAPS, isMidiCard } from '../program';
 import { notesCells, sortOfCells } from './sorts';
-import { FILTER_MODELS, filterModel, MOVING_PARAMS } from '../attributes';
+import { FILTER_MODELS, filterModel, HEAD_PROCESSORS, isHeadDecl, MOVING_PARAMS, NOTE_TAPE_IGNORES } from '../attributes';
 import { DOUGH_SOURCES } from '../dough-params';
 import { ownRate, refsOf } from '../readers';
 import type { Clock, ResolvedCell } from '../program';
@@ -92,10 +92,25 @@ export function checkCells(
       if (!w) unknownCell(c.params.write, span('write'));
       else if (w.voice) error(`write=&${w.name}: a tape records what plays — a melody, not a voice`, span('write'));
     }
-    if (typeof c.params.play === 'string') {
+    // (a note tape, write= a melody: the wear of a sound tape does nothing on it, decision 116)
+    if (typeof c.params.write === 'string' && cells.get(c.params.write) && !cells.get(c.params.write)!.mix)
+      for (const k of NOTE_TAPE_IGNORES)
+        if (c.params[k] !== undefined)
+          warn(`${k}= does nothing on &${c.name}: it records notes (write=&${c.params.write}), and ${k}= is a sound tape's wear, on a tape that records a mix`, span(k));
+    const d = decls.get(c.name);
+    if (typeof c.params.play === 'string' && d && isHeadDecl(d)) {
       const t = cells.get(c.params.play);
       if (!t) unknownCell(c.params.play, span('play'));
       else if (typeof t.params.write !== 'string') error(`play=&${t.name}: a read head plays a tape — a cell with write= (what it records)`, span('play'));
+      const sound = !!t && typeof t.params.write === 'string' && !!cells.get(t.params.write)?.mix;
+      // a head takes a voice's processors (decision 116; its source isn't one, as the roles say); on a note tape's head they
+      // do nothing
+      for (const k of Object.keys(d.params)) {
+        if (t && !sound && (HEAD_PROCESSORS.has(k) || k === 'wander' || k === 'wanderhz'))
+          warn(`${k}= does nothing on &${c.name}: it reads a tape of notes (&${t.name}), and ${k}= is a sound head's`, span(k));
+      }
+      for (const k of Object.keys(d.paramCells ?? {}))
+        if (HEAD_PROCESSORS.has(k)) error(`${k}= on a read head is a number for now: a head's processors don't move yet`, d.paramCells![k]!.span);
     }
   }
   // FM: fm= names a voice; a chain of modulators may not come back round to where it began

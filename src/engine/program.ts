@@ -470,8 +470,17 @@ export interface AudioTape {
   readonly printgap: number;
   /** Dropouts: brief gaps in the playback, about this many a second. */
   readonly dropout: number;
-  /** Each head: where it sits, and how far and fast it wanders (a flying head). */
-  readonly heads: readonly { readonly head: string; readonly at: number; readonly wander: number; readonly wanderhz: number }[];
+  /**
+   * Each head: where it sits, how far and fast it wanders (a flying head), and the voice's processors it takes, colouring its
+   * read after the tape (decision 116): filters, grit, the compressor, sends, as written (`lpf`: 900), in reading order.
+   */
+  readonly heads: readonly {
+    readonly head: string;
+    readonly at: number;
+    readonly wander: number;
+    readonly wanderhz: number;
+    readonly processors: Readonly<Record<string, number | string>>;
+  }[];
 }
 /** A resonator in a mix on its own (not struck there): its ringing, at a level per channel. */
 export interface Resonance {

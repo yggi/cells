@@ -2,7 +2,7 @@ import { numberCellOf, valueSumOf } from "../valuesum.js";
 import { isNote } from "../ast.js";
 import { footOf, innerSteps, leaves } from "../subseq.js";
 import { DEFAULT_FREQ, MAX_SPLICE_DEPTH, ROOT, pickProblem, pickSteps } from "../program.js";
-import { VOICE_MAKERS } from "../attributes.js";
+import { makesVoice } from "../attributes.js";
 import { scan as scanOf } from "../../theory/modes.js";
 import { beatCount, bentSteps, meterOfLevels, meterOfScan, noteValue, stepsPerPulse, withPulse, withSwing, bareSwingLevel } from "../meter.js";
 import { gridSteps, lengthOf as lengthIn, tableOf, unitsOf as unitsIn } from "./tables.js";
@@ -157,7 +157,7 @@ export function resolveCells(ctx, { decls, implicit, implicitRoot, overOk, stack
         visiting.pop();
         const o = tableOf(d);
         const b = d.braid;
-        const voice = Object.keys(d.params).some((k) => VOICE_MAKERS.has(k));
+        const voice = makesVoice(d);
         const stepped = (b.kind === 'list' && !units.every((u) => u.atom.kind === 'mix')) || b.kind === 'wave' || b.kind === 'noise';
         const events = !!d.step?.whole && !d.hold && d.map?.kind !== 'lin' && d.map?.kind !== 'sample' && !voice && stepped && sortOf(name) !== 'wave';
         const cell = {

@@ -37,9 +37,22 @@ In the graph a physical cell is a turntable: hold it to slow it, turn it to push
 
 A tape is a cell with **write=&melody** (notes) or **write=&mix** (sound), moving with its clock: `step=&reel` ties it to a motor. **read=&tape** makes a read head (the twin of `write=`; `play=` is a gate’s, and on a head the old spelling, which warns: [#782](https://github.com/yggi/cells/issues/782)), **at=** seconds of tape after the write head (or a clock: `at=&bar`); heads are cells, played or mixed like any other.
 
-- **length=s** the loop (none: an open reel, once). **erase=e** wipes `e` of what was there each pass (default 1; `.3` leaves ghosts).
-- Sound tapes: **tone=** loss in Hz (7000; 1500 worn), **drive=** saturation (.15), **hiss=** noise floor, **print=** pre-echo at **printgap=** tape-seconds before each head (.6), **dropout=** gaps a second.
-- A head's **wander=** (tape-seconds) and **wanderhz=** (.2) fly it. **belt=** on the tape makes the strip elastic.
+A tape is three things ([decision 116](https://github.com/yggi/cells/blob/main/docs/decisions/116-a-tape-in-three-parts.md), [#1058](https://github.com/yggi/cells/issues/1058)): its **transport**, the clock and motor that move it (`step=&reel`, `varispeed=`, a motor's `wow=`, `belt=`); its **medium**, the strip and its wear; and its **heads**.
+
+- The medium: **length=s** the loop (none: an open reel, once). **erase=e** wipes `e` of what was there each pass (default 1; `.3` leaves ghosts). **belt=** on the tape makes the strip elastic.
+- A sound tape's wear, each pass through the loop a generation more: **tone=** loss in Hz (7000; 1500 worn), **drive=** saturation (.15), **hiss=** noise recorded onto it, **print=** pre-echo at **printgap=** tape-seconds before each head (.6), **dropout=** gaps a second. A tape of notes has no wear: written there, each says it does nothing.
+- A sound head's **wander=** (tape-seconds) and **wanderhz=** (.2) fly it. A sound head also takes a voice's processors, colouring its own read and leaving the tape alone: filters (**lpf=** **hpf=** **bpf=**, their Qs, **ftype=**), grit (**distort=** **crush=**), the compressor (**compressor=**), sends (**room=** **delay=**). A number each, for now. It stays a head: they don't make it a voice.
+
+```cells
+&bar meter("4/4") step=120bpm
+&tune step=8n 0 ~ 4 ~ 7 ~ ~ ~
+&v s=saw loop=C3 env=&(map=adsr .005 .2 .4 .2)
+&dry [&tune * &v]
+&echo write=&dry length=4 erase=.4 tone=3000
+&slap read=&echo at=.25 hpf=400
+&dub read=&echo at=.75 lpf=1200 distort=.2 room=.3
+&out map=sample [&dry, &slap * .4, &dub * .3]
+```
 
 ```cells
 &reel step=84bpm motor=1.5 mass=1 friction=.1 wow=.015 0
@@ -48,7 +61,7 @@ A tape is a cell with **write=&melody** (notes) or **write=&mix** (sound), movin
 &tune step=8n 0 ~ 4 ~ 7 ~ ~ ~
 &tape step=&reel write=&tune length=6 erase=.45 varispeed=1
 &near read=&tape at=.375
-&far read=&tape at=1.5 wander=.05
+&far read=&tape at=1.5
 &v s=sine loop=G4 env=&(map=adsr .002 .5 0 .4)
 &out loop=SAMPLE_RATE map=sample [&tune * &v * .3, &near * &v * .15, &far * &v * .1]
 ```
