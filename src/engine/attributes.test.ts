@@ -46,6 +46,11 @@ describe('the attribute table', () => {
         'pan',
         'distort',
         'crush',
+        'compressor',
+        'compratio',
+        'compknee',
+        'compattack',
+        'comprelease',
         'fm',
         'ratio',
         'index',
@@ -54,7 +59,7 @@ describe('the attribute table', () => {
         'hard',
       ].sort(),
     );
-    expect(Object.keys(PARAMS).length).toBe(69);
+    expect(Object.keys(PARAMS).length).toBe(74);
   });
 
   test('a misspelling finds its nearest attribute', () => {
