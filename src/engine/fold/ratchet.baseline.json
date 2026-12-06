@@ -9,6 +9,7 @@
   "voice": {"kept":true,"score":189,"back":2,"of":2},
   "effects": {"kept":true,"score":190,"back":2,"of":2},
   "band-pass": {"kept":true,"score":144,"back":1,"of":2},
+  "compressor": {"kept":true,"score":201,"back":3,"of":3},
   "transpose": {"kept":true,"score":84,"back":1,"of":1},
   "twinkle": {"kept":true,"score":242,"back":2,"of":4},
   "chords": {"kept":true,"score":183,"back":0,"of":0},
