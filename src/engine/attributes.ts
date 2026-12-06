@@ -86,7 +86,7 @@ export const CORE: Readonly<Record<string, Attribute>> = {
 };
 
 /** Parameters: `key=value`, a number (or free()), a word or a cell — the voice's, and the physical cells'. */
-export const PARAMS: Readonly<Record<string, Attribute>> = {
+const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
   // sound (dough's names: https://dough.strudel.cc)
   s: sound('sound source: sine tri saw square pulse white pink brown; or a blend of two waves, the share of the second moved by cells: s=tri..square * &style[bite]', {
     value: 'word',
@@ -334,6 +334,38 @@ export const PARAM_ALIASES: Readonly<Record<string, string>> = {
 export const canonicalParam = (key: string): string => PARAM_ALIASES[key] ?? key;
 
 /** Every attribute: the core ones, then the parameters. */
+/**
+ * What a read head of a sound tape takes of a voice's (decision 116, #1058): its processors, colouring that head's read after
+ * the tape and leaving the tape alone. A tape's wear (tone=, drive=, hiss=) is the medium's, each pass a generation more.
+ */
+export const HEAD_PROCESSORS: ReadonlySet<string> = new Set([
+  'lpf',
+  'lpq',
+  'hpf',
+  'hpq',
+  'bpf',
+  'bpq',
+  'ftype',
+  'distort',
+  'crush',
+  'compressor',
+  'compressorRatio',
+  'compressorKnee',
+  'compressorAttack',
+  'compressorRelease',
+  'room',
+  'delay',
+  'delaytime',
+  'delayfeedback',
+]);
+
+/** A sound tape's wear, which a tape of notes ignores (decision 116): said where written there. */
+export const NOTE_TAPE_IGNORES: readonly string[] = ['tone', 'drive', 'hiss', 'print', 'printgap', 'dropout'];
+
+export const PARAMS: Readonly<Record<string, Attribute>> = Object.fromEntries(
+  Object.entries(WRITTEN_PARAMS).map(([k, a]) => [k, HEAD_PROCESSORS.has(k) ? { ...a, on: [...(a.on ?? []), 'head' as const] } : a]),
+);
+
 export const ATTRIBUTES: Readonly<Record<string, Attribute>> = { ...CORE, ...PARAMS };
 
 /** Parameters that name a cell (fm=&op, write=&melody …): the parser reads a reference. */
@@ -353,6 +385,16 @@ export const VOICE_PARAMS: ReadonlySet<string> = new Set(Object.keys(PARAMS).fil
  * (#739): the place of the notes it plays. A cell with pan= alone is no voice.
  */
 export const VOICE_MAKERS: ReadonlySet<string> = new Set([...VOICE_PARAMS].filter((k) => k !== 'pan'));
+
+/** A read head: play= (or read=) naming a tape, with no braid of notes, which would make it a gate. */
+export const isHeadDecl = (d: { readonly params: Readonly<Record<string, unknown>>; readonly gate?: unknown }): boolean => typeof d.params.play === 'string' && !d.gate;
+
+/**
+ * Do a cell's own sound parameters make it a voice? A read head's never do: a head takes a voice's processors
+ * (`HEAD_PROCESSORS`, decision 116) and stays a head.
+ */
+export const makesVoice = (d: { readonly params: Readonly<Record<string, unknown>>; readonly gate?: unknown } | undefined): boolean =>
+  !!d && !isHeadDecl(d) && Object.keys(d.params).some((k) => VOICE_MAKERS.has(k));
 
 /** A line's own parameters, its timing (legato= swing= beat= …), acting on a clocked or driven line and never on a voice; not a motor's. */
 export const LINE_PARAMS: ReadonlySet<string> = new Set(

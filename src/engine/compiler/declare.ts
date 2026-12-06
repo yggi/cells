@@ -5,7 +5,7 @@ import { refLabel, type Atom, type CellDecl, type Expr, type Ref, type Span, typ
 import { MAX_SPLICE_DEPTH, ROOT } from '../program';
 import { evenProblem, evenSteps, parseGenerator, SCALE_KEY } from '../parser/generators';
 import { LineError, LineScanner } from '../parser/scanner';
-import { PLAYED_AS, VOICE_MAKERS } from '../attributes';
+import { PLAYED_AS, makesVoice } from '../attributes';
 import { IMPLICIT, isRootDecl, tableOf } from './tables';
 import { leaves } from '../subseq';
 import { overdub } from '../parser/base';
@@ -512,7 +512,7 @@ export const VOICE_KIT = 'kit:voices';
  * numbers into them — or null when the piece has none.
  */
 export function voiceGrooves(decls: ReadonlyMap<string, CellDecl>): { voices: Ref[]; cells: Map<string, Token[]> } | null {
-  const sounds = (d: CellDecl | undefined) => Object.keys(d?.params ?? {}).some((k) => VOICE_MAKERS.has(k));
+  const sounds = (d: CellDecl | undefined) => makesVoice(d);
   const isVoiceDecl = (n: string) => sounds(decls.get(n));
   const plain = (r: { pick: unknown; shift: number; transpose?: number; degree?: number; values?: unknown }) => !r.pick && !r.shift && !r.transpose && !r.degree && !r.values;
   const asTable = new Set([...decls.values()].flatMap((d) => (d.over ? [d.over.name] : [])));
@@ -785,10 +785,7 @@ function stackOf(decls: ReadonlyMap<string, CellDecl>, d: CellDecl | undefined, 
   // (a level is no sound: a voice, a mix or a gate beside a line would make the member a sound, not a line)
   const sound = (n: string) => {
     const x = decls.get(n);
-    return (
-      !!x &&
-      (!!x.gate || Object.keys(x.params).some((k) => VOICE_MAKERS.has(k)) || (x.braid.kind === 'list' && x.braid.tokens.length === 1 && x.braid.tokens[0].atom.kind === 'mix'))
-    );
+    return !!x && (!!x.gate || makesVoice(x) || (x.braid.kind === 'list' && x.braid.tokens.length === 1 && x.braid.tokens[0].atom.kind === 'mix'));
   };
   // (said here, and left out of what the gate plays, so the product isn't refused again as two sounds)
   return (members as { line: Ref; by: Expr[] }[]).map((m) => ({
@@ -812,7 +809,7 @@ function kitMembers(d: CellDecl | undefined): string[] | null {
 function voicesIn(decls: ReadonlyMap<string, CellDecl>, name: string, seen: readonly string[] = []): string[] {
   const d = decls.get(name);
   if (!d || seen.includes(name) || d.braid.kind !== 'list') return [];
-  const sounds = (n: string) => Object.keys(decls.get(n)?.params ?? {}).some((k) => VOICE_MAKERS.has(k));
+  const sounds = (n: string) => makesVoice(decls.get(n));
   const out = new Set<string>();
   for (const a of d.braid.tokens.flatMap((t) => leaves(t.atom))) {
     const refs = a.kind === 'ref' ? [a.name] : a.kind === 'mix' ? a.exprs.flatMap((e) => (e.k === 'ref' ? [e.ref.name] : [])) : [];

@@ -22,7 +22,7 @@ export const CORE = {
     about: core('on a note: the cells it explains', 'display.md', ['note']),
     style: core('its style: a map=style cell, &(map=style …), or a mix of them by weight; or a range from one to another over its scope (style=&funk..&bossa). On the note &style, the section’s, read by axis (&style[bite])', 'style.md'),
 };
-export const PARAMS = {
+const WRITTEN_PARAMS = {
     s: sound('sound source: sine tri saw square pulse white pink brown; or a blend of two waves, the share of the second moved by cells: s=tri..square * &style[bite]', {
         value: 'word',
     }),
@@ -225,12 +225,36 @@ export const PARAM_ALIASES = {
     clip: 'legato',
 };
 export const canonicalParam = (key) => PARAM_ALIASES[key] ?? key;
+export const HEAD_PROCESSORS = new Set([
+    'lpf',
+    'lpq',
+    'hpf',
+    'hpq',
+    'bpf',
+    'bpq',
+    'ftype',
+    'distort',
+    'crush',
+    'compressor',
+    'compressorRatio',
+    'compressorKnee',
+    'compressorAttack',
+    'compressorRelease',
+    'room',
+    'delay',
+    'delaytime',
+    'delayfeedback',
+]);
+export const NOTE_TAPE_IGNORES = ['tone', 'drive', 'hiss', 'print', 'printgap', 'dropout'];
+export const PARAMS = Object.fromEntries(Object.entries(WRITTEN_PARAMS).map(([k, a]) => [k, HEAD_PROCESSORS.has(k) ? { ...a, on: [...(a.on ?? []), 'head'] } : a]));
 export const ATTRIBUTES = { ...CORE, ...PARAMS };
 export const CELL_PARAMS = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].value === 'cell'));
 export const TIME_PARAMS = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].clock));
 export const MOVING_PARAMS = new Set(Object.keys(ATTRIBUTES).filter((k) => ATTRIBUTES[k].moves));
 export const VOICE_PARAMS = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].voice));
 export const VOICE_MAKERS = new Set([...VOICE_PARAMS].filter((k) => k !== 'pan'));
+export const isHeadDecl = (d) => typeof d.params.play === 'string' && !d.gate;
+export const makesVoice = (d) => !!d && !isHeadDecl(d) && Object.keys(d.params).some((k) => VOICE_MAKERS.has(k));
 export const LINE_PARAMS = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].doc !== 'physics.md' && PARAMS[k].on?.every((r) => r === 'clock' || r === 'driven')));
 export const PLAYED_AS = new Set(['part', 'role']);
 export const NOT_HEARD = new Set(['label', 'show', 'size', 'about', 'tags', ...PLAYED_AS]);

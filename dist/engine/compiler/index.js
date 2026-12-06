@@ -1,3 +1,4 @@
+import { HEAD_PROCESSORS } from "../attributes.js";
 import { context } from "./context.js";
 import { declare } from "./declare.js";
 import { builtinCard } from "./builtin.js";
@@ -65,7 +66,13 @@ export function compile(written, env, used = new Set()) {
         dropout: num(c, 'dropout', 0),
         heads: [...cells.values()]
             .filter((h) => h.params.play === c.name)
-            .map((h) => ({ head: h.name, at: num(h, 'at', 0), wander: num(h, 'wander', 0), wanderhz: num(h, 'wanderhz', 0.2) })),
+            .map((h) => ({
+            head: h.name,
+            at: num(h, 'at', 0),
+            wander: num(h, 'wander', 0),
+            wanderhz: num(h, 'wanderhz', 0.2),
+            processors: Object.fromEntries(Object.entries(h.params).filter(([k]) => HEAD_PROCESSORS.has(k))),
+        })),
     }));
     const plugins = pluginsOf(parsed);
     return {

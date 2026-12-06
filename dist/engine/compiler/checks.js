@@ -1,7 +1,7 @@
 import { AXES, SLOTS } from "../style.js";
 import { BODIES, CV_LAPS, isMidiCard } from "../program.js";
 import { notesCells, sortOfCells } from "./sorts.js";
-import { FILTER_MODELS, filterModel, MOVING_PARAMS } from "../attributes.js";
+import { FILTER_MODELS, filterModel, HEAD_PROCESSORS, isHeadDecl, MOVING_PARAMS, NOTE_TAPE_IGNORES } from "../attributes.js";
 import { DOUGH_SOURCES } from "../dough-params.js";
 import { ownRate, refsOf } from "../readers.js";
 import { leaves } from "../subseq.js";
@@ -82,12 +82,25 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
             else if (w.voice)
                 error(`write=&${w.name}: a tape records what plays — a melody, not a voice`, span('write'));
         }
-        if (typeof c.params.play === 'string') {
+        if (typeof c.params.write === 'string' && cells.get(c.params.write) && !cells.get(c.params.write).mix)
+            for (const k of NOTE_TAPE_IGNORES)
+                if (c.params[k] !== undefined)
+                    warn(`${k}= does nothing on &${c.name}: it records notes (write=&${c.params.write}), and ${k}= is a sound tape's wear, on a tape that records a mix`, span(k));
+        const d = decls.get(c.name);
+        if (typeof c.params.play === 'string' && d && isHeadDecl(d)) {
             const t = cells.get(c.params.play);
             if (!t)
                 unknownCell(c.params.play, span('play'));
             else if (typeof t.params.write !== 'string')
                 error(`play=&${t.name}: a read head plays a tape — a cell with write= (what it records)`, span('play'));
+            const sound = !!t && typeof t.params.write === 'string' && !!cells.get(t.params.write)?.mix;
+            for (const k of Object.keys(d.params)) {
+                if (t && !sound && (HEAD_PROCESSORS.has(k) || k === 'wander' || k === 'wanderhz'))
+                    warn(`${k}= does nothing on &${c.name}: it reads a tape of notes (&${t.name}), and ${k}= is a sound head's`, span(k));
+            }
+            for (const k of Object.keys(d.paramCells ?? {}))
+                if (HEAD_PROCESSORS.has(k))
+                    error(`${k}= on a read head is a number for now: a head's processors don't move yet`, d.paramCells[k].span);
         }
     }
     for (const c of cells.values()) {
