@@ -208,6 +208,15 @@ export interface GateSpec {
   readonly receivers: readonly string[];
 }
 
+/**
+ * A figure over the chord in force (decision 120): `up`, `down`, `updown`, `played` or `pick` over `laps` laps of however
+ * many tones the chord has, counted from where it was struck.
+ */
+export interface Figure {
+  readonly kind: 'up' | 'down' | 'updown' | 'played' | 'pick';
+  readonly laps: number;
+}
+
 export type Braid =
   | { readonly kind: 'blank' }
   /**
@@ -220,6 +229,8 @@ export type Braid =
       readonly tokens: readonly Token[];
       readonly perBeat?: number;
       readonly signature?: Signature;
+      /** A figure over the chord in force (decision 120): `up(2)`, its one step read anew at each of the line's steps. */
+      readonly figure?: Figure;
       /**
        * A generator's call whose value arguments read cells (decision 101): `meter(&m)`, `euclid(&k, 8)`. Compile fills
        * each cell's value into the call and parses it again (declare.ts); until then its tokens are none.
@@ -498,6 +509,8 @@ export interface CellDecl {
   readonly off: boolean;
   /** `edge`: a ramp's last value holds to the end of its lap, the next lap starting as a step; without it a ramp comes round (#1030). */
   readonly edge?: boolean;
+  /** `gaps`: a reader of a harmony rests where the harmony rests, where it would hold the chord before (decision 120). */
+  readonly gaps?: boolean;
   /** `hold`: its values are a held signal that starts no notes, on step= or loop= alike (#1027's (a)). */
   readonly hold?: boolean;
   /** `mirror`: the braid there and back, as written (#1030): the parser has reflected its tokens already. */

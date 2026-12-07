@@ -817,6 +817,13 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'line',
+    'gaps',
+    'A reader of a harmony that rests where the harmony rests (decision 120): without it a rest between stacks keeps the chord struck before it in force (#1052), an arpeggiator latched; with it, unlatched, silent until the next chord.',
+    ['&arp over=&chords gaps step=16n up(2)'],
+    'time.md',
+  ),
+  syntax(
+    'line',
     'edge',
     "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). Without it a ramp comes round, its last step ramping to the next lap's first, as that lap draws it (#1030; a one-step chance cell so ramped is a smooth random value).",
     ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'],
@@ -929,6 +936,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
   const seen = new Map<string, string>();
   let off = false;
   let edge: { at: number; len: number } | null = null;
+  let gaps: { at: number; len: number } | null = null;
   let mirror: { at: number; len: number } | null = null;
   // ramp (#782's rung 4): values ramp to the next, where map=lin said it; where it is written, for what says it
   let ramp: { at: number; len: number } | null = null;
@@ -1156,6 +1164,12 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       mirror = { at, len: word.length };
       continue;
     }
+    if (word === 'gaps' && s.atBoundary()) {
+      // a reader of a harmony that rests where it rests, not holding the chord before (decision 120)
+      if (gaps) s.fail('gaps is given twice', at, word.length);
+      gaps = { at, len: word.length };
+      continue;
+    }
     if (word === 'edge' && s.atBoundary()) {
       // a ramp's last value holds to the end of its lap, the next lap starting as a step (#1030)
       if (edge) s.fail('edge is given twice', at, word.length);
@@ -1276,6 +1290,10 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       braid = { ...braid, tokens: [...ts, ...back] };
     }
   }
+  // gaps and a figure read a harmony (decision 120): over= says which
+  if (gaps && !b.over) s.fail('gaps rests where the harmony it reads rests: it needs over=&harmony', gaps.at, gaps.len);
+  if (braid.kind === 'list' && braid.figure && !b.over)
+    s.fail(`${braid.figure.kind}(${braid.figure.laps}) plays over the chord in force: it needs over=&harmony`, braid.tokens[0]!.span.col - 1, braid.tokens[0]!.span.len);
   // helix (decision 113's ends): a lap's values a span higher than the last's; edge holds the lap's end instead (one end)
   if (b.helix !== null && edge) s.fail('edge holds the last value, and helix= climbs on from it: a line has one end, write one', edge.at, edge.len);
   // (read= is a read head's, and a gate's notes are play='s: #782)
@@ -1330,6 +1348,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     shift,
     off,
     ...(edge ? { edge: true } : {}),
+    ...(gaps ? { gaps: true } : {}),
     ...(hold ? { hold: true } : {}),
     ...(mirror ? { mirror: true } : {}),
     ...(oneshot ? { oneshot } : {}),

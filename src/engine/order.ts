@@ -15,6 +15,7 @@ export const ORDER = [
   'transpose',
   'twinkle',
   'chords',
+  'figures',
   'rhythm',
   'drums',
   'swing',

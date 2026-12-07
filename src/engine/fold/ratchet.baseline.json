@@ -13,6 +13,7 @@
   "transpose": {"kept":true,"score":84,"back":1,"of":1},
   "twinkle": {"kept":true,"score":242,"back":2,"of":4},
   "chords": {"kept":true,"score":183,"back":0,"of":0},
+  "figures": {"kept":true,"score":245,"back":0,"of":0},
   "rhythm": {"kept":false,"score":304,"back":0,"of":0},
   "drums": {"kept":true,"score":381,"back":0,"of":0},
   "digits": {"kept":false,"score":977,"back":0,"of":0},

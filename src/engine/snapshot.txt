@@ -12,6 +12,7 @@ compressor  152 notes  notes 5b741e68df758ca0  events 2ebac83433b172ab  values d
 transpose  56 notes  notes c57f554a57c452a3  events 598bdfcd55451367  values 8727787934a9649d
 twinkle  88 notes  notes d155bb9ef41b1673  events 2b5728cb222dff65  values 3eae0b53d2b85b88
 chords  202 notes  notes 6ae93781f7640c9e  events cf2027510e5ec54e  values 1f865881af6d8a3a
+figures  325 notes  notes 3db2a3019e8e6097  events 8fed687ce0b938a9  values c24f8bc306a23afc
 rhythm  386 notes  notes e5aa6d3aa954b097  events ff6bd25c3ab7d5f0  values 7629a0547d0fd2e4
 drums  297 notes  notes 68b8b03450fb9706  events c597e2f208b3d6db  values 0848c38940cd240a
 swing  717 notes  notes ef330eef8f364350  events 463b77a9be1ec0de  values 82762d9cc0db1e9c

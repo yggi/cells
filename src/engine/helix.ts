@@ -95,6 +95,21 @@ function struck(result: CompileResult, name: string, shift: number): number {
 }
 
 /**
+ * The turn whose chord is in force at `shift` (decision 120): through a braid of stacks, the last struck at or before it
+ * (#1052); any other table, `shift` itself. Two shifts in the same chord's time give the same turn; a chord struck again
+ * is a new one.
+ */
+export function struckTurn(result: CompileResult, name: string, shift: number): number {
+  return isStacks(result, name) ? struck(result, name, shift) : shift;
+}
+
+/** Whether a table's step at `shift` is a rest (decision 120's `gaps`: a reader rests where its harmony does). */
+export function restsAt(result: CompileResult, name: string, shift: number): boolean {
+  const us = tableUnits(result, name);
+  return us.length > 0 && us[mod(shift, us.length)]!.atom.kind === 'rest';
+}
+
+/**
  * `entries` is asked for the same table at the same shift over and over (every note of every glyph that reads
  * through it, on every flush: issue #41). It is a pure function of (program, cell, shift), so the answers are
  * kept per compiled program (a new compile starts empty and the old one's go with it), a few hundred at most.

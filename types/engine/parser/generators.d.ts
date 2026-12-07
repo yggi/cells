@@ -1,4 +1,4 @@
-/** Generators: a braid written as a rule — scan(…), even(…), euclid(…), sin(…) saw(…) tri(…) square(…), white(…) pink(…) brown(…), scale(…), fifths(…), meter(…), spell(…). */
+/** Generators: a braid written as a rule — scan(…), even(…), euclid(…), sin(…) saw(…) tri(…) square(…), white(…) pink(…) brown(…), scale(…), fifths(…), meter(…), spell(…), and the figures up(…) down(…) updown(…) played(…) pick(…). */
 import type { Braid, EvenArgs, NoiseColor, Ref, Span, WaveShape } from '../ast';
 import { type Signature } from '../meter';
 import { type Syntax } from './syntax';
@@ -36,6 +36,8 @@ export declare function meterLevels(sig: string, sub: number): string;
  * it has, with those nodes' sizes in pulses; the bar's 1 first. 4/4: 1, 2, 4; 3/4: 1, 3; 12/8: 1, 2, 4, 12; 7/8: 1, 2, 3, 7.
  */
 export declare function meterCounts(g: Grouping): Map<number, number[]>;
+/** At most this many laps a figure climbs (decision 120). */
+export declare const MAX_FIGURE_LAPS = 8;
 /**
  * What is wrong with even(k, n, phase), or null: k places in n (1 ≤ k ≤ n), its phase a mode, 0 to k − 1. The parser
  * asks it of numbers written, the compiler of numbers read from cells (decision 093).
