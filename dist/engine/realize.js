@@ -3,7 +3,7 @@ import { parse } from "./parser/index.js";
 import { compile } from "./compiler/index.js";
 import { adsrOf, balance, codeShifts, CV_LAPS, DEFAULT_ENV } from "./program.js";
 import { tableChain } from "./helix.js";
-import { clocking, EPS, playedCells, readAmountsBy, tapeMotion, turnLap, varispeedOf } from "./clocking.js";
+import { clocking, EPS, playedCells, readAmountsBy, strikeRatio, tapeMotion, turnLap, varispeedOf } from "./clocking.js";
 import { ExpansionLimit, flatten, stepsOf } from "./flatten.js";
 import { cellId } from "./ids.js";
 import { refsOf, stepsPerSecond } from "./readers.js";
@@ -231,12 +231,40 @@ export function comeRound(events, period, lap) {
         }
     return { period: lap, events: out };
 }
+export function strikeRound(events, period, strikes, lap) {
+    if (!strikes.length || !(lap > EPS) || !(period > EPS))
+        return { period, events: [...events] };
+    const out = [];
+    strikes.forEach((from, i) => {
+        const to = i + 1 < strikes.length ? strikes[i + 1] : strikes[0] + lap;
+        for (let k = 0; from + k * period < to - EPS; k++)
+            for (const e of events) {
+                const at = from + e.step + k * period;
+                if (at >= to - EPS)
+                    continue;
+                out.push({ ...e, step: at >= lap - EPS ? at - lap : at, duration: Math.min(e.duration, to - at) });
+            }
+    });
+    return { period: lap, events: out.sort((a, b) => a.step - b.step) };
+}
 export function plan(result, statics, muted = new Set()) {
     if (!result.ok)
         return { result, statics, muted, tracks: [], drones: [], played: new Set(), voiceParams: new Map(), envParams: new Map(), end: Infinity, seriesOf: () => NO_SERIES };
     const tracks = [];
     const drones = [];
     const voiceParams = new Map();
+    const strikesOf = (name, line) => {
+        const c = result.cells.get(name);
+        const ratio = c ? strikeRatio(result.clocks, line, c) : null;
+        if (!c || ratio === null)
+            return null;
+        const own = flatten(result, name, statics, null, (n) => muted.has(cellId(n)));
+        const p = Math.max(1, stepsOf(result, name, null));
+        const its = turnLap(result, c).per;
+        const laid = its ? comeRound(own, p, its) : { period: p, events: own };
+        const at = [...new Set(laid.events.map((e) => Math.round(e.step * ratio * 1e9) / 1e9))].sort((a, b) => a - b);
+        return { at, lap: laid.period * ratio };
+    };
     const series = (cell, pick, shift, sign) => {
         const m = result.cells.get(cell);
         if (m.sum)
@@ -255,7 +283,8 @@ export function plan(result, statics, muted = new Set()) {
         const db = m.map?.kind === 'db';
         const period = Math.max(1, stepsOf(result, cell, pick));
         const readNames = [...new Set(events.flatMap((e) => (e.reads ? [e.reads] : [])))];
-        const lap = turnLap(result, m).per;
+        const lap = m.restartOn ? null : turnLap(result, m).per;
+        const struck = m.restartOn ? strikesOf(m.restartOn, m) : null;
         return {
             sign,
             lin: m.map?.kind === 'lin',
@@ -263,7 +292,7 @@ export function plan(result, statics, muted = new Set()) {
             db,
             clock: m.clock,
             rate: m.rate,
-            ...(lap ? comeRound(events, period, lap) : { period, events }),
+            ...(struck ? strikeRound(events, period, struck.at, struck.lap) : lap ? comeRound(events, period, lap) : { period, events }),
             ...(drawn ? { drawn } : {}),
             ...(readNames.length ? { reads: new Map(readNames.map((n) => [n, series(n, null, 0, 1)])) } : {}),
         };

@@ -128,7 +128,7 @@ export const NUMBER_PLACES = {
         whole: true,
         min: 0,
         max: MAX_EVENTS,
-        cell: FILLED,
+        cell: `${FILLED}; a stepped line, where it strikes (decision 121: step=16n%&chords)`,
         fills: { placeholder: 1, read: '%' },
         example: '&key step=cycle(&theme)%free(12, 1..24) stride=2',
     }),

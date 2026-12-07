@@ -101,6 +101,12 @@ export declare function turnLap(result: CompileResult, c: ResolvedCell): {
     per: number | null;
     laps: number;
 };
+/**
+ * How many of a line's steps one step of `on` lasts, where the line comes round on its strikes (`%&on`, decision 121):
+ * on one clock their rates', on two taps of one meter their steps' within its steps; null where the two keep times
+ * that aren't one (two meters, a cycle(…)'s steps), said as an error.
+ */
+export declare function strikeRatio(clocks: ReadonlyMap<string, Clock>, line: ResolvedCell, on: ResolvedCell): number | null;
 /** Where a turning table comes round by itself: its braid's own length in steps (a key of 12 after 12, `[0,2,4]@3 [5,7,9]` after 4). */
 export declare const ownLength: (result: CompileResult, name: string) => number;
 /** Is it a selector (a cell reading a table of sections: decision 016)? */

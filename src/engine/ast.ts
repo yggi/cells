@@ -350,6 +350,8 @@ export interface Restart {
   readonly n: number;
   /** In bars (`%4m`, on a tap), else in the clock's own steps. */
   readonly bars: boolean;
+  /** `%&c` with a stepped cell (decision 121): it comes round wherever &c strikes, a lap as long as each of its steps; `n` is then 0. */
+  readonly on?: Ref;
   readonly span: Span;
 }
 

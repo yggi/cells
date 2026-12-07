@@ -9,6 +9,30 @@ import type { Clock, ResolvedCell } from '../program';
 import { leaves } from '../subseq';
 import type { CellDecl, StepSpec } from '../ast';
 import type { Cells, Ctx } from './context';
+import { strikeRatio } from '../clocking';
+
+/**
+ * `%&c` (decision 121): a line comes round where &c strikes, so &c is a line with steps, on a clock the line's steps can
+ * be counted on (one clock, or two taps of one meter), and not the line itself; a line read through comes round on its
+ * own clock's restart, so a table read through gets no lap by this.
+ */
+export function checkStrikes(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells: Cells, clocks: ReadonlyMap<string, Clock>): void {
+  for (const d of decls.values()) {
+    const on = d.step?.restart?.on;
+    if (!on) continue;
+    const line = cells.get(d.name);
+    const c = cells.get(on.name);
+    if (!line || !c) continue;
+    if (on.name === d.name) ctx.error(`%&${on.name} comes round where &${on.name} strikes: a line comes round on another's (step=16n%&chords)`, on.span);
+    else if (c.restartOn) ctx.error(`&${on.name} comes round where &${c.restartOn} strikes: %&${on.name} reads a line that keeps its own lap`, on.span);
+    else if (!c.units.length) ctx.error(`&${on.name} has no steps to strike: %&${on.name} comes round where it strikes`, on.span);
+    else if (line.clock && c.clock && strikeRatio(clocks, line, c) === null)
+      ctx.error(
+        `%&${on.name}: &${d.name} and &${on.name} keep different times, so where &${on.name} strikes falls on none of &${d.name}'s steps: tap one meter (&${on.name} step=2n, &${d.name} step=16n%&${on.name})`,
+        on.span,
+      );
+  }
+}
 
 /**
  * A spliced cell that steps otherwise than the line that splices it (#973, the owner 2026-12-02): it would play at the
@@ -264,7 +288,7 @@ export function checkCells(
   const readThrough = new Set([...decls.values()].flatMap((d) => (d.over ? [d.over.name] : [])));
   for (const d of decls.values()) {
     const r = d.step?.restart;
-    if (!r || d.step!.kind === 'tap' || readThrough.has(d.name) || [...readThrough].some((n) => n.startsWith(`${d.name}%`))) continue;
+    if (!r || r.on || d.step!.kind === 'tap' || readThrough.has(d.name) || [...readThrough].some((n) => n.startsWith(`${d.name}%`))) continue;
     warn(`%${r.n} begins a turning table's turns again, and nothing reads through &${d.name}: a line comes round on a tap, step=16n%2m (decision 113)`, r.span);
   }
   // (a helix climbs as a line plays, lap by lap: a table read through turns by stride= instead, and a cell with no clock has no laps)

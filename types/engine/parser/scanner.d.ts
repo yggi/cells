@@ -68,6 +68,8 @@ export declare class LineScanner {
     body?: ((s: LineScanner, head: Ref) => CellDecl) | undefined, 
     /** The numbers read from cells as the piece is built, found in this line (decisions 105 and 107), shared with the unnamed cells inside, each at its place in the line. */
     holes?: BuiltHole[]);
+    /** The stepped cells a `%&c` reads as where they strike (decision 121): given when a line is read again with its cells filled. */
+    strikes?: ReadonlySet<string>;
     /** A scanner over part of this text (from `start`, its `depth` unnamed cells in), sharing what is found so far. */
     within(text: string, start: number, depth?: number): LineScanner;
     warn(message: string, start: number, len: number): void;

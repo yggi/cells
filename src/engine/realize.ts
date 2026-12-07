@@ -12,7 +12,7 @@ import { parse } from './parser';
 import { compile } from './compiler';
 import { adsrOf, balance, codeShifts, CV_LAPS, DEFAULT_ENV, type CompileResult, type Output, type Shifts } from './program';
 import { tableChain } from './helix';
-import { clocking, EPS, playedCells, readAmountsBy, tapeMotion, turnLap, varispeedOf } from './clocking';
+import { clocking, EPS, playedCells, readAmountsBy, strikeRatio, tapeMotion, turnLap, varispeedOf } from './clocking';
 import { ExpansionLimit, flatten, stepsOf, type StepEvent } from './flatten';
 import { cellId } from './ids';
 import { refsOf, stepsPerSecond } from './readers';
@@ -415,6 +415,27 @@ export function comeRound(events: readonly StepEvent[], period: number, lap: num
   return { period: lap, events: out };
 }
 
+/**
+ * A line's events where it comes round on another's strikes (`step=16n%&chords`, decision 121): its braid begins again at
+ * each strike and lasts until the next, cut there (a note that crosses it cut too), repeating up to it where it is
+ * shorter; the lap is the other's, in the line's steps. A strike after the lap's first is wrapped round its end, so
+ * what plays before the first strike is the last one's.
+ */
+export function strikeRound(events: readonly StepEvent[], period: number, strikes: readonly number[], lap: number): { period: number; events: StepEvent[] } {
+  if (!strikes.length || !(lap > EPS) || !(period > EPS)) return { period, events: [...events] };
+  const out: StepEvent[] = [];
+  strikes.forEach((from, i) => {
+    const to = i + 1 < strikes.length ? strikes[i + 1]! : strikes[0]! + lap;
+    for (let k = 0; from + k * period < to - EPS; k++)
+      for (const e of events) {
+        const at = from + e.step + k * period;
+        if (at >= to - EPS) continue;
+        out.push({ ...e, step: at >= lap - EPS ? at - lap : at, duration: Math.min(e.duration, to - at) });
+      }
+  });
+  return { period: lap, events: out.sort((a, b) => a.step - b.step) };
+}
+
 /** What to play. A program with errors plays nothing: it may name cells it doesn't have. */
 export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<string> = new Set()): Plan {
   if (!result.ok)
@@ -422,6 +443,18 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
   const tracks: PlanTrack[] = [];
   const drones: DroneTrack[] = [];
   const voiceParams = new Map<string, Record<string, VoiceParam>>();
+  // (where a line strikes, in the steps of a line that comes round on them, and its lap so counted: decision 121)
+  const strikesOf = (name: string, line: NonNullable<ReturnType<typeof result.cells.get>>): { at: number[]; lap: number } | null => {
+    const c = result.cells.get(name);
+    const ratio = c ? strikeRatio(result.clocks, line, c) : null;
+    if (!c || ratio === null) return null;
+    const own = flatten(result, name, statics, null, (n) => muted.has(cellId(n)));
+    const p = Math.max(1, stepsOf(result, name, null));
+    const its = turnLap(result, c).per;
+    const laid = its ? comeRound(own, p, its) : { period: p, events: own };
+    const at = [...new Set(laid.events.map((e) => Math.round(e.step * ratio * 1e9) / 1e9))].sort((a, b) => a - b);
+    return { at, lap: laid.period * ratio };
+  };
   const series = (cell: string, pick: Pick | null, shift: number, sign: 1 | -1): Series => {
     const m = result.cells.get(cell)!;
     // (a sum of values, decision 079: its terms' series, read as their weighted sum by levelSeries)
@@ -445,7 +478,9 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
     // (the sums of values its steps splice, each read while its step lasts: decision 097)
     const readNames = [...new Set(events.flatMap((e) => (e.reads ? [e.reads] : [])))];
     // (a tapped line with a restart comes round with its tap, every n bars, #116: decision 040)
-    const lap = turnLap(result, m).per;
+    const lap = m.restartOn ? null : turnLap(result, m).per;
+    // (or where another line strikes, %&chords: decision 121)
+    const struck = m.restartOn ? strikesOf(m.restartOn, m) : null;
     return {
       sign,
       lin: m.map?.kind === 'lin',
@@ -453,7 +488,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       db,
       clock: m.clock,
       rate: m.rate,
-      ...(lap ? comeRound(events, period, lap) : { period, events }),
+      ...(struck ? strikeRound(events, period, struck.at, struck.lap) : lap ? comeRound(events, period, lap) : { period, events }),
       ...(drawn ? { drawn } : {}),
       ...(readNames.length ? { reads: new Map(readNames.map((n) => [n, series(n, null, 0, 1)])) } : {}),
     };
