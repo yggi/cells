@@ -10,6 +10,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.35.1 — 2026-12-07
+
+### Added
+
+- **Figures over the chord in force, and `gaps`** (decision 120, #1066): `up(n)`, `down(n)`, `updown(n)`, `played(n)` and `pick(n)` as a line's braid read n laps of however many tones the chord in force has, from where it was struck (`&arp over=&chords step=16n up(2)`); `gaps` on a reader rests where its harmony rests. No piece changes how it sounds.
+
+- **The import writes a harmony** (decision 119, #1066): `cellsFromMidi(smf, title, { harmony: true })` adds `&held`, every note sounding, a stack at each change, in the order struck, for a line to read with `over=&held`; `levels: true` adds `&heldLevel map=amp`, each stack's loudest velocity. Nothing else the import writes changes.
+
+- **`%&c`: a line comes round where another strikes** (decision 121, #1068): `&arp over=&chords step=16n%&chords 0 2 1 2` begins its order again at each chord, cut at the next, repeated up to it; a one-number cell after `%` is still its count. No piece changes how it sounds.
+
+- **A recording as a voice's source** (decision 115, #1054): `s=sound(sha256:…)`, `s=sound(name)` or `s=sound(https://…)`, with `root=` (the pitch it was made at), `begin=` and `end=` (its part), and `oneshot=1` to play it through. cells holds no samples; the host hands the bytes in: `createRenderer(r, shifts, { sounds })` and `pieceAudio(r, shifts, { sounds })` take a map from what is inside the parentheses to a `Sound` (`{ rate, channels }`, one or two Float32Arrays). `readWav` reads a WAV's bytes into one; `inlineSounds` reads a piece file's ```` ```sound sha256:… name.wav ```` fences (base64, at most 1,000,000 bytes a file), `inlineSoundFence` writes one. The host computes and checks a hash; core compares them as text.
+- A frontend that builds its own voices (Cell studio's Tone.js chain) plays such a voice once it hands in the recordings and plays a buffer at the note's pitch over `root=` (an AudioBufferSourceNode's `playbackRate`, `begin=`/`end=` its offset and duration), its envelope and filters after it as any voice's. Until then it is silent there. No existing piece changes.
+
+- **A sound head takes a voice's processors** (decision 116, #1058): `lpf=` `lpq=` `hpf=` `hpq=` `bpf=` `bpq=` `ftype=`, `distort=` `crush=`, the compressor (`compressor=` and its four settings), `room=` `delay=` `delaytime=` `delayfeedback=` on a read head of a tape that records a mix. They are carried on `AudioTape.heads[i].processors` (as written, e.g. `{ lpf: 900, distort: .3 }`); the head stays a head, not a voice. A frontend that plays tapes (Cell studio's `src/audio/voice/tape.ts`) plays them after the head's read and before its output, as a voice's after its source; until then they are silent there, and no piece writes them yet.
+
+### Changed
+
+- A tape of notes (`write=&melody`) warns where it is given a sound tape's wear (`tone=` `drive=` `hiss=` `print=` `printgap=` `dropout=`), and its heads where given `wander=`, `wanderhz=` or a processor: each did nothing, silently. No piece changes how it sounds.
+
 ## v0.35.0 — 2026-12-06
 
 ### Added
