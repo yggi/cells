@@ -1,6 +1,6 @@
 /**
  * The worker (decision 124): the pure player (`createPlayer`, #1079) behind messages. A host's worker file is one line,
- * `serve(self, { resolve })`, so its bundler builds the worker as it builds any; the worker answers the page (loads, sets,
+ * `serve(self, { resolve, sounds })`, so its bundler builds the worker as it builds any; the worker answers the page (loads, sets,
  * knobs, stats) and fills the worklet's ring through their own channel, the page out of the way. It keeps no timer: the
  * worklet's asking drives it, so a page throttled in the background (a phone's screen off) doesn't starve the ring.
  */
@@ -13,9 +13,21 @@ export interface WorkerScope {
   addEventListener(type: 'message', listener: (event: { readonly data: unknown }) => void): void;
 }
 
+/** A recording as a voice plays it: its rate and its channels (the language's `Sound`, by its own name here). */
+export interface ShellSound {
+  readonly rate: number;
+  readonly channels: readonly Float32Array[];
+}
+
 export interface ServeOptions {
   /** Where a piece's `from` lines find their fragments (`resolveSeed` for the seed library). */
   readonly resolve?: (id: string, hash?: string) => string | null;
+  /**
+   * The recordings its `s=sound(…)` voices play (decision 115), by what is inside the parentheses. The host fills it in
+   * its own messages as its library changes, as `resolve` is its own: a voice reads it when a load builds it, so a
+   * recording handed in before the load that plays it is heard (#1095).
+   */
+  readonly sounds?: ReadonlyMap<string, ShellSound>;
 }
 
 /** A port a block crosses: the worklet's end of the channel the page hands over. */
@@ -60,7 +72,12 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
       switch (m.type) {
         case 'init': {
           chunk = m.chunk;
-          player = createPlayer({ sampleRate: m.sampleRate, ...(m.window ? { window: m.window } : {}), compile: options.resolve ? { resolve: options.resolve } : {} });
+          player = createPlayer({
+            sampleRate: m.sampleRate,
+            ...(m.window ? { window: m.window } : {}),
+            ...(options.sounds ? { sounds: options.sounds } : {}),
+            compile: options.resolve ? { resolve: options.resolve } : {},
+          });
           port = m.port as BlockPort;
           port.onmessage = (e) => {
             const w = e.data as FromWorklet;

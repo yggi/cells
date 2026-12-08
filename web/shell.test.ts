@@ -91,6 +91,32 @@ describe('the worker', () => {
     port1.close();
   });
 
+  it('plays the recordings the host hands in, a voice of sound(…) heard as the player hears it with the same map (#1095)', async () => {
+    const ref = `sha256:${'ab'.repeat(32)}`;
+    const piece = `&hit s=sound(${ref}) oneshot=1\n&n step=4 0 ~ 0 ~\n&out map=sample [&n * &hit]`;
+    const sound = { rate: RATE, channels: [Float32Array.from({ length: 2400 }, (_, i) => Math.sin(i / 7) * (1 - i / 2400))] };
+    const sounds = new Map<string, typeof sound>();
+    const w = scope();
+    serve(w.scope, { sounds });
+    // (the host fills its map after the worker starts, as its library is read, before the load that plays it)
+    sounds.set(ref, sound);
+    const { port1, port2 } = new MessageChannel();
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1 });
+    w.send({ type: 'load', id: 1, code: piece });
+    const loaded = w.answer(1);
+    expect(loaded?.type === 'loaded' && loaded.loaded.ok).toBe(true);
+    const got = await blocks(port2, 20);
+    const reference = createPlayer({ sampleRate: RATE, sounds });
+    reference.load(piece);
+    for (const b of got) expect(b.left).toEqual(reference.render(CHUNK).mix[0]);
+    expect(got.some((b) => b.left.some((x) => x !== 0))).toBe(true);
+    const silent = createPlayer({ sampleRate: RATE });
+    silent.load(piece);
+    silent.render(CHUNK);
+    expect(silent.diagnostics.some((d) => d.message.includes("hasn't handed in"))).toBe(true);
+    port1.close();
+  });
+
   it('a piece that does not compile answers with its diagnostics; a message before init answers an error', () => {
     const early = scope();
     serve(early.scope);

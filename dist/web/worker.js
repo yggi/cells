@@ -32,7 +32,12 @@ export function serve(scope, options = {}) {
             switch (m.type) {
                 case 'init': {
                     chunk = m.chunk;
-                    player = createPlayer({ sampleRate: m.sampleRate, ...(m.window ? { window: m.window } : {}), compile: options.resolve ? { resolve: options.resolve } : {} });
+                    player = createPlayer({
+                        sampleRate: m.sampleRate,
+                        ...(m.window ? { window: m.window } : {}),
+                        ...(options.sounds ? { sounds: options.sounds } : {}),
+                        compile: options.resolve ? { resolve: options.resolve } : {},
+                    });
                     port = m.port;
                     port.onmessage = (e) => {
                         const w = e.data;
