@@ -39,17 +39,17 @@ export function createPlayer(options = {}) {
         const heard = pending[pending.length - 1] ?? current;
         let piece;
         if (!heard)
-            piece = { result: r, plan: p, offset: 0, start: T, built, sets: [] };
+            piece = { result: r, plan: p, offset: 0, start: T, built, sets: [], turns: [] };
         else {
             const anchor = T / rate;
             const bar = keepBar(heard.plan, p, anchor + heard.offset);
             if (bar) {
                 const until = bar.line - heard.offset;
                 const start = Math.max(T, Math.ceil(until * rate - 1e-6));
-                piece = { result: r, plan: p, offset: bar.at - start / rate, start, built, sets: [] };
+                piece = { result: r, plan: p, offset: bar.at - start / rate, start, built, sets: [], turns: [] };
             }
             else
-                piece = { result: r, plan: p, offset: keepBeat(heard.plan, p, anchor + heard.offset) - anchor, start: T, built, sets: [] };
+                piece = { result: r, plan: p, offset: keepBeat(heard.plan, p, anchor + heard.offset) - anchor, start: T, built, sets: [], turns: [] };
         }
         pending.push(piece);
         return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate };
@@ -70,6 +70,8 @@ export function createPlayer(options = {}) {
         begins = next.start / rate;
         for (const [free, value, at] of next.sets)
             renderer.set(free, value, at);
+        for (const [cell, value, at] of next.turns)
+            renderer.knob(cell, value, at);
     };
     const lay = (to) => {
         if (!current || to <= laid) {
@@ -147,6 +149,20 @@ export function createPlayer(options = {}) {
             return true;
         },
         held: () => current?.renderer.held() ?? new Map(),
+        get knobs() {
+            return current?.renderer.knobs ?? [];
+        },
+        knob: (cell, value, at) => {
+            const when = at ?? position / rate;
+            const waiting = pending.filter((x) => x.start <= when * rate + 1e-6).pop();
+            if (!waiting)
+                return current?.renderer.knob(cell, value, when) ?? false;
+            if (!waiting.built.knobs.includes(cell) || !Number.isFinite(value))
+                return false;
+            waiting.turns.push([cell, value, when]);
+            return true;
+        },
+        turned: () => current?.renderer.turned() ?? new Map(),
         render,
         stats: () => ({ compiles, builtWhilePlaying }),
     };

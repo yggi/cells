@@ -46,6 +46,15 @@ export interface Player {
     set(free: number, value: number, at?: number): boolean;
     /** The values set on the piece playing now, the last of each: what Keep writes (`withHeld`). */
     held(): ReadonlyMap<number, number>;
+    /** The knobs of the piece playing now that a turn moves live (decision 123), by the cell that holds each (`knobsOf`). */
+    readonly knobs: readonly string[];
+    /**
+     * A knob of the piece playing at `at` seconds (now where left out) holds `value` from then on (decision 123): false where
+     * it isn't live. It goes on through a load while its number is written as it was (#1088).
+     */
+    knob(cell: string, value: number, at?: number): boolean;
+    /** The value each knob turned holds last: what Keep writes into the `from` lines (`withKnobs`). */
+    turned(): ReadonlyMap<string, number>;
     /** The next `frames` frames. */
     render(frames: number): Rendered;
     stats(): PlayerStats;

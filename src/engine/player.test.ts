@@ -24,7 +24,10 @@ const apart = (a: Float32Array, b: Float32Array) => {
 };
 
 /** A step of a scripted performance: a load or a set, at a second. */
-type Step = { readonly at: number; readonly load: string } | { readonly at: number; readonly set: readonly [number, number] };
+type Step =
+  | { readonly at: number; readonly load: string }
+  | { readonly at: number; readonly set: readonly [number, number] }
+  | { readonly at: number; readonly knob: readonly [string, number] };
 
 /** A scripted performance played for `seconds`, in chunks of the sizes given (cycling), each step made just before the chunk it falls in. */
 function perform(steps: readonly Step[], seconds: number, sizes: readonly number[], player: Player = createPlayer({ compile: { resolve: resolveSeed } })) {
@@ -38,6 +41,7 @@ function perform(steps: readonly Step[], seconds: number, sizes: readonly number
     while (next < due.length && due[next]!.at * RATE < at + n) {
       const s = due[next++]!;
       if ('load' in s) expect(player.load(s.load, s.at).ok).toBe(true);
+      else if ('knob' in s) expect(player.knob(s.knob[0], s.knob[1], s.at)).toBe(true);
       else expect(player.set(s.set[0], s.set[1], s.at)).toBe(true);
     }
     const got = player.render(n);
@@ -174,5 +178,51 @@ describe('the live player (#1079)', () => {
     expect(p.load('&x step=4 0 [').ok).toBe(false);
     p.render(RATE);
     expect(p.result).toBe(before);
+  });
+
+  describe('a knob through a load (#1088)', () => {
+    const SYNTH = '&synth from (&cutoff, &res)\n&synth s=saw loop=C3 lpf=70..4800 * &cutoff lpq=1..12 * &res env=&(map=adsr .005 .15 .5 .05)\n&cutoff .5\n&res .3';
+    const resolve = (id: string) => (id === 'synth' ? SYNTH : resolveSeed(id));
+    const PIECE = (args: string, other: string) =>
+      `&bass loop=C2 from synth${args}\n&pad s=sine loop=A3 ${other}\n&n step=8 0 3 5 7\n&m step=1 0\n&out map=sample postgain=1 [&n * &bass, &m * &pad * .2]`;
+    const player = () => createPlayer({ compile: { resolve } });
+    const steps = (second: string): Step[] => [
+      { at: 0, load: PIECE('(cutoff=.42)', 'lpf=900') },
+      { at: 0.4, knob: ['bass_cutoff', 0.05] },
+      { at: 1, load: second },
+    ];
+    const swapped = PIECE('(cutoff=.42)', 'lpf=500');
+
+    it('holds a knob turned before a load from the swap on, in chunks of any size as whole, building nothing', () => {
+      const whole = perform(steps(swapped), 2, [2 * RATE], player());
+      for (const sizes of [[32], [128], [1, 31, 128, 777, 5000], [2048]]) {
+        const p = perform(steps(swapped), 2, sizes, player());
+        expect(bits(p.mix), String(sizes)).toBe(bits(whole.mix));
+        expect(p.player.stats().builtWhilePlaying).toBe(0);
+      }
+      expect(whole.player.turned()).toEqual(new Map([['bass_cutoff', 0.05]]));
+      // (after the swap the bass is the turned knob's, far from the written number's)
+      const unturned = perform([steps(swapped)[0]!, steps(swapped)[2]!], 2, [2 * RATE], player());
+      const at = Math.round(1.1 * RATE);
+      expect(apart(whole.mix.subarray(at, at + 9600), unturned.mix.subarray(at, at + 9600))).toBeGreaterThan(-40);
+    });
+
+    it('lets the text decide once its argument is written anew', () => {
+      const rewritten = PIECE('(cutoff=.3)', 'lpf=500');
+      const p = perform(steps(rewritten), 2, [512], player());
+      expect(p.player.turned()).toEqual(new Map());
+      const fresh = perform(
+        [
+          { at: 0, load: PIECE('(cutoff=.42)', 'lpf=900') },
+          { at: 1, load: rewritten },
+        ],
+        2,
+        [512],
+        player(),
+      );
+      // (once what rang through the swap has gone, the piece plays as if no knob had been turned: to the bit)
+      const at = Math.round(1.2 * RATE);
+      expect(bits(p.mix.subarray(at))).toBe(bits(fresh.mix.subarray(at)));
+    });
   });
 });

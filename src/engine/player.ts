@@ -71,6 +71,15 @@ export interface Player {
   set(free: number, value: number, at?: number): boolean;
   /** The values set on the piece playing now, the last of each: what Keep writes (`withHeld`). */
   held(): ReadonlyMap<number, number>;
+  /** The knobs of the piece playing now that a turn moves live (decision 123), by the cell that holds each (`knobsOf`). */
+  readonly knobs: readonly string[];
+  /**
+   * A knob of the piece playing at `at` seconds (now where left out) holds `value` from then on (decision 123): false where
+   * it isn't live. It goes on through a load while its number is written as it was (#1088).
+   */
+  knob(cell: string, value: number, at?: number): boolean;
+  /** The value each knob turned holds last: what Keep writes into the `from` lines (`withKnobs`). */
+  turned(): ReadonlyMap<string, number>;
   /** The next `frames` frames. */
   render(frames: number): Rendered;
   stats(): PlayerStats;
@@ -88,6 +97,8 @@ interface Piece {
   readonly built: Renderer;
   /** Sets made on it before it took over, made on its renderer when it does. */
   readonly sets: [number, number, number][];
+  /** Knobs turned on it before it took over, likewise. */
+  readonly turns: [string, number, number][];
 }
 
 export function createPlayer(options: PlayerOptions = {}): Player {
@@ -130,15 +141,15 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     // (its beat against the piece heard then: the last one waiting before it, or the one playing)
     const heard = pending[pending.length - 1] ?? current;
     let piece: Piece;
-    if (!heard) piece = { result: r, plan: p, offset: 0, start: T, built, sets: [] };
+    if (!heard) piece = { result: r, plan: p, offset: 0, start: T, built, sets: [], turns: [] };
     else {
       const anchor = T / rate;
       const bar = keepBar(heard.plan, p, anchor + heard.offset);
       if (bar) {
         const until = bar.line - heard.offset;
         const start = Math.max(T, Math.ceil(until * rate - 1e-6));
-        piece = { result: r, plan: p, offset: bar.at - start / rate, start, built, sets: [] };
-      } else piece = { result: r, plan: p, offset: keepBeat(heard.plan, p, anchor + heard.offset) - anchor, start: T, built, sets: [] };
+        piece = { result: r, plan: p, offset: bar.at - start / rate, start, built, sets: [], turns: [] };
+      } else piece = { result: r, plan: p, offset: keepBeat(heard.plan, p, anchor + heard.offset) - anchor, start: T, built, sets: [], turns: [] };
     }
     pending.push(piece);
     return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate };
@@ -160,6 +171,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     current = { ...next, renderer };
     begins = next.start / rate;
     for (const [free, value, at] of next.sets) renderer.set(free, value, at);
+    for (const [cell, value, at] of next.turns) renderer.knob(cell, value, at);
   };
 
   /** Lay the notes of [laid, to) of the piece playing now, on the player's seconds. */
@@ -236,6 +248,19 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       return true;
     },
     held: () => current?.renderer.held() ?? new Map(),
+    get knobs() {
+      return current?.renderer.knobs ?? [];
+    },
+    knob: (cell, value, at) => {
+      const when = at ?? position / rate;
+      // (made on the piece playing at `when`: one waiting holds it until it takes over)
+      const waiting = pending.filter((x) => x.start <= when * rate + 1e-6).pop();
+      if (!waiting) return current?.renderer.knob(cell, value, when) ?? false;
+      if (!waiting.built.knobs.includes(cell) || !Number.isFinite(value)) return false;
+      waiting.turns.push([cell, value, when]);
+      return true;
+    },
+    turned: () => current?.renderer.turned() ?? new Map(),
     render,
     stats: () => ({ compiles, builtWhilePlaying }),
   };

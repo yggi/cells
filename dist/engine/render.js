@@ -1441,6 +1441,16 @@ export function createRenderer(result, shifts, options = {}) {
         list.sort((a, b) => a.at - b.at);
         laidTracks.set(k, list);
         schedule(auto, key, scaledBy(track, kb.lo, ratioOf(kb.factors, at)), at, dur);
+        const inside = [...new Set(kb.factors.flatMap((f) => (turned.get(f) ?? []).map((x) => x.at)))].filter((t) => t > at).sort((a, b) => a - b);
+        for (const t of inside)
+            relayFrom(auto, key, kb, { track, at, dur }, t);
+    }
+    function relayFrom(auto, key, kb, note, when) {
+        if (note.track.kind !== 'points')
+            return;
+        const rest = note.track.points.filter((x) => x.at > when);
+        const track = { kind: 'points', points: [{ at: when, value: valueAt(note.track.points, when) }, ...rest] };
+        schedule(auto, key, scaledBy(track, kb.lo, ratioOf(kb.factors, when)), when, Math.max(0, note.at + note.dur - when));
     }
     const valueAt = (points, t) => {
         let i = 0;
@@ -1452,6 +1462,10 @@ export function createRenderer(result, shifts, options = {}) {
             return a.value;
         return a.value + ((b.value - a.value) * (t - a.at)) / Math.max(1e-9, b.at - a.at);
     };
+    if (prior)
+        for (const [cell, x] of prior.turned())
+            if (knobWritten.get(cell) === x.written)
+                turned.set(cell, [{ at: position / rate, value: x.value }]);
     const relay = (uses, when) => {
         for (const u of uses) {
             const k = `${u.target}\u0000${u.key}`;
@@ -1462,11 +1476,8 @@ export function createRenderer(result, shifts, options = {}) {
             if (!auto || !list?.length)
                 continue;
             const inForce = [...list].reverse().find((x) => x.at <= when);
-            if (inForce?.track.kind === 'points') {
-                const rest = inForce.track.points.filter((x) => x.at > when);
-                const track = { kind: 'points', points: [{ at: when, value: valueAt(inForce.track.points, when) }, ...rest] };
-                schedule(auto, u.key, scaledBy(track, kb.lo, ratioOf(kb.factors, when)), when, Math.max(0, inForce.at + inForce.dur - when));
-            }
+            if (inForce)
+                relayFrom(auto, u.key, kb, inForce, when);
             for (const x of list)
                 if (x.at > when)
                     schedule(auto, u.key, scaledBy(x.track, kb.lo, ratioOf(kb.factors, x.at)), x.at, x.dur);
@@ -1546,6 +1557,7 @@ export function createRenderer(result, shifts, options = {}) {
             }
             return out;
         },
+        turned: () => new Map([...turned].map(([c, xs]) => [c, { value: xs[xs.length - 1].value, written: knobWritten.get(c) }])),
     });
     return renderer;
 }
