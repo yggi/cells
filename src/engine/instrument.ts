@@ -1,0 +1,170 @@
+/**
+ * The instrument interface (decision 123, #1076): what a frontend reads of an instrument fragment, and of the copies a
+ * piece takes, without parsing either.
+ *
+ * - **Its reference** (`instrumentOf`): the note each of its voices plays for 0, its `loop=` (a recording's, the pitch
+ *   it plays at). A piece plays an absolute part on it by the head's `loop=` (`&bass loop=C4 from tb303`), which the
+ *   instrument's register then no longer moves.
+ * - **Its range**, where it sounds good: `range=E1..G3` on its head, for a frontend choosing a part's octave. No sound.
+ * - **Its panel**: its signature's optional parameters with a number for their default, each a knob, live where it
+ *   multiplies a moving filter or send (a renderer's `knob`), else read as the piece is built (a load moves it).
+ * - **A piece's knobs** (`knobsOf`): each copy's, addressed `copy.param` (`bass.cutoff`); Keep writes the value a host
+ *   holds into the `from` line's arguments (`withKnobs`), so the text stays the truth.
+ */
+import { compileSource } from './compile';
+import { knobNumber } from './render';
+import { noteOf } from './midi';
+import { noteFrequency, type CompileOptions, type CompileResult } from './program';
+import { bodyOf, signatureOf } from './use';
+
+/** The note a voice plays for 0: in Hz, and as the MIDI note nearest it with the cents it is above it, and its name. */
+export interface InstrumentReference {
+  readonly voice: string;
+  readonly hz: number;
+  readonly midi: number;
+  readonly cents: number;
+  readonly note: string;
+}
+
+/** A knob: a parameter of one number, its value, and whether a renderer moves it live (and if not, why not). */
+export interface Knob {
+  readonly name: string;
+  readonly value: number;
+  readonly live: boolean;
+  readonly why?: string;
+}
+
+export interface Instrument {
+  /** Its heads (a template's signature), or the voices it defines (a collection). */
+  readonly heads: readonly string[];
+  /** The note its 0 plays, voice by voice: a head's own, or each voice a head mixes. */
+  readonly references: readonly InstrumentReference[];
+  /** Where it sounds good (`range=` on a head), as MIDI notes, low and high; null where it says nothing. */
+  readonly range: { readonly lo: number; readonly hi: number } | null;
+  /** Its knobs, in its signature's order. */
+  readonly panel: readonly Knob[];
+  /** What it says wrong: a `range=` that isn't two notes, low to high. */
+  readonly problems: readonly string[];
+}
+
+const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const nameOf = (midi: number) => `${NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+const MOVED = new Set(['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'delay', 'room']);
+
+/** Whether a renderer moves a knob's cell live (decision 123), and if not, why not. */
+export function knobLive(result: CompileResult, cell: string): { live: boolean; why?: string } {
+  const w = knobNumber(result, cell);
+  if (w === null) return { live: false, why: 'it is no single number' };
+  if (w === 0) return { live: false, why: 'it is written 0, so what it multiplies is at its range’s bottom whatever moves it: a load moves it' };
+  const uses = [...result.cells.values()].flatMap((c) => Object.entries(c.paramCells ?? {}).flatMap(([k, pc]) => (pc.factors.includes(cell) ? [{ c, k, pc }] : [])));
+  if (!uses.length) return { live: false, why: 'it multiplies no moving parameter: it is read as the piece is built, and a load moves it' };
+  const built = uses.find(({ c, k, pc }) => !MOVED.has(k) || !pc.range || c.inherited?.[k]);
+  if (built) return { live: false, why: `it moves ${built.k}=, which is read as the piece is built: a load moves it` };
+  return { live: true };
+}
+
+/** An instrument fragment's reference, range and panel (decision 123), read from its text. */
+export function instrumentOf(text: string, options: CompileOptions = {}): Instrument {
+  const signature = signatureOf(text);
+  const body = bodyOf(text);
+  const r = compileSource(body, undefined, options);
+  const voices = [...r.cells.values()].filter((c) => c.voice);
+  const heads = signature ? signature.names.map((n) => n.replace(/^&/, '')) : voices.map((c) => c.name);
+  const refOf = (name: string): InstrumentReference => {
+    const c = r.cells.get(name)!;
+    const { note, cents } = noteOf(c.freq);
+    return { voice: name, hz: c.freq, midi: note, cents, note: nameOf(note) };
+  };
+  // (a head that is a voice is its own reference; one that mixes voices, each of them)
+  const references = heads.flatMap((h) => (r.cells.get(h)?.voice ? [refOf(h)] : voices.map((v) => refOf(v.name))));
+  const problems: string[] = [];
+  let range: Instrument['range'] = null;
+  for (const h of heads) {
+    const said = r.cells.get(h)?.params.range;
+    if (typeof said !== 'string') continue;
+    const m = /^(.+)\.\.(.+)$/.exec(said);
+    const [lo, hi] = m ? [noteFrequency(m[1]!), noteFrequency(m[2]!)] : [null, null];
+    if (lo === null || hi === null || lo > hi) problems.push(`&${h}'s range=${said} is not two notes, low to high (range=E1..G3)`);
+    else range = { lo: noteOf(lo).note, hi: noteOf(hi).note };
+  }
+  const panel = (signature?.optional ?? []).flatMap((o): Knob[] => {
+    const name = o.replace(/^&/, '');
+    const value = knobNumber(r, name);
+    return value === null ? [] : [{ name, value, ...knobLive(r, name) }];
+  });
+  return { heads, references, range, panel, problems };
+}
+
+/** A knob of a piece: a copy's parameter, its address `copy.param`, the cell that holds it, and the take it is on. */
+export interface PieceKnob extends Knob {
+  readonly address: string;
+  readonly cell: string;
+  /** The take's place among the piece's `takes`. */
+  readonly take: number;
+}
+
+/** Every knob of a compiled piece's copies (decision 123), take by take, in each one's order. */
+export function knobsOf(result: CompileResult): PieceKnob[] {
+  return (result.takes ?? []).flatMap((t, take) => {
+    const head = (t.names?.[0] ?? t.gave[0] ?? '').replace(/^&/, '');
+    return Object.entries(t.knobs ?? {}).flatMap(([name, cell]): PieceKnob[] => {
+      const value = knobNumber(result, cell);
+      return value === null ? [] : [{ address: `${head}.${name}`, cell, take, name, value, ...knobLive(result, cell) }];
+    });
+  });
+}
+
+/** A number as an argument writes it: no more than four places, no trailing zeros. */
+const written = (v: number) => String(+v.toFixed(4));
+
+/**
+ * The text with the knobs a host holds written in (Keep): each into its `from` line's arguments, `from bass(cutoff=.42)`,
+ * the argument replaced where the line gives it, else added. `held` is by the knob's cell (a renderer's `turned()`).
+ */
+export function withKnobs(source: string, result: CompileResult, held: ReadonlyMap<string, number>): string {
+  const lines = source.split('\n');
+  const byLine = new Map<number, { id: string; args: [string, number][] }>();
+  for (const k of knobsOf(result)) {
+    if (!held.has(k.cell)) continue;
+    const t = result.takes![k.take]!;
+    const at = byLine.get(t.span.line) ?? { id: t.id, args: [] };
+    at.args.push([k.name, held.get(k.cell)!]);
+    byLine.set(t.span.line, at);
+  }
+  for (const [line, { id, args }] of byLine) {
+    const text = lines[line - 1];
+    if (text === undefined) continue;
+    const m = new RegExp(`\\bfrom\\s+("?)${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`).exec(text);
+    if (!m) continue;
+    const end = m.index + m[0].length;
+    let inner: string[] = [];
+    if (text[end] === '(') {
+      // (its arguments, split at the commas outside parentheses)
+      let depth = 0;
+      let close = end;
+      for (; close < text.length; close++) {
+        if (text[close] === '(') depth++;
+        else if (text[close] === ')' && --depth === 0) break;
+      }
+      let part = '';
+      depth = 0;
+      for (const ch of text.slice(end + 1, close)) {
+        if (ch === '(') depth++;
+        if (ch === ')') depth--;
+        if (ch === ',' && depth === 0) {
+          inner.push(part.trim());
+          part = '';
+        } else part += ch;
+      }
+      if (part.trim()) inner.push(part.trim());
+      lines[line - 1] = text.slice(0, end) + '\u0000' + text.slice(close + 1);
+    } else lines[line - 1] = text.slice(0, end) + '\u0000' + text.slice(end);
+    for (const [name, value] of args) {
+      const i = inner.findIndex((a) => a.split('=')[0]!.trim() === name);
+      if (i >= 0) inner[i] = `${name}=${written(value)}`;
+      else inner = [...inner, `${name}=${written(value)}`];
+    }
+    lines[line - 1] = lines[line - 1]!.replace('\u0000', `(${inner.join(', ')})`);
+  }
+  return lines.join('\n');
+}

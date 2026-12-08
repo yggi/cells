@@ -724,6 +724,8 @@ interface Given {
   readonly args?: Readonly<Record<string, string>>;
   /** The heads a `*` take of a template leaves to the piece, which writes them itself (#885). */
   readonly overrode?: readonly string[];
+  /** Its knobs (decision 123): each optional parameter with a number for its value, by the copy's own cell holding it. */
+  readonly knobs?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -1026,7 +1028,16 @@ function instantiate(
   // (what it took from a collection, shared by name, but a parameter's default an argument replaced)
   const sharing = shared.filter((l) => reached.has(l.name!) && !byReference.has(l.name!) && !sharedValued.includes(l.name!));
   const given = { id, names: new Set(sharing.map((l) => l.name!)), lines: sharing, resolved: true };
-  return { taken: given, copy, args: Object.fromEntries(values), overrode: overridden.map((h) => `&${h}`) };
+  // (its knobs, decision 123: an optional parameter the copy holds in a cell of its own, a number as written or by default)
+  const number = (v: string | undefined) => v !== undefined && /^-?(\d+\.?\d*|\.\d+)$/.test(v.trim());
+  const knobs: Record<string, string> = {};
+  for (const o of optional) {
+    const mine = names.get(o);
+    if (!mine || byReference.has(o) || mine === o) continue;
+    const value = values.get(o) ?? byName.get(o)?.code.replace(new RegExp(`^&${o}\\s*`), '');
+    if (number(value)) knobs[o] = mine;
+  }
+  return { taken: given, copy, args: Object.fromEntries(values), overrode: overridden.map((h) => `&${h}`), ...(Object.keys(knobs).length ? { knobs } : {}) };
 }
 
 /**
@@ -1113,6 +1124,7 @@ export function expansion(text: string, { resolve, locked = [], plugins: theirs 
   const args: (Readonly<Record<string, string>> | undefined)[] = [];
   // (the heads each template taken with * leaves to the piece's own lines, #885)
   const overrodes: (readonly string[])[] = [];
+  const knobsOf: (Readonly<Record<string, string>> | undefined)[] = [];
   const parts: (string | undefined)[] = [];
   const answers: LockedAnswer[][] = uses.map(() => []);
   const taken = new Set(own.flatMap((l) => (l.name ? [l.name] : [])));
@@ -1170,6 +1182,7 @@ export function expansion(text: string, { resolve, locked = [], plugins: theirs 
     copies[i] = via(g.copy, step);
     args[i] = g.args;
     overrodes[i] = g.overrode ?? [];
+    knobsOf[i] = g.knobs;
     copiedSoFar.push(...g.copy.map((l) => l.code));
     return { ...g.taken, lines: via(g.taken.lines, step) };
   };
@@ -1213,6 +1226,7 @@ export function expansion(text: string, { resolve, locked = [], plugins: theirs 
         gave: args[i] ? [...new Set([...visible, ...copied, ...merged.per[i]!.gave])] : merged.per[i]!.gave,
         overrode: [...new Set([...merged.per[i]!.overrode, ...(overrodes[i] ?? [])])],
         ...(args[i] ? { args: args[i] } : {}),
+        ...(knobsOf[i] ? { knobs: knobsOf[i] } : {}),
         ...(parts[i] ? { part: parts[i] } : {}),
         ...(answers[i]!.length ? { answers: answers[i] } : {}),
       };

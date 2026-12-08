@@ -967,11 +967,11 @@ export function createRenderer(result, shifts, options = {}) {
                 const track = params[k];
                 const auto = v.autos[k];
                 if (track && auto && !c.inherited?.[k])
-                    schedule(auto, k, track, e.at, dur);
+                    scheduled(e.voice, auto, k, track, e.at, dur);
             }
             for (const sd of v.sends)
                 if (params[sd.key] && !c.inherited?.[sd.key])
-                    schedule(sd.level, sd.key, params[sd.key], e.at, dur);
+                    scheduled(e.voice, sd.level, sd.key, params[sd.key], e.at, dur);
             const through = [];
             for (const x of e.through ?? []) {
                 const st = stageOf(x.instrument);
@@ -981,11 +981,11 @@ export function createRenderer(result, shifts, options = {}) {
                     const track = x.params?.[k];
                     const auto = st.autos[k];
                     if (track && auto)
-                        schedule(auto, k, track, e.at, dur);
+                        scheduled(x.instrument, auto, k, track, e.at, dur);
                 }
                 for (const sd of st.sends)
                     if (x.params?.[sd.key])
-                        schedule(sd.level, sd.key, x.params[sd.key], e.at, dur);
+                        scheduled(x.instrument, sd.level, sd.key, x.params[sd.key], e.at, dur);
                 for (const k of Object.keys(x.params ?? {}))
                     if (LATER[k])
                         say(x.instrument, k, `&${x.instrument}'s moving ${k}= is sounded from stage R2: rendered without it`);
@@ -1404,6 +1404,86 @@ export function createRenderer(result, shifts, options = {}) {
             if (result.cells.has(name))
                 stageOf(name);
     }
+    const knobWritten = new Map();
+    const knobUses = new Map();
+    const knobbed = new Map();
+    for (const c of result.cells.values())
+        for (const [k, pc] of Object.entries(c.paramCells ?? {})) {
+            if (!pc.range || c.inherited?.[k] || !(FILTER.includes(k) || k === 'delay' || k === 'room'))
+                continue;
+            for (const f of pc.factors) {
+                const w = knobNumber(result, f);
+                if (w === null || w === 0)
+                    continue;
+                knobWritten.set(f, w);
+                knobUses.set(f, [...(knobUses.get(f) ?? []), { target: c.name, voice: !!c.voice, key: k }]);
+                knobbed.set(`${c.name}\u0000${k}`, { lo: pc.range[0], factors: pc.factors });
+            }
+        }
+    const turned = new Map();
+    const laidTracks = new Map();
+    const ratioOf = (factors, t) => factors.reduce((r, f) => {
+        const then = [...(turned.get(f) ?? [])].reverse().find((x) => x.at <= t + 1e-9);
+        return then ? (r * then.value) / knobWritten.get(f) : r;
+    }, 1);
+    const scaledBy = (track, lo, r) => r === 1
+        ? track
+        : track.kind === 'points'
+            ? { kind: 'points', points: track.points.map((x) => ({ ...x, value: lo + (x.value - lo) * r })) }
+            : { ...track, peak: lo + (track.peak - lo) * r };
+    function scheduled(target, auto, key, track, at, dur) {
+        const k = `${target}\u0000${key}`;
+        const kb = knobbed.get(k);
+        if (!kb)
+            return schedule(auto, key, track, at, dur);
+        const list = (laidTracks.get(k) ?? []).filter((x) => x.at + x.dur >= position / rate - 1 || x.at >= at);
+        list.push({ track, at, dur });
+        list.sort((a, b) => a.at - b.at);
+        laidTracks.set(k, list);
+        schedule(auto, key, scaledBy(track, kb.lo, ratioOf(kb.factors, at)), at, dur);
+    }
+    const valueAt = (points, t) => {
+        let i = 0;
+        while (i + 1 < points.length && points[i + 1].at <= t)
+            i++;
+        const a = points[i];
+        const b = points[i + 1];
+        if (!b?.ramp || t <= a.at)
+            return a.value;
+        return a.value + ((b.value - a.value) * (t - a.at)) / Math.max(1e-9, b.at - a.at);
+    };
+    const relay = (uses, when) => {
+        for (const u of uses) {
+            const k = `${u.target}\u0000${u.key}`;
+            const kb = knobbed.get(k);
+            const t = u.voice ? voiceOf(u.target) : stageOf(u.target);
+            const auto = !t ? undefined : u.key === 'delay' || u.key === 'room' ? t.sends.find((sd) => sd.key === u.key)?.level : t.autos[u.key];
+            const list = laidTracks.get(k);
+            if (!auto || !list?.length)
+                continue;
+            const inForce = [...list].reverse().find((x) => x.at <= when);
+            if (inForce?.track.kind === 'points') {
+                const rest = inForce.track.points.filter((x) => x.at > when);
+                const track = { kind: 'points', points: [{ at: when, value: valueAt(inForce.track.points, when) }, ...rest] };
+                schedule(auto, u.key, scaledBy(track, kb.lo, ratioOf(kb.factors, when)), when, Math.max(0, inForce.at + inForce.dur - when));
+            }
+            for (const x of list)
+                if (x.at > when)
+                    schedule(auto, u.key, scaledBy(x.track, kb.lo, ratioOf(kb.factors, x.at)), x.at, x.dur);
+        }
+    };
+    const knob = (cell, value, at) => {
+        const uses = knobUses.get(cell);
+        if (!uses || !Number.isFinite(value) || !Number.isFinite(at))
+            return false;
+        const when = Math.max(at, position / rate);
+        const turns = [...(turned.get(cell) ?? []).filter((x) => x.at !== when), { at: when, value }].sort((a, b) => a.at - b.at);
+        turned.set(cell, turns);
+        for (const x of turns)
+            if (x.at >= when)
+                relay(uses, x.at);
+        return true;
+    };
     let spent = false;
     const live = (what) => {
         if (spent)
@@ -1418,6 +1498,12 @@ export function createRenderer(result, shifts, options = {}) {
             return set(free, value, at);
         },
         held: () => new Map([...sets].map(([i, x]) => [i, x.value])),
+        knobs: [...knobWritten.keys()],
+        knob: (cell, value, at) => {
+            live('turn a knob on');
+            return knob(cell, value, at);
+        },
+        turned: () => new Map([...turned].map(([c, xs]) => [c, xs[xs.length - 1].value])),
         get position() {
             return position;
         },
@@ -1482,6 +1568,13 @@ function stageKey(result, name) {
     if (!c)
         return '';
     return JSON.stringify([c.params, Object.fromEntries(Object.entries(c.paramCells ?? {}).map(([k, m]) => [k, m.range ?? null]))]);
+}
+export function knobNumber(result, cell) {
+    const c = result.cells.get(cell);
+    if (!c || c.voice || c.rate !== 0 || c.units?.length !== 1)
+        return null;
+    const a = c.units[0].atom;
+    return a.kind === 'note' && typeof a.value === 'number' && Number.isFinite(a.value) && !a.alter ? a.value : null;
 }
 export function loudness(channels) {
     let sum = 0;

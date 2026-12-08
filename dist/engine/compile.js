@@ -67,7 +67,14 @@ function compiled(written, env, options, after) {
     const x = expansion(source, options);
     const text = plus(x.text);
     const result = withCodes(compile(parse(text), env, x.given), text, options.plugins);
-    const diagnostics = [...x.diagnostics, ...result.diagnostics.map((d) => ({ ...d, span: x.through(d.span.line) ?? d.span }))].sort((a, b) => a.span.line - b.span.line || a.span.col - b.span.col);
+    const lines = source.split('\n');
+    const inFragment = [...result.cells.values()].flatMap((c) => c.frees.filter((f) => !(lines[f.span.line - 1] ?? '').slice(f.span.col - 1).startsWith('free(')).map((f) => ({ c, f })));
+    const fromFragment = inFragment.map(({ c, f }) => ({
+        severity: 'warning',
+        message: `&${c.name}'s free(${f.value}, …) is written inside the fragment it comes from, where nothing can hold it: declare a parameter there (&head from (&${f.param ?? f.key})) and pass the piece's own free() to it`,
+        span: x.through(f.span.line) ?? f.span,
+    }));
+    const diagnostics = [...x.diagnostics, ...fromFragment, ...result.diagnostics.map((d) => ({ ...d, span: x.through(d.span.line) ?? d.span }))].sort((a, b) => a.span.line - b.span.line || a.span.col - b.span.col);
     return { ...result, ok: !diagnostics.some((d) => d.severity === 'error'), diagnostics, takes: x.takes, ...(x.origins.size ? { origins: x.origins } : {}) };
 }
 function withCodes(result, text, plugins = []) {

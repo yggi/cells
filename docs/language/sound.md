@@ -83,6 +83,8 @@ A braid of voices with no `step=` (`&kit &bd &sd &hh`) is a table of voices: a p
 &out map=sample [&beat * .6]
 ```
 
+**An instrument's range** ([decision 123](https://github.com/yggi/cells/blob/main/docs/decisions/123-the-instrument-interface.md)): `range=E1..G3` on an instrument's head says where it sounds good, its lowest and highest note, so a frontend can choose an octave for a part it plays on it (`instrumentOf` reads it). It changes no sound. The note its 0 plays is its `loop=`, and a piece plays an absolute part on it by writing the head's: `&bass loop=C4 from tb303`.
+
 ## Recordings: s=sound(…)
 
 cells holds no samples and its built-in voices use none, but a voice may play a recording the host hands in ([decision 115](https://github.com/yggi/cells/blob/main/docs/decisions/115-audio-in-a-recording-as-a-voice.md), [#1054](https://github.com/yggi/cells/issues/1054)): **`s=sound(…)`**, named by its bytes' hash, `sound(sha256:…)`, by a unique name, `sound(breakbeat)`, or by a URI, `sound(https://…)`. The text names it; the bytes are the host's (its sound store, a file beside the piece, or a ```` ```sound sha256:… ```` fence in the piece file, base64, at most 1,000,000 bytes a file). One the host hasn't handed in is silent, and said.

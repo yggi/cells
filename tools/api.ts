@@ -52,9 +52,24 @@ export const ENTRY_POINTS: readonly { readonly match: string; readonly entry: En
   { match: 'engine/plugins', entry: '@yggi/cells/inspect' },
   // Edit.
   // `sameness` is S1, what an edit that claims to change nothing is checked by (#955).
-  ...['edit', 'patch', 'capture', 'held', 'sameness', 'shorten/', 'normalise/', 'migrate/', 'piecefile', 'literate', 'rewrite', 'outline', 'vary/', 'core/'].map(
-    (m): { match: string; entry: Entry } => ({ match: `engine/${m}`, entry: '@yggi/cells/edit' }),
-  ),
+  ...[
+    'edit',
+    'patch',
+    'capture',
+    'held',
+    'addresses',
+    'instrument',
+    'sameness',
+    'shorten/',
+    'normalise/',
+    'migrate/',
+    'piecefile',
+    'literate',
+    'rewrite',
+    'outline',
+    'vary/',
+    'core/',
+  ].map((m): { match: string; entry: Entry } => ({ match: `engine/${m}`, entry: '@yggi/cells/edit' })),
   // Inspect.
   ...[
     'readers',

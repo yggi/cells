@@ -641,6 +641,12 @@ export interface Take {
      * name of the parameter it binds (`tempo: '&tempo'`). Absent for a collection.
      */
     readonly args?: Readonly<Record<string, string>>;
+    /**
+     * A template's knobs (decision 123): each optional parameter whose value is a number (as the line gives it, or its
+     * default), by the copy's own cell that holds it (`cutoff: 'bass_cutoff'`). A host moves the cell (a renderer's `knob`),
+     * Keep writes the parameter into the line's arguments (`withKnobs`). Absent for none.
+     */
+    readonly knobs?: Readonly<Record<string, string>>;
     /** The braid fills' answers its copy was filled with (decision 085 §8.2), for the lockfile's `answers:`. */
     readonly answers?: readonly LockedAnswer[];
     /** The head of the document's part it took (decision 082: `&twinkle from kinderlied` takes `twinkle`); absent for a file of one fragment. Its hash is the part's. */
