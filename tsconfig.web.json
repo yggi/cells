@@ -1,0 +1,9 @@
+{
+  // The host shell (web/, decision 124): the one folder of cells with browser types (DOM, the worklet's port, a
+  // worker's scope). It reads src/ as any host does; src/ never reads it, and the purity gate (tsconfig.pure.json) leaves
+  // it out.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2022", "DOM"], "types": [] },
+  "include": ["web/**/*.ts"],
+  "exclude": ["web/**/*.test.ts"]
+}

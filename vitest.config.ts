@@ -10,7 +10,7 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'quick', include: ['src/**/*.test.ts', 'tools/**/*.test.ts'], exclude: ['**/*.slow.test.ts', '**/node_modules/**'], testTimeout: 20_000 },
+        test: { name: 'quick', include: ['src/**/*.test.ts', 'tools/**/*.test.ts', 'web/**/*.test.ts'], exclude: ['**/*.slow.test.ts', '**/node_modules/**'], testTimeout: 20_000 },
       },
       { extends: true, test: { name: 'slow', include: ['src/**/*.slow.test.ts', 'tools/**/*.slow.test.ts'], testTimeout: 600_000 } },
     ],

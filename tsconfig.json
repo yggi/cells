@@ -14,5 +14,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "tools/**/*.ts", "vitest.config.ts"]
+  "include": ["src/**/*.ts", "tools/**/*.ts", "web/**/*.test.ts", "vitest.config.ts"],
+  "exclude": ["tools/shell-browser.ts"]
 }

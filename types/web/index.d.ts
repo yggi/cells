@@ -1,0 +1,47 @@
+import type { ShellLoaded, ShellMoved, ShellStats } from './protocol';
+export type { ShellDiagnostic, ShellLoaded, ShellMoved, ShellStats } from './protocol';
+/** The frames of a block the worker renders at a time: four render quanta. */
+export declare const DEFAULT_CHUNK = 512;
+/** The ring's depth in frames: 3072 at 48 kHz is 64 ms, what a set waits to be heard. */
+export declare const DEFAULT_RING = 3072;
+export interface LivePlayerOptions {
+    /** A worker whose script calls `serve(self, …)`: the host makes it, so its bundler builds it. */
+    readonly worker: Worker;
+    /** The context to play on (a new one at the device's rate where left out). */
+    readonly context?: BaseAudioContext;
+    /** Where the sound goes (the context's destination where left out). */
+    readonly destination?: AudioNode;
+    readonly chunk?: number;
+    readonly ring?: number;
+    /** The player's window in frames (`createPlayer`'s, 2048 where left out). */
+    readonly window?: number;
+    /** False plays through the fallback even where a worklet would load (to try it). */
+    readonly worklet?: boolean;
+}
+export interface LivePlayer {
+    readonly context: BaseAudioContext;
+    /** What plays: the worklet's node, or the fallback's. */
+    readonly node: AudioNode;
+    readonly sampleRate: number;
+    /** Why the shell plays through the fallback (a ScriptProcessorNode on the page's thread), or null on the worklet. */
+    readonly fallback: string | null;
+    /** The ring's depth, in seconds: how long after a set or a load it is heard. */
+    readonly latency: number;
+    /** Compile a piece in the worker and swap it in at the first window at or after `at` seconds of the player, or now. */
+    load(code: string, at?: number): Promise<ShellLoaded>;
+    /** A played free() of the piece playing holds `value` from `at` seconds (now where left out). */
+    set(free: number, value: number, at?: number): Promise<ShellMoved>;
+    /** A knob of the piece playing holds `value` from `at` seconds (now where left out). */
+    knob(cell: string, value: number, at?: number): Promise<ShellMoved>;
+    stats(): Promise<ShellStats>;
+    /** Stops the sound and the worker; the context is closed if the shell made it. */
+    close(): Promise<void>;
+}
+/** A Blob URL of the worklet's source, for `audioWorklet.addModule`. */
+export declare function processorUrl(): string;
+/**
+ * The shell, playing (once the context runs: a page resumes it on a gesture). Where no worklet loads (a page not served
+ * over HTTPS, an old browser, a worklet that fails), the same processor runs on the page's thread through a
+ * ScriptProcessorNode, and `fallback` says why: the ring and the worker are the same, but the page's own work can delay it.
+ */
+export declare function createLivePlayer(options: LivePlayerOptions): Promise<LivePlayer>;

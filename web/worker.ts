@@ -1,0 +1,112 @@
+/**
+ * The worker (decision 124): the pure player (`createPlayer`, #1079) behind messages. A host's worker file is one line,
+ * `serve(self, { resolve })`, so its bundler builds the worker as it builds any; the worker answers the page (loads, sets,
+ * knobs, stats) and fills the worklet's ring through their own channel, the page out of the way. It keeps no timer: the
+ * worklet's asking drives it, so a page throttled in the background (a phone's screen off) doesn't starve the ring.
+ */
+import { createPlayer, type Player } from '../src/engine/player';
+import type { FromWorker, FromWorklet, ShellStats, ToWorker, ToWorklet } from './protocol';
+
+/** What a worker needs of its global scope: its messages, both ways. */
+export interface WorkerScope {
+  postMessage(message: unknown): void;
+  addEventListener(type: 'message', listener: (event: { readonly data: unknown }) => void): void;
+}
+
+export interface ServeOptions {
+  /** Where a piece's `from` lines find their fragments (`resolveSeed` for the seed library). */
+  readonly resolve?: (id: string, hash?: string) => string | null;
+}
+
+/** A port a block crosses: the worklet's end of the channel the page hands over. */
+interface BlockPort {
+  postMessage(message: unknown, transfer: ArrayBuffer[]): void;
+  onmessage: ((event: { readonly data: unknown }) => void) | null;
+}
+
+/** Serve the player on a worker's scope. */
+export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
+  let player: Player | null = null;
+  let chunk = 0;
+  let late = 0;
+  let clock: ShellStats['clock'] = null;
+  let worst = 0;
+  let total = 0;
+  let blocks = 0;
+  /** Blocks the worklet asked for before the first piece loaded: owed, so the first piece is heard from its start. */
+  let owed = 0;
+  let loaded = false;
+  let port: BlockPort | null = null;
+  const reply = (m: FromWorker) => scope.postMessage(m);
+
+  const fill = (count: number) => {
+    if (!loaded) return void (owed += count);
+    for (let i = 0; i < count && player && port; i++) {
+      const at = player.position;
+      const t0 = performance.now();
+      const got = player.render(chunk);
+      const ms = performance.now() - t0;
+      worst = Math.max(worst, ms);
+      total += ms;
+      blocks++;
+      const block: ToWorklet = { type: 'block', at, left: got.mix[0], right: got.mix[1] };
+      port.postMessage(block, [block.left.buffer as ArrayBuffer, block.right.buffer as ArrayBuffer]);
+    }
+  };
+
+  scope.addEventListener('message', ({ data }) => {
+    const m = data as ToWorker;
+    try {
+      switch (m.type) {
+        case 'init': {
+          chunk = m.chunk;
+          player = createPlayer({ sampleRate: m.sampleRate, ...(m.window ? { window: m.window } : {}), compile: options.resolve ? { resolve: options.resolve } : {} });
+          port = m.port as BlockPort;
+          port.onmessage = (e) => {
+            const w = e.data as FromWorklet;
+            if (w.type !== 'need') return;
+            late = w.late;
+            if (w.frame > 0) clock = { frame: w.frame, context: w.context };
+            fill(w.count);
+          };
+          return;
+        }
+        case 'load': {
+          const l = player!.load(m.code, m.at);
+          reply({
+            type: 'loaded',
+            id: m.id,
+            loaded: { ok: l.ok, at: l.at, diagnostics: l.diagnostics.map((d) => ({ severity: d.severity, message: d.message, line: d.span.line })) },
+          });
+          if (l.ok && !loaded) ((loaded = true), fill(owed), (owed = 0));
+          return;
+        }
+        case 'set':
+        case 'knob': {
+          const frame = m.at === undefined ? player!.position : Math.round(m.at * player!.sampleRate);
+          const ok = m.type === 'set' ? player!.set(m.free, m.value, m.at) : player!.knob(m.cell, m.value, m.at);
+          return reply({ type: 'moved', id: m.id, moved: { ok, frame: Math.max(frame, player!.position) } });
+        }
+        case 'stats': {
+          const s = player!.stats();
+          return reply({
+            type: 'stats',
+            id: m.id,
+            stats: {
+              rendered: player!.position,
+              played: clock?.frame ?? 0,
+              late,
+              clock,
+              worstMs: worst,
+              meanMs: blocks ? total / blocks : 0,
+              compiles: s.compiles,
+              builtWhilePlaying: s.builtWhilePlaying,
+            },
+          });
+        }
+      }
+    } catch (e) {
+      reply({ type: 'error', id: 'id' in m ? m.id : -1, message: e instanceof Error ? e.message : String(e) });
+    }
+  });
+}

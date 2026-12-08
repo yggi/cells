@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/engine/**/*.ts", "src/theory/*.ts", "src/repository/*.ts", "tools/**/*.ts", "!src/**/*.test.ts"],
-  "project": ["src/**/*.ts", "tools/**/*.ts"],
+  "entry": ["src/engine/**/*.ts", "src/theory/*.ts", "src/repository/*.ts", "tools/**/*.ts", "web/index.ts", "web/worker.ts", "!src/**/*.test.ts"],
+  "project": ["src/**/*.ts", "tools/**/*.ts", "web/**/*.ts"],
   "ignore": ["types/**", "dist/**"]
 }

@@ -1,0 +1,189 @@
+// The host shell in a real browser (decision 124, #1080): Chromium, headless, through Playwright (installed on the machine,
+// not a dependency). Not in verify: a measurement, run by hand and quoted on the pull request.
+//
+//   node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/shell-browser.ts \
+//     [--piece <example>] [--seconds 5] [--live 300] [--live-piece musicbox] [--ring 3072] [--fallback]
+//
+// 1. Offline: an OfflineAudioContext plays `--piece` through the shell (worker, ring, worklet) for `--seconds`; what it
+//    renders is compared with the player's own render (expected: the same, to the bit) and with `pieceAudio` (the
+//    issue's bar: within −100 dB).
+// 2. Live: a realtime AudioContext plays `--live-piece` for `--live` seconds; the late quanta (silence because no block
+//    had come), the worker's worst and mean block, and how long after a set it is heard (the ring, measured against the
+//    worklet's clock) are reported, for a ring `--ring` frames deep; `--fallback` plays it through the fallback instead.
+//
+// It serves dist/ (the shell as a host receives it) from localhost, which a browser counts as secure (a worklet needs it).
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { extname, join, normalize } from 'node:path';
+import { createPlayer } from '../src/engine/player';
+import { pieceAudio } from '../src/engine/audioexport';
+import { compileSource } from '../src/engine/compile';
+import { codeShifts } from '../src/engine/program';
+import { EXAMPLES, type ExampleKey } from '../src/engine/examples';
+import { resolveSeed } from '../src/repository/library';
+
+const arg = (name: string, fallback: string) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1]! : fallback;
+};
+const PIECE = arg('piece', 'musicbox') as ExampleKey;
+const SECONDS = Number(arg('seconds', '5'));
+const LIVE = Number(arg('live', '300'));
+const LIVE_PIECE = arg('live-piece', 'musicbox') as ExampleKey;
+const RING = Number(arg('ring', '3072'));
+const WORKLET = !process.argv.includes('--fallback');
+const RATE = 48000;
+
+const PAGE = `<!doctype html><meta charset="utf-8"><title>shell</title><script type="module">
+import { createLivePlayer } from '/dist/web/index.js';
+window.shell = { createLivePlayer };
+window.ready = true;
+</script>`;
+const WORKER = `import { serve } from '/dist/web/worker.js';
+import { resolveSeed } from '/dist/repository/library.js';
+serve(self, { resolve: resolveSeed });`;
+
+const server = createServer((req, res) => {
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  const send = (type: string, body: string | Buffer) => (res.writeHead(200, { 'content-type': type }), res.end(body));
+  if (url.pathname === '/') return send('text/html', PAGE);
+  if (url.pathname === '/worker.js') return send('text/javascript', WORKER);
+  const path = normalize(join(process.cwd(), url.pathname));
+  if (!path.startsWith(join(process.cwd(), 'dist'))) return (res.writeHead(404), res.end());
+  try {
+    send(extname(path) === '.js' ? 'text/javascript' : 'application/octet-stream', readFileSync(path));
+  } catch {
+    (res.writeHead(404), res.end());
+  }
+});
+await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+const port = (server.address() as { port: number }).port;
+
+/** What the harness needs of Playwright's page (the machine's Playwright: not a dependency, so not its types). */
+interface Page {
+  on(event: 'console', listener: (m: { text(): string }) => void): void;
+  on(event: 'pageerror', listener: (e: Error) => void): void;
+  goto(url: string): Promise<unknown>;
+  waitForFunction(f: () => unknown): Promise<unknown>;
+  evaluate<R, A>(f: (arg: A) => Promise<R>, arg: A): Promise<R>;
+}
+interface Browser {
+  newPage(): Promise<Page>;
+  close(): Promise<void>;
+}
+// (by a name knip doesn't read as a dependency)
+const name = 'playwright';
+const { chromium } = createRequire(import.meta.url)(name) as { chromium: { launch(o: { args: string[] }): Promise<Browser> } };
+const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const page = await browser.newPage();
+page.on('console', (m) => console.log('page:', m.text()));
+page.on('pageerror', (e) => console.log('page error:', e.message));
+await page.goto(`http://localhost:${port}/`);
+await page.waitForFunction(() => (window as unknown as { ready?: boolean }).ready);
+
+const dB = (a: Float32Array, b: Float32Array, n: number) => {
+  let worst = 0;
+  let peak = 0;
+  for (let i = 0; i < n; i++) ((worst = Math.max(worst, Math.abs(a[i]! - b[i]!))), (peak = Math.max(peak, Math.abs(a[i]!), Math.abs(b[i]!))));
+  return worst === 0 ? -Infinity : 20 * Math.log10(worst / peak);
+};
+
+// 1. offline
+{
+  const code = EXAMPLES[PIECE].source;
+  const frames = Math.round(SECONDS * RATE);
+  const got = await page.evaluate(
+    async ({ code, frames, rate }) => {
+      const w = window as unknown as {
+        shell: { createLivePlayer: (o: unknown) => Promise<{ load(c: string): Promise<{ ok: boolean }>; stats(): Promise<{ rendered: number; late: number }> }> };
+      };
+      const context = new OfflineAudioContext(2, frames, rate);
+      const shell = await w.shell.createLivePlayer({ worker: new Worker('/worker.js', { type: 'module' }), context, ring: frames + 512 });
+      const loaded = await shell.load(code);
+      // (the whole ring rendered and sent before the context starts: offline, nothing waits for the worker)
+      while ((await shell.stats()).rendered < frames) await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, 300));
+      const buffer = await context.startRendering();
+      return { ok: loaded.ok, left: Array.from(buffer.getChannelData(0)), right: Array.from(buffer.getChannelData(1)) };
+    },
+    { code, frames, rate: RATE },
+  );
+  const left = Float32Array.from(got.left);
+  const right = Float32Array.from(got.right);
+  const player = createPlayer({ sampleRate: RATE, compile: { resolve: resolveSeed } });
+  player.load(code);
+  const mine = player.render(frames).mix;
+  const r = compileSource(code, undefined, { resolve: resolveSeed });
+  const whole = pieceAudio(r, codeShifts(r), { sampleRate: RATE }).mix;
+  const n = Math.min(frames, whole[0].length);
+  let differ = 0;
+  for (let i = 0; i < frames; i++) if (left[i] !== mine[0][i] || right[i] !== mine[1][i]) differ++;
+  console.log(`offline ${PIECE}, ${SECONDS} s: loaded ${got.ok}; frames unlike the player's render: ${differ} of ${frames}`);
+  console.log(`  against pieceAudio: left ${dB(left, whole[0], n).toFixed(1)} dB, right ${dB(right, whole[1], n).toFixed(1)} dB`);
+}
+
+// 2. live
+{
+  const code = EXAMPLES[LIVE_PIECE].source;
+  const got = await page.evaluate(
+    async ({ code, seconds, ring, worklet }) => {
+      type Stats = { rendered: number; played: number; late: number; clock: { frame: number; context: number } | null; worstMs: number; meanMs: number };
+      type Shell = {
+        context: AudioContext;
+        latency: number;
+        fallback: string | null;
+        load(c: string): Promise<{ ok: boolean }>;
+        set(f: number, v: number): Promise<{ ok: boolean; frame: number }>;
+        stats(): Promise<Stats>;
+        close(): Promise<void>;
+      };
+      const w = window as unknown as { shell: { createLivePlayer: (o: unknown) => Promise<Shell> } };
+      const shell = await w.shell.createLivePlayer({ worker: new Worker('/worker.js', { type: 'module' }), ring, worklet });
+      await shell.context.resume();
+      const loaded = await shell.load(code);
+      await new Promise((r) => setTimeout(r, 2000));
+      // how far ahead of what is heard a set lands: its frame against the worklet's clock, read now
+      const ahead: number[] = [];
+      for (let i = 0; i < 20; i++) {
+        const t0 = performance.now();
+        const moved = await shell.set(0, 0.5);
+        const ms = performance.now() - t0;
+        const s = await shell.stats();
+        const now = s.clock ? s.clock.frame + (shell.context.currentTime * shell.context.sampleRate - s.clock.context) : 0;
+        ahead.push((moved.frame - now) / shell.context.sampleRate + ms / 1000);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      const start = await shell.stats();
+      await new Promise((r) => setTimeout(r, seconds * 1000 - 4000));
+      const end = await shell.stats();
+      const out = {
+        ok: loaded.ok,
+        fallback: shell.fallback,
+        rate: shell.context.sampleRate,
+        ring: shell.latency,
+        base: shell.context.baseLatency,
+        output: shell.context.outputLatency,
+        ahead,
+        start,
+        end,
+        clock: shell.context.currentTime,
+      };
+      await shell.close();
+      return out;
+    },
+    { code, seconds: LIVE, ring: RING, worklet: WORKLET },
+  );
+  const ms = (s: number) => (s * 1000).toFixed(1);
+  const ahead = [...got.ahead].sort((a, b) => a - b);
+  console.log(`live ${LIVE_PIECE}, ${LIVE} s at ${got.rate} Hz: loaded ${got.ok}${got.fallback ? ` (${got.fallback})` : ''}; context ran ${got.clock.toFixed(1)} s`);
+  console.log(`  ring ${ms(got.ring)} ms; context base ${ms(got.base)} ms, output ${ms(got.output)} ms`);
+  console.log(`  a set heard after (ring, measured): median ${ms(ahead[ahead.length >> 1]!)} ms, worst ${ms(ahead.at(-1)!)} ms; plus the output's ${ms(got.output)} ms`);
+  console.log(
+    `  late quanta: ${got.end.late} (of ${Math.round(got.end.played / 128)} played); worker's block: worst ${got.end.worstMs.toFixed(2)} ms, mean ${got.end.meanMs.toFixed(3)} ms`,
+  );
+  console.log(`  rendered ahead of played at the end: ${ms((got.end.rendered - got.end.played) / got.rate)} ms`);
+}
+
+await browser.close();
+server.close();

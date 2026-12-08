@@ -1,0 +1,169 @@
+// The host shell (decision 124, #1080) without a browser: the worker over a real MessageChannel plays what the player
+// renders, to the bit; the worklet's source, run against stand-ins for its globals, plays the blocks it is given in order,
+// asks for one more per block played, and plays silence, counted, where none has come.
+import { MessageChannel, type MessagePort } from 'node:worker_threads';
+import { describe, expect, it } from 'vitest';
+import { createPlayer } from '../src/engine/player';
+import { resolveSeed } from '../src/repository/library';
+import { PROCESSOR, PROCESSOR_NAME } from './processor';
+import type { FromWorker, ToWorklet } from './protocol';
+import { serve } from './worker';
+
+const RATE = 48000;
+const CHUNK = 512;
+const PIECE = `&a s=saw loop=A2 lpf=free(800, 200..5000) lpq=4\n&n step=4 0 3 5 7\n&out map=sample postgain=1 [&n * &a]`;
+
+/** A worker's scope, in-process: what the page sends, the worker hears; what the worker answers, `answers` holds. */
+function scope() {
+  const listeners: ((e: { data: unknown }) => void)[] = [];
+  const answers: FromWorker[] = [];
+  return {
+    answers,
+    scope: {
+      postMessage: (m: unknown) => answers.push(m as FromWorker),
+      addEventListener: (_: 'message', l: (e: { data: unknown }) => void) => listeners.push(l),
+    },
+    send: (data: unknown) => listeners.forEach((l) => l({ data })),
+    /** The answer to `id`. */
+    answer: (id: number) => answers.find((a) => a.id === id),
+  };
+}
+
+/** `count` blocks asked for on the worklet's end and received. */
+function blocks(port: MessagePort, count: number): Promise<ToWorklet[]> {
+  return new Promise((resolve) => {
+    const got: ToWorklet[] = [];
+    port.on('message', (m: ToWorklet) => {
+      got.push(m);
+      if (got.length === count) (port.removeAllListeners('message'), resolve(got));
+    });
+    port.postMessage({ type: 'need', count, frame: 0, context: 0, late: 0 });
+  });
+}
+
+describe('the worker', () => {
+  it('plays what the player renders, block by block, to the bit; a set and a load answer with the frame they hold from', async () => {
+    const w = scope();
+    serve(w.scope, { resolve: resolveSeed });
+    const { port1, port2 } = new MessageChannel();
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1 });
+    w.send({ type: 'load', id: 1, code: PIECE });
+    const loaded = w.answer(1);
+    expect(loaded?.type === 'loaded' && loaded.loaded.ok).toBe(true);
+    const first = await blocks(port2, 40);
+    w.send({ type: 'set', id: 2, free: 0, value: 3000 });
+    const moved = w.answer(2);
+    expect(moved?.type === 'moved' && moved.moved).toEqual({ ok: true, frame: 40 * CHUNK });
+    const second = await blocks(port2, 40);
+
+    const reference = createPlayer({ sampleRate: RATE, compile: { resolve: resolveSeed } });
+    reference.load(PIECE);
+    for (const [i, b] of [...first, ...second].entries()) {
+      if (i === 40) reference.set(0, 3000);
+      const r = reference.render(CHUNK);
+      expect(b.at).toBe(i * CHUNK);
+      expect(b.left).toEqual(r.mix[0]);
+      expect(b.right).toEqual(r.mix[1]);
+    }
+    expect(first.some((b) => b.left.some((x) => x !== 0))).toBe(true);
+
+    w.send({ type: 'stats', id: 3 });
+    const stats = w.answer(3);
+    expect(stats?.type === 'stats' && stats.stats).toMatchObject({ rendered: 80 * CHUNK, compiles: 1, builtWhilePlaying: 0 });
+    port1.close();
+  });
+
+  it('blocks asked for before the first load are owed: the first piece is heard from its start', async () => {
+    const w = scope();
+    serve(w.scope, { resolve: resolveSeed });
+    const { port1, port2 } = new MessageChannel();
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1 });
+    const got = blocks(port2, 6);
+    await new Promise((r) => setTimeout(r, 20));
+    w.send({ type: 'load', id: 1, code: '&a loop=A4 lpf=' });
+    await new Promise((r) => setTimeout(r, 20));
+    w.send({ type: 'load', id: 2, code: PIECE });
+    const sent = await got;
+    expect(sent.map((b) => b.at)).toEqual([0, 1, 2, 3, 4, 5].map((i) => i * CHUNK));
+    const reference = createPlayer({ sampleRate: RATE, compile: { resolve: resolveSeed } });
+    reference.load(PIECE);
+    for (const b of sent) expect(b.left).toEqual(reference.render(CHUNK).mix[0]);
+    port1.close();
+  });
+
+  it('a piece that does not compile answers with its diagnostics; a message before init answers an error', () => {
+    const early = scope();
+    serve(early.scope);
+    early.send({ type: 'load', id: 7, code: PIECE });
+    expect(early.answer(7)).toMatchObject({ type: 'error', id: 7 });
+
+    const w = scope();
+    serve(w.scope);
+    const { port1 } = new MessageChannel();
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1 });
+    w.send({ type: 'load', id: 1, code: '&a loop=A4 lpf=' });
+    const a = w.answer(1);
+    expect(a?.type === 'loaded' && !a.loaded.ok && a.loaded.diagnostics.length > 0).toBe(true);
+    port1.close();
+  });
+});
+
+/** The worklet's processor, made from its source with stand-ins for an AudioWorkletGlobalScope. */
+function processor(chunk: number, ring: number) {
+  let made: { new (o: unknown): unknown } | null = null;
+  const sent: { type: string; count: number; frame: number; late: number }[] = [];
+  class AudioWorkletProcessor {
+    port = { onmessage: null as ((e: { data: unknown }) => void) | null };
+  }
+  const register = (name: string, c: { new (o: unknown): unknown }) => (expect(name).toBe(PROCESSOR_NAME), (made = c));
+  new Function('AudioWorkletProcessor', 'registerProcessor', 'currentFrame', PROCESSOR)(AudioWorkletProcessor, register, 0);
+  const p = new made!({ processorOptions: { chunk, ring } }) as AudioWorkletProcessor & { process(i: unknown, o: Float32Array[][]): boolean };
+  const worker = { onmessage: null as ((e: { data: unknown }) => void) | null, postMessage: (m: (typeof sent)[number]) => sent.push(m) };
+  p.port.onmessage!({ data: { type: 'port', port: worker } });
+  const block = (at: number, from: number) => {
+    const left = Float32Array.from({ length: chunk }, (_, i) => from + i);
+    worker.onmessage!({ data: { type: 'block', at, left, right: left.map((x) => -x) } });
+  };
+  const quantum = () => {
+    const out = [new Float32Array(128), new Float32Array(128)];
+    expect(p.process([], [out])).toBe(true);
+    return out;
+  };
+  return { sent, block, quantum };
+}
+
+describe('the worklet', () => {
+  it('asks for the ring, plays the blocks in order across quanta, asks for one more per block played', () => {
+    const w = processor(CHUNK, 3 * CHUNK);
+    expect(w.sent).toEqual([{ type: 'need', count: 3, frame: 0, context: 0, late: 0 }]);
+    w.block(0, 0);
+    w.block(CHUNK, CHUNK);
+    const played: number[] = [];
+    for (let q = 0; q < 8; q++) {
+      const [l, r] = w.quantum();
+      played.push(...l!);
+      expect(r).toEqual(l!.map((x) => -x));
+    }
+    expect(played).toEqual(Array.from({ length: 2 * CHUNK }, (_, i) => i));
+    expect(w.sent.slice(1).map((m) => [m.count, m.frame, m.late])).toEqual([
+      [1, CHUNK, 0],
+      [1, 2 * CHUNK, 0],
+    ]);
+  });
+
+  it('a quantum with no block is silence, counted; the piece goes on where it was', () => {
+    const w = processor(CHUNK, CHUNK);
+    const [before] = w.quantum();
+    expect(before!.every((x) => x === 0)).toBe(true);
+    w.block(0, 1);
+    for (let q = 0; q < 4; q++) w.quantum();
+    const [gap] = w.quantum();
+    expect(gap!.every((x) => x === 0)).toBe(true);
+    w.block(CHUNK, CHUNK + 1);
+    const [after] = w.quantum();
+    expect(after![0]).toBe(CHUNK + 1);
+    for (let q = 0; q < 3; q++) w.quantum();
+    // the first quantum, before any block, isn't late: nothing was playing yet
+    expect(w.sent.at(-1)).toMatchObject({ frame: 2 * CHUNK, late: 1 });
+  });
+});

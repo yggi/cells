@@ -40,6 +40,16 @@
       "module": "./src/midi.ts",
       "default": "./dist/midi.js"
     },
+    "./web": {
+      "types": "./types/web/index.d.ts",
+      "module": "./web/index.ts",
+      "default": "./dist/web/index.js"
+    },
+    "./web/worker": {
+      "types": "./types/web/worker.d.ts",
+      "module": "./web/worker.ts",
+      "default": "./dist/web/worker.js"
+    },
     "./engine/*": {
       "types": "./types/engine/*.d.ts",
       "module": "./src/engine/*.ts",
@@ -63,6 +73,8 @@
   "files": [
     "src",
     "!src/**/*.test.ts",
+    "web",
+    "!web/**/*.test.ts",
     "dist",
     "types",
     "examples",
@@ -76,7 +88,7 @@
     "test": "vitest run --project quick",
     "test:all": "node --experimental-strip-types --no-warnings tools/heavy.ts vitest run",
     "test:slow": "node --experimental-strip-types --no-warnings tools/heavy.ts vitest run --project slow",
-    "check": "tsc -p tsconfig.types.json --incremental --tsBuildInfoFile .cache/types.tsbuildinfo --outDir .cache/types && tsc -p tsconfig.json --incremental --tsBuildInfoFile .cache/tsconfig.tsbuildinfo && node tools/strict.mjs",
+    "check": "tsc -p tsconfig.types.json --incremental --tsBuildInfoFile .cache/types.tsbuildinfo --outDir .cache/types && tsc -p tsconfig.json --incremental --tsBuildInfoFile .cache/tsconfig.tsbuildinfo && tsc -p tsconfig.web.json --incremental --tsBuildInfoFile .cache/web.tsbuildinfo && tsc -p tsconfig.harness.json --incremental --tsBuildInfoFile .cache/harness.tsbuildinfo && node tools/strict.mjs",
     "lint": "eslint --cache --cache-strategy content --cache-location .cache/eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check --cache --cache-strategy content --cache-location .cache/prettier .",
@@ -94,7 +106,7 @@
     "structure": "node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/structure.ts",
     "radio": "node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/radio.ts",
     "render": "node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/render.ts",
-    "types": "tsc -p tsconfig.types.json",
+    "types": "tsc -p tsconfig.types.json && node --experimental-strip-types --no-warnings tools/webtypes.ts",
     "dist": "node --experimental-strip-types --no-warnings tools/dist.ts",
     "batch": "node --experimental-strip-types --no-warnings tools/batch.ts",
     "api": "node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/api.ts",

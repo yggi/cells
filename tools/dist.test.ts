@@ -33,4 +33,6 @@ it('the packed package compiles under plain Node, from node_modules', () => {
   expect(run("import('@yggi/cells').then(m => console.log(m.compileSource('&a loop=A4').ok))").trim()).toBe('true');
   // a subpath, a folder's index, and a dynamic import inside the package
   expect(run("import('@yggi/cells/engine/compile').then(m => console.log(typeof m.compileSource))").trim()).toBe('function');
+  // the host shell's worker, its imports of the language lifted onto dist/ (decision 124)
+  expect(run("import('@yggi/cells/web/worker').then(m => console.log(typeof m.serve))").trim()).toBe('function');
 }, 60_000);
