@@ -86,6 +86,21 @@ export interface Renderer {
   set(free: number, value: number, at: number): boolean;
   /** The value each control set holds last (the latest `at`): what Keep writes into the text (`withHeld`). */
   held(): ReadonlyMap<number, number>;
+  /**
+   * The knobs this renderer moves live (decision 123), by the cell that holds each (`bass_cutoff`, a `Take`'s `knobs`):
+   * a cell of one number, not 0, that is a factor of a voice's or an instrument's moving filter or send
+   * (`lpf=70..4800 * &cutoff`).
+   */
+  readonly knobs: readonly string[];
+  /**
+   * A knob turned: the cell holds `value` from `at` seconds on in place of the number written, as if written so: what
+   * it multiplies is moved by `value` over the written number, from the next 32-frame block, on the note that rings (its
+   * points; an envelope's peak from the next note) and on every note after it. False, and nothing moved, where the cell
+   * isn't one of `knobs`.
+   */
+  knob(cell: string, value: number, at: number): boolean;
+  /** The value each knob turned holds last: what Keep writes into the `from` line's arguments (`withKnobs`). */
+  turned(): ReadonlyMap<string, number>;
 }
 
 /** Parameters of the later stages: rendered dry, and said (decision 062's stages R2 and R3). The echo is R2's, built (#452). */
@@ -1241,9 +1256,9 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       for (const k of FILTER) {
         const track = params[k];
         const auto = v.autos[k];
-        if (track && auto && !c.inherited?.[k]) schedule(auto, k, track, e.at, dur);
+        if (track && auto && !c.inherited?.[k]) scheduled(e.voice, auto, k, track, e.at, dur);
       }
-      for (const sd of v.sends) if (params[sd.key] && !c.inherited?.[sd.key]) schedule(sd.level, sd.key, params[sd.key]!, e.at, dur);
+      for (const sd of v.sends) if (params[sd.key] && !c.inherited?.[sd.key]) scheduled(e.voice, sd.level, sd.key, params[sd.key]!, e.at, dur);
       // the instruments it plays through, each a stage after the voice's own filters, its parameters moved by this note
       const through: Stage[] = [];
       for (const x of e.through ?? []) {
@@ -1252,9 +1267,9 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         for (const k of FILTER) {
           const track = x.params?.[k];
           const auto = st.autos[k];
-          if (track && auto) schedule(auto, k, track, e.at, dur);
+          if (track && auto) scheduled(x.instrument, auto, k, track, e.at, dur);
         }
-        for (const sd of st.sends) if (x.params?.[sd.key]) schedule(sd.level, sd.key, x.params[sd.key]!, e.at, dur);
+        for (const sd of st.sends) if (x.params?.[sd.key]) scheduled(x.instrument, sd.level, sd.key, x.params[sd.key]!, e.at, dur);
         for (const k of Object.keys(x.params ?? {})) if (LATER[k]) say(x.instrument, k, `&${x.instrument}'s moving ${k}= is sounded from stage R2: rendered without it`);
         through.push(st);
       }
@@ -1614,12 +1629,97 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     return true;
   };
 
+  // ---- knobs (decision 123): a template's parameter, a cell of one number, moved where it multiplies a moving parameter ----
+  /** Each knob's written number, and where it multiplies: the cell (a voice or a stage) and the parameter, its range's bottom. */
+  const knobWritten = new Map<string, number>();
+  const knobUses = new Map<string, { readonly target: string; readonly voice: boolean; readonly key: FilterKey | Send['key'] }[]>();
+  /** Each moving parameter a knob multiplies: its range's bottom and its factors, by `target\0key`. */
+  const knobbed = new Map<string, { readonly lo: number; readonly factors: readonly string[] }>();
+  for (const c of result.cells.values())
+    for (const [k, pc] of Object.entries(c.paramCells ?? {})) {
+      if (!pc.range || c.inherited?.[k] || !(FILTER.includes(k as FilterKey) || k === 'delay' || k === 'room')) continue;
+      for (const f of pc.factors) {
+        const w = knobNumber(result, f);
+        if (w === null || w === 0) continue;
+        knobWritten.set(f, w);
+        knobUses.set(f, [...(knobUses.get(f) ?? []), { target: c.name, voice: !!c.voice, key: k as FilterKey | Send['key'] }]);
+        knobbed.set(`${c.name}\u0000${k}`, { lo: pc.range[0], factors: pc.factors });
+      }
+    }
+  /** Each knob's turns, by time. */
+  const turned = new Map<string, { at: number; value: number }[]>();
+  /** The tracks laid on each knobbed parameter, by time (the one in force and those after it: older ones are dropped). */
+  const laidTracks = new Map<string, { readonly track: ParamTrack; readonly at: number; readonly dur: number }[]>();
+  /** What a parameter's knobs multiply it by at a time: each turned's value then over its written number. */
+  const ratioOf = (factors: readonly string[], t: number) =>
+    factors.reduce((r, f) => {
+      const then = [...(turned.get(f) ?? [])].reverse().find((x) => x.at <= t + 1e-9);
+      return then ? (r * then.value) / knobWritten.get(f)! : r;
+    }, 1);
+  const scaledBy = (track: ParamTrack, lo: number, r: number): ParamTrack =>
+    r === 1
+      ? track
+      : track.kind === 'points'
+        ? { kind: 'points', points: track.points.map((x) => ({ ...x, value: lo + (x.value - lo) * r })) }
+        : { ...track, peak: lo + (track.peak - lo) * r };
+  /** A note's track laid on a parameter, a knob turned on it applied (and kept, for a turn while it rings). */
+  function scheduled(target: string, auto: Auto, key: FilterKey | Send['key'], track: ParamTrack, at: number, dur: number): void {
+    const k = `${target}\u0000${key}`;
+    const kb = knobbed.get(k);
+    if (!kb) return schedule(auto, key, track, at, dur);
+    const list = (laidTracks.get(k) ?? []).filter((x) => x.at + x.dur >= position / rate - 1 || x.at >= at);
+    list.push({ track, at, dur });
+    list.sort((a, b) => a.at - b.at);
+    laidTracks.set(k, list);
+    schedule(auto, key, scaledBy(track, kb.lo, ratioOf(kb.factors, at)), at, dur);
+  }
+  /** A points track's value at a time: held, or along a ramp to the next point. */
+  const valueAt = (points: readonly { at: number; value: number; ramp?: boolean }[], t: number): number => {
+    let i = 0;
+    while (i + 1 < points.length && points[i + 1]!.at <= t) i++;
+    const a = points[i]!;
+    const b = points[i + 1];
+    if (!b?.ramp || t <= a.at) return a.value;
+    return a.value + ((b.value - a.value) * (t - a.at)) / Math.max(1e-9, b.at - a.at);
+  };
+  /** Lay a knob's parameters again from a turn at `when`: the note in force there, if its track is points, and each after it. */
+  const relay = (uses: NonNullable<ReturnType<typeof knobUses.get>>, when: number) => {
+    for (const u of uses) {
+      const k = `${u.target}\u0000${u.key}`;
+      const kb = knobbed.get(k)!;
+      const t = u.voice ? voiceOf(u.target) : stageOf(u.target);
+      const auto = !t ? undefined : u.key === 'delay' || u.key === 'room' ? t.sends.find((sd) => sd.key === u.key)?.level : t.autos[u.key];
+      const list = laidTracks.get(k);
+      if (!auto || !list?.length) continue;
+      const inForce = [...list].reverse().find((x) => x.at <= when);
+      if (inForce?.track.kind === 'points') {
+        const rest = inForce.track.points.filter((x) => x.at > when);
+        const track: ParamTrack = { kind: 'points', points: [{ at: when, value: valueAt(inForce.track.points, when) }, ...rest] };
+        schedule(auto, u.key, scaledBy(track, kb.lo, ratioOf(kb.factors, when)), when, Math.max(0, inForce.at + inForce.dur - when));
+      }
+      for (const x of list) if (x.at > when) schedule(auto, u.key, scaledBy(x.track, kb.lo, ratioOf(kb.factors, x.at)), x.at, x.dur);
+    }
+  };
+  const knob = (cell: string, value: number, at: number): boolean => {
+    const uses = knobUses.get(cell);
+    if (!uses || !Number.isFinite(value) || !Number.isFinite(at)) return false;
+    const when = Math.max(at, position / rate);
+    const turns = [...(turned.get(cell) ?? []).filter((x) => x.at !== when), { at: when, value }].sort((a, b) => a.at - b.at);
+    turned.set(cell, turns);
+    // (this turn and each made before it for a later time, in order: turns are ordered by when they hold, not by when made)
+    for (const x of turns) if (x.at >= when) relay(uses, x.at);
+    return true;
+  };
+
   return {
     sampleRate: rate,
     stems,
     live: [...controls.keys()],
     set,
     held: () => new Map([...sets].map(([i, x]) => [i, x.value])),
+    knobs: [...knobWritten.keys()],
+    knob,
+    turned: () => new Map([...turned].map(([c, xs]) => [c, xs[xs.length - 1]!.value])),
     get position() {
       return position;
     },
@@ -1627,6 +1727,14 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     add,
     render,
   };
+}
+
+/** A knob's written number (decision 123): the value of a cell of one number on no clock (`&cutoff .5`), or null. */
+export function knobNumber(result: CompileResult, cell: string): number | null {
+  const c = result.cells.get(cell);
+  if (!c || c.voice || c.rate !== 0 || c.units?.length !== 1) return null;
+  const a = c.units[0]!.atom as { kind: string; value?: number; alter?: number };
+  return a.kind === 'note' && typeof a.value === 'number' && Number.isFinite(a.value) && !a.alter ? a.value : null;
 }
 
 /** A render's loudness: the RMS of its channels and its peak, in dB below full scale, and how many samples reached it. */

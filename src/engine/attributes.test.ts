@@ -62,7 +62,7 @@ describe('the attribute table', () => {
         'hard',
       ].sort(),
     );
-    expect(Object.keys(PARAMS).length).toBe(77);
+    expect(Object.keys(PARAMS).length).toBe(78);
   });
 
   test('a misspelling finds its nearest attribute', () => {

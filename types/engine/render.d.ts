@@ -64,6 +64,21 @@ export interface Renderer {
     set(free: number, value: number, at: number): boolean;
     /** The value each control set holds last (the latest `at`): what Keep writes into the text (`withHeld`). */
     held(): ReadonlyMap<number, number>;
+    /**
+     * The knobs this renderer moves live (decision 123), by the cell that holds each (`bass_cutoff`, a `Take`'s `knobs`):
+     * a cell of one number, not 0, that is a factor of a voice's or an instrument's moving filter or send
+     * (`lpf=70..4800 * &cutoff`).
+     */
+    readonly knobs: readonly string[];
+    /**
+     * A knob turned: the cell holds `value` from `at` seconds on in place of the number written, as if written so: what
+     * it multiplies is moved by `value` over the written number, from the next 32-frame block, on the note that rings (its
+     * points; an envelope's peak from the next note) and on every note after it. False, and nothing moved, where the cell
+     * isn't one of `knobs`.
+     */
+    knob(cell: string, value: number, at: number): boolean;
+    /** The value each knob turned holds last: what Keep writes into the `from` line's arguments (`withKnobs`). */
+    turned(): ReadonlyMap<string, number>;
 }
 /** A compressor's settings (#1055): Web Audio's DynamicsCompressorNode's, superdough's compressor, its defaults theirs. */
 export interface CompressorSettings {
@@ -104,6 +119,8 @@ export declare class Compressor {
 }
 /** A renderer for a compiled piece's voices (see the module's comment). */
 export declare function createRenderer(result: CompileResult, shifts: Shifts, options?: RenderOptions): Renderer;
+/** A knob's written number (decision 123): the value of a cell of one number on no clock (`&cutoff .5`), or null. */
+export declare function knobNumber(result: CompileResult, cell: string): number | null;
 /** A render's loudness: the RMS of its channels and its peak, in dB below full scale, and how many samples reached it. */
 export declare function loudness(channels: readonly Float32Array[]): {
     rms: number;
