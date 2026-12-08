@@ -264,8 +264,10 @@ describe('the echo (decision 062 R2, #452)', () => {
     rr.add(eventsBetween(plan(r, codeShifts(r)), 0, 3, true, { until: 2 }));
     const m = rr.render(3 * RATE).mix[0];
     const peak = (from: number) => Math.max(...[...m.subarray(from * RATE, (from + 0.02) * RATE)].map(Math.abs));
-    // (the first note sent at 0, the second at 1: its echo a quarter second after it, as loud as itself)
-    expect(peak(0.25)).toBeLessThan(1e-6);
+    // (the first note sent from 0, the second at 1: its echo a quarter second after it, as loud as itself; the first's
+    // send ramps on from 0 while it sounds, as a ramp cut by the next note's onset plays up to it, #1079: an echo of next
+    // to nothing)
+    expect(peak(0.25)).toBeLessThan(peak(1.25) / 100);
     expect(peak(1.25)).toBeCloseTo(peak(1), 4);
   });
 

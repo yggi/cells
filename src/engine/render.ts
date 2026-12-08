@@ -11,6 +11,7 @@
  * tapes) is left out, the voice rendered dry, and a diagnostic names the voice and the parameter.
  */
 import { DOUGH_SOURCES } from './dough-params';
+import type { FreeSpec } from './ast';
 import { soundOf, type Sound } from './sounds';
 import { filterModel } from './attributes';
 import { cellId } from './ids';
@@ -18,7 +19,6 @@ import { grainKeyOf, grainOffset, noise, NOISE_SECONDS } from './noise';
 import { DEFAULT_FREQ, noteFrequency, type CompileResult, type Shifts } from './program';
 import { outputSounds, type Played } from './realize';
 import type { ParamTrack } from './series';
-import type { FreeSpec } from './ast';
 import { harmonics, waveform } from './wave';
 
 /** A render's sample rate when none is given (Hz): cells' `SAMPLE_RATE`. */
@@ -41,6 +41,22 @@ export interface RenderOptions {
   readonly muted?: ReadonlySet<string>;
   /** The recordings its `s=sound(…)` voices play, by what is inside the parentheses (decision 115): the host's to hand in. */
   readonly sounds?: ReadonlyMap<string, Sound>;
+  /**
+   * A renderer this one takes over from, at its position (#1079): its voices, instruments, returns and buses whose sound
+   * is unchanged go on as they were, matched by what they sound like, not by their names (a rename cuts nothing, L1); the
+   * rest ring out their notes and go; drones are let go there, for the new piece to strike its own. The old renderer is
+   * spent. Its rate and tracks are this one's; not by entry.
+   */
+  readonly from?: Renderer;
+  /** Build every voice it hears and every instrument they play through now, not at their first note (a live player). */
+  readonly ready?: boolean;
+  /**
+   * With `from`: a renderer of this same compiled piece, made ahead and never played, whose voices and instruments this
+   * one takes where it has none to go on with, so a takeover builds nothing (a live player builds it when a piece is loaded).
+   */
+  readonly built?: Renderer;
+  /** Told each time a voice or an instrument is built (its cell): a live host's check that none is built while it plays. */
+  readonly onBuild?: (cell: string) => void;
 }
 
 /** Something the renderer couldn't sound as written: a voice's parameter of a later stage, which it renders dry. */
@@ -189,7 +205,18 @@ class Auto {
   }
   /** Events from `at` on dropped (a note scheduling its own track on the voice's parameter). */
   cancel(at: number): void {
-    this.events = this.events.filter((e) => e.at < at);
+    const k = this.events.findIndex((e) => e.at >= at);
+    if (k >= 0) {
+      const n = this.events[k]!;
+      const e = this.events[k - 1];
+      if ((n.kind === 'lin' || n.kind === 'exp') && n.at >= at) {
+        const t0 = e ? e.at : 0;
+        const v0 = e ? e.value : this.initial;
+        const x = n.at > t0 ? Math.min(1, Math.max(0, (at - t0) / (n.at - t0))) : 1;
+        const v = n.kind === 'exp' && v0 > 0 && n.value > 0 ? v0 * Math.pow(n.value / v0, x) : v0 + (n.value - v0) * x;
+        this.events = [...this.events.slice(0, k), { at, value: v, kind: n.kind }];
+      } else this.events = this.events.slice(0, k);
+    }
     if (this.j >= this.events.length) this.j = this.events.length - 1;
   }
   push(e: AutoEvent): void {
@@ -452,6 +479,8 @@ interface Return {
   readonly input: [Float64Array, Float64Array];
   /** Frames [from, to) of the block starting at `blockStart`: what it gives back, written to `out`, its input cleared. */
   run(from: number, to: number, blockStart: number, out: [Float64Array, Float64Array]): void;
+  /** Frames it may still sound after its input stops and its output falls quiet: its longest line. */
+  readonly memory: number;
 }
 
 class Echo implements Return {
@@ -473,7 +502,9 @@ class Echo implements Return {
     this.frac = d - this.whole;
     const size = this.whole + 2;
     this.line = [new Float64Array(size), new Float64Array(size)];
+    this.memory = size;
   }
+  readonly memory: number;
   /** Frames [from, to) of the block starting at `blockStart`: what it gives back, written to `out`, its input cleared. */
   run(from: number, to: number, blockStart: number, out: [Float64Array, Float64Array]): void {
     const size = this.whole + 2;
@@ -516,6 +547,7 @@ const ROOM_LINES: readonly (readonly number[])[] = [
  */
 class Reverb implements Return {
   readonly input: [Float64Array, Float64Array] = [new Float64Array(BLOCK), new Float64Array(BLOCK)];
+  readonly memory: number;
   private readonly sides: [Network, Network];
   private readonly pre: [Float64Array, Float64Array];
   private n = 0;
@@ -525,6 +557,7 @@ class Reverb implements Return {
   ) {
     const size = Math.max(1, Math.round(SHARED_ROOM.preDelay * rate));
     this.pre = [new Float64Array(size), new Float64Array(size)];
+    this.memory = size + Math.ceil((Math.max(...ROOM_LINES.flat()) / 1000) * rate);
     // (the convolver's wet energy a channel: its normalization over the impulse's own energy, 2.81 s of frames)
     const wet = SHARED_ROOM.seconds * rate * Math.pow(10, -5.8) * Math.pow(44100 / rate, 2);
     this.sides = [new Network(ROOM_LINES[0]!, SHARED_ROOM.tau, rate, wet), new Network(ROOM_LINES[1]!, SHARED_ROOM.tau, rate, wet)];
@@ -864,6 +897,8 @@ interface Chain {
 interface Note {
   readonly start: number;
   readonly at: number;
+  /** A drone's note (decision 028): let go where a renderer is taken over, for the new piece to strike its own. */
+  readonly held: boolean;
   readonly end: number;
   readonly gateEnd: number;
   readonly peak: number;
@@ -967,6 +1002,17 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   if (!(rate >= RATES.lowest && rate <= RATES.highest)) throw new RangeError(`a render's sample rate is ${RATES.lowest} to ${RATES.highest} Hz, not ${rate}`);
   const muted = options.muted ?? result.off;
   const tracks = options.tracks ?? 'mix';
+  // (the renderer taken over, #1079: its state, which this one goes on with)
+  const prior = options.from ? STATE.get(options.from) : undefined;
+  if (options.from) {
+    if (!prior) throw new Error('a renderer takes over only from a renderer cells made');
+    if (prior.spent()) throw new Error('that renderer was taken over already');
+    if (prior.rate !== rate || prior.tracks !== tracks) throw new RangeError(`a renderer takes over one of its rate and tracks (${prior.rate} Hz, ${prior.tracks})`);
+    if (tracks === 'entries') throw new RangeError("a renderer by entry ('entries') isn't taken over: render the mix or the voices");
+  }
+  const ahead = options.built ? STATE.get(options.built) : undefined;
+  if (options.built && (!ahead || ahead.result !== result || ahead.rate !== rate || ahead.tracks !== tracks || ahead.position() !== 0))
+    throw new Error('a renderer built ahead is one of this compiled piece, at its rate and tracks, never played');
   const heard = heardVoices(result, muted);
   // the sound card's master: postgain= on the (first) sound card, linear; below 0 it inverts what the card plays
   const card = [...result.cells.values()].find((c) => c.sink);
@@ -1034,6 +1080,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       chains: [],
     };
     voices.set(name, v);
+    options.onBuild?.(name);
     return v;
   };
 
@@ -1061,16 +1108,27 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
 
   // the returns (the echoes, the reverb), in the order they are first sent to; each a stem of its own (but in a mix alone)
   const returns = new Map<string, Return>();
-  const returnOf = (name: string, make: () => Return): Return => {
+  // (what each return is made as, so one taken over under its name but made otherwise rings out beside a new one, #1079)
+  const returnSig = new Map<Return, string>();
+  /** Returns a takeover left behind: they sound out what they hold, into the mix alone, and go once quiet. */
+  const spare = new Set<Return>();
+  const returnOf = (name: string, make: () => Return, sig = ''): Return => {
     let e = returns.get(name);
+    if (e && returnSig.get(e) !== sig) {
+      returns.delete(name);
+      returns.set(`${name}\u0000spare${spare.size}\u0000${returns.size}`, e);
+      spare.add(e);
+      e = undefined;
+    }
     if (!e) {
       e = make();
       returns.set(name, e);
-      if (tracks !== 'mix') stems.push(name);
+      returnSig.set(e, sig);
+      if (tracks !== 'mix' && !stems.includes(name)) stems.push(name);
     }
     return e;
   };
-  const echoOf = (name: string, time: number, feedback: number) => returnOf(name, () => new Echo(name, time, feedback, rate));
+  const echoOf = (name: string, time: number, feedback: number) => returnOf(name, () => new Echo(name, time, feedback, rate), `${time}|${feedback}`);
 
   /**
    * A cell's sends (`keep` the parameters it plays itself): to its own echo where it gives delaytime=, else to the shared
@@ -1105,6 +1163,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       if (LATER[k]) say(name, k, `&${name}'s ${k}= is sounded from stage ${LATER[k]}: rendered without it`);
     const st: Stage = { name, ...filtersOf(c, () => true), sends: sendsOf(name, c, () => true), grit: gritOf(c.params, () => true) };
     stages.set(name, st);
+    options.onBuild?.(name);
     return st;
   };
   const biquads = (has: { readonly has: Voice['has']; readonly stages: number; readonly ladder: number | null }): Chain['filters'] => ({
@@ -1122,6 +1181,12 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   const busOf = (stem: string, through: readonly Stage[]): Bus => {
     const key = [stem, ...through.map((st) => st.name)].join('\u0000');
     let b = buses.get(key);
+    // (a bus of that name through instruments since made again, after a takeover: it rings out under another key)
+    if (b && (b.stages.length !== through.length || b.stages.some((x, i) => x.stage !== through[i]))) {
+      buses.delete(key);
+      buses.set(`${key}\u0000spare${buses.size}`, b);
+      b = undefined;
+    }
     if (!b) {
       b = { key, stem, stages: through.map((stage) => ({ stage, filters: biquads(stage) })), input: [new Float64Array(BLOCK), new Float64Array(BLOCK)] };
       buses.set(key, b);
@@ -1131,7 +1196,16 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   };
   const chainOf = (v: Voice, stem: string, through: readonly Stage[]): Chain => {
     const key = [stem, ...through.map((st) => st.name)].join('\u0000');
-    let ch = v.chains.find((x) => x.key === key);
+    // (by its instruments themselves, not their names alone: after a takeover one may be made again under its name)
+    const gritty0 = through.findIndex((st) => st.grit.length > 0 || st.ladder !== null);
+    const inside0 = gritty0 < 0 ? through : through.slice(0, gritty0);
+    let ch = v.chains.find(
+      (x) =>
+        x.key === key &&
+        x.stages.length === inside0.length &&
+        x.stages.every((y, i) => y.stage === inside0[i]) &&
+        (gritty0 < 0 ? !x.bus : !!x.bus && x.bus.stages.length === through.length - gritty0 && x.bus.stages.every((y, i) => y.stage === through[gritty0 + i])),
+    );
     if (!ch) {
       // (up to the first instrument with grit its own; from there on, a bus its voices share)
       const gritty = through.findIndex((st) => st.grit.length > 0 || st.ladder !== null);
@@ -1203,6 +1277,77 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   let position = 0;
   const sendLevels = new Map<Send, Float64Array>();
   const sendRead = new Map<Send, number>();
+  /** Voices a takeover retired (#1079): rendered after this piece's own until their last note ends. */
+  let retired: Voice[] = [];
+  // (a spare return's loudest over the block so far, and how long it has been quiet)
+  const loudest = new Map<Return, number>();
+  const quietFor = new Map<Return, number>();
+
+  // ---- a takeover (#1079): what sounds the same goes on as it was, matched by what it sounds like, not by its name ----
+  /** The cells that went on from the renderer taken over (their automation with them). */
+  const claimedVoices = new Set<string>();
+  const claimedStages = new Set<string>();
+  if (prior) {
+    prior.spend();
+    position = prior.position();
+    const was = prior.voices();
+    const claimed = new Set<Voice>();
+    for (const c of result.cells.values()) {
+      if (!c.voice) continue;
+      const key = soundKey(result, c.name, shifts);
+      // (the same name first, then one renamed)
+      const same = was.find(([n]) => n === c.name);
+      const order = same ? [same, ...was.filter((x) => x !== same)] : was;
+      for (const [n, v] of order)
+        if (!claimed.has(v) && prior.voiceKey(n) === key) {
+          voices.set(c.name, v);
+          claimed.add(v);
+          claimedVoices.add(c.name);
+          break;
+        }
+    }
+    retired = [...was.filter(([, v]) => !claimed.has(v) && v.chains.some((ch) => ch.notes.length)).map(([, v]) => v), ...prior.retired()];
+    const stagesWere = prior.stages();
+    const taken = new Set<Stage>();
+    for (const name of new Set(result.outputs.flatMap((o) => o.through))) {
+      if (!result.cells.has(name)) continue;
+      const key = stageKey(result, name);
+      const same = stagesWere.find(([n]) => n === name);
+      const order = same ? [same, ...stagesWere.filter((x) => x !== same)] : stagesWere;
+      for (const [n, st] of order)
+        if (!taken.has(st) && prior.stageKey(n) === key) {
+          stages.set(name, st);
+          taken.add(st);
+          claimedStages.add(name);
+          break;
+        }
+    }
+    for (const [k, r] of prior.returns()) {
+      returns.set(k, r);
+      returnSig.set(r, prior.returnSig(r));
+      if (prior.spare(r)) spare.add(r);
+      else if (tracks !== 'mix' && !stems.includes(r.name)) stems.push(r.name);
+    }
+    for (const [k, b] of prior.buses()) buses.set(k, b);
+    for (const [k, x] of prior.sendLevels()) sendLevels.set(k, x);
+    for (const [k, x] of prior.sendRead()) sendRead.set(k, x);
+    // (the rest from the renderer built ahead, if any: their sends rebound to this one's returns, by name and make)
+    if (ahead) {
+      ahead.spend();
+      const rebind = (sends: readonly Send[]) => sends.map((sd) => ({ ...sd, to: returnOf(sd.to.name, () => sd.to, ahead.returnSig(sd.to)) }));
+      for (const [name, st] of ahead.stages())
+        if (!stages.has(name)) {
+          const own: Stage = { ...st, sends: rebind(st.sends) };
+          stages.set(name, own);
+        }
+      for (const [name, v] of ahead.voices()) if (!voices.has(name)) voices.set(name, { ...v, sends: rebind(v.sends), chains: [] });
+    }
+    // (a drone is let go here: the new piece strikes its own)
+    const now = position / rate;
+    for (const v of [...voices.values(), ...retired])
+      for (const ch of v.chains)
+        ch.notes = ch.notes.map((n) => (n.held && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n));
+  }
 
   const add = (events: readonly Played[]) => {
     const sorted = [...events].sort((a, b) => a.at - b.at || (a.voice < b.voice ? -1 : a.voice > b.voice ? 1 : 0) || a.freq - b.freq || a.dur - b.dur);
@@ -1289,6 +1434,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         const note: Note = {
           start,
           at: e.at,
+          held: !!e.held,
           end,
           gateEnd,
           peak: (v.sound ? SOUND_PEAK : NOTE_PEAK) * level * (v.noise ? NOISE_PEAK : 1),
@@ -1437,47 +1583,30 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       if (!a) sendLevels.set(send, (a = new Float64Array(BLOCK)));
       for (let f = from; f < to; f++) a[f - blockStart] = send.level.at(f / rate);
     };
-    for (let from = position; from < end;) {
-      const blockStart = Math.floor(from / BLOCK) * BLOCK;
-      const to = Math.min(end, blockStart + BLOCK);
-      for (const name of order) {
-        const v = voices.get(name);
-        if (!v) continue;
-        // (its sends' levels over the block, and each instrument's it goes through: read once a block for all its chains)
-        for (const sd of v.sends) levels(sd, from, to, blockStart);
-        for (const ch of v.chains) {
-          for (const { stage } of ch.stages) for (const sd of stage.sends) levels(sd, from, to, blockStart);
-          if (!ch.notes.length && !FILTERS.some(({ key }) => ch.filters[key]?.length) && !ch.stages.length && !ch.compressor) continue;
-          sound(v, ch, from, to, blockStart);
-          for (const g of v.grit)
-            for (let f = from; f < to; f++) {
-              const i = f - blockStart;
-              ch.dry[0][i] = g.run(ch.dry[0][i]!);
-              ch.dry[1][i] = g.run(ch.dry[1][i]!);
-            }
-          filter(v, ch, from, to, blockStart);
-          const stem = stemOf(ch, name);
+    /** A voice's chains over frames [from, to) of the block at `blockStart`: `own`, a voice of this piece (its stem); else one a takeover retired, into the mix alone. */
+    const voiceBlock = (v: Voice, name: string, own: boolean, from: number, to: number, blockStart: number) => {
+      // (its sends' levels over the block, and each instrument's it goes through: read once a block for all its chains)
+      for (const sd of v.sends) levels(sd, from, to, blockStart);
+      for (const ch of v.chains) {
+        for (const { stage } of ch.stages) for (const sd of stage.sends) levels(sd, from, to, blockStart);
+        if (!ch.notes.length && !FILTERS.some(({ key }) => ch.filters[key]?.length) && !ch.stages.length && !ch.compressor) continue;
+        sound(v, ch, from, to, blockStart);
+        for (const g of v.grit)
           for (let f = from; f < to; f++) {
             const i = f - blockStart;
-            const l = ch.dry[0][i]! * VOICE_GAIN * master;
-            const r = ch.dry[1][i]! * VOICE_GAIN * master;
-            if (ch.bus) {
-              // (into the bus at the level it leaves its voice, the card's master after the bus's grit)
-              ch.bus.input[0][i]! += ch.dry[0][i]! * VOICE_GAIN;
-              ch.bus.input[1][i]! += ch.dry[1][i]! * VOICE_GAIN;
-              for (const sd of v.sends) {
-                const g = sendLevels.get(sd)![i]!;
-                sd.to.input[0][i]! += l * g;
-                sd.to.input[1][i]! += r * g;
-              }
-              for (const { stage } of ch.stages)
-                for (const sd of stage.sends) {
-                  const g = sendLevels.get(sd)![i]!;
-                  sd.to.input[0][i]! += l * g;
-                  sd.to.input[1][i]! += r * g;
-                }
-              continue;
-            }
+            ch.dry[0][i] = g.run(ch.dry[0][i]!);
+            ch.dry[1][i] = g.run(ch.dry[1][i]!);
+          }
+        filter(v, ch, from, to, blockStart);
+        const stem = own ? stemOf(ch, name) : undefined;
+        for (let f = from; f < to; f++) {
+          const i = f - blockStart;
+          const l = ch.dry[0][i]! * VOICE_GAIN * master;
+          const r = ch.dry[1][i]! * VOICE_GAIN * master;
+          if (ch.bus) {
+            // (into the bus at the level it leaves its voice, the card's master after the bus's grit)
+            ch.bus.input[0][i]! += ch.dry[0][i]! * VOICE_GAIN;
+            ch.bus.input[1][i]! += ch.dry[1][i]! * VOICE_GAIN;
             for (const sd of v.sends) {
               const g = sendLevels.get(sd)![i]!;
               sd.to.input[0][i]! += l * g;
@@ -1489,24 +1618,47 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
                 sd.to.input[0][i]! += l * g;
                 sd.to.input[1][i]! += r * g;
               }
-            if (tracks === 'entries') {
-              // (an entry's stem gathers its voices; the mix is the entries added below)
-              if (stem) {
-                stem[0][f - position]! += l;
-                stem[1][f - position]! += r;
-              }
-            } else if (stem) {
-              stem[0][f - position] = l;
-              stem[1][f - position] = r;
-              mix[0][f - position]! += stem[0][f - position]!;
-              mix[1][f - position]! += stem[1][f - position]!;
-            } else {
-              mix[0][f - position]! += Math.fround(l);
-              mix[1][f - position]! += Math.fround(r);
+            continue;
+          }
+          for (const sd of v.sends) {
+            const g = sendLevels.get(sd)![i]!;
+            sd.to.input[0][i]! += l * g;
+            sd.to.input[1][i]! += r * g;
+          }
+          for (const { stage } of ch.stages)
+            for (const sd of stage.sends) {
+              const g = sendLevels.get(sd)![i]!;
+              sd.to.input[0][i]! += l * g;
+              sd.to.input[1][i]! += r * g;
             }
+          if (tracks === 'entries') {
+            // (an entry's stem gathers its voices; the mix is the entries added below)
+            if (stem) {
+              stem[0][f - position]! += l;
+              stem[1][f - position]! += r;
+            }
+          } else if (stem) {
+            stem[0][f - position] = l;
+            stem[1][f - position] = r;
+            mix[0][f - position]! += stem[0][f - position]!;
+            mix[1][f - position]! += stem[1][f - position]!;
+          } else {
+            mix[0][f - position]! += Math.fround(l);
+            mix[1][f - position]! += Math.fround(r);
           }
         }
       }
+    };
+    for (let from = position; from < end;) {
+      const blockStart = Math.floor(from / BLOCK) * BLOCK;
+      const to = Math.min(end, blockStart + BLOCK);
+      for (const name of order) {
+        const v = voices.get(name);
+        if (!v) continue;
+        voiceBlock(v, name, true, from, to, blockStart);
+      }
+      // (the voices a takeover retired, after this piece's own: they ring out their notes, and go)
+      for (const v of retired) voiceBlock(v, '', false, from, to, blockStart);
       // the buses, after every voice: their instrument's grit on its voices' sum, then the filters and sends of each stage
       for (const b of buses.values()) {
         const t = blockStart / rate;
@@ -1563,7 +1715,8 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       // the returns, after every voice: each a stem of its own, added to the mix as a voice's is
       for (const ret of returns.values()) {
         ret.run(from, to, blockStart, wet);
-        const stem = stemOut.get(ret.name);
+        const stem = spare.has(ret) ? undefined : stemOut.get(ret.name);
+        if (spare.has(ret)) for (let i = from - blockStart; i < to - blockStart; i++) loudest.set(ret, Math.max(loudest.get(ret) ?? 0, Math.abs(wet[0][i]!), Math.abs(wet[1][i]!)));
         for (let f = from; f < to; f++) {
           const i = f - blockStart;
           if (tracks === 'entries') {
@@ -1577,6 +1730,21 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
           } else {
             mix[0][f - position]! += Math.fround(wet[0][i]!);
             mix[1][f - position]! += Math.fround(wet[1][i]!);
+          }
+        }
+      }
+      // (at a block's end, whatever the chunks: a retired voice with no note left goes; a spare return, quiet for as long as it holds sound, goes)
+      if (to === blockStart + BLOCK) {
+        if (retired.length) retired = retired.filter((v) => v.chains.some((ch) => ch.notes.length));
+        for (const [key, ret] of [...returns]) {
+          if (!spare.has(ret)) continue;
+          const q = (loudest.get(ret) ?? 0) < QUIET ? (quietFor.get(ret) ?? 0) + BLOCK : 0;
+          loudest.delete(ret);
+          quietFor.set(ret, q);
+          if (q >= ret.memory + BLOCK) {
+            returns.delete(key);
+            spare.delete(ret);
+            quietFor.delete(ret);
           }
         }
       }
@@ -1597,7 +1765,10 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
 
   // ---- controls (decision 122): a played free() is a cell the host holds, its sets pushed on the automation it feeds ----
   /** Where each live free() goes: its cell, its parameter, its range, and whether that cell is a voice or an instrument's stage. */
-  const controls = new Map<number, { readonly cell: string; readonly param: FilterKey | Send['key']; readonly lo: number; readonly hi: number; readonly voice: boolean }>();
+  const controls = new Map<
+    number,
+    { readonly cell: string; readonly param: FilterKey | Send['key']; readonly lo: number; readonly hi: number; readonly voice: boolean; readonly written: string }
+  >();
   {
     // (every free() with its cell, in reading order, as `freeList` counts them)
     const frees: [FreeSpec, string][] = [...result.cells.values()].flatMap((c) => c.frees.map((f): [FreeSpec, string] => [f, c.name]));
@@ -1610,7 +1781,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       const filter = FILTERS.find(({ key, q }) => key === k || q === k);
       // (a Q moves only a filter the cell has; a send only where it sends, as sendsOf makes one)
       const ok = filter ? typeof c.params[filter.key] === 'number' || !!c.paramCells?.[filter.key] : k === 'delay' || k === 'room';
-      if (ok) controls.set(i, { cell: name, param: k as FilterKey | Send['key'], lo: f.lo, hi: f.hi, voice: !!c.voice });
+      if (ok) controls.set(i, { cell: name, param: k as FilterKey | Send['key'], lo: f.lo, hi: f.hi, voice: !!c.voice, written: `${f.value}\u0000${f.lo}\u0000${f.hi}` });
     });
   }
   const sets = new Map<number, { at: number; value: number }>();
@@ -1628,6 +1799,24 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     if (!last || when >= last.at) sets.set(free, { at: when, value: v });
     return true;
   };
+
+  // (a takeover carries what the host holds: a free() of the same cell and setting, written as it was (its value and
+  // range: written anew, it is the text's again). A cell that goes on as it was carries it in its automation already; a
+  // cell built anew is set there from the takeover on)
+  if (prior)
+    for (const [i, ctl] of controls) {
+      const x = prior.held().get(`${ctl.cell}\u0000${ctl.param}`);
+      if (!x || x.written !== ctl.written) continue;
+      const goesOn = ctl.voice ? claimedVoices.has(ctl.cell) : claimedStages.has(ctl.cell);
+      if (goesOn) sets.set(i, { at: x.at, value: x.value });
+      else set(i, x.value, position / rate);
+    }
+
+  // (built up front: a live player builds nothing while it plays)
+  if (options.ready) {
+    for (const name of heard) voiceOf(name);
+    for (const name of new Set(result.outputs.filter((o) => heard.has(o.voice)).flatMap((o) => o.through))) if (result.cells.has(name)) stageOf(name);
+  }
 
   // ---- knobs (decision 123): a template's parameter, a cell of one number, moved where it multiplies a moving parameter ----
   /** Each knob's written number, and where it multiplies: the cell (a voice or a stage) and the parameter, its range's bottom. */
@@ -1711,22 +1900,118 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     return true;
   };
 
-  return {
+  let spent = false;
+  const live = (what: string) => {
+    if (spent) throw new Error(`this renderer was taken over: ${what} the one that took it over`);
+  };
+  const renderer: Renderer = {
     sampleRate: rate,
     stems,
     live: [...controls.keys()],
-    set,
+    set: (free, value, at) => {
+      live('set');
+      return set(free, value, at);
+    },
     held: () => new Map([...sets].map(([i, x]) => [i, x.value])),
     knobs: [...knobWritten.keys()],
-    knob,
+    knob: (cell, value, at) => {
+      live('turn a knob on');
+      return knob(cell, value, at);
+    },
     turned: () => new Map([...turned].map(([c, xs]) => [c, xs[xs.length - 1]!.value])),
     get position() {
       return position;
     },
     diagnostics,
-    add,
-    render,
+    add: (events) => {
+      live('add to');
+      add(events);
+    },
+    render: (frames) => {
+      live('render');
+      return render(frames);
+    },
   };
+  STATE.set(renderer, {
+    result,
+    rate,
+    tracks,
+    spent: () => spent,
+    spend: () => {
+      spent = true;
+    },
+    position: () => position,
+    voices: () => [...voices],
+    voiceKey: (name) => soundKey(result, name, shifts),
+    retired: () => retired,
+    stages: () => [...stages],
+    stageKey: (name) => stageKey(result, name),
+    returns: () => [...returns],
+    returnSig: (r) => returnSig.get(r) ?? '',
+    spare: (r) => spare.has(r),
+    buses: () => [...buses],
+    sendLevels: () => [...sendLevels],
+    sendRead: () => [...sendRead],
+    held: () => {
+      const out = new Map<string, { at: number; value: number; written: string }>();
+      for (const [i, x] of sets) {
+        const ctl = controls.get(i);
+        if (ctl) out.set(`${ctl.cell}\u0000${ctl.param}`, { ...x, written: ctl.written });
+      }
+      return out;
+    },
+  });
+  return renderer;
+}
+
+/** A renderer's state, for the one that takes it over (#1079): module-private, so a host can't reach into it. */
+interface Internal {
+  readonly result: CompileResult;
+  readonly rate: number;
+  readonly tracks: Tracks;
+  spent(): boolean;
+  spend(): void;
+  position(): number;
+  voices(): [string, Voice][];
+  voiceKey(name: string): string;
+  retired(): Voice[];
+  stages(): [string, Stage][];
+  stageKey(name: string): string;
+  returns(): [string, Return][];
+  returnSig(r: Return): string;
+  spare(r: Return): boolean;
+  buses(): [string, Bus][];
+  sendLevels(): [Send, Float64Array][];
+  sendRead(): [Send, number][];
+  /** What was set, by cell and parameter. */
+  held(): Map<string, { at: number; value: number; written: string }>;
+}
+const STATE = new WeakMap<Renderer, Internal>();
+
+/** Quieter than this (about −180 dB), a return a takeover left holds nothing worth hearing. */
+const QUIET = 1e-9;
+
+/**
+ * What a voice sounds like, with no name in it (#1079): everything it is built from (its parameters, what moves them and
+ * over which range, what it takes from an instrument, its pitch, and its waveform where its braid is one), its FM
+ * modulator by what that sounds like. Two voices with one key are built alike, so a takeover goes on with the one it has.
+ */
+function soundKey(result: CompileResult, name: string, shifts: Shifts, depth = 0): string {
+  const c = result.cells.get(name);
+  if (!c) return '';
+  const params: Record<string, number | string> = { ...c.params };
+  if (typeof params.fm === 'string') params.fm = depth < 6 ? `&(${soundKey(result, params.fm, shifts, depth + 1)})` : '';
+  const moves = Object.fromEntries(Object.entries(c.paramCells ?? {}).map(([k, m]) => [k, [m.range ?? null, (m as { to?: string }).to ?? null]]));
+  const src = c.params.s !== undefined && soundOf(c.params.s) === null ? DOUGH_SOURCES[String(c.params.s)] : null;
+  const braid = c.params.s === undefined || (soundOf(c.params.s) === null && !src);
+  return JSON.stringify([!!c.voice, params, moves, c.inherited ?? null, c.freq, braid ? Array.from(waveform(result, name, shifts)) : null]);
+}
+
+/** What an instrument's stage is built from, with no name in it: its parameters and what moves them. */
+function stageKey(result: CompileResult, name: string): string {
+  const c = result.cells.get(name);
+  if (!c) return '';
+  return JSON.stringify([c.params, Object.fromEntries(Object.entries(c.paramCells ?? {}).map(([k, m]) => [k, m.range ?? null]))]);
 }
 
 /** A knob's written number (decision 123): the value of a cell of one number on no clock (`&cutoff .5`), or null. */
