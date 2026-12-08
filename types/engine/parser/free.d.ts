@@ -17,4 +17,5 @@ export declare const FREE_BRAID_WHOLE = "free(0 2 4 ~ \u2026), a braid left to t
 export declare function parseFree(s: LineScanner, key: FreeSpec['key'], units: boolean, extra?: {
     param?: string;
     whole?: true;
+    played?: true;
 }): FreeSpec;

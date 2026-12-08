@@ -18,6 +18,7 @@ import { grainKeyOf, grainOffset, noise, NOISE_SECONDS } from './noise';
 import { DEFAULT_FREQ, noteFrequency, type CompileResult, type Shifts } from './program';
 import { outputSounds, type Played } from './realize';
 import type { ParamTrack } from './series';
+import type { FreeSpec } from './ast';
 import { harmonics, waveform } from './wave';
 
 /** A render's sample rate when none is given (Hz): cells' `SAMPLE_RATE`. */
@@ -70,6 +71,21 @@ export interface Renderer {
   add(events: readonly Played[]): void;
   /** The next `frames` frames. */
   render(frames: number): Rendered;
+  /**
+   * The played free()s this renderer moves live (decision 122), by their place among the code's free()s in reading
+   * order (`freeList`, as `Held` counts them): today a voice's or an instrument's filters (`lpf=` … `bpq=`) and its sends
+   * (`delay=`, `room=`). A played free() not listed is moved by compiling again (#1079 lays the rest at a note's start).
+   */
+  readonly live: readonly number[];
+  /**
+   * A control set: the free() at place `free` holds `value` (its own units, kept within its range) from `at` seconds on,
+   * as a hold line's step would (law L27: a performance is its take written). Heard from the next 32-frame block after
+   * `at`, notes that ring included; an `at` already rendered is taken as `position`. Sets are ordered by `at`, not by when
+   * they are made, so a render in chunks is the render whole. False, and nothing set, where the free() isn't `live`.
+   */
+  set(free: number, value: number, at: number): boolean;
+  /** The value each control set holds last (the latest `at`): what Keep writes into the text (`withHeld`). */
+  held(): ReadonlyMap<number, number>;
 }
 
 /** Parameters of the later stages: rendered dry, and said (decision 062's stages R2 and R3). The echo is R2's, built (#452). */
@@ -1564,9 +1580,46 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     return { mix, stems: stemOut };
   };
 
+  // ---- controls (decision 122): a played free() is a cell the host holds, its sets pushed on the automation it feeds ----
+  /** Where each live free() goes: its cell, its parameter, its range, and whether that cell is a voice or an instrument's stage. */
+  const controls = new Map<number, { readonly cell: string; readonly param: FilterKey | Send['key']; readonly lo: number; readonly hi: number; readonly voice: boolean }>();
+  {
+    // (every free() with its cell, in reading order, as `freeList` counts them)
+    const frees: [FreeSpec, string][] = [...result.cells.values()].flatMap((c) => c.frees.map((f): [FreeSpec, string] => [f, c.name]));
+    frees.sort(([a], [b]) => a.span.line - b.span.line || a.span.col - b.span.col);
+    frees.forEach(([f, name], i) => {
+      if (!f.played || f.key !== 'param' || f.param === undefined) return;
+      const c = result.cells.get(name)!;
+      const k = f.param;
+      if (c.inherited?.[k] || typeof c.params[k] !== 'number') return;
+      const filter = FILTERS.find(({ key, q }) => key === k || q === k);
+      // (a Q moves only a filter the cell has; a send only where it sends, as sendsOf makes one)
+      const ok = filter ? typeof c.params[filter.key] === 'number' || !!c.paramCells?.[filter.key] : k === 'delay' || k === 'room';
+      if (ok) controls.set(i, { cell: name, param: k as FilterKey | Send['key'], lo: f.lo, hi: f.hi, voice: !!c.voice });
+    });
+  }
+  const sets = new Map<number, { at: number; value: number }>();
+  const set = (free: number, value: number, at: number): boolean => {
+    const ctl = controls.get(free);
+    if (!ctl || !Number.isFinite(value) || !Number.isFinite(at)) return false;
+    const target = ctl.voice ? voiceOf(ctl.cell) : stageOf(ctl.cell);
+    if (!target) return false;
+    const auto = ctl.param === 'delay' || ctl.param === 'room' ? target.sends.find((sd) => sd.key === ctl.param)?.level : target.autos[ctl.param];
+    if (!auto) return false;
+    const v = Math.min(ctl.hi, Math.max(ctl.lo, value));
+    const when = Math.max(at, position / rate);
+    auto.push({ at: when, value: ctl.param === 'lpf' || ctl.param === 'hpf' || ctl.param === 'bpf' ? Math.max(1, v) : v, kind: 'set' });
+    const last = sets.get(free);
+    if (!last || when >= last.at) sets.set(free, { at: when, value: v });
+    return true;
+  };
+
   return {
     sampleRate: rate,
     stems,
+    live: [...controls.keys()],
+    set,
+    held: () => new Map([...sets].map(([i, x]) => [i, x.value])),
     get position() {
       return position;
     },

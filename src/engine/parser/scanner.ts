@@ -200,7 +200,11 @@ export class LineScanner {
     const start = this.i;
     if (place.fixed) this.fail(`${place.form}: a number, not free(…) — ${place.fixed}`, start, 5);
     const key = place.key ?? 'param';
-    const f = parseFree(this, key, !!place.units, { ...(key === 'param' ? { param: name } : {}), ...(place.whole ? { whole: true as const } : {}) });
+    const f = parseFree(this, key, !!place.units, {
+      ...(key === 'param' ? { param: name } : {}),
+      ...(place.whole ? { whole: true as const } : {}),
+      ...(place.moves ? { played: true as const } : {}),
+    });
     const len = this.i - start;
     if (f.text !== undefined && key !== 'choice') this.fail(`free("…") is a text, for spell(…) and meter(…): ${place.form} takes free(v, lo..hi)`, start, len);
     // (a whole place's range is whole; its value is rounded, so a slider that moves by less still compiles)

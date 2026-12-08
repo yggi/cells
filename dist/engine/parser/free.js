@@ -137,6 +137,7 @@ export function parseFree(s, key, units, extra = {}) {
         span: s.place(start),
         ...(extra.param !== undefined ? { param: extra.param } : {}),
         ...(extra.whole ? { whole: true } : {}),
+        ...(extra.played ? { played: true } : {}),
         ...(labels ? { labels } : {}),
         ...(named !== null ? { byName: true } : {}),
     };
