@@ -20,7 +20,7 @@ The cells language as a package: a minimal music language where everything is a 
 ## Rules
 
 Enforced (a failing check says so):
-- **Pure.** `src/` typechecks with no host types at all (`tsconfig.pure.json`: no DOM, no Node, no bundler); the host globals it may use are the three in `src/host.d.ts`. Nothing here imports a frontend.
+- **Pure.** `src/` typechecks with no host types at all (`tsconfig.pure.json`: no DOM, no Node, no bundler); the host globals it may use are the three in `src/host.d.ts`. Nothing here imports a frontend. The one folder with a host's types is `web/`, the host shell (decision 124): it reads `src/`, `src/` never reads it (`tsconfig.web.json`).
 - Docs' ```` ```cells ```` blocks compile, `docs/INDEX.md` lists every page, relative links resolve, every decision is in `docs/decisions/README.md`'s list.
 - Every example compiles with no diagnostics, a title, tags from the vocabulary, and its card.
 - The folder's ratchets: no fold taken is lost, a set's score doesn't grow by more than 1 % (`src/engine/fold/ratchet.*.json`).

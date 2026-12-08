@@ -16,8 +16,8 @@ const ENTRIES = Object.entries(pkg.exports as Record<string, string | { default?
   .map(([key, value]) => [key, typeof value === 'string' ? value : value.default!] as const);
 
 describe('every entry point loads first, in a fresh process (#1001)', () => {
-  it('names the seven entry points', () => {
-    expect(ENTRIES.map(([key]) => key).sort()).toEqual(['.', './edit', './inspect', './library', './midi', './repository', './time']);
+  it("names the seven entry points, and the host shell's two (decision 124)", () => {
+    expect(ENTRIES.map(([key]) => key).sort()).toEqual(['.', './edit', './inspect', './library', './midi', './repository', './time', './web', './web/worker']);
   });
 
   it.each(ENTRIES)('%s', (_, file) => {

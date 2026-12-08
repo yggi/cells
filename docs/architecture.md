@@ -13,6 +13,10 @@ text
   createHost()         engine/host.ts     the same as messages: load (anchored: keepbeat.ts), window, grab, reset (a worker, this thread, node)
 ```
 
+## web
+
+The host shell ([decision 124](decisions/124-the-host-shell.md), #1080): the one folder with a host's types (`tsconfig.web.json`), beside `src/`, which never imports it. `index.ts`: `createLivePlayer` (`@yggi/cells/web`), the page's side: an AudioContext, the worklet, the channel between worker and worklet, promises for the worker's answers, and the ScriptProcessorNode fallback. `worker.ts`: `serve` (`@yggi/cells/web/worker`), the player (`engine/player.ts`) behind messages, rendering a block each time the worklet asks. `processor.ts`: the worklet's source, a ring of blocks played in order, a late quantum silence, counted. `protocol.ts`: the messages. `shell.test.ts` tests them without a browser; `tools/shell-browser.ts` measures them in Chromium.
+
 ## src/engine
 
 

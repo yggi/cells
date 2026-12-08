@@ -3,7 +3,8 @@
 // complete. TypeScript's own transpiler removes the types (parameter properties included); a transformer then spells each
 // relative import with the file it names (`./engine/compile.js`, `./theory/index.js`). `exports` sends a bundler (the
 // `module` condition) to the source and Node (the `default`) to dist/. `npm run dist` writes it; a test fails when it is
-// stale and installs the packed package to run it.
+// stale and installs the packed package to run it. The host shell (web/, decision 124) is written beside it, as dist/web/:
+// its imports of the language (`../src/engine/player`) name the file dist/ holds (`../engine/player.js`).
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,14 +33,18 @@ function spelled(from: string, specifier: string): string {
   throw new Error(`${from}: nothing at ${specifier}`);
 }
 
+/** dist/web/ sits where web/'s imports of src/ meet dist/ itself. */
+const lifted = (specifier: string) => specifier.replace(/^\.\.\/src\//, '../');
+
 const rewriteImports =
-  (file: string): ts.TransformerFactory<ts.SourceFile> =>
+  (file: string, web: boolean): ts.TransformerFactory<ts.SourceFile> =>
   (context) =>
   (root) => {
     const f = context.factory;
     const visit = (node: ts.Node): ts.Node => {
       if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-        const specifier = f.createStringLiteral(spelled(file, node.moduleSpecifier.text));
+        const written = spelled(file, node.moduleSpecifier.text);
+        const specifier = f.createStringLiteral(web ? lifted(written) : written);
         return ts.isImportDeclaration(node)
           ? f.updateImportDeclaration(node, node.modifiers, node.importClause, specifier, node.attributes)
           : f.updateExportDeclaration(node, node.modifiers, node.isTypeOnly, node.exportClause, specifier, node.attributes);
@@ -52,23 +57,25 @@ const rewriteImports =
     return ts.visitNode(root, visit) as ts.SourceFile;
   };
 
-/** Every file of dist/, by path under it and its text, from `src`. */
-export function distFiles(src = 'src'): Map<string, string> {
+/** Every file of dist/, by path under it and its text, from `src` and the shell's `web`. */
+export function distFiles(src = 'src', web = 'web'): Map<string, string> {
   const out = new Map<string, string>();
-  for (const file of walk(src)) {
+  const emit = (file: string, path: string, isWeb: boolean) => {
     const { outputText } = ts.transpileModule(readFileSync(file, 'utf8'), {
       fileName: file,
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true, isolatedModules: true, removeComments: true },
-      transformers: { after: [rewriteImports(file)] },
+      transformers: { after: [rewriteImports(file, isWeb)] },
     });
-    out.set(relative(src, file).replace(/\.ts$/, '.js'), outputText);
-  }
+    out.set(path.replace(/\.ts$/, '.js'), outputText);
+  };
+  for (const file of walk(src)) emit(file, relative(src, file), false);
+  for (const file of walk(web)) emit(file, join('web', relative(web, file)), true);
   return out;
 }
 
-export function writeDist(dir = DIST, src = 'src'): void {
+export function writeDist(dir = DIST, src = 'src', web = 'web'): void {
   rmSync(dir, { recursive: true, force: true });
-  for (const [path, text] of distFiles(src)) {
+  for (const [path, text] of distFiles(src, web)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   }

@@ -1,0 +1,8 @@
+{
+  // The shell's browser harness (tools/shell-browser.ts, decision 124): Node's types for the server, the DOM's for what
+  // it runs in the page.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2022", "DOM"] },
+  "include": ["tools/shell-browser.ts"],
+  "exclude": []
+}
