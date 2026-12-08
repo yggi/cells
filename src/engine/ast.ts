@@ -461,6 +461,11 @@ export interface FreeSpec {
   readonly byName?: true;
   /** A count, an index, a turn (%n, x!n, &x[i] …): its value and range whole, the slider moving by ones (decision 078). */
   readonly whole?: true;
+  /**
+   * Read while the piece plays (its place's `moves`, decision 078 §2): a control, a cell the host holds, moved without
+   * compiling again (decision 122); left out, it is read as the piece is built, and moving it compiles the piece again.
+   */
+  readonly played?: true;
   /** A text left free (free("867 5309")): drawn as a text field (key 'text'). */
   readonly text?: string;
   /**

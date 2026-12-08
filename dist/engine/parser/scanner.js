@@ -116,7 +116,11 @@ export class LineScanner {
         if (place.fixed)
             this.fail(`${place.form}: a number, not free(…) — ${place.fixed}`, start, 5);
         const key = place.key ?? 'param';
-        const f = parseFree(this, key, !!place.units, { ...(key === 'param' ? { param: name } : {}), ...(place.whole ? { whole: true } : {}) });
+        const f = parseFree(this, key, !!place.units, {
+            ...(key === 'param' ? { param: name } : {}),
+            ...(place.whole ? { whole: true } : {}),
+            ...(place.moves ? { played: true } : {}),
+        });
         const len = this.i - start;
         if (f.text !== undefined && key !== 'choice')
             this.fail(`free("…") is a text, for spell(…) and meter(…): ${place.form} takes free(v, lo..hi)`, start, len);

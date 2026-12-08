@@ -74,7 +74,7 @@ const numberOf = (text: string): number => {
  * the value, its range, and where it's written. `units`: what the value may
  * carry (a rate: bpm, hz, k).
  */
-export function parseFree(s: LineScanner, key: FreeSpec['key'], units: boolean, extra: { param?: string; whole?: true } = {}): FreeSpec {
+export function parseFree(s: LineScanner, key: FreeSpec['key'], units: boolean, extra: { param?: string; whole?: true; played?: true } = {}): FreeSpec {
   const start = s.i;
   if (s.match(/free\(/y) === null) s.fail('free(…)');
   s.skipSpace();
@@ -188,6 +188,7 @@ export function parseFree(s: LineScanner, key: FreeSpec['key'], units: boolean, 
     span: s.place(start),
     ...(extra.param !== undefined ? { param: extra.param } : {}),
     ...(extra.whole ? { whole: true as const } : {}),
+    ...(extra.played ? { played: true as const } : {}),
     ...(labels ? { labels } : {}),
     ...(named !== null ? { byName: true as const } : {}),
   };

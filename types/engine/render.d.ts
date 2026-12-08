@@ -49,6 +49,21 @@ export interface Renderer {
     add(events: readonly Played[]): void;
     /** The next `frames` frames. */
     render(frames: number): Rendered;
+    /**
+     * The played free()s this renderer moves live (decision 122), by their place among the code's free()s in reading
+     * order (`freeList`, as `Held` counts them): today a voice's or an instrument's filters (`lpf=` … `bpq=`) and its sends
+     * (`delay=`, `room=`). A played free() not listed is moved by compiling again (#1079 lays the rest at a note's start).
+     */
+    readonly live: readonly number[];
+    /**
+     * A control set: the free() at place `free` holds `value` (its own units, kept within its range) from `at` seconds on,
+     * as a hold line's step would (law L27: a performance is its take written). Heard from the next 32-frame block after
+     * `at`, notes that ring included; an `at` already rendered is taken as `position`. Sets are ordered by `at`, not by when
+     * they are made, so a render in chunks is the render whole. False, and nothing set, where the free() isn't `live`.
+     */
+    set(free: number, value: number, at: number): boolean;
+    /** The value each control set holds last (the latest `at`): what Keep writes into the text (`withHeld`). */
+    held(): ReadonlyMap<number, number>;
 }
 /** A compressor's settings (#1055): Web Audio's DynamicsCompressorNode's, superdough's compressor, its defaults theirs. */
 export interface CompressorSettings {

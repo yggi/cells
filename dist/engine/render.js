@@ -1201,9 +1201,48 @@ export function createRenderer(result, shifts, options = {}) {
         position = end;
         return { mix, stems: stemOut };
     };
+    const controls = new Map();
+    {
+        const frees = [...result.cells.values()].flatMap((c) => c.frees.map((f) => [f, c.name]));
+        frees.sort(([a], [b]) => a.span.line - b.span.line || a.span.col - b.span.col);
+        frees.forEach(([f, name], i) => {
+            if (!f.played || f.key !== 'param' || f.param === undefined)
+                return;
+            const c = result.cells.get(name);
+            const k = f.param;
+            if (c.inherited?.[k] || typeof c.params[k] !== 'number')
+                return;
+            const filter = FILTERS.find(({ key, q }) => key === k || q === k);
+            const ok = filter ? typeof c.params[filter.key] === 'number' || !!c.paramCells?.[filter.key] : k === 'delay' || k === 'room';
+            if (ok)
+                controls.set(i, { cell: name, param: k, lo: f.lo, hi: f.hi, voice: !!c.voice });
+        });
+    }
+    const sets = new Map();
+    const set = (free, value, at) => {
+        const ctl = controls.get(free);
+        if (!ctl || !Number.isFinite(value) || !Number.isFinite(at))
+            return false;
+        const target = ctl.voice ? voiceOf(ctl.cell) : stageOf(ctl.cell);
+        if (!target)
+            return false;
+        const auto = ctl.param === 'delay' || ctl.param === 'room' ? target.sends.find((sd) => sd.key === ctl.param)?.level : target.autos[ctl.param];
+        if (!auto)
+            return false;
+        const v = Math.min(ctl.hi, Math.max(ctl.lo, value));
+        const when = Math.max(at, position / rate);
+        auto.push({ at: when, value: ctl.param === 'lpf' || ctl.param === 'hpf' || ctl.param === 'bpf' ? Math.max(1, v) : v, kind: 'set' });
+        const last = sets.get(free);
+        if (!last || when >= last.at)
+            sets.set(free, { at: when, value: v });
+        return true;
+    };
     return {
         sampleRate: rate,
         stems,
+        live: [...controls.keys()],
+        set,
+        held: () => new Map([...sets].map(([i, x]) => [i, x.value])),
         get position() {
             return position;
         },
