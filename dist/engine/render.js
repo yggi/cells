@@ -60,7 +60,20 @@ class Auto {
         this.start = initial;
     }
     cancel(at) {
-        this.events = this.events.filter((e) => e.at < at);
+        const k = this.events.findIndex((e) => e.at >= at);
+        if (k >= 0) {
+            const n = this.events[k];
+            const e = this.events[k - 1];
+            if ((n.kind === 'lin' || n.kind === 'exp') && n.at >= at) {
+                const t0 = e ? e.at : 0;
+                const v0 = e ? e.value : this.initial;
+                const x = n.at > t0 ? Math.min(1, Math.max(0, (at - t0) / (n.at - t0))) : 1;
+                const v = n.kind === 'exp' && v0 > 0 && n.value > 0 ? v0 * Math.pow(n.value / v0, x) : v0 + (n.value - v0) * x;
+                this.events = [...this.events.slice(0, k), { at, value: v, kind: n.kind }];
+            }
+            else
+                this.events = this.events.slice(0, k);
+        }
         if (this.j >= this.events.length)
             this.j = this.events.length - 1;
     }
@@ -278,7 +291,9 @@ class Echo {
         this.frac = d - this.whole;
         const size = this.whole + 2;
         this.line = [new Float64Array(size), new Float64Array(size)];
+        this.memory = size;
     }
+    memory;
     run(from, to, blockStart, out) {
         const size = this.whole + 2;
         for (let f = from; f < to; f++) {
@@ -304,6 +319,7 @@ const ROOM_LINES = [
 class Reverb {
     name;
     input = [new Float64Array(BLOCK), new Float64Array(BLOCK)];
+    memory;
     sides;
     pre;
     n = 0;
@@ -311,6 +327,7 @@ class Reverb {
         this.name = name;
         const size = Math.max(1, Math.round(SHARED_ROOM.preDelay * rate));
         this.pre = [new Float64Array(size), new Float64Array(size)];
+        this.memory = size + Math.ceil((Math.max(...ROOM_LINES.flat()) / 1000) * rate);
         const wet = SHARED_ROOM.seconds * rate * Math.pow(10, -5.8) * Math.pow(44100 / rate, 2);
         this.sides = [new Network(ROOM_LINES[0], SHARED_ROOM.tau, rate, wet), new Network(ROOM_LINES[1], SHARED_ROOM.tau, rate, wet)];
     }
@@ -564,6 +581,20 @@ export function createRenderer(result, shifts, options = {}) {
         throw new RangeError(`a render's sample rate is ${RATES.lowest} to ${RATES.highest} Hz, not ${rate}`);
     const muted = options.muted ?? result.off;
     const tracks = options.tracks ?? 'mix';
+    const prior = options.from ? STATE.get(options.from) : undefined;
+    if (options.from) {
+        if (!prior)
+            throw new Error('a renderer takes over only from a renderer cells made');
+        if (prior.spent())
+            throw new Error('that renderer was taken over already');
+        if (prior.rate !== rate || prior.tracks !== tracks)
+            throw new RangeError(`a renderer takes over one of its rate and tracks (${prior.rate} Hz, ${prior.tracks})`);
+        if (tracks === 'entries')
+            throw new RangeError("a renderer by entry ('entries') isn't taken over: render the mix or the voices");
+    }
+    const ahead = options.built ? STATE.get(options.built) : undefined;
+    if (options.built && (!ahead || ahead.result !== result || ahead.rate !== rate || ahead.tracks !== tracks || ahead.position() !== 0))
+        throw new Error('a renderer built ahead is one of this compiled piece, at its rate and tracks, never played');
     const heard = heardVoices(result, muted);
     const card = [...result.cells.values()].find((c) => c.sink);
     const grainKey = grainKeyOf(result);
@@ -637,6 +668,7 @@ export function createRenderer(result, shifts, options = {}) {
             chains: [],
         };
         voices.set(name, v);
+        options.onBuild?.(name);
         return v;
     };
     const fmOf = (of, carrier, depth, index, at, dur) => {
@@ -658,17 +690,26 @@ export function createRenderer(result, shifts, options = {}) {
         return { wave: mv?.wave ?? builtinWave('sine'), freq, index: fixed, moving, inner: fmOf(name, freq, depth + 1, undefined, at, dur), phase: 0 };
     };
     const returns = new Map();
-    const returnOf = (name, make) => {
+    const returnSig = new Map();
+    const spare = new Set();
+    const returnOf = (name, make, sig = '') => {
         let e = returns.get(name);
+        if (e && returnSig.get(e) !== sig) {
+            returns.delete(name);
+            returns.set(`${name}\u0000spare${spare.size}\u0000${returns.size}`, e);
+            spare.add(e);
+            e = undefined;
+        }
         if (!e) {
             e = make();
             returns.set(name, e);
-            if (tracks !== 'mix')
+            returnSig.set(e, sig);
+            if (tracks !== 'mix' && !stems.includes(name))
                 stems.push(name);
         }
         return e;
     };
-    const echoOf = (name, time, feedback) => returnOf(name, () => new Echo(name, time, feedback, rate));
+    const echoOf = (name, time, feedback) => returnOf(name, () => new Echo(name, time, feedback, rate), `${time}|${feedback}`);
     const sendsOf = (name, c, keep) => {
         const out = [];
         const start = (k) => (keep(k) && typeof c.params[k] === 'number' ? c.params[k] : keep(k) ? c.paramCells?.[k]?.range?.[0] : undefined);
@@ -695,6 +736,7 @@ export function createRenderer(result, shifts, options = {}) {
                 say(name, k, `&${name}'s ${k}= is sounded from stage ${LATER[k]}: rendered without it`);
         const st = { name, ...filtersOf(c, () => true), sends: sendsOf(name, c, () => true), grit: gritOf(c.params, () => true) };
         stages.set(name, st);
+        options.onBuild?.(name);
         return st;
     };
     const biquads = (has) => ({
@@ -707,6 +749,11 @@ export function createRenderer(result, shifts, options = {}) {
     const busOf = (stem, through) => {
         const key = [stem, ...through.map((st) => st.name)].join('\u0000');
         let b = buses.get(key);
+        if (b && (b.stages.length !== through.length || b.stages.some((x, i) => x.stage !== through[i]))) {
+            buses.delete(key);
+            buses.set(`${key}\u0000spare${buses.size}`, b);
+            b = undefined;
+        }
         if (!b) {
             b = { key, stem, stages: through.map((stage) => ({ stage, filters: biquads(stage) })), input: [new Float64Array(BLOCK), new Float64Array(BLOCK)] };
             buses.set(key, b);
@@ -717,7 +764,12 @@ export function createRenderer(result, shifts, options = {}) {
     };
     const chainOf = (v, stem, through) => {
         const key = [stem, ...through.map((st) => st.name)].join('\u0000');
-        let ch = v.chains.find((x) => x.key === key);
+        const gritty0 = through.findIndex((st) => st.grit.length > 0 || st.ladder !== null);
+        const inside0 = gritty0 < 0 ? through : through.slice(0, gritty0);
+        let ch = v.chains.find((x) => x.key === key &&
+            x.stages.length === inside0.length &&
+            x.stages.every((y, i) => y.stage === inside0[i]) &&
+            (gritty0 < 0 ? !x.bus : !!x.bus && x.bus.stages.length === through.length - gritty0 && x.bus.stages.every((y, i) => y.stage === through[gritty0 + i])));
         if (!ch) {
             const gritty = through.findIndex((st) => st.grit.length > 0 || st.ladder !== null);
             const inside = gritty < 0 ? through : through.slice(0, gritty);
@@ -787,6 +839,78 @@ export function createRenderer(result, shifts, options = {}) {
     let position = 0;
     const sendLevels = new Map();
     const sendRead = new Map();
+    let retired = [];
+    const loudest = new Map();
+    const quietFor = new Map();
+    const claimedVoices = new Set();
+    const claimedStages = new Set();
+    if (prior) {
+        prior.spend();
+        position = prior.position();
+        const was = prior.voices();
+        const claimed = new Set();
+        for (const c of result.cells.values()) {
+            if (!c.voice)
+                continue;
+            const key = soundKey(result, c.name, shifts);
+            const same = was.find(([n]) => n === c.name);
+            const order = same ? [same, ...was.filter((x) => x !== same)] : was;
+            for (const [n, v] of order)
+                if (!claimed.has(v) && prior.voiceKey(n) === key) {
+                    voices.set(c.name, v);
+                    claimed.add(v);
+                    claimedVoices.add(c.name);
+                    break;
+                }
+        }
+        retired = [...was.filter(([, v]) => !claimed.has(v) && v.chains.some((ch) => ch.notes.length)).map(([, v]) => v), ...prior.retired()];
+        const stagesWere = prior.stages();
+        const taken = new Set();
+        for (const name of new Set(result.outputs.flatMap((o) => o.through))) {
+            if (!result.cells.has(name))
+                continue;
+            const key = stageKey(result, name);
+            const same = stagesWere.find(([n]) => n === name);
+            const order = same ? [same, ...stagesWere.filter((x) => x !== same)] : stagesWere;
+            for (const [n, st] of order)
+                if (!taken.has(st) && prior.stageKey(n) === key) {
+                    stages.set(name, st);
+                    taken.add(st);
+                    claimedStages.add(name);
+                    break;
+                }
+        }
+        for (const [k, r] of prior.returns()) {
+            returns.set(k, r);
+            returnSig.set(r, prior.returnSig(r));
+            if (prior.spare(r))
+                spare.add(r);
+            else if (tracks !== 'mix' && !stems.includes(r.name))
+                stems.push(r.name);
+        }
+        for (const [k, b] of prior.buses())
+            buses.set(k, b);
+        for (const [k, x] of prior.sendLevels())
+            sendLevels.set(k, x);
+        for (const [k, x] of prior.sendRead())
+            sendRead.set(k, x);
+        if (ahead) {
+            ahead.spend();
+            const rebind = (sends) => sends.map((sd) => ({ ...sd, to: returnOf(sd.to.name, () => sd.to, ahead.returnSig(sd.to)) }));
+            for (const [name, st] of ahead.stages())
+                if (!stages.has(name)) {
+                    const own = { ...st, sends: rebind(st.sends) };
+                    stages.set(name, own);
+                }
+            for (const [name, v] of ahead.voices())
+                if (!voices.has(name))
+                    voices.set(name, { ...v, sends: rebind(v.sends), chains: [] });
+        }
+        const now = position / rate;
+        for (const v of [...voices.values(), ...retired])
+            for (const ch of v.chains)
+                ch.notes = ch.notes.map((n) => (n.held && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n));
+    }
     const add = (events) => {
         const sorted = [...events].sort((a, b) => a.at - b.at || (a.voice < b.voice ? -1 : a.voice > b.voice ? 1 : 0) || a.freq - b.freq || a.dur - b.dur);
         for (const e of sorted) {
@@ -887,6 +1011,7 @@ export function createRenderer(result, shifts, options = {}) {
                 const note = {
                     start,
                     at: e.at,
+                    held: !!e.held,
                     end,
                     gateEnd,
                     peak: (v.sound ? SOUND_PEAK : NOTE_PEAK) * level * (v.noise ? NOISE_PEAK : 1),
@@ -1037,50 +1162,31 @@ export function createRenderer(result, shifts, options = {}) {
             for (let f = from; f < to; f++)
                 a[f - blockStart] = send.level.at(f / rate);
         };
-        for (let from = position; from < end;) {
-            const blockStart = Math.floor(from / BLOCK) * BLOCK;
-            const to = Math.min(end, blockStart + BLOCK);
-            for (const name of order) {
-                const v = voices.get(name);
-                if (!v)
+        const voiceBlock = (v, name, own, from, to, blockStart) => {
+            for (const sd of v.sends)
+                levels(sd, from, to, blockStart);
+            for (const ch of v.chains) {
+                for (const { stage } of ch.stages)
+                    for (const sd of stage.sends)
+                        levels(sd, from, to, blockStart);
+                if (!ch.notes.length && !FILTERS.some(({ key }) => ch.filters[key]?.length) && !ch.stages.length && !ch.compressor)
                     continue;
-                for (const sd of v.sends)
-                    levels(sd, from, to, blockStart);
-                for (const ch of v.chains) {
-                    for (const { stage } of ch.stages)
-                        for (const sd of stage.sends)
-                            levels(sd, from, to, blockStart);
-                    if (!ch.notes.length && !FILTERS.some(({ key }) => ch.filters[key]?.length) && !ch.stages.length && !ch.compressor)
-                        continue;
-                    sound(v, ch, from, to, blockStart);
-                    for (const g of v.grit)
-                        for (let f = from; f < to; f++) {
-                            const i = f - blockStart;
-                            ch.dry[0][i] = g.run(ch.dry[0][i]);
-                            ch.dry[1][i] = g.run(ch.dry[1][i]);
-                        }
-                    filter(v, ch, from, to, blockStart);
-                    const stem = stemOf(ch, name);
+                sound(v, ch, from, to, blockStart);
+                for (const g of v.grit)
                     for (let f = from; f < to; f++) {
                         const i = f - blockStart;
-                        const l = ch.dry[0][i] * VOICE_GAIN * master;
-                        const r = ch.dry[1][i] * VOICE_GAIN * master;
-                        if (ch.bus) {
-                            ch.bus.input[0][i] += ch.dry[0][i] * VOICE_GAIN;
-                            ch.bus.input[1][i] += ch.dry[1][i] * VOICE_GAIN;
-                            for (const sd of v.sends) {
-                                const g = sendLevels.get(sd)[i];
-                                sd.to.input[0][i] += l * g;
-                                sd.to.input[1][i] += r * g;
-                            }
-                            for (const { stage } of ch.stages)
-                                for (const sd of stage.sends) {
-                                    const g = sendLevels.get(sd)[i];
-                                    sd.to.input[0][i] += l * g;
-                                    sd.to.input[1][i] += r * g;
-                                }
-                            continue;
-                        }
+                        ch.dry[0][i] = g.run(ch.dry[0][i]);
+                        ch.dry[1][i] = g.run(ch.dry[1][i]);
+                    }
+                filter(v, ch, from, to, blockStart);
+                const stem = own ? stemOf(ch, name) : undefined;
+                for (let f = from; f < to; f++) {
+                    const i = f - blockStart;
+                    const l = ch.dry[0][i] * VOICE_GAIN * master;
+                    const r = ch.dry[1][i] * VOICE_GAIN * master;
+                    if (ch.bus) {
+                        ch.bus.input[0][i] += ch.dry[0][i] * VOICE_GAIN;
+                        ch.bus.input[1][i] += ch.dry[1][i] * VOICE_GAIN;
                         for (const sd of v.sends) {
                             const g = sendLevels.get(sd)[i];
                             sd.to.input[0][i] += l * g;
@@ -1092,25 +1198,49 @@ export function createRenderer(result, shifts, options = {}) {
                                 sd.to.input[0][i] += l * g;
                                 sd.to.input[1][i] += r * g;
                             }
-                        if (tracks === 'entries') {
-                            if (stem) {
-                                stem[0][f - position] += l;
-                                stem[1][f - position] += r;
-                            }
+                        continue;
+                    }
+                    for (const sd of v.sends) {
+                        const g = sendLevels.get(sd)[i];
+                        sd.to.input[0][i] += l * g;
+                        sd.to.input[1][i] += r * g;
+                    }
+                    for (const { stage } of ch.stages)
+                        for (const sd of stage.sends) {
+                            const g = sendLevels.get(sd)[i];
+                            sd.to.input[0][i] += l * g;
+                            sd.to.input[1][i] += r * g;
                         }
-                        else if (stem) {
-                            stem[0][f - position] = l;
-                            stem[1][f - position] = r;
-                            mix[0][f - position] += stem[0][f - position];
-                            mix[1][f - position] += stem[1][f - position];
+                    if (tracks === 'entries') {
+                        if (stem) {
+                            stem[0][f - position] += l;
+                            stem[1][f - position] += r;
                         }
-                        else {
-                            mix[0][f - position] += Math.fround(l);
-                            mix[1][f - position] += Math.fround(r);
-                        }
+                    }
+                    else if (stem) {
+                        stem[0][f - position] = l;
+                        stem[1][f - position] = r;
+                        mix[0][f - position] += stem[0][f - position];
+                        mix[1][f - position] += stem[1][f - position];
+                    }
+                    else {
+                        mix[0][f - position] += Math.fround(l);
+                        mix[1][f - position] += Math.fround(r);
                     }
                 }
             }
+        };
+        for (let from = position; from < end;) {
+            const blockStart = Math.floor(from / BLOCK) * BLOCK;
+            const to = Math.min(end, blockStart + BLOCK);
+            for (const name of order) {
+                const v = voices.get(name);
+                if (!v)
+                    continue;
+                voiceBlock(v, name, true, from, to, blockStart);
+            }
+            for (const v of retired)
+                voiceBlock(v, '', false, from, to, blockStart);
             for (const b of buses.values()) {
                 const t = blockStart / rate;
                 for (const { stage } of b.stages)
@@ -1169,7 +1299,10 @@ export function createRenderer(result, shifts, options = {}) {
             }
             for (const ret of returns.values()) {
                 ret.run(from, to, blockStart, wet);
-                const stem = stemOut.get(ret.name);
+                const stem = spare.has(ret) ? undefined : stemOut.get(ret.name);
+                if (spare.has(ret))
+                    for (let i = from - blockStart; i < to - blockStart; i++)
+                        loudest.set(ret, Math.max(loudest.get(ret) ?? 0, Math.abs(wet[0][i]), Math.abs(wet[1][i])));
                 for (let f = from; f < to; f++) {
                     const i = f - blockStart;
                     if (tracks === 'entries') {
@@ -1185,6 +1318,22 @@ export function createRenderer(result, shifts, options = {}) {
                     else {
                         mix[0][f - position] += Math.fround(wet[0][i]);
                         mix[1][f - position] += Math.fround(wet[1][i]);
+                    }
+                }
+            }
+            if (to === blockStart + BLOCK) {
+                if (retired.length)
+                    retired = retired.filter((v) => v.chains.some((ch) => ch.notes.length));
+                for (const [key, ret] of [...returns]) {
+                    if (!spare.has(ret))
+                        continue;
+                    const q = (loudest.get(ret) ?? 0) < QUIET ? (quietFor.get(ret) ?? 0) + BLOCK : 0;
+                    loudest.delete(ret);
+                    quietFor.set(ret, q);
+                    if (q >= ret.memory + BLOCK) {
+                        returns.delete(key);
+                        spare.delete(ret);
+                        quietFor.delete(ret);
                     }
                 }
             }
@@ -1215,7 +1364,7 @@ export function createRenderer(result, shifts, options = {}) {
             const filter = FILTERS.find(({ key, q }) => key === k || q === k);
             const ok = filter ? typeof c.params[filter.key] === 'number' || !!c.paramCells?.[filter.key] : k === 'delay' || k === 'room';
             if (ok)
-                controls.set(i, { cell: name, param: k, lo: f.lo, hi: f.hi, voice: !!c.voice });
+                controls.set(i, { cell: name, param: k, lo: f.lo, hi: f.hi, voice: !!c.voice, written: `${f.value}\u0000${f.lo}\u0000${f.hi}` });
         });
     }
     const sets = new Map();
@@ -1237,19 +1386,102 @@ export function createRenderer(result, shifts, options = {}) {
             sets.set(free, { at: when, value: v });
         return true;
     };
-    return {
+    if (prior)
+        for (const [i, ctl] of controls) {
+            const x = prior.held().get(`${ctl.cell}\u0000${ctl.param}`);
+            if (!x || x.written !== ctl.written)
+                continue;
+            const goesOn = ctl.voice ? claimedVoices.has(ctl.cell) : claimedStages.has(ctl.cell);
+            if (goesOn)
+                sets.set(i, { at: x.at, value: x.value });
+            else
+                set(i, x.value, position / rate);
+        }
+    if (options.ready) {
+        for (const name of heard)
+            voiceOf(name);
+        for (const name of new Set(result.outputs.filter((o) => heard.has(o.voice)).flatMap((o) => o.through)))
+            if (result.cells.has(name))
+                stageOf(name);
+    }
+    let spent = false;
+    const live = (what) => {
+        if (spent)
+            throw new Error(`this renderer was taken over: ${what} the one that took it over`);
+    };
+    const renderer = {
         sampleRate: rate,
         stems,
         live: [...controls.keys()],
-        set,
+        set: (free, value, at) => {
+            live('set');
+            return set(free, value, at);
+        },
         held: () => new Map([...sets].map(([i, x]) => [i, x.value])),
         get position() {
             return position;
         },
         diagnostics,
-        add,
-        render,
+        add: (events) => {
+            live('add to');
+            add(events);
+        },
+        render: (frames) => {
+            live('render');
+            return render(frames);
+        },
     };
+    STATE.set(renderer, {
+        result,
+        rate,
+        tracks,
+        spent: () => spent,
+        spend: () => {
+            spent = true;
+        },
+        position: () => position,
+        voices: () => [...voices],
+        voiceKey: (name) => soundKey(result, name, shifts),
+        retired: () => retired,
+        stages: () => [...stages],
+        stageKey: (name) => stageKey(result, name),
+        returns: () => [...returns],
+        returnSig: (r) => returnSig.get(r) ?? '',
+        spare: (r) => spare.has(r),
+        buses: () => [...buses],
+        sendLevels: () => [...sendLevels],
+        sendRead: () => [...sendRead],
+        held: () => {
+            const out = new Map();
+            for (const [i, x] of sets) {
+                const ctl = controls.get(i);
+                if (ctl)
+                    out.set(`${ctl.cell}\u0000${ctl.param}`, { ...x, written: ctl.written });
+            }
+            return out;
+        },
+    });
+    return renderer;
+}
+const STATE = new WeakMap();
+const QUIET = 1e-9;
+function soundKey(result, name, shifts, depth = 0) {
+    const c = result.cells.get(name);
+    if (!c)
+        return '';
+    const params = { ...c.params };
+    if (typeof params.fm === 'string')
+        params.fm = depth < 6 ? `&(${soundKey(result, params.fm, shifts, depth + 1)})` : '';
+    const moves = Object.fromEntries(Object.entries(c.paramCells ?? {}).map(([k, m]) => [k, [m.range ?? null, m.to ?? null]]));
+    const src = c.params.s !== undefined && soundOf(c.params.s) === null ? DOUGH_SOURCES[String(c.params.s)] : null;
+    const braid = c.params.s === undefined || (soundOf(c.params.s) === null && !src);
+    return JSON.stringify([!!c.voice, params, moves, c.inherited ?? null, c.freq, braid ? Array.from(waveform(result, name, shifts)) : null]);
+}
+function stageKey(result, name) {
+    const c = result.cells.get(name);
+    if (!c)
+        return '';
+    return JSON.stringify([c.params, Object.fromEntries(Object.entries(c.paramCells ?? {}).map(([k, m]) => [k, m.range ?? null]))]);
 }
 export function loudness(channels) {
     let sum = 0;

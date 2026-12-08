@@ -662,6 +662,7 @@ function divisionOf(s, duration) {
     const den = (b * d) / gcd(b, d);
     return gcd(gcd(a * (den / b), c * (den / d)), den) / den;
 }
+const SLACK = 2;
 function plainEvents(p, from, to, outputs) {
     const out = [];
     const { result, statics } = p;
@@ -675,6 +676,14 @@ function plainEvents(p, from, to, outputs) {
         const c1 = tm.stepAt(Math.max(0, until)) * t.rate;
         if (!Number.isFinite(c0) || !Number.isFinite(c1) || c1 <= c0)
             continue;
+        const wide0 = from - SLACK > 0 ? tm.stepAt(from - SLACK) * t.rate : 0;
+        const wide1 = tm.stepAt(until + SLACK) * t.rate;
+        const w0 = Number.isFinite(wide0) ? Math.min(c0, wide0) : c0;
+        const w1 = Number.isFinite(wide1) ? Math.max(c1, wide1) : c1;
+        const starts = (s, e) => {
+            const at = tm.q(s / t.rate, divisionOf(s, e.duration) / t.rate);
+            return at >= from - EPS && at < until - EPS;
+        };
         const shareAt = (s, at) => {
             const l = t.share;
             if (typeof l === 'number')
@@ -867,10 +876,10 @@ function plainEvents(p, from, to, outputs) {
             out.push(notes.length > 1 ? { ...run, legato: { glide, notes } } : run);
         };
         if (t.selects.length === 0) {
-            for (let lap = Math.floor(c0 / t.period) - 1; lap * t.period < c1; lap++)
+            for (let lap = Math.floor(w0 / t.period) - 1; lap * t.period < w1; lap++)
                 for (const [i, e] of t.events.entries()) {
                     const s = lap * t.period + e.step;
-                    if (s < c0 - EPS || s >= c1 - EPS)
+                    if (s < w0 - EPS || s >= w1 - EPS || !starts(s, e))
                         continue;
                     const r = thrown(result, t, e, lap);
                     if (r)
@@ -910,14 +919,14 @@ function plainEvents(p, from, to, outputs) {
             const sB = tm.stepAt(w.b) * t.rate;
             const base = policy === 'free' ? 0 : policy === 'resume' ? sA - held : sA;
             held += sB - sA;
-            const lo = Math.max(c0, sA);
-            const hi = Math.min(c1, sB);
+            const lo = Math.max(w0, sA);
+            const hi = Math.min(w1, sB);
             if (hi <= lo)
                 continue;
             for (let lap = Math.floor((lo - base) / t.period) - 1; base + lap * t.period < hi; lap++)
                 for (const [i, e] of t.events.entries()) {
                     const s = base + lap * t.period + e.step;
-                    if (lap < 0 || s < lo - EPS || s >= hi - EPS)
+                    if (lap < 0 || s < lo - EPS || s >= hi - EPS || !starts(s, e))
                         continue;
                     const r = thrown(result, t, e, lap);
                     if (r)

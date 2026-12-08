@@ -36,7 +36,7 @@ Each step of the plan moves a count in the ledger: the symbols a frontend reache
 | `@yggi/cells/repository` | repository | query, fit and learn; a fragment read as cells means it | 25 |
 | `@yggi/cells/library` | library | the seed, styles, kit, roles, modes, the band; every vocabulary as values | 15 |
 | (leaves for Cell studio, decision 086) | | the view: drawing only | 0 |
-| (internal) | | named by no entry point | 57 |
+| (internal) | | named by no entry point | 58 |
 
 #### `@yggi/cells`
 
@@ -94,7 +94,7 @@ On the root index today (25): `AXES`, `AXIS_NAMES`, `Axis`, `EXAMPLES`, `Example
 
 #### On the root index, planned for no entry point
 
-`readWav` (engine/sounds), `readSoundRef` (engine/sounds), `soundOf` (engine/sounds), `inlineSounds` (engine/sounds), `inlineSoundFence` (engine/sounds), `fromBase64` (engine/sounds), `toBase64` (engine/sounds), `INLINE_LIMIT` (engine/sounds), `Sound` (engine/sounds), `SoundRef` (engine/sounds), `InlineSound` (engine/sounds), `guideLines` (repository/guides), `guideOf` (repository/guides), `holdGuides` (repository/guides), `withGuides` (repository/guides), `GUIDE_CHANNEL` (repository/guides), `GUIDE_REGISTER` (repository/guides), `HOLD_SECONDS` (repository/guides), `Guide` (repository/guides).
+`createPlayer` (engine/player), `DEFAULT_WINDOW` (engine/player), `Player` (engine/player), `PlayerOptions` (engine/player), `Loaded` (engine/player), `PlayerStats` (engine/player), `readWav` (engine/sounds), `readSoundRef` (engine/sounds), `soundOf` (engine/sounds), `inlineSounds` (engine/sounds), `inlineSoundFence` (engine/sounds), `fromBase64` (engine/sounds), `toBase64` (engine/sounds), `INLINE_LIMIT` (engine/sounds), `Sound` (engine/sounds), `SoundRef` (engine/sounds), `InlineSound` (engine/sounds), `guideLines` (repository/guides), `guideOf` (repository/guides), `holdGuides` (repository/guides), `withGuides` (repository/guides), `GUIDE_CHANNEL` (repository/guides), `GUIDE_REGISTER` (repository/guides), `HOLD_SECONDS` (repository/guides), `Guide` (repository/guides).
 
 ### What the frontends reach by a module path
 

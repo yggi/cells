@@ -22,6 +22,22 @@ export interface RenderOptions {
     readonly muted?: ReadonlySet<string>;
     /** The recordings its `s=sound(…)` voices play, by what is inside the parentheses (decision 115): the host's to hand in. */
     readonly sounds?: ReadonlyMap<string, Sound>;
+    /**
+     * A renderer this one takes over from, at its position (#1079): its voices, instruments, returns and buses whose sound
+     * is unchanged go on as they were, matched by what they sound like, not by their names (a rename cuts nothing, L1); the
+     * rest ring out their notes and go; drones are let go there, for the new piece to strike its own. The old renderer is
+     * spent. Its rate and tracks are this one's; not by entry.
+     */
+    readonly from?: Renderer;
+    /** Build every voice it hears and every instrument they play through now, not at their first note (a live player). */
+    readonly ready?: boolean;
+    /**
+     * With `from`: a renderer of this same compiled piece, made ahead and never played, whose voices and instruments this
+     * one takes where it has none to go on with, so a takeover builds nothing (a live player builds it when a piece is loaded).
+     */
+    readonly built?: Renderer;
+    /** Told each time a voice or an instrument is built (its cell): a live host's check that none is built while it plays. */
+    readonly onBuild?: (cell: string) => void;
 }
 /** Something the renderer couldn't sound as written: a voice's parameter of a later stage, which it renders dry. */
 export interface RenderDiagnostic {
