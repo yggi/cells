@@ -38,6 +38,8 @@ export const PENDING: ReadonlySet<string> = new Set([
   'parameter begin',
   'parameter end',
   'parameter root',
+  // (an instrument's range, decision 123: no sound, so no tutorial piece shows it until the ensemble does, #1086)
+  'parameter range',
   // (a slider's unit as an argument, the core's spelling, decision 069: toCore writes it, a tutorial piece doesn't, the
   // examples staying in their normal form, the unit written after the number): the core tier teaches it (#850)
   'free free(v, lo..hi, unit=bpm)',

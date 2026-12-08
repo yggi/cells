@@ -257,6 +257,12 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
     value: 'word',
     form: 'part=bass (bass, pad, stab, lead or drums)',
   },
+  range: {
+    help: 'on an instrument’s head (decision 123): where it sounds good, its lowest and highest note (range=E1..G3), for a frontend choosing a part’s octave; it changes no sound',
+    doc: 'sound.md',
+    value: 'word',
+    form: 'range=E1..G3 (two note names)',
+  },
   role: {
     help: 'a drum line’s role, as the default performer plays it (feel v3, decision 075): kick, backbeat, ghost, hat, pedal, euclid, ostinato, clave or fill (&k role=kick step=16n &bd!4); a name gives none',
     doc: 'mix.md',

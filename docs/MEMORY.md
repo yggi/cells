@@ -81,5 +81,6 @@ Every decision, its substance in a line, is in [decisions/README.md](decisions/R
 - 079 · A voiceless mix of cells is the sum of their values; a moving range's ends may be sliders, centre ± reach its sugar · → decisions/079-a-sum-of-cells-and-a-window.md
 - 078 · Every number may be a `free()`, read by one reader over the table of places; a cell moves only a number read while the piece plays · → decisions/078-every-number-may-be-free.md
 - 122 · A played `free()` is a cell the host holds, moved by `set` with no compile; a performance is its take written (L27) · → decisions/122-controls-and-takes.md
+- 123 · An instrument's knob is its template's optional number, live on every copy (`copy.param`) with no `free()`, kept into the `from` arguments; its reference is the note its 0 plays · → decisions/123-the-instrument-interface.md
 - 106 · One identity: a cell's, a fragment's the hash of its cells' (E4) · → decisions/106-one-identity-the-cells.md
 - 080 · A meter is a tree placed through a time map: `bend=4n:&table` bends a level's nodes, a tempo map where it spans bars; a meter scan is its sugar · → decisions/080-a-meter-is-a-tree-placed-through-a-time-map.md
