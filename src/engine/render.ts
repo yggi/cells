@@ -1861,6 +1861,23 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     list.sort((a, b) => a.at - b.at);
     laidTracks.set(k, list);
     schedule(auto, key, scaledBy(track, kb.lo, ratioOf(kb.factors, at)), at, dur);
+    // (a turn made before this note was laid that falls inside it reaches it there, as it would have reached it ringing:
+    // laid in chunks or whole, the note hears it alike, #1088)
+    const inside = [...new Set(kb.factors.flatMap((f) => (turned.get(f) ?? []).map((x) => x.at)))].filter((t) => t > at).sort((a, b) => a - b);
+    for (const t of inside) relayFrom(auto, key, kb, { track, at, dur }, t);
+  }
+  /** The rest of a note's points track laid again from a turn at `when`, at the knobs then. */
+  function relayFrom(
+    auto: Auto,
+    key: FilterKey | Send['key'],
+    kb: { readonly lo: number; readonly factors: readonly string[] },
+    note: { readonly track: ParamTrack; readonly at: number; readonly dur: number },
+    when: number,
+  ): void {
+    if (note.track.kind !== 'points') return;
+    const rest = note.track.points.filter((x) => x.at > when);
+    const track: ParamTrack = { kind: 'points', points: [{ at: when, value: valueAt(note.track.points, when) }, ...rest] };
+    schedule(auto, key, scaledBy(track, kb.lo, ratioOf(kb.factors, when)), when, Math.max(0, note.at + note.dur - when));
   }
   /** A points track's value at a time: held, or along a ramp to the next point. */
   const valueAt = (points: readonly { at: number; value: number; ramp?: boolean }[], t: number): number => {
@@ -1871,6 +1888,11 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     if (!b?.ramp || t <= a.at) return a.value;
     return a.value + ((b.value - a.value) * (t - a.at)) / Math.max(1e-9, b.at - a.at);
   };
+  // (a takeover carries a knob turned (#1088) as it carries a held set: the same cell, its number written as it was
+  // (the `from` line's argument, or its default: written anew, it is the text's again), held from the takeover on. Its
+  // notes ringing are the voice's that goes on, or one retired, as they were; the notes laid from here are scaled by it)
+  if (prior) for (const [cell, x] of prior.turned()) if (knobWritten.get(cell) === x.written) turned.set(cell, [{ at: position / rate, value: x.value }]);
+
   /** Lay a knob's parameters again from a turn at `when`: the note in force there, if its track is points, and each after it. */
   const relay = (uses: NonNullable<ReturnType<typeof knobUses.get>>, when: number) => {
     for (const u of uses) {
@@ -1881,11 +1903,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       const list = laidTracks.get(k);
       if (!auto || !list?.length) continue;
       const inForce = [...list].reverse().find((x) => x.at <= when);
-      if (inForce?.track.kind === 'points') {
-        const rest = inForce.track.points.filter((x) => x.at > when);
-        const track: ParamTrack = { kind: 'points', points: [{ at: when, value: valueAt(inForce.track.points, when) }, ...rest] };
-        schedule(auto, u.key, scaledBy(track, kb.lo, ratioOf(kb.factors, when)), when, Math.max(0, inForce.at + inForce.dur - when));
-      }
+      if (inForce) relayFrom(auto, u.key, kb, inForce, when);
       for (const x of list) if (x.at > when) schedule(auto, u.key, scaledBy(x.track, kb.lo, ratioOf(kb.factors, x.at)), x.at, x.dur);
     }
   };
@@ -1960,6 +1978,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       }
       return out;
     },
+    turned: () => new Map([...turned].map(([c, xs]) => [c, { value: xs[xs.length - 1]!.value, written: knobWritten.get(c)! }])),
   });
   return renderer;
 }
@@ -1985,6 +2004,8 @@ interface Internal {
   sendRead(): [Send, number][];
   /** What was set, by cell and parameter. */
   held(): Map<string, { at: number; value: number; written: string }>;
+  /** Each knob's last turn, by its cell, with the number written for it. */
+  turned(): Map<string, { value: number; written: number }>;
 }
 const STATE = new WeakMap<Renderer, Internal>();
 
