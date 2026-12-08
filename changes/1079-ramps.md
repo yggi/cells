@@ -1,2 +1,0 @@
-### Changed
-- A ramp a voice's next note cuts plays up to that note, and holds the value it reached there (#1079), as a render in chunks hears it: before, the whole render dropped it, holding the value before it from the note's start, so a `ramp` line on a filter or a send stepped note by note where it should slide. Ten of the 103 examples sound different offline over their first 8 s (`moving`, `ramps`, `noises`, `style`, `idm`, `acid`, `patchbay`, `cellscape`, `onemore`, `radio`); their events don't change.

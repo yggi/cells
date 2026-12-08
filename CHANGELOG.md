@@ -10,6 +10,32 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.35.2 — 2026-12-08
+
+### Added
+
+- A played `free()` moves without compiling (decision 122, #1075): `FreeSpec.played` marks a `free()` at a place read while the piece plays, and `createRenderer`'s `live`, `set(free, value, at)` and `held()` move a voice's or an instrument's filters (`lpf=` … `bpq=`) and sends (`delay=`, `room=`) live, from the next 32-frame block, notes that ring included; Keep writes `held()` with `withHeld`. Law L27: a performance is its take written. Nothing a piece plays changes.
+
+- The instrument interface (decision 123, #1076): `instrumentOf(text)` (`@yggi/cells/edit`) reads an instrument fragment's reference (the note its 0 plays, voice by voice), its range and its panel (its signature's optional parameters with a number default, each a knob, live or why not); `range=E1..G3` on an instrument's head says where it sounds good and sounds nothing. A compile result's `Take` names each knob's cell (`knobs: { cutoff: 'bass_cutoff' }`); `knobsOf(result)` lists a piece's knobs by address (`bass.cutoff`), and `withKnobs(source, result, held)` keeps them into the `from` line's arguments. `createRenderer`'s `knobs`, `knob(cell, value, at)` and `turned()` turn a knob live, with no `free()` written, where it multiplies a moving filter or send: from the next 32-frame block, notes that ring included. A `free()` written inside a fragment's body is now a warning on the line that takes it. Nothing a piece plays changes.
+
+- Controls with addresses (#1077): `controlsOf(result, source)` (`@yggi/cells/edit`) lists a piece's `free()`s, each with an address that an edit elsewhere moves not (its cell and what it sets: `fx/param:lpf`, `mix/gain#1`, Cell studio's MIDI-learn places), its words, range, unit, choices and scale (`log`, `linear`, `choice`, `text`), whether it is played (decision 122) and whether it is written in the piece's own text (a fragment's `free()` isn't); `controlValue` and `controlPosition` run a knob over it as Cell studio's slider does, and `controlAt` finds one by its address.
+
+- The live player (#1079): `createPlayer` lays a piece a window at a time (`DEFAULT_WINDOW`, 2048 frames) and renders it, in chunks of any size alike; `load(code, at)` compiles and builds a piece's voices at once and swaps it in at the next window or the bar line (`keepBeat`, `keepBar`), what sounds the same going on as it was and the rest ringing out (a rename cuts nothing, L1); `set(free, value, at)` and `held()` move a played free() (decision 122), a value held going on through a load while its free() is written as it was; `stats()` counts compiles and voices built while playing (none). `createRenderer` takes `from` (a renderer to take over), `built`, `ready` (every voice built up front) and `onBuild`.
+
+- The host shell (decision 124, #1080): `@yggi/cells/web`'s `createLivePlayer({ worker })` plays the live player in a browser. A worker (its file one line, `serve(self, { resolve })` from `@yggi/cells/web/worker`) renders 512-frame blocks and sends them straight to an AudioWorklet, which plays them from a ring 3072 frames deep (`ring`, `latency`: what a `load`, `set` or `knob` waits to be heard). No SharedArrayBuffer, no timer; a late quantum is silence, counted (`stats().late`); where no worklet loads it plays through a ScriptProcessorNode and `fallback` says why. Its folder, `web/`, is the one with browser types; `src/` stays pure.
+
+- A knob goes on through a load (#1088): `createPlayer`'s `knobs`, `knob(cell, value, at)` and `turned()` turn a piece's knobs (decision 123), on the piece playing at `at` (one waiting holds the turn until it takes over); a knob turned holds through a load from the swap on while its number is written as it was (the `from` line's argument, or its default), as a held set does, and written anew it is the text's again.
+
+### Changed
+
+- A ramp a voice's next note cuts plays up to that note, and holds the value it reached there (#1079), as a render in chunks hears it: before, the whole render dropped it, holding the value before it from the note's start, so a `ramp` line on a filter or a send stepped note by note where it should slide. Ten of the 103 examples sound different offline over their first 8 s (`moving`, `ramps`, `noises`, `style`, `idm`, `acid`, `patchbay`, `cellscape`, `onemore`, `radio`); their events don't change.
+
+### Fixed
+
+- A note's events start where it starts: a part of a step under a swing (a triplet under `swing=8n:2/3`) was handed to the window after its time, so a render laid in windows played it up to 38 ms late (#1079). The events of a piece taken whole don't change.
+
+- A knob turned before a note is laid reaches it where the turn falls, while it rings (#1088): before, a note laid after the turn but starting before it held the old value to its end, so a render laid in windows and one laid whole differed.
+
 ## v0.35.1 — 2026-12-07
 
 ### Added
