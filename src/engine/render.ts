@@ -174,7 +174,18 @@ class Auto {
   }
   /** Events from `at` on dropped (a note scheduling its own track on the voice's parameter). */
   cancel(at: number): void {
-    this.events = this.events.filter((e) => e.at < at);
+    const k = this.events.findIndex((e) => e.at >= at);
+    if (k >= 0) {
+      const n = this.events[k]!;
+      const e = this.events[k - 1];
+      if ((n.kind === 'lin' || n.kind === 'exp') && n.at >= at) {
+        const t0 = e ? e.at : 0;
+        const v0 = e ? e.value : this.initial;
+        const x = n.at > t0 ? Math.min(1, Math.max(0, (at - t0) / (n.at - t0))) : 1;
+        const v = n.kind === 'exp' && v0 > 0 && n.value > 0 ? v0 * Math.pow(n.value / v0, x) : v0 + (n.value - v0) * x;
+        this.events = [...this.events.slice(0, k), { at, value: v, kind: n.kind }];
+      } else this.events = this.events.slice(0, k);
+    }
     if (this.j >= this.events.length) this.j = this.events.length - 1;
   }
   push(e: AutoEvent): void {
