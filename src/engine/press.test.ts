@@ -112,21 +112,20 @@ describe('a key pressed into an instrument (decision 129)', () => {
     expect(p.press('v', 0, 2).why).toMatch(/velocity/);
   });
 
-  it('a kit’s member is pressed by name, its own note as written', () => {
-    const kit = '&bd, &sd, &hh from gm_kit\n&d step=4 0 ~ 1 ~\n&k map=sample postgain=1 [&d * &bd, &d * &sd, &d * &hh]'.replace(
-      '&d * &bd, &d * &sd, &d * &hh',
-      '&d * &bd, &d * &sd',
-    );
-    const p = play(
+  it('a kit’s member is pressed by name, its own note as written, one no line plays included', () => {
+    const kit = '&bd, &sd, &hh from gm_kit\n&d step=4 0 ~ 1 ~\n&k map=sample postgain=1 [&d * &bd, &d * &sd]';
+    const quiet = play(kit, [], 0.5, [2048]).mix;
+    const hat = play(
       kit,
       [
-        { at: 0.1, press: ['hh', undefined] },
-        { at: 0.2, release: ['hh', undefined] },
+        { at: 0.3, press: ['hh', undefined] },
+        { at: 0.4, release: ['hh', undefined] },
       ],
       0.5,
       [2048],
-    );
-    expect(rms(p.mix, Math.round(0.1 * RATE), Math.round(0.14 * RATE))).toBeGreaterThan(0.001);
+    ).mix;
+    expect(apart(quiet.subarray(0, Math.round(0.3 * RATE)), hat.subarray(0, Math.round(0.3 * RATE)))).toBe(-Infinity);
+    expect(apart(quiet, hat)).toBeGreaterThan(-20);
   });
 
   describe('with a knob (decision 123)', () => {

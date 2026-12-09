@@ -69,7 +69,12 @@ export function serve(scope, options = {}) {
                 }
                 case 'press': {
                     const p = player.press(m.voice, m.key, m.velocity ?? 1, m.at);
-                    const pressed = { ok: p.ok, frame: p.at === null ? null : Math.round(p.at * player.sampleRate), ...(p.why ? { why: p.why } : {}), ...(p.stole !== undefined ? { stole: p.stole } : {}) };
+                    const pressed = {
+                        ok: p.ok,
+                        frame: p.at === null ? null : Math.round(p.at * player.sampleRate),
+                        ...(p.why ? { why: p.why } : {}),
+                        ...(p.stole !== undefined ? { stole: p.stole } : {}),
+                    };
                     return reply({ type: 'pressed', id: m.id, pressed });
                 }
                 case 'release': {

@@ -11,7 +11,7 @@ The live player takes a whole piece. `load` swaps it, and `set` and `knob` move 
 ## Decision
 
 1. **The form: `press(voice, key?, velocity?, at?)` and `release(voice, key?, at?)`**, on the player (`createPlayer`) and the shell (`createLivePlayer`, the worker's `press` and `release` messages). `pressed()` says which keys each voice holds. The player hands its renderer one note a key (`Renderer.press(id, note)`, `release(id, at)`), made from the piece's plan by `pressedNote(plan, press)`. A host turns a key or a pad into these calls; MIDI stays the host's (decision 039).
-2. **What is pressed is a voice of the loaded piece**, by its name: a voice cell, a `from` line's copy, a kit's member (`&bd, &sd, &hh from gm_kit`, pressed as `hh`). It sounds as the first line that plays that voice sounds it: the line's gain in the mix, the instruments it plays through, its envelope, the MIDI entries it goes out on. A voice no line plays sounds as it would alone. The line's own pitch, levels, modulation and `legato=` are the line's notes', not a key's. A head that mixes several voices is #1085's, and a key on it follows that rung.
+2. **What is pressed is a voice of the loaded piece**, by its name: a voice cell, a `from` line's copy, a kit's member (`&bd, &sd, &hh from gm_kit`, pressed as `hh`). It sounds as the first line that plays that voice sounds it: the line's gain in the mix, the instruments it plays through, its envelope, the MIDI entries it goes out on. A voice no line plays sounds as it would alone, and is built at its first key: a load builds only what the piece's lines play. The line's own pitch, levels, modulation and `legato=` are the line's notes', not a key's. A head that mixes several voices is #1085's, and a key on it follows that rung.
 3. **A key is numbered in semitones from C4, in concert pitch** (a MIDI key less 60). It is an absolute part's note (decision 123 item 1): key 0 sounds C4 on a bass whose `loop=` is C2, as `&bass loop=C4 from …` would play the part's 0. Left out, the key is the voice's own 0, as written. That is how a drum pad presses a kit's member.
 4. **A velocity is 0 to 1** (a MIDI velocity over 127), and the note's level is its square. That is the inverse of what MIDI out sends a level as (`velocityOf`), so a key struck at velocity 100 goes out again at 100.
 5. **A key held, then let go, is the note of that length.** While it is held its gate is open and its envelopes (level, filters, pitch, FM index) hold their sustain. Let go at a moment, it sounds as a note written to end there would: its gate closes, its envelopes release from there, and it rings out its release. A moving parameter that isn't an envelope (a sine, a ramp) is laid as far as the note could hold and cut where it is let go. A `oneshot=1` voice is a hit: it plays its length, and letting it go changes nothing. A voice's moving filters are the voice's own, shared by its notes as a score's are, so a key pressed takes them from its start, as a later note does.
@@ -19,21 +19,26 @@ The live player takes a whole piece. `load` swaps it, and `set` and `knob` move 
 7. **A key falls on its frame.** The player lays the notes before it, then the key, then the rest (a window is cut there, as it is where a piece waiting takes over). So a scripted run of presses and releases renders the same in chunks of any size as whole, and the shell's blocks are the headless player's, to the bit. A key on a frame already laid sounds at once. A host's "now" is the player's position, heard a ring's depth later.
 8. **A knob turned moves the keys held** (decision 123), from the next 32-frame block, as it moves a score's notes that ring.
 9. **Through a load**, a key goes on where its voice sounds as it did (the takeover keeps that voice), and is let go at the swap where its voice changed.
-10. **A ring for hands: 768 frames in blocks of 256** (`ring: 768, chunk: 256`), 17 ms at 44.1 kHz, 16 ms at 48 kHz. It is the smallest ring measured to play 60 s of a 16-key texture with 0 late quanta (below). The default stays 3072 frames in blocks of 512, for pieces that a host only loads and sets. A host that plays keys asks for the smaller ring.
+10. **A ring for hands: 1536 frames in blocks of 512** (`ring: HANDS_RING`, `@yggi/cells/web`), 35 ms at 44.1 kHz, 32 ms at 48 kHz: half the default ring. It is the smallest ring that played 60 s of a 16-key texture with 0 late quanta on the machine measured (below). The target of 512 frames (11 ms) isn't met there: the worker's block takes under 2 ms on average, but now and then a block takes 17 to 26 ms. That stall, not the work, sets the ring, so a ring of 768 frames played no late quantum over 30 s and 6 over 60 s. The default stays 3072 frames, for pieces a host only loads and sets. A host that plays keys asks for the smaller ring.
 
 ## Measured
 
-On the container's Chromium, headless through Playwright (`tools/shell-browser.ts --hands`, 2026-12-09, 4 cores, the fake audio device at 44.1 kHz with a 32 ms output latency). The texture holds 16 keys of a saw through a moving filter into the room, over a hi-hat line. One key is let go and another pressed every 50 ms, for the whole run.
+On a cloud container's Chromium, headless through Playwright (`tools/shell-browser.ts --hands --ring … --chunk …`, 2026-12-09, 4 cores shared with nothing else running, not a desktop, the fake audio device at 44.1 kHz with a 32 ms output latency). The texture holds 16 keys of a saw through a moving filter into the room, over a hi-hat line. One key is let go and another pressed every 50 ms, for the whole run.
 
-| ring (frames) | block | seconds | late quanta | a press heard after (median, worst) |
-| --- | --- | --- | --- | --- |
-| 512 | 512 | 20 | 2451 of 4444 | (ring and block one: no slack) |
-| 512 | 128 | 30 | MEASURE | MEASURE |
-| 768 | 256 | 30 | 0 of 10338 | 17.6 ms, 18.1 ms |
-| 1024 | 256 | 30 | 6 of 10332 | 20.9 ms, 23.7 ms |
-| 1024 | 512 | 30 | 0 of 10336 | 20.4 ms, 24.8 ms |
+| ring (frames) | block | seconds | late quanta | a press heard after (median, worst) | the worker's block (mean, worst) |
+| --- | --- | --- | --- | --- | --- |
+| 512 | 512 | 20 | 2451 of 4444 | (ring and block one: no slack) | 2.05 ms, 5.8 ms |
+| 512 | 256 | 60 | 2015 of 18662 | 9.2 ms, 12.1 ms | 0.84 ms, 5.1 ms |
+| 512 | 128 | 60 | 18 of 20657 | 11.9 ms, 12.3 ms | 0.42 ms, 8.8 ms |
+| 640 | 128 | 60 | 5 of 20653 | 14.8 ms, 15.3 ms | 0.42 ms, 19.4 ms |
+| 768 | 256 | 30 | 0 of 10338 | 17.6 ms, 18.1 ms | 0.83 ms, 6.9 ms |
+| 768 | 256 | 60 | 6 of 20666 | 14.8 ms, 17.7 ms | 0.81 ms, 12.2 ms |
+| 1024 | 256 | 60 | 2 of 20662 | 21.5 ms, 24.0 ms | 0.89 ms, 20.3 ms |
+| 1024 | 512 | 60 | 8 of 20664 | 20.5 ms, 23.5 ms | 1.78 ms, 16.9 ms |
+| 1536 | 256 | 60 | 3 of 20674 | 32.7 ms, 35.4 ms | 0.88 ms, 22.5 ms |
+| **1536** | **512** | **60** | **0 of 20672** | **32.1 ms, 35.1 ms** | **1.65 ms, 26.4 ms** |
 
-The output latency comes on top of each. The bound at today's ring (2048 + 512 frames, 53 ms at 48 kHz) holds with room to spare.
+The output latency comes on top of each. The issue's bound at today's ring (2048 + 512 frames, 53 ms at 48 kHz) holds: a press is heard a ring's depth after it is made, plus at most a block. The stalls look like the worker's garbage collection (a render allocates its blocks and its maps). Fewer allocations per block would lower the ring, and that is a follow-up. A quiet desktop may also manage a smaller ring with the same harness.
 
 **Android Chrome is not measured here**: no device can be reached from where this was built. The same harness, on a phone, is #1091's measurement.
 

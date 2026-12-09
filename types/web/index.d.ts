@@ -4,6 +4,11 @@ export type { ShellDiagnostic, ShellLoaded, ShellMoved, ShellPressed, ShellStats
 export declare const DEFAULT_CHUNK = 512;
 /** The ring's depth in frames: 3072 at 48 kHz is 64 ms, what a set waits to be heard. */
 export declare const DEFAULT_RING = 3072;
+/**
+ * A ring for hands (decision 129): 1536 frames, 32 ms at 48 kHz, the smallest that played 60 s of 16 keys held with no
+ * late quantum where it was measured. A host that presses keys asks for it (`ring: HANDS_RING`).
+ */
+export declare const HANDS_RING = 1536;
 export interface LivePlayerOptions {
     /** A worker whose script calls `serve(self, …)`: the host makes it, so its bundler builds it. */
     readonly worker: Worker;

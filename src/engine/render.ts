@@ -1460,10 +1460,12 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     open.closers.push((d) => auto.close(open, since, open.at, d, min));
   };
 
-  const add = (events: readonly Played[], open?: Open) => {
+  const add = (events: readonly Played[], open?: Open, pressing = false) => {
     const sorted = [...events].sort((a, b) => a.at - b.at || (a.voice < b.voice ? -1 : a.voice > b.voice ? 1 : 0) || a.freq - b.freq || a.dur - b.dur);
     for (const e of sorted) {
-      if (e.unheard || !heard.has(e.voice)) continue;
+      // (a key is pressed into any voice of the piece, one no card hears included: decision 129)
+      if (e.unheard || (!pressing && !heard.has(e.voice))) continue;
+      if (pressing) heard.add(e.voice);
       if (!finite(e.at) || !finite(e.dur) || !finite(e.freq)) continue;
       const v = voiceOf(e.voice);
       if (!v) continue;
@@ -2114,7 +2116,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     if (keys.has(id)) release(id, note.at);
     const open: Open = { id, at: note.at, closers: [] };
     keys.set(id, open);
-    add([note], note.held ? open : undefined);
+    add([note], note.held ? open : undefined, true);
   };
   // (a takeover carries the keys held on the voices that go on; those on a voice that changed are let go there)
   if (prior) {

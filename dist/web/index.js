@@ -1,6 +1,7 @@
 import { PROCESSOR, PROCESSOR_NAME } from "./processor.js";
 export const DEFAULT_CHUNK = 512;
 export const DEFAULT_RING = 3072;
+export const HANDS_RING = 1536;
 export function processorUrl() {
     return URL.createObjectURL(new Blob([PROCESSOR], { type: 'text/javascript' }));
 }

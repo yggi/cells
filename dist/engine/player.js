@@ -165,7 +165,7 @@ export function createPlayer(options = {}) {
                 hands.delete(voice);
         }
     };
-    let queue = [];
+    const queue = [];
     const frameOf = (when) => Math.ceil(when * rate - 1e-6);
     const give = (h) => {
         if (!current)

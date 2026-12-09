@@ -980,11 +980,13 @@ export function createRenderer(result, shifts, options = {}) {
         const min = track && track.kind !== 'points' ? track.attack + track.decay + 0.003 : null;
         open.closers.push((d) => auto.close(open, since, open.at, d, min));
     };
-    const add = (events, open) => {
+    const add = (events, open, pressing = false) => {
         const sorted = [...events].sort((a, b) => a.at - b.at || (a.voice < b.voice ? -1 : a.voice > b.voice ? 1 : 0) || a.freq - b.freq || a.dur - b.dur);
         for (const e of sorted) {
-            if (e.unheard || !heard.has(e.voice))
+            if (e.unheard || (!pressing && !heard.has(e.voice)))
                 continue;
+            if (pressing)
+                heard.add(e.voice);
             if (!finite(e.at) || !finite(e.dur) || !finite(e.freq))
                 continue;
             const v = voiceOf(e.voice);
@@ -1648,7 +1650,7 @@ export function createRenderer(result, shifts, options = {}) {
             release(id, note.at);
         const open = { id, at: note.at, closers: [] };
         keys.set(id, open);
-        add([note], note.held ? open : undefined);
+        add([note], note.held ? open : undefined, true);
     };
     if (prior) {
         const now = position / rate;
