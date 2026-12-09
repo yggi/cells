@@ -2,7 +2,7 @@ import { pickLabel } from "../ast.js";
 import { leaves } from "../subseq.js";
 import { adsrOf, balance, pickedUnits, pickProblem, pickSteps } from "../program.js";
 import { IMPLICIT } from "./tables.js";
-import { VOICE_PARAMS } from "../attributes.js";
+import { SENT_PARAMS, VOICE_PARAMS } from "../attributes.js";
 export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, soundHead }) {
     const { parsed, error, warn, unknownCell } = ctx;
     const rampedLeads = new Set();
@@ -221,10 +221,15 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
         });
     }
     const heardVoice = (v) => outputs.some((o) => o.voice === v && (o.parts.length || o.silent));
-    const sentOnly = outputs.find((o) => o.midi && !o.parts.length && !o.silent && !o.kit && !heardVoice(o.voice) && Object.keys(decls.get(o.voice)?.params ?? {}).some((k) => VOICE_PARAMS.has(k)));
+    const sentOnly = outputs.find((o) => o.midi &&
+        !o.parts.length &&
+        !o.silent &&
+        !o.kit &&
+        !heardVoice(o.voice) &&
+        Object.keys(decls.get(o.voice)?.params ?? {}).some((k) => VOICE_PARAMS.has(k) && !SENT_PARAMS.has(k)));
     if (sentOnly) {
         const d = decls.get(sentOnly.voice);
-        const sound = Object.keys(d.params).filter((k) => VOICE_PARAMS.has(k));
+        const sound = Object.keys(d.params).filter((k) => VOICE_PARAMS.has(k) && !SENT_PARAMS.has(k));
         warn(`&${sentOnly.voice} is only on a MIDI card: its sound (${sound.map((k) => `${k}=`).join(' ')}) is heard here but isn't sent — MIDI carries its notes, velocity and bends; the device makes its own`, d.paramSpans[sound[0]] ?? d.span);
     }
     if (sinks.length === 0 && cards.length === 0 && parsed.cells.length > 0 && !parsed.broken?.length)

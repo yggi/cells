@@ -8,6 +8,7 @@ import { clocking, EPS, playing, shiftsAt } from './clocking';
 import { tapped, type StepEvent } from './flatten';
 import type { Plan } from './realize';
 import type { CompileResult } from './program';
+import { SENT_PARAMS } from './attributes';
 
 export interface Series {
   readonly sign: 1 | -1;
@@ -79,13 +80,16 @@ export function paramAt(p: Plan, prm: VoiceParam, at: number): number {
 }
 
 /** A voice's moving parameters over one note [at, at + dur). */
-export function paramTracks(p: Plan, voice: string, at: number, dur: number): Record<string, ParamTrack> | undefined {
+export function paramTracks(p: Plan, voice: string, at: number, dur: number, sent = false): Record<string, ParamTrack> | undefined {
   const vp = p.voiceParams.get(voice);
   if (!vp || Object.keys(vp).length === 0) return undefined;
   const out: Record<string, ParamTrack> = {};
   for (const [key, prm] of Object.entries(vp)) {
     // (a moving pan= is read at the note's start into its channel gains, as a fixed one is: realize's `movingPan`, #696)
     if (key === 'pan') continue;
+    // (what MIDI sends of a voice, its controllers, isn't the note's sound: laid by `midiControls`, decision 125, which
+    // asks for those alone, `sent`)
+    if (SENT_PARAMS.has(key) !== sent) continue;
     const series = prm.series.map((m) => levelSeries(p, m, at, at + dur));
     const scaled = (x: number) => (prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * x : x);
     // the factors, multiplied, at a time (those in `ones` read as 1: a knob written 0, for its `unit`)

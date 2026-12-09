@@ -221,6 +221,9 @@ Parameters belong to voices (the sound ones keep dough's names) and to physical 
 - `channels=word`: A spectrum or waterfall: sum (one, the default) or split (each channel its own) — on a scope (scope=) [→](display.md)
 - `restart=word`: What switching a part on does to its time (on a selector: for all its sections) — restart (from its top, the default), resume (where it stopped), free (its time runs on, only its sound is switched; a performer’s default) — on a section (a name a stepped table of names declares), a performer (a gate or a role a band names) or a selector (over= a table of sections, or a band) [→](time.md)
 - `anchor=n` · `anchor=free(n, lo..hi)`: A clock (a day meter, loop=1d): the time of day it stands at when play starts (hours.minutes — 11.55); play begins where the clock stands — on a meter (step= a rate) [→](time.md)
+- `program=n` · `program=free(n, lo..hi)`: On MIDI: the program (patch) the device recalls on the voice’s channel, 0 to 127, sent before its first note (decision 125) — on a voice; it makes the cell a voice. [→](midi.md)
+- `bank=n` · `bank=free(n, lo..hi)`: On MIDI: the bank the program is recalled from, 0 to 16383, sent as bank select (controllers 0 and 32) before the program — on a voice; it makes the cell a voice. [→](midi.md)
+- `ccN=n` · `ccN=free(n, lo..hi)` · `ccN=&x` · `ccN=lo..hi * &a * &b`: On MIDI: controller N (0 to 119) on the voice’s channel, a share from 0 to 1 sent as 0 to 127; it can move (cc74=&sweep), sent where it changes, at most once a sixteenth (decision 125) — on a voice; it makes the cell a voice. [→](midi.md)
 
 ## Sorts: what a cell is in a mix
 
