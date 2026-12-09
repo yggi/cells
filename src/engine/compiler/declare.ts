@@ -11,6 +11,7 @@ import { leaves } from '../subseq';
 import { overdub } from '../parser/base';
 import type { Ctx } from './context';
 import { diatonicSteps, mod } from '../../theory/modes';
+import { perSecond as rateIn } from '../parser/units';
 
 /** The declarations, as declare() hands them on. */
 export interface Declared {
@@ -51,6 +52,7 @@ export function declare(ctx: Ctx): Declared {
   evens(ctx, decls);
   swings(ctx, decls);
   movingSwings(ctx, decls);
+  movingRates(ctx, decls);
   movingDepths(ctx, decls);
   const sections = sectionTables(decls, error);
   const stacks = gates(decls, implicit, error);
@@ -452,7 +454,8 @@ function swings(ctx: Ctx, decls: Map<string, CellDecl>): void {
 /**
  * A swing's share moved by cells (decision 081, `swing=8n:&lean`, `swing=8n:.5...75 * &k`): its cells are known, a range's
  * ends and a bare cell's values are shares, 0 to 1, and the share held where there is no time (the meter's drawing,
- * `params.swing`, a clock read with no plan) is a range's first end, as the parser set it, or a bare cell's first value.
+ * `params.swing`, a clock read with no plan) is the one its cells give at the start (each its first value: decision 130),
+ * or a bare cell's first value.
  */
 function movingSwings(ctx: Ctx, decls: Map<string, CellDecl>): void {
   for (const [name, d] of decls) {
@@ -460,8 +463,15 @@ function movingSwings(ctx: Ctx, decls: Map<string, CellDecl>): void {
     if (!mv) continue;
     for (const f of mv.factors) if (!decls.has(f.name)) ctx.unknownCell(f.name, f.span);
     if (mv.range) {
-      if (!mv.range.every((x) => x >= 0 && x <= 1))
+      if (!mv.range.every((x) => x >= 0 && x <= 1)) {
         ctx.error(`swing=${mv.level}:${mv.range[0]}..${mv.range[1]}: a share's range lies within 0..1 — swing=${mv.level}:.5...75 * &k`, mv.span);
+        continue;
+      }
+      // (the share its cells give at the start, each its first value, as a moved rate holds: decision 130)
+      const share = firstsOf(decls, mv.factors);
+      if (share === null) continue;
+      const held = mv.range[0] + (mv.range[1] - mv.range[0]) * share;
+      decls.set(name, { ...d, params: { ...d.params, swing: held }, swing: (d.swing ?? []).map((l) => (l.level === mv.level ? { ...l, share: held } : l)) });
       continue;
     }
     const cell = decls.get(mv.factors[0]!.name);
@@ -475,6 +485,34 @@ function movingSwings(ctx: Ctx, decls: Map<string, CellDecl>): void {
     if (held === undefined || bad !== undefined) continue;
     decls.set(name, { ...d, params: { ...d.params, swing: held }, swing: (d.swing ?? []).map((l) => (l.level === mv.level ? { ...l, share: held } : l)) });
   }
+}
+
+/** A meter's rate moved by cells (#1102, `step=60..140bpm * &take`): its cells are known. */
+function movingRates(ctx: Ctx, decls: Map<string, CellDecl>): void {
+  for (const [name, d] of decls) {
+    const st = d.step;
+    const mv = st?.kind === 'rate' ? st.moves : undefined;
+    if (!mv?.range || st?.kind !== 'rate') continue;
+    for (const f of mv.factors) if (!decls.has(f.name)) ctx.unknownCell(f.name, f.span);
+    // (the rate held where there is no time is the one its cells give at the start, each its first value: a delay written
+    // as a note value is the piece's from its first note, as a take's text is the piece's until its first move)
+    const share = firstsOf(decls, mv.factors);
+    if (share === null) continue;
+    const held = mv.range[0] + (mv.range[1] - mv.range[0]) * share;
+    if (held > 0) decls.set(name, { ...d, step: { ...st, perSecond: rateIn(held, mv.unit) } });
+  }
+}
+
+/** The product of the first values of a range's cells, its share where there is no time (decision 130); null where one has none. */
+function firstsOf(decls: Map<string, CellDecl>, factors: readonly { readonly name: string }[]): number | null {
+  let share = 1;
+  for (const f of factors) {
+    const cell = decls.get(f.name);
+    const first = cell?.braid.kind === 'list' ? cell.braid.tokens.flatMap((t) => leaves(t.atom)).find((a) => a.kind === 'note') : undefined;
+    if (first?.kind !== 'note') return null;
+    share *= first.value + first.alter;
+  }
+  return share;
 }
 
 /**

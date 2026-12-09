@@ -12,7 +12,7 @@ import { parse } from './parser';
 import { compile } from './compiler';
 import { adsrOf, balance, codeShifts, CV_LAPS, DEFAULT_ENV, type CompileResult, type Output, type Shifts } from './program';
 import { tableChain } from './helix';
-import { clocking, EPS, playedCells, readAmountsBy, strikeRatio, tapeMotion, turnLap, varispeedOf } from './clocking';
+import { clocking, EPS, heldFrom, playedCells, readAmountsBy, strikeRatio, tapeMotion, turnLap, varispeedOf } from './clocking';
 import { ExpansionLimit, flatten, stepsOf, type StepEvent } from './flatten';
 import { cellId } from './ids';
 import { refsOf, stepsPerSecond } from './readers';
@@ -602,11 +602,13 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
   // a swing whose share moves by cells (decision 081): its cells read as a moving parameter's, at each bar line the
   // clocks ask for; handed to them once the plan is whole (what was laid out before reads bar lines, which no share moves)
   // (and a bend's depth, at each line of its table's span)
-  const amounts = { swing: new Map<string, VoiceParam>(), depth: new Map<string, VoiceParam>() };
+  // (and a meter's rate, at each 64n: #1102)
+  const amounts = { swing: new Map<string, VoiceParam>(), depth: new Map<string, VoiceParam>(), tempo: new Map<string, VoiceParam>() };
   for (const c of result.cells.values()) {
     const moving = [
       ['swing', c.meter ? c.swingMoves : undefined],
       ['depth', c.bend?.depth],
+      ['tempo', c.meter ? c.tempoMoves : undefined],
     ] as const;
     for (const [amount, mv] of moving) {
       if (!mv) continue;
@@ -617,7 +619,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       }
     }
   }
-  if (amounts.swing.size || amounts.depth.size)
+  if (amounts.swing.size || amounts.depth.size || amounts.tempo.size)
     readAmountsBy(result, statics, (meter, amount, t) => {
       const prm = amounts[amount].get(meter);
       return prm ? paramAt(out, prm, t) : NaN;
@@ -1012,6 +1014,12 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       const at = tm.q(s / t.rate, grid);
       if (!Number.isFinite(at)) return null; // (a clock run down: this step never comes)
       if (at >= t.end - EPS) return null;
+      // (all of a note at the tempo in force where it starts, a tempo moved by cells held from there: its end, what it reads
+      // over its length, as a live set's piece places it, #1102)
+      return heldFrom(at, () => made(s, e, upto, bound, picks, at));
+    };
+    const made = (s: number, e: StepEvent, upto: number, bound: number, picks: readonly number[] | undefined, at: number): Played | null => {
+      const grid = divisionOf(s, e.duration) / t.rate;
       // (a note whose clock stops beneath it never reaches its end: it rings 8 s at most)
       const share = shareAt(s, at);
       const ends = Math.min(tm.q((share === 1 ? upto : s + share * (upto - s)) / t.rate, grid), bound < Infinity ? tm.q(bound / t.rate) : Infinity, t.end);
@@ -1090,8 +1098,11 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       const gains: [number, number] = [heard[0] * ml * pl, heard[1] * mr * pr];
       const midi = t.output.midi ? liveMidi(t.output, p.muted) : [];
       if (!(freq > 0 && freq < 20000 && heardLevel(level))) return null;
+      // (a tempo moved by cells: its noise keyed where a text holding the tempo read here places it, as a live set's piece does)
+      const code = clk.code(t.clock, at);
       return {
         at,
+        ...(code !== at ? { code } : {}),
         dur,
         voice: v.voice,
         freq,

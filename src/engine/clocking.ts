@@ -222,7 +222,7 @@ function movingTapMap(tap: NonNullable<Clock['tap']>, meter: TimeMap, { S, at }:
  * (`realize.ts`), its cells read as a moving parameter's are; NaN where it reads nothing. With none, a clock holds the
  * amount the meter was compiled with.
  */
-export type AmountReader = (meter: string, amount: 'swing' | 'depth', seconds: number) => number;
+export type AmountReader = (meter: string, amount: 'swing' | 'depth' | 'tempo', seconds: number) => number;
 const readers = new WeakMap<CompileResult, WeakMap<Shifts, AmountReader>>();
 /** Each moving meter's bars, read once: the meter each bar plays (its share in it), by program and shifts. */
 const barMeters = new WeakMap<CompileResult, WeakMap<Shifts, Map<string, Map<number, Meter>>>>();
@@ -232,6 +232,30 @@ const spanSteps = new WeakMap<CompileResult, WeakMap<Shifts, Map<string, Map<num
 const sharedMeters = new WeakMap<Meter, Map<number, Meter>>();
 // (while one bar's amount is read, any other a reading reaches holds its compiled one: exact at the bar's line, decision 081 §3)
 let readingAmount = false;
+
+/** Each program's moving tempos (#1102), by the maps they lead. */
+const movingTempos = new WeakMap<Map<string, TimeMap>, Map<string, unknown>>();
+
+/** A meter's 64ths to a whole note: where a tempo moved by cells is read (#1102), the grid a take is written on. */
+export const TEMPO_GRID = 64;
+/** The most nodes a moving tempo lays out: past them it holds its last rate (a day's piece at 240 bpm is 1.4e7). */
+const MAX_NODES = 1e8;
+// (a note's end placed at the tempo in force where it starts, `heldFrom`: the real second it starts at, while it is placed)
+let holding: number | null = null;
+
+/**
+ * `f` with every moving tempo held from `seconds` on (#1102): a note's end placed at the tempo in force where the note
+ * starts, as any note-start control is read (decision 127). A clock whose tempo doesn't move is as it is.
+ */
+export function heldFrom<T>(seconds: number, f: () => T): T {
+  const was = holding;
+  holding = seconds;
+  try {
+    return f();
+  } finally {
+    holding = was;
+  }
+}
 
 /** A plan hands the clocks its reader of moving time maps (decision 081); the maps built before it are forgotten. */
 export function readAmountsBy(result: CompileResult, statics: Shifts, read: AmountReader): void {
@@ -349,6 +373,11 @@ export interface Clocking {
    * export; a clock that doesn't swing is its map.
    */
   played(clock: string): TimeMap & { readonly grain?: number };
+  /**
+   * A note's time on `clock` at `seconds` where a tempo moved by cells leads it (#1102): its seconds in a text holding the
+   * tempo read at its node from its start, what its noise is keyed on, as a live set's piece keys it; else `seconds`.
+   */
+  code(clock: string, seconds: number): number;
   /** A meter's swing in a bar (decision 081): its levels, each bar's share where a cell moves it; null where it doesn't swing. */
   swingOf(meter: string, bar: number): readonly SwingLevel[] | null;
 }
@@ -454,14 +483,156 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
       } finally {
         readingAmount = false;
       }
-      // (within the bounds every share is held to, as a list's swing is: .05 to .95)
-      const share = Number.isFinite(read) ? Math.min(0.95, Math.max(0.05, Math.round(read * 1e9) / 1e9)) : null;
+      // (within the bounds every share is held to, as a list's swing is: .05 to .95; as read, as a swing written is, so a
+      // take of a share set plays where the set does, #1102)
+      const share = Number.isFinite(read) ? Math.min(0.95, Math.max(0.05, read)) : null;
       let mb = share === null ? m : shares.get(share);
       if (!mb) shares.set(share!, (mb = { ...m, swing: m.swing!.map((l) => (l.level === mv.level ? { ...l, share: share! } : l)) }));
       known.set(bar, mb);
       return mb;
     };
   };
+  /**
+   * A meter whose rate moves by cells (#1102): the rate read at each 64n of its bar as it plays (through its swing, a
+   * share moved by cells included), held to the next. Its nominal seconds (at the rate held, the range's first end) are
+   * laid node by node at each node's rate; a node's line is where the one before it ends, so each reading is exact at
+   * it, as a swing's at the bar line (decision 081 §3).
+   */
+  const movingTempo = (meter: string) => {
+    const c = result.cells.get(meter);
+    const mv = c?.tempoMoves;
+    const m = c?.meter;
+    const info = result.clocks.get(meter);
+    if (!mv || !m || !reader || !info) return null;
+    const K = Math.max(1, m.levels.length);
+    const nodes = Math.max(1, Math.round((TEMPO_GRID * m.pulses) / m.unit));
+    const sigma = K / nodes;
+    const r0 = info.perSecond;
+    // (each node's line in the meter's steps as it plays them, unswung where its swing doesn't lean: a bar line never moves)
+    let sw: Swung | null | undefined;
+    const swung = () => (sw === undefined ? (sw = swungMeter(result, meter, ofBar(meter))) : sw);
+    const bnd = (n: number) => (n % nodes === 0 ? n * sigma : (swung()?.S(n * sigma) ?? n * sigma));
+    const nodeOf = (p: number) => {
+      const b = Math.floor(p / K + EPS);
+      if (Math.abs(p - b * K) < EPS) return b * nodes;
+      const w = swung()?.W(p) ?? p;
+      return Math.floor(w / sigma + EPS);
+    };
+    // T: each node's line in real seconds; S: each node's real seconds a nominal one (the rate held over the node's)
+    // (the map at the held rate, handed over once it is made: a bend's spans read their lines through this before it is)
+    let ideal: TimeMap | null = null;
+    const nominalAt = (st: number) => ideal!.q(st);
+    const T: number[] = [0];
+    const S: number[] = [];
+    // (each node's run: the first node of the rate it holds; a line within a run is laid from the run's, so a tempo held
+    // for many nodes places its lines as a plain rate does, its rounding not summed node by node)
+    const R: number[] = [];
+    const grow = (n: number) => {
+      while (S.length <= n && S.length < MAX_NODES && !readingAmount) {
+        const j = S.length;
+        readingAmount = true;
+        let read: number;
+        try {
+          read = reader(meter, 'tempo', T[j]!);
+        } finally {
+          readingAmount = false;
+        }
+        const rate = Number.isFinite(read) && read > 0 ? read * c!.beat : r0;
+        S.push(r0 / rate);
+        const run = j > 0 && S[j - 1] === S[j] ? R[j - 1]! : j;
+        R.push(run);
+        T.push(T[run]! + (nominalAt(bnd(j + 1)) - nominalAt(bnd(run))) * S[j]!);
+      }
+    };
+    // (while a reading is made, a node not yet laid holds the last rate laid: what the reading reaches is before it)
+    const slope = (n: number) => {
+      grow(n);
+      return S[Math.min(n, S.length - 1)] ?? 1;
+    };
+    const lineOf = (n: number) => {
+      grow(n - 1);
+      if (n < T.length) return T[n]!;
+      const last = T.length - 1;
+      return T[last]! + (nominalAt(bnd(n)) - nominalAt(bnd(last))) * slope(last);
+    };
+    const nodeAt = (t: number) => {
+      while (T[T.length - 1]! <= t && S.length < MAX_NODES && !readingAmount && Number.isFinite(t)) grow(S.length);
+      let lo = 0;
+      let hi = T.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (T[mid]! <= t) lo = mid;
+        else hi = mid - 1;
+      }
+      return lo;
+    };
+    // (a node past the one a note starts in, while it is placed: the node it starts in, #1102)
+    const held = (n: number) => (holding === null ? n : Math.min(n, nodeAt(holding)));
+    const real = (nominal: number, step: number) => {
+      const n = held(nodeOf(step));
+      const k = slope(n) === S[n] ? R[n]! : n;
+      return lineOf(k) + (nominal - nominalAt(bnd(k))) * slope(n);
+    };
+    return {
+      /** A nominal second (at the held rate) in real ones: a bend's span line; as it is until the map is made. */
+      real: (nominal: number) => (ideal ? real(nominal, ideal.stepAt(nominal)) : nominal),
+      /** A real second in nominal ones: real's inverse. */
+      nominal: (t: number) => {
+        if (!ideal || !(t > 0)) return t;
+        const n = held(nodeAt(t));
+        const k = slope(n) === S[n] ? R[n]! : n;
+        return nominalAt(bnd(k)) + (t - lineOf(k)) / slope(n);
+      },
+      /**
+       * A real second in the seconds a text holding the rate read there from its start places it at: a note's time to key
+       * what it draws on (its noise), as a live set's piece keys it (a node's line its own, a hair of slack past it).
+       */
+      code: (t: number) => {
+        if (!ideal || !(t > 0)) return t;
+        const n = nodeAt(t + 1e-9);
+        const k = slope(n) === S[n] ? R[n]! : n;
+        return (nominalAt(bnd(k)) + (t - lineOf(k)) / slope(n)) * slope(n);
+      },
+      over: (plain: TimeMap): TimeMap => {
+        ideal = plain;
+        return {
+          beats: plain.beats,
+          q: (st) => real(plain.q(st), st),
+          stepAt: (t) => {
+            if (!(t > 0)) return plain.stepAt(Math.max(0, t));
+            const n = held(nodeAt(t));
+            const k = slope(n) === S[n] ? R[n]! : n;
+            return plain.stepAt(nominalAt(bnd(k)) + (t - lineOf(k)) / slope(n));
+          },
+        };
+      },
+    };
+  };
+
+  // (kept with the maps they lead: a map built by an earlier reading of the clocks holds its tempo here)
+  let tempos = movingTempos.get(maps) as Map<string, NonNullable<ReturnType<typeof movingTempo>>> | undefined;
+  if (!tempos) movingTempos.set(maps, (tempos = new Map()));
+  /** The moving tempo of the meter a clock is driven by, through a chain of drivers (a tap of it too; no cycle): null where none. */
+  const ledBy = (cell: string) => {
+    let c = result.cells.get(cell);
+    for (let depth = 0; depth < 16 && c?.step && !c.step.cycle; depth++) {
+      const d = result.cells.get(c.step.driver);
+      if (!d) return null;
+      if (d.tempoMoves && d.meter && reader) {
+        base(d.name);
+        return tempos!.get(d.name) ?? null;
+      }
+      // (a tempo cell a meter reads, `&clave step=&tempo*2`: its seconds go as that meter's, which its moves lead)
+      const by = !d.meter && reader ? [...result.cells.values()].find((m) => m.meter && m.tempoMoves && m.step?.driver === d.name) : undefined;
+      if (by) {
+        base(by.name);
+        return tempos!.get(by.name) ?? null;
+      }
+      c = d;
+    }
+    return null;
+  };
+
   const map = (clock: string): TimeMap => {
     let m = maps.get(clock);
     if (!m) {
@@ -514,15 +685,25 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
       } else {
         // (a bend whose depth moves, decision 081: each span of its table laid out at the depth read at its line, in real time)
         const w0 = warpOf(result, info.cell);
+        const tempo = movingTempo(info.cell);
+        if (tempo) tempos!.set(info.cell, tempo);
         const ideal = plainMap(
           result,
           info,
           statics,
-          spansOf(info.cell, (nominal) => (w0 ? w0.real(nominal) : nominal)),
+          spansOf(info.cell, (nominal) => (w0 ? w0.real(nominal) : tempo ? tempo.real(nominal) : nominal)),
         );
         // a clock with a motor turns physically: its time warped (spin-up, sag under load, running down)
         const w = warpOf(result, info.cell);
-        m = w ? { beats: ideal.beats, q: (st) => w.real(ideal.q(st)), stepAt: (t) => ideal.stepAt(w.nominal(t)), speed: (t) => w.speed(t) } : ideal;
+        // (a clock a meter whose tempo moves drives, `step=&bar*4`, `loop=&bar/16`: its seconds go as the meter's, #1102)
+        const led = w || tempo ? null : ledBy(info.cell);
+        m = w
+          ? { beats: ideal.beats, q: (st) => w.real(ideal.q(st)), stepAt: (t) => ideal.stepAt(w.nominal(t)), speed: (t) => w.speed(t) }
+          : tempo
+            ? tempo.over(ideal)
+            : led
+              ? { beats: ideal.beats, q: (st) => led.real(ideal.q(st)), stepAt: (t) => ideal.stepAt(led.nominal(t)) }
+              : ideal;
       }
       maps.set(`${clock}\0plain`, m);
     }
@@ -550,7 +731,14 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
     const moving = ofBar(meter);
     return (moving ? moving(bar) : result.cells.get(meter)?.meter)?.swing ?? null;
   };
-  return { map, written, played, swingOf, stepOf: (clock) => map(clock).stepAt(Math.max(0, seconds)) };
+  const code = (clock: string, t: number): number => {
+    if (!reader) return t;
+    const meter = result.clocks.get(clock)?.tap?.meter ?? clock;
+    map(clock);
+    const tempo = tempos!.get(meter) ?? ledBy(meter);
+    return tempo ? tempo.code(t) : t;
+  };
+  return { map, written, played, swingOf, code, stepOf: (clock) => map(clock).stepAt(Math.max(0, seconds)) };
 }
 
 /**

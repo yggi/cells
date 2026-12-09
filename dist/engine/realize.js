@@ -3,7 +3,7 @@ import { parse } from "./parser/index.js";
 import { compile } from "./compiler/index.js";
 import { adsrOf, balance, codeShifts, CV_LAPS, DEFAULT_ENV } from "./program.js";
 import { tableChain } from "./helix.js";
-import { clocking, EPS, playedCells, readAmountsBy, strikeRatio, tapeMotion, turnLap, varispeedOf } from "./clocking.js";
+import { clocking, EPS, heldFrom, playedCells, readAmountsBy, strikeRatio, tapeMotion, turnLap, varispeedOf } from "./clocking.js";
 import { ExpansionLimit, flatten, stepsOf } from "./flatten.js";
 import { cellId } from "./ids.js";
 import { refsOf, stepsPerSecond } from "./readers.js";
@@ -399,11 +399,12 @@ export function plan(result, statics, muted = new Set()) {
         end: Math.min(lapsEnd, stops > -Infinity ? stops : Infinity),
         seriesOf: (cell) => (result.cells.has(cell) ? series(cell, null, 0, 1) : NO_SERIES),
     };
-    const amounts = { swing: new Map(), depth: new Map() };
+    const amounts = { swing: new Map(), depth: new Map(), tempo: new Map() };
     for (const c of result.cells.values()) {
         const moving = [
             ['swing', c.meter ? c.swingMoves : undefined],
             ['depth', c.bend?.depth],
+            ['tempo', c.meter ? c.tempoMoves : undefined],
         ];
         for (const [amount, mv] of moving) {
             if (!mv)
@@ -417,7 +418,7 @@ export function plan(result, statics, muted = new Set()) {
             }
         }
     }
-    if (amounts.swing.size || amounts.depth.size)
+    if (amounts.swing.size || amounts.depth.size || amounts.tempo.size)
         readAmountsBy(result, statics, (meter, amount, t) => {
             const prm = amounts[amount].get(meter);
             return prm ? paramAt(out, prm, t) : NaN;
@@ -726,6 +727,10 @@ function plainEvents(p, from, to, outputs) {
                 return null;
             if (at >= t.end - EPS)
                 return null;
+            return heldFrom(at, () => made(s, e, upto, bound, picks, at));
+        };
+        const made = (s, e, upto, bound, picks, at) => {
+            const grid = divisionOf(s, e.duration) / t.rate;
             const share = shareAt(s, at);
             const ends = Math.min(tm.q((share === 1 ? upto : s + share * (upto - s)) / t.rate, grid), bound < Infinity ? tm.q(bound / t.rate) : Infinity, t.end);
             const by = t.picker ? heldAt(p, t.picker, at) : e;
@@ -796,8 +801,10 @@ function plainEvents(p, from, to, outputs) {
             const midi = t.output.midi ? liveMidi(t.output, p.muted) : [];
             if (!(freq > 0 && freq < 20000 && heardLevel(level)))
                 return null;
+            const code = clk.code(t.clock, at);
             return {
                 at,
+                ...(code !== at ? { code } : {}),
                 dur,
                 voice: v.voice,
                 freq,

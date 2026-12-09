@@ -3,6 +3,7 @@ import type { CellDecl, Tap } from '../ast';
 import { isPositional, type Clock } from '../program';
 import { bareSwingLevel, noteValue, stepsPerPulse, swingAt, swingLevelProblem, swungSteps, tapPositions, type Meter } from '../meter';
 import type { Cells, Ctx } from './context';
+import { perSecond as rateIn } from '../parser/units';
 
 /** A tap's clock's name: the meter's, the tap and its bars (`bar:16n`, `bar:1n:4`); no cell can be called that. */
 export const tapClockName = (meter: string, tap: Tap, bars: number) => `${meter}:${tap.written}${bars > 1 ? `:${bars}` : ''}`;
@@ -92,6 +93,8 @@ export function clockCells(
     const r = rateOf(t.step);
     return r === null ? null : r * st.ratio;
   };
+  // (a tempo cell a meter reads may be moved by cells, #1102: its range read on the meter's 64ths, as if written there)
+  const tempoCells = new Set([...decls.values()].flatMap((d) => (tempoOf(d) !== null && d.step?.kind === 'driven' ? [d.step.driver.name] : [])));
   // ---- clocks: non-voice cells moved at a rate
   for (const [name, d] of decls) {
     const c = cells.get(name);
@@ -107,6 +110,26 @@ export function clockCells(
       );
     // the bpm counts beats (decision 040): a meter's steps a beat, from its pulses and beats (beat= on it, or meter(…)) —
     // so a meter can step in eighths and still read 96 for its quarter notes, and 7/8 at 90 is a bar of 2 s
+    // a rate moved by cells (#1102) is a meter's, read at each 64n of its bar; a motor places its time otherwise
+    if (d.step.kind === 'rate' && d.step.moves && ((!c.meter && !tempoCells.has(name)) || typeof d.params.motor === 'number'))
+      error(
+        !c.meter
+          ? `step=${d.step.moves.range!.join('..')}${d.step.moves.unit} * &…: a rate moved by cells is a meter's (or a tempo cell's a meter reads), read at each 64n of its bar — &bar meter("4/4") step=60..140bpm * &take`
+          : `step= moved by cells and motor= on &${name}: a motor places the meter's time itself — one or the other`,
+        d.step.moves.span,
+      );
+    // (a meter that reads a tempo cell moved by cells moves with it, its range times the chain: #1102)
+    const driver = tempo !== null && d.step.kind === 'driven' ? decls.get(d.step.driver.name) : undefined;
+    const moves = driver?.step?.kind === 'rate' ? driver.step.moves : undefined;
+    if (moves?.range && d.step.kind === 'driven') {
+      const ratio = d.step.ratio;
+      if (typeof d.params.motor === 'number')
+        error(`step=&${d.step.driver.name} moved by cells and motor= on &${name}: a motor places the meter's time itself — one or the other`, d.step.span);
+      cells.set(name, {
+        ...c,
+        tempoMoves: { range: [rateIn(moves.range[0], moves.unit) * ratio, rateIn(moves.range[1], moves.unit) * ratio], factors: moves.factors.map((f) => f.name) },
+      });
+    }
     const lapped = tempo === null && d.step.whole;
     const perSecond = (lapped ? r * Math.max(1, c.steps) : r) * (lapped ? 1 : c.beat);
     // swing= (#18): on a meter, levels of its bar (a bare one, the level of its own steps); on a list, pairs of its steps

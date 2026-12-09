@@ -96,8 +96,8 @@ export function createPlayer(options = {}) {
             const anchor = T / rate;
             const bar = keepBar(heard.plan, p, anchor + heard.offset);
             if (bar) {
-                start = Math.max(T, Math.ceil((bar.line - heard.offset) * rate - 1e-6));
-                offset = bar.at - start / rate;
+                start = Math.max(T, Math.floor((bar.line - heard.offset) * rate + 1e-6));
+                offset = bar.at - (bar.line - heard.offset);
             }
             else
                 offset = keepBeat(heard.plan, p, anchor + heard.offset) - anchor;
@@ -117,7 +117,7 @@ export function createPlayer(options = {}) {
     };
     const setStart = (free, value, when) => {
         const T = Math.max(windowFrom(when), laid);
-        const from = pending.filter((x) => x.start <= T).pop() ?? current;
+        const from = pending.filter((x) => x.want <= T).pop() ?? current;
         if (!from || !Number.isFinite(value))
             return false;
         const m = from.text.moves.get(free);
