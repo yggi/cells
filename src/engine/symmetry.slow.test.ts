@@ -80,6 +80,9 @@ function transposed(text: string): string {
     const d = own.get(c.name);
     if (!c.voice || c.lambda || !d) continue;
     const step = d.step as { kind?: string; whole?: boolean } | undefined;
+    // (a head that mixes voices with no loop= of its own plays its voices' pitches, moved with them; a loop= written
+    // there would move them again, by the interval from its first voice: decision 123 item 4, #1085)
+    if (c.mix && !step) continue;
     out = setTiming(out, c.name, step?.kind === 'rate' && !step.whole ? 'step' : 'loop', number(c.freq * TONE));
   }
   return out;
