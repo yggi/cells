@@ -7,7 +7,8 @@
  * takes (`span.ts`, #315): a piece that ends whole, a loop one cycle, an hour at most, or what the caller gives.
  * The main meter's signature is written where its beat is a quarter note (2/4, 3/4, 4/4, 5/4, a scan counted in
  * quarters), the file's quarter being the meter's beat; a meter whose beat is another value (6/8's dotted quarter, alla
- * breve's half) is written without one, its bars still the meter's.
+ * breve's half) is written without one, its bars still the meter's. A voice's bank, program and controllers (decision
+ * 125) go on its channel's track, as `midiControls` lays them.
  */
 import { legatoNotes, channelTable, midiNote, noteOf, routesOf, router, BEND_CENTRE } from './midi';
 import { keyName } from './miditext';
@@ -17,6 +18,7 @@ import { spanOf, type SpanOptions } from './span';
 import { eventsBetween, plan } from './realize';
 import { DEFAULT_FREQ, type CompileResult, type Shifts } from './program';
 import type { Smf, SmfNote, SmfTrack } from './midifile';
+import { midiControls } from './midicontrols';
 
 /** Ticks a quarter note in a written file. */
 const PPQ = 480;
@@ -112,6 +114,15 @@ export function pieceMidi(result: CompileResult, shifts: Shifts, muted: Readonly
       for (const b of m.bends) bend(tickAt(b.at), b.value);
     }
   }
+  // (a voice's bank, program and controllers, decision 125: on its channel's track, before the notes at their tick)
+  const programs = new Map<number, { tick: number; channel: number; program: number }[]>();
+  const controls = new Map<number, { tick: number; channel: number; controller: number; value: number }[]>();
+  for (const m of midiControls(p, table, 0, seconds)) {
+    if (!byChannel.has(m.channel)) byChannel.set(m.channel, { notes: [], at: [] });
+    const tick = tickAt(m.at);
+    if (m.kind === 'program') programs.set(m.channel, [...(programs.get(m.channel) ?? []), { tick, channel: m.channel, program: m.program }]);
+    else controls.set(m.channel, [...(controls.get(m.channel) ?? []), { tick, channel: m.channel, controller: m.controller, value: m.value }]);
+  }
   const names = new Map<number, string[]>();
   for (const v of table.voices) names.set(v.channel, [...(names.get(v.channel) ?? []), v.voice]);
   for (const k of table.kits) names.set(k.channel, [...(names.get(k.channel) ?? []), kitName(result, table.kit)]);
@@ -121,7 +132,8 @@ export function pieceMidi(result: CompileResult, shifts: Shifts, muted: Readonly
       name: [...new Set(names.get(channel) ?? [`channel ${channel}`])].join(' '),
       notes: struckOnce(t.notes),
       bends: t.at.map((b) => ({ ...b, channel })),
-      programs: [],
+      programs: programs.get(channel) ?? [],
+      ...(controls.has(channel) ? { controls: controls.get(channel)! } : {}),
     }));
   // (its signature, where the file's quarter, the meter's beat, is the quarter note it says; none for a scan played once,
   // `laps=1`: the whole piece's tempo map, as a file with no signature reads back, not a bar that comes round, #980)

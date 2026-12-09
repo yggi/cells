@@ -28,7 +28,7 @@ describe('the syntax reference', () => {
     for (const m of Object.keys(MODIFIERS)) expect(has(`x${m}n`), m).toBe(true);
     for (const k of Object.keys(CORE)) expect(KEYS[k as keyof typeof KEYS].form, k).toMatch(new RegExp(`^${k}=`));
     for (const [k, a] of Object.entries(CORE)) expect(has(`${k}=`), k).toBe(!a.old);
-    for (const [k, a] of Object.entries(PARAMS)) if (!a.old) expect(has(`${k}=`), k).toBe(true);
+    for (const [k, a] of Object.entries(PARAMS)) if (!a.old) expect(has(`${a.family ?? k}=`), k).toBe(true);
   });
 
   test(`${PAGE} is current`, () => {

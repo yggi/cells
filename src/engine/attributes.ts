@@ -50,6 +50,10 @@ export interface Attribute {
   readonly old?: string;
   /** Named before it is built (some of its values warn and play as the default): in the reference, taught on no tier yet. */
   readonly stub?: true;
+  /** Sent on MIDI, not heard (decision 125): a voice's program, bank and controllers, which the device reads. */
+  readonly midi?: true;
+  /** One of a family written with a number (`cc74=`): the reference, the docs and the messages name the family (`ccN`). */
+  readonly family?: string;
 }
 
 const core = (help: string, doc: string, on?: readonly Role[]): Attribute => ({ help, doc, value: 'syntax', ...(on ? { on } : {}) });
@@ -377,9 +381,57 @@ export const HEAD_PROCESSORS: ReadonlySet<string> = new Set([
 /** A sound tape's wear, which a tape of notes ignores (decision 116): said where written there. */
 export const NOTE_TAPE_IGNORES: readonly string[] = ['tone', 'drive', 'hiss', 'print', 'printgap', 'dropout'];
 
-export const PARAMS: Readonly<Record<string, Attribute>> = Object.fromEntries(
-  Object.entries(WRITTEN_PARAMS).map(([k, a]) => [k, HEAD_PROCESSORS.has(k) ? { ...a, on: [...(a.on ?? []), 'head' as const] } : a]),
-);
+/** The highest controller a voice can send (decision 125): 120 to 127 are MIDI's channel mode messages, not a device's knobs. */
+export const LAST_CC = 119;
+
+/**
+ * What a MIDI card sends of a voice beside its notes (decision 125, #1042): its program and bank, before the channel's
+ * first note, and its controllers, each a share from 0 to 1 sent as 0 to 127, moving as `lpf=` moves.
+ */
+const MIDI_PARAMS: Readonly<Record<string, Attribute>> = {
+  program: {
+    help: 'on MIDI: the program (patch) the device recalls on the voice’s channel, 0 to 127, sent before its first note (decision 125)',
+    doc: 'midi.md',
+    value: 'number',
+    on: ['voice'],
+    voice: true,
+    midi: true,
+  },
+  bank: {
+    help: 'on MIDI: the bank the program is recalled from, 0 to 16383, sent as bank select (controllers 0 and 32) before the program',
+    doc: 'midi.md',
+    value: 'number',
+    on: ['voice'],
+    voice: true,
+    midi: true,
+  },
+  ...Object.fromEntries(
+    Array.from({ length: LAST_CC + 1 }, (_, n): [string, Attribute] => [
+      `cc${n}`,
+      {
+        help: 'on MIDI: controller N (0 to 119) on the voice’s channel, a share from 0 to 1 sent as 0 to 127; it can move (cc74=&sweep), sent where it changes, at most once a sixteenth (decision 125)',
+        doc: 'midi.md',
+        value: 'number',
+        on: ['voice'],
+        voice: true,
+        moves: true,
+        midi: true,
+        family: 'ccN',
+      },
+    ]),
+  ),
+};
+
+export const PARAMS: Readonly<Record<string, Attribute>> = Object.fromEntries([
+  ...Object.entries(WRITTEN_PARAMS).map(([k, a]): [string, Attribute] => [k, HEAD_PROCESSORS.has(k) ? { ...a, on: [...(a.on ?? []), 'head' as const] } : a]),
+  ...Object.entries(MIDI_PARAMS),
+]);
+
+/** Parameters MIDI sends and the sound doesn't read (decision 125): a note's own tracks leave them out. */
+export const SENT_PARAMS: ReadonlySet<string> = new Set(Object.keys(MIDI_PARAMS));
+
+/** The parameters as a reader is told them: a family (cc0= … cc119=) once, as its name (`ccN`). */
+export const paramNames = (): string[] => [...new Set(Object.entries(PARAMS).map(([k, a]) => a.family ?? k))];
 
 export const ATTRIBUTES: Readonly<Record<string, Attribute>> = { ...CORE, ...PARAMS };
 
@@ -463,6 +515,8 @@ export function nearestAttribute(word: string): string | null {
   let best: string | null = null;
   let bestD = word.length < 5 ? 2 : 3;
   for (const k of Object.keys(ATTRIBUTES)) {
+    // (a controller is suggested only for a word that starts as one does)
+    if (ATTRIBUTES[k]!.family && !word.startsWith('cc')) continue;
     const d = distance(word, k);
     if (d < bestD) [best, bestD] = [k, d];
   }

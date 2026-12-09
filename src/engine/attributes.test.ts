@@ -24,12 +24,14 @@ describe('the attribute table', () => {
     const pages = new Map<string, string>();
     for (const [k, a] of Object.entries(ATTRIBUTES)) {
       if (!pages.has(a.doc)) pages.set(a.doc, readFileSync(`docs/language/${a.doc}`, 'utf8'));
-      expect(pages.get(a.doc), `${k}= in docs/language/${a.doc}`).toMatch(new RegExp(`(^|[^A-Za-z])${k}=`));
+      const name = a.family ?? k;
+      expect(pages.get(a.doc), `${name}= in docs/language/${a.doc}`).toMatch(new RegExp(`(^|[^A-Za-z])${name}=`));
     }
   });
 
   test('sound parameters make a voice; a physical cell’s make none', () => {
-    expect([...VOICE_PARAMS].sort()).toEqual(
+    // (what MIDI sends of a voice, decision 125: its program, its bank, a controller by number, cc0= to cc119=)
+    expect([...VOICE_PARAMS].filter((k) => !PARAMS[k]!.family).sort()).toEqual(
       [
         's',
         'begin',
@@ -60,9 +62,12 @@ describe('the attribute table', () => {
         'body',
         'ring',
         'hard',
+        'program',
+        'bank',
       ].sort(),
     );
-    expect(Object.keys(PARAMS).length).toBe(78);
+    expect([...VOICE_PARAMS].filter((k) => PARAMS[k]!.family === 'ccN')).toHaveLength(120);
+    expect(Object.keys(PARAMS).length).toBe(78 + 2 + 120);
   });
 
   test('a misspelling finds its nearest attribute', () => {
@@ -70,6 +75,9 @@ describe('the attribute table', () => {
     expect(nearestAttribute('lpff')).toBe('lpf');
     expect(nearestAttribute('delaytme')).toBe('delaytime');
     expect(nearestAttribute('qqqqqq')).toBe(null);
+    // (a controller only for a word that starts as one: cc12 for cc120, none for ac=)
+    expect(nearestAttribute('cc120')).toMatch(/^cc\d+$/);
+    expect(nearestAttribute('ac')).not.toMatch(/^cc/);
   });
 });
 

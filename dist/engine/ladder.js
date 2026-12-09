@@ -280,6 +280,9 @@ export const TIERS = [
             'free free(0 2 4 ~ …)',
             'map map=midi',
             'map map=midi(c)',
+            'parameter program',
+            'parameter bank',
+            'parameter ccN',
         ],
     },
 ];
@@ -522,7 +525,7 @@ export function formsUsed(source, options = {}) {
         }
         for (const k of [...Object.keys(d.params), ...Object.keys(d.paramCells ?? {}), ...Object.keys(d.paramClocks ?? {})])
             if (k !== 'pitch' && !(gate && (k === 'play' || k === 'level')))
-                use(`parameter ${k === 'play' && d.readHead ? 'read' : k}`);
+                use(`parameter ${k === 'play' && d.readHead ? 'read' : (PARAMS[k]?.family ?? k)}`);
         if (d.bend)
             (use('parameter bend'), ref(d.bend.table));
         for (const pc of Object.values(d.paramCells ?? {}))

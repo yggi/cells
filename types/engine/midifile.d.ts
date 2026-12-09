@@ -29,6 +29,13 @@ export interface SmfTrack {
         readonly channel: number;
         readonly program: number;
     }[];
+    /** Its control changes (written; read as skipped, as before): a bank select, a device's knob (decision 125). */
+    readonly controls?: readonly {
+        readonly tick: number;
+        readonly channel: number;
+        readonly controller: number;
+        readonly value: number;
+    }[];
 }
 /**
  * A MIDI file: ticks a quarter note (`ppq`), its tracks, and the tempo map (microseconds a quarter from each tick on;

@@ -52,6 +52,7 @@ export const ORDER = [
     'gate',
     'play-in',
     'midi-out',
+    'midi-knobs',
     'lullaby',
     'jazz',
     'funk',

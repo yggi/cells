@@ -61,8 +61,10 @@ export function entries(): Syntax[] {
     ...MAP_SYNTAX,
     ...(Object.keys(CORE) as (keyof typeof CORE)[]).filter((k) => !CORE[k].old).map(attribute),
     ...Object.entries(PARAMS)
-      .filter(([, a]) => !a.old)
+      .filter(([, a]) => !a.old && !a.family)
       .map(parameter),
+    // (a family once, by its name: cc0= … cc119= as ccN=)
+    ...[...new Map(Object.values(PARAMS).flatMap((a) => (a.family && !a.old ? [[a.family, a] as const] : []))).entries()].map(parameter),
     ...SORT_SYNTAX,
     ...MIX_SYNTAX,
     ...GATE_SYNTAX,

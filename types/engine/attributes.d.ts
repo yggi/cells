@@ -31,6 +31,10 @@ export interface Attribute {
     readonly old?: string;
     /** Named before it is built (some of its values warn and play as the default): in the reference, taught on no tier yet. */
     readonly stub?: true;
+    /** Sent on MIDI, not heard (decision 125): a voice's program, bank and controllers, which the device reads. */
+    readonly midi?: true;
+    /** One of a family written with a number (`cc74=`): the reference, the docs and the messages name the family (`ccN`). */
+    readonly family?: string;
 }
 /** The attributes with a syntax of their own (the parser reads each): every cell can carry these. */
 export declare const CORE: Readonly<Record<string, Attribute>>;
@@ -55,7 +59,13 @@ export declare const canonicalParam: (key: string) => string;
 export declare const HEAD_PROCESSORS: ReadonlySet<string>;
 /** A sound tape's wear, which a tape of notes ignores (decision 116): said where written there. */
 export declare const NOTE_TAPE_IGNORES: readonly string[];
+/** The highest controller a voice can send (decision 125): 120 to 127 are MIDI's channel mode messages, not a device's knobs. */
+export declare const LAST_CC = 119;
 export declare const PARAMS: Readonly<Record<string, Attribute>>;
+/** Parameters MIDI sends and the sound doesn't read (decision 125): a note's own tracks leave them out. */
+export declare const SENT_PARAMS: ReadonlySet<string>;
+/** The parameters as a reader is told them: a family (cc0= … cc119=) once, as its name (`ccN`). */
+export declare const paramNames: () => string[];
 export declare const ATTRIBUTES: Readonly<Record<string, Attribute>>;
 /** Parameters that name a cell (fm=&op, write=&melody …): the parser reads a reference. */
 export declare const CELL_PARAMS: ReadonlySet<string>;
