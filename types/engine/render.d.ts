@@ -32,6 +32,12 @@ export interface RenderOptions {
     /** Build every voice it hears and every instrument they play through now, not at their first note (a live player). */
     readonly ready?: boolean;
     /**
+     * With `ready`: the renderer it is to take over from, as far as known, whose voices and instruments it would go on
+     * with; those it has alike (by what they sound like, as a takeover matches them) aren't built (a live player's set,
+     * #1081, builds only what the set moves).
+     */
+    readonly besides?: Renderer;
+    /**
      * With `from`: a renderer of this same compiled piece, made ahead and never played, whose voices and instruments this
      * one takes where it has none to go on with, so a takeover builds nothing (a live player builds it when a piece is loaded).
      */

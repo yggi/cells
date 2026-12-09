@@ -51,6 +51,12 @@ export interface RenderOptions {
   /** Build every voice it hears and every instrument they play through now, not at their first note (a live player). */
   readonly ready?: boolean;
   /**
+   * With `ready`: the renderer it is to take over from, as far as known, whose voices and instruments it would go on
+   * with; those it has alike (by what they sound like, as a takeover matches them) aren't built (a live player's set,
+   * #1081, builds only what the set moves).
+   */
+  readonly besides?: Renderer;
+  /**
    * With `from`: a renderer of this same compiled piece, made ahead and never played, whose voices and instruments this
    * one takes where it has none to go on with, so a takeover builds nothing (a live player builds it when a piece is loaded).
    */
@@ -1011,6 +1017,8 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     if (tracks === 'entries') throw new RangeError("a renderer by entry ('entries') isn't taken over: render the mix or the voices");
   }
   const ahead = options.built ? STATE.get(options.built) : undefined;
+  /** With `ready`: the renderer it is to take over from, as far as known (`besides`). */
+  const beside = options.ready && options.besides ? STATE.get(options.besides) : undefined;
   if (options.built && (!ahead || ahead.result !== result || ahead.rate !== rate || ahead.tracks !== tracks || ahead.position() !== 0))
     throw new Error('a renderer built ahead is one of this compiled piece, at its rate and tracks, never played');
   const heard = heardVoices(result, muted);
@@ -1121,7 +1129,10 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       e = undefined;
     }
     if (!e) {
-      e = make();
+      // (built ahead beside the renderer it takes over from: its return of that name and make, which the takeover keeps,
+      // not one made only to be let go; one built ahead never plays)
+      const kept = beside?.returns().find(([n, r]) => n === name && beside.returnSig(r) === sig)?.[1];
+      e = kept ?? make();
       returns.set(name, e);
       returnSig.set(e, sig);
       if (tracks !== 'mix' && !stems.includes(name)) stems.push(name);
@@ -1292,35 +1303,41 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     position = prior.position();
     const was = prior.voices();
     const claimed = new Set<Voice>();
-    for (const c of result.cells.values()) {
-      if (!c.voice) continue;
-      const key = soundKey(result, c.name, shifts);
-      // (the same name first, then one renamed)
-      const same = was.find(([n]) => n === c.name);
-      const order = same ? [same, ...was.filter((x) => x !== same)] : was;
-      for (const [n, v] of order)
-        if (!claimed.has(v) && prior.voiceKey(n) === key) {
-          voices.set(c.name, v);
-          claimed.add(v);
-          claimedVoices.add(c.name);
-          break;
-        }
+    // (each voice its own name's first, where it sounds as it did; then one renamed, alike to the ear: a voice that
+    // changed never takes the one a voice alike to it, unchanged, goes on with)
+    const mine = [...result.cells.values()].filter((c) => c.voice).map((c) => ({ name: c.name, key: soundKey(result, c.name, shifts) }));
+    const claim = (name: string, v: Voice) => {
+      voices.set(name, v);
+      claimed.add(v);
+      claimedVoices.add(name);
+    };
+    for (const { name, key } of mine) {
+      const same = was.find(([n]) => n === name);
+      if (same && !claimed.has(same[1]) && prior.voiceKey(same[0]) === key) claim(name, same[1]);
+    }
+    for (const { name, key } of mine) {
+      if (claimedVoices.has(name)) continue;
+      const other = was.find(([n, v]) => !claimed.has(v) && prior.voiceKey(n) === key);
+      if (other) claim(name, other[1]);
     }
     retired = [...was.filter(([, v]) => !claimed.has(v) && v.chains.some((ch) => ch.notes.length)).map(([, v]) => v), ...prior.retired()];
     const stagesWere = prior.stages();
     const taken = new Set<Stage>();
-    for (const name of new Set(result.outputs.flatMap((o) => o.through))) {
-      if (!result.cells.has(name)) continue;
-      const key = stageKey(result, name);
+    // (likewise: its own name's first, then one renamed)
+    const through = [...new Set(result.outputs.flatMap((o) => o.through))].filter((name) => result.cells.has(name)).map((name) => ({ name, key: stageKey(result, name) }));
+    const take = (name: string, st: Stage) => {
+      stages.set(name, st);
+      taken.add(st);
+      claimedStages.add(name);
+    };
+    for (const { name, key } of through) {
       const same = stagesWere.find(([n]) => n === name);
-      const order = same ? [same, ...stagesWere.filter((x) => x !== same)] : stagesWere;
-      for (const [n, st] of order)
-        if (!taken.has(st) && prior.stageKey(n) === key) {
-          stages.set(name, st);
-          taken.add(st);
-          claimedStages.add(name);
-          break;
-        }
+      if (same && !taken.has(same[1]) && prior.stageKey(same[0]) === key) take(name, same[1]);
+    }
+    for (const { name, key } of through) {
+      if (claimedStages.has(name)) continue;
+      const other = stagesWere.find(([n, st]) => !taken.has(st) && prior.stageKey(n) === key);
+      if (other) take(name, other[1]);
     }
     for (const [k, r] of prior.returns()) {
       returns.set(k, r);
@@ -1814,8 +1831,26 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
 
   // (built up front: a live player builds nothing while it plays)
   if (options.ready) {
-    for (const name of heard) voiceOf(name);
-    for (const name of new Set(result.outputs.filter((o) => heard.has(o.voice)).flatMap((o) => o.through))) if (result.cells.has(name)) stageOf(name);
+    const has = beside;
+    // (counted: two voices alike take two of the other's, as a takeover claims them one for one)
+    const count = (keys: readonly string[]) => keys.reduce((m, k) => m.set(k, (m.get(k) ?? 0) + 1), new Map<string, number>());
+    const voiceKeys = count(has ? has.voices().map(([n]) => has.voiceKey(n)) : []);
+    const stageKeys = count(has ? has.stages().map(([n]) => has.stageKey(n)) : []);
+    const goesOn = (keys: Map<string, number>, key: string) => {
+      const n = keys.get(key) ?? 0;
+      if (n) keys.set(key, n - 1);
+      return n > 0;
+    };
+    // (each voice heard, and the modulators it plays through, five deep, as `fmOf` reads them)
+    const voicesHeard = new Set<string>();
+    for (const name of heard) {
+      voicesHeard.add(name);
+      for (let m = result.cells.get(name)?.params.fm, depth = 0; typeof m === 'string' && depth <= 5 && result.cells.get(m)?.voice; m = result.cells.get(m)?.params.fm, depth++)
+        voicesHeard.add(m);
+    }
+    for (const name of voicesHeard) if (!goesOn(voiceKeys, soundKey(result, name, shifts))) voiceOf(name);
+    for (const name of new Set(result.outputs.filter((o) => heard.has(o.voice)).flatMap((o) => o.through)))
+      if (result.cells.has(name) && !goesOn(stageKeys, stageKey(result, name))) stageOf(name);
   }
 
   // ---- knobs (decision 123): a template's parameter, a cell of one number, moved where it multiplies a moving parameter ----

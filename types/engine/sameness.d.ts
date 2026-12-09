@@ -60,6 +60,8 @@ export declare function wholeWindow(a: Result, b: Result): number;
  * or to `until` seconds. A text's `from` lines (decision 054) read through `options`.
  */
 export declare function soundsIdentical(a: string, b: string, until?: number, options?: CompileOptions): boolean;
+/** S1 over two pieces compiled: a piece with its numbers moved (`movesOf`, #1081) against the text compiled with the value written. */
+export declare function resultsSoundIdentical(a: Result, b: Result, until?: number): boolean;
 /** S2, **plays the same notes** (#180): every event's voice, onset, length and pitch alike, its gains and the rest free, over the whole piece or to `until`. */
 export declare function playsSameNotes(a: string, b: string, until?: number, options?: CompileOptions): boolean;
 /** A note of a residual: its voice's name in its own text, where it starts and how long it lasts (seconds), its pitch in Hz (null for a noise). */

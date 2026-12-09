@@ -593,6 +593,7 @@ export function createRenderer(result, shifts, options = {}) {
             throw new RangeError("a renderer by entry ('entries') isn't taken over: render the mix or the voices");
     }
     const ahead = options.built ? STATE.get(options.built) : undefined;
+    const beside = options.ready && options.besides ? STATE.get(options.besides) : undefined;
     if (options.built && (!ahead || ahead.result !== result || ahead.rate !== rate || ahead.tracks !== tracks || ahead.position() !== 0))
         throw new Error('a renderer built ahead is one of this compiled piece, at its rate and tracks, never played');
     const heard = heardVoices(result, muted);
@@ -701,7 +702,8 @@ export function createRenderer(result, shifts, options = {}) {
             e = undefined;
         }
         if (!e) {
-            e = make();
+            const kept = beside?.returns().find(([n, r]) => n === name && beside.returnSig(r) === sig)?.[1];
+            e = kept ?? make();
             returns.set(name, e);
             returnSig.set(e, sig);
             if (tracks !== 'mix' && !stems.includes(name))
@@ -849,36 +851,44 @@ export function createRenderer(result, shifts, options = {}) {
         position = prior.position();
         const was = prior.voices();
         const claimed = new Set();
-        for (const c of result.cells.values()) {
-            if (!c.voice)
+        const mine = [...result.cells.values()].filter((c) => c.voice).map((c) => ({ name: c.name, key: soundKey(result, c.name, shifts) }));
+        const claim = (name, v) => {
+            voices.set(name, v);
+            claimed.add(v);
+            claimedVoices.add(name);
+        };
+        for (const { name, key } of mine) {
+            const same = was.find(([n]) => n === name);
+            if (same && !claimed.has(same[1]) && prior.voiceKey(same[0]) === key)
+                claim(name, same[1]);
+        }
+        for (const { name, key } of mine) {
+            if (claimedVoices.has(name))
                 continue;
-            const key = soundKey(result, c.name, shifts);
-            const same = was.find(([n]) => n === c.name);
-            const order = same ? [same, ...was.filter((x) => x !== same)] : was;
-            for (const [n, v] of order)
-                if (!claimed.has(v) && prior.voiceKey(n) === key) {
-                    voices.set(c.name, v);
-                    claimed.add(v);
-                    claimedVoices.add(c.name);
-                    break;
-                }
+            const other = was.find(([n, v]) => !claimed.has(v) && prior.voiceKey(n) === key);
+            if (other)
+                claim(name, other[1]);
         }
         retired = [...was.filter(([, v]) => !claimed.has(v) && v.chains.some((ch) => ch.notes.length)).map(([, v]) => v), ...prior.retired()];
         const stagesWere = prior.stages();
         const taken = new Set();
-        for (const name of new Set(result.outputs.flatMap((o) => o.through))) {
-            if (!result.cells.has(name))
-                continue;
-            const key = stageKey(result, name);
+        const through = [...new Set(result.outputs.flatMap((o) => o.through))].filter((name) => result.cells.has(name)).map((name) => ({ name, key: stageKey(result, name) }));
+        const take = (name, st) => {
+            stages.set(name, st);
+            taken.add(st);
+            claimedStages.add(name);
+        };
+        for (const { name, key } of through) {
             const same = stagesWere.find(([n]) => n === name);
-            const order = same ? [same, ...stagesWere.filter((x) => x !== same)] : stagesWere;
-            for (const [n, st] of order)
-                if (!taken.has(st) && prior.stageKey(n) === key) {
-                    stages.set(name, st);
-                    taken.add(st);
-                    claimedStages.add(name);
-                    break;
-                }
+            if (same && !taken.has(same[1]) && prior.stageKey(same[0]) === key)
+                take(name, same[1]);
+        }
+        for (const { name, key } of through) {
+            if (claimedStages.has(name))
+                continue;
+            const other = stagesWere.find(([n, st]) => !taken.has(st) && prior.stageKey(n) === key);
+            if (other)
+                take(name, other[1]);
         }
         for (const [k, r] of prior.returns()) {
             returns.set(k, r);
@@ -1398,10 +1408,27 @@ export function createRenderer(result, shifts, options = {}) {
                 set(i, x.value, position / rate);
         }
     if (options.ready) {
-        for (const name of heard)
-            voiceOf(name);
+        const has = beside;
+        const count = (keys) => keys.reduce((m, k) => m.set(k, (m.get(k) ?? 0) + 1), new Map());
+        const voiceKeys = count(has ? has.voices().map(([n]) => has.voiceKey(n)) : []);
+        const stageKeys = count(has ? has.stages().map(([n]) => has.stageKey(n)) : []);
+        const goesOn = (keys, key) => {
+            const n = keys.get(key) ?? 0;
+            if (n)
+                keys.set(key, n - 1);
+            return n > 0;
+        };
+        const voicesHeard = new Set();
+        for (const name of heard) {
+            voicesHeard.add(name);
+            for (let m = result.cells.get(name)?.params.fm, depth = 0; typeof m === 'string' && depth <= 5 && result.cells.get(m)?.voice; m = result.cells.get(m)?.params.fm, depth++)
+                voicesHeard.add(m);
+        }
+        for (const name of voicesHeard)
+            if (!goesOn(voiceKeys, soundKey(result, name, shifts)))
+                voiceOf(name);
         for (const name of new Set(result.outputs.filter((o) => heard.has(o.voice)).flatMap((o) => o.through)))
-            if (result.cells.has(name))
+            if (result.cells.has(name) && !goesOn(stageKeys, stageKey(result, name)))
                 stageOf(name);
     }
     const knobWritten = new Map();
