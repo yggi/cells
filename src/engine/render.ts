@@ -1293,6 +1293,8 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   /** The cells that went on from the renderer taken over (their automation with them). */
   const claimedVoices = new Set<string>();
   const claimedStages = new Set<string>();
+  /** What a takeover found renamed: the prior renderer's voice or stage each of this one's goes on from, by name (#1092). */
+  const renamed = new Map<string, string>();
   if (prior) {
     prior.spend();
     position = prior.position();
@@ -1307,6 +1309,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       for (const [n, v] of order)
         if (!claimed.has(v) && prior.voiceKey(n) === key) {
           voices.set(c.name, v);
+          renamed.set(c.name, n);
           claimed.add(v);
           claimedVoices.add(c.name);
           break;
@@ -1323,6 +1326,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       for (const [n, st] of order)
         if (!taken.has(st) && prior.stageKey(n) === key) {
           stages.set(name, st);
+          renamed.set(name, n);
           taken.add(st);
           claimedStages.add(name);
           break;
@@ -1905,7 +1909,25 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   // (a takeover carries a knob turned (#1088) as it carries a held set: the same cell, its number written as it was
   // (the `from` line's argument, or its default: written anew, it is the text's again), held from the takeover on. Its
   // notes ringing are the voice's that goes on, or one retired, as they were; the notes laid from here are scaled by it)
-  if (prior) for (const [cell, x] of prior.turned()) if (knobWritten.get(cell) === x.written) turned.set(cell, [{ at: position / rate, value: x.value }]);
+  // A knob of a copy renamed (`&bass` → `&low`, its cell `low_cutoff`) is carried by what it moves: the knob whose
+  // parameters are those of the voices and stages that go on from the ones the turned knob moved, its number written as
+  // it was (#1092)
+  /** A knob's parameters, each by the voice or stage it is on and the key: in this renderer's names, or the prior's. */
+  const usesOf = (cell: string, names: (n: string) => string) =>
+    (knobUses.get(cell) ?? [])
+      .map((u) => `${names(u.target)}\u0000${u.key}`)
+      .sort()
+      .join('\u0001');
+  if (prior) {
+    const carried = new Set<string>();
+    const turns = [...prior.turned()];
+    for (const [cell, x] of turns) if (knobWritten.get(cell) === x.written) (turned.set(cell, [{ at: position / rate, value: x.value }]), carried.add(cell));
+    for (const [cell, x] of turns) {
+      if (carried.has(cell) || knobWritten.has(cell)) continue;
+      const to = [...knobWritten].find(([c, w]) => w === x.written && !turned.has(c) && usesOf(c, (n) => renamed.get(n) ?? n) === x.uses);
+      if (to) turned.set(to[0], [{ at: position / rate, value: x.value }]);
+    }
+  }
 
   /** Lay a knob's parameters again from a turn at `when`: the note in force there, if its track is points, and each after it. */
   const relay = (uses: NonNullable<ReturnType<typeof knobUses.get>>, when: number) => {
@@ -1992,7 +2014,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       }
       return out;
     },
-    turned: () => new Map([...turned].map(([c, xs]) => [c, { value: xs[xs.length - 1]!.value, written: knobWritten.get(c)! }])),
+    turned: () => new Map([...turned].map(([c, xs]) => [c, { value: xs[xs.length - 1]!.value, written: knobWritten.get(c)!, uses: usesOf(c, (n) => n) }])),
   });
   return renderer;
 }
@@ -2018,8 +2040,8 @@ interface Internal {
   sendRead(): [Send, number][];
   /** What was set, by cell and parameter. */
   held(): Map<string, { at: number; value: number; written: string }>;
-  /** Each knob's last turn, by its cell, with the number written for it. */
-  turned(): Map<string, { value: number; written: number }>;
+  /** Each knob's last turn, by its cell, with the number written for it and what it moves (`usesOf`, in its own names). */
+  turned(): Map<string, { value: number; written: number; uses: string }>;
 }
 const STATE = new WeakMap<Renderer, Internal>();
 

@@ -224,5 +224,20 @@ describe('the live player (#1079)', () => {
       const at = Math.round(1.2 * RATE);
       expect(bits(p.mix.subarray(at))).toBe(bits(fresh.mix.subarray(at)));
     });
+
+    // (the copy renamed: &bass → &low, its knob's cell bass_cutoff → low_cutoff; the voice goes on, L1)
+    const renamed = (args: string) => PIECE(args, 'lpf=500').replaceAll('&bass', '&low');
+
+    it('carries a knob of a copy renamed by the voice it moves, to the bit the knob kept by name (#1092)', () => {
+      const p = perform(steps(renamed('(cutoff=.42)')), 2, [512], player());
+      expect(p.player.turned()).toEqual(new Map([['low_cutoff', 0.05]]));
+      const kept = perform(steps(swapped), 2, [512], player());
+      expect(bits(p.mix)).toBe(bits(kept.mix));
+    });
+
+    it('drops it where the copy renamed is written anew (#1092)', () => {
+      const p = perform(steps(renamed('(cutoff=.3)')), 2, [512], player());
+      expect(p.player.turned()).toEqual(new Map());
+    });
   });
 });
