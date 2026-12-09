@@ -221,6 +221,12 @@ interface AutoEvent {
   readonly tau?: number;
 }
 
+/**
+ * How far a second may fall past a frame and still start on it, in frames: a millionth, as the player's takeover reads a
+ * line (#1102), wide enough for a second's last bits summed over hours, too narrow for any note meant there.
+ */
+const NOTE_SLACK = 1e-6;
+
 /** A parameter's events, read at times that only grow. */
 class Auto {
   private events: AutoEvent[] = [];
@@ -308,8 +314,14 @@ class Auto {
     if (e?.kind === 'target') return e.value + (this.start - e.value) * Math.exp(-(t - e.at) / Math.max(1e-6, e.tau ?? 0));
     return this.start;
   }
+  /**
+   * How far past a frame a point may fall and still be on it: a note's start is placed on the frame its second rounds
+   * up to less a millionth of a frame (`NOTE_SLACK`, the player's own at a takeover), and its points are read so too, so a note and its envelope start on one frame
+   * whatever a second's last bit says (#1102). Set by the renderer from its rate as it renders.
+   */
+  static slack = NOTE_SLACK / 48000;
   at(t: number): number {
-    while (this.j + 1 < this.events.length && this.events[this.j + 1]!.at <= t) {
+    while (this.j + 1 < this.events.length && this.events[this.j + 1]!.at <= t + Auto.slack) {
       const next = this.events[this.j + 1]!;
       const before = this.j < 0 && next.kind !== 'set' ? this.initial : this.segment(next.at);
       this.j++;
@@ -1014,8 +1026,10 @@ interface Open {
 /** Its amplitude envelope at t: a line up to its peak, a fall to its sustain, and after the gate a fall to silence. */
 function envelopeAt(n: Note, t: number): number {
   const { attack, decay, sustain } = n.env;
-  const open = (u: number) => {
-    if (u < 0) return 0;
+  const open = (w: number) => {
+    // (a note opens on the frame it starts on, a second's last bits past it included: NOTE_SLACK)
+    if (w < -Auto.slack) return 0;
+    const u = Math.max(0, w);
     if (u < attack) return (n.peak * u) / attack;
     const s = n.peak * sustain;
     return decay > 0 ? s + (n.peak - s) * Math.exp(-(u - attack) / (decay / 3)) : s;
@@ -1551,7 +1565,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       }
       for (const share of shares) {
         if (!share.left && !share.right) continue;
-        const start = Math.max(0, Math.ceil(e.at * rate - 1e-9));
+        const start = Math.max(0, Math.ceil(e.at * rate - NOTE_SLACK));
         const note: Note = {
           start,
           at: e.at,
@@ -1693,6 +1707,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   };
 
   const render = (frames: number): Rendered => {
+    Auto.slack = NOTE_SLACK / rate;
     const n = Math.max(0, Math.floor(frames));
     const mix: [Float32Array, Float32Array] = [new Float32Array(n), new Float32Array(n)];
     const stemOut = new Map<string, [Float32Array, Float32Array]>(stems.map((s) => [s, [new Float32Array(n), new Float32Array(n)]]));

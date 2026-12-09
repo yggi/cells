@@ -35,7 +35,20 @@ export declare function timeMap(result: CompileResult, clock: Clock, shifts: Shi
  * (`realize.ts`), its cells read as a moving parameter's are; NaN where it reads nothing. With none, a clock holds the
  * amount the meter was compiled with.
  */
-export type AmountReader = (meter: string, amount: 'swing' | 'depth', seconds: number) => number;
+export type AmountReader = (meter: string, amount: 'swing' | 'depth' | 'tempo', seconds: number) => number;
+/** A meter's 64ths to a whole note: where a tempo moved by cells is read (#1102), the grid a take is written on. */
+export declare const TEMPO_GRID = 64;
+/**
+ * `f` with every moving tempo held from `seconds` on (#1102): a note's end placed at the tempo in force where the note
+ * starts, as any note-start control is read (decision 127). A clock whose tempo doesn't move is as it is.
+ */
+export declare function heldFrom<T>(seconds: number, f: () => T): T;
+/**
+ * Clocks that run on from a piece before (#1118): each one's seconds this far behind the piece's own, so a set that
+ * leaves its rate alone leaves its phase alone (a vibrato in seconds, under a tempo moved). The player hands them a
+ * piece a set placed; the maps built before are forgotten.
+ */
+export declare function clocksBehind(result: CompileResult, statics: Shifts, behind: ReadonlyMap<string, number>): void;
 /** A plan hands the clocks its reader of moving time maps (decision 081); the maps built before it are forgotten. */
 export declare function readAmountsBy(result: CompileResult, statics: Shifts, read: AmountReader): void;
 /**
@@ -65,6 +78,11 @@ export interface Clocking {
     played(clock: string): TimeMap & {
         readonly grain?: number;
     };
+    /**
+     * A note's time on `clock` at `seconds` where a tempo moved by cells leads it (#1102): its seconds in a text holding the
+     * tempo read at its node from its start, what its noise is keyed on, as a live set's piece keys it; else `seconds`.
+     */
+    code(clock: string, seconds: number): number;
     /** A meter's swing in a bar (decision 081): its levels, each bar's share where a cell moves it; null where it doesn't swing. */
     swingOf(meter: string, bar: number): readonly SwingLevel[] | null;
 }

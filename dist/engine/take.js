@@ -1,13 +1,16 @@
 import { compileSource } from "./compile.js";
-import { clocking } from "./clocking.js";
+import { clocking, readAmountsBy } from "./clocking.js";
+import { perSecond } from "./parser/units.js";
 import { freeList } from "./held.js";
 import { knobsOf, withFromArgs } from "./instrument.js";
 import { pieceTime } from "./duration.js";
 import { codeShifts } from "./program.js";
 import { createRenderer } from "./render.js";
+import { movesOf } from "./moves.js";
 export const TAKE_GRID = 64;
 export const TAKE_GRID_RATE = 32;
 const num = (x) => String(+x.toPrecision(6));
+const fine = (x) => String(x);
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const valueAt = (moves, t, from) => {
     let v = from;
@@ -16,14 +19,14 @@ const valueAt = (moves, t, from) => {
             v = m.value;
     return v;
 };
-function braidOf(values) {
+function braidOf(values, write = num) {
     const out = [];
     for (let i = 0; i < values.length;) {
         let j = i;
         while (j + 1 < values.length && values[j + 1] === values[i])
             j++;
         const k = j - i + 1;
-        out.push(k === 1 ? num(values[i]) : `${num(values[i])}@${k}`);
+        out.push(k === 1 ? write(values[i]) : `${write(values[i])}@${k}`);
         i = j + 1;
     }
     return out.join(' ');
@@ -39,15 +42,69 @@ export function withTake(source, result, takes, options = {}) {
         names.add(name);
         return name;
     };
+    const frees = freeList(result);
+    const live = takes.frees?.size ? new Set(createRenderer(result, codeShifts(result)).live) : new Set();
+    const owners = new Map(frees.map((f) => [f, [...result.cells.values()].find((c) => c.frees.includes(f))]));
+    const refused = new Map();
+    const startsOf = (i) => {
+        const f = frees[i];
+        const owner = f && owners.get(f);
+        const meters = owner ? [...result.cells.values()].filter((c) => c.meter) : [];
+        const reads = owner && meters.some((c) => c.step?.driver === owner.name && !c.step.cycle && !c.step.whole);
+        const swings = owner && meters.some((c) => c.swingFrom === owner.name);
+        if (!f || live.has(i) || !owner || !(owner.meter || (reads && f.key === 'step') || (swings && f.param === 'swing')))
+            return null;
+        if (f.key === 'step' && f.unit !== undefined && (f.unit === '' || f.unit in { bpm: 1, hz: 1, min: 1 })) {
+            const m = movesOf(source, result, i, f, { ...(options.compile ? { compile: options.compile } : {}) });
+            const more = 'paths' in m ? m.paths.filter((x) => !/^clocks\0[^\0]+\0perSecond$/.test(x) && !/^cells\0[^\0]+\0freq$/.test(x)) : [];
+            if (more.length) {
+                const said = more.map((x) => x
+                    .split('\0')
+                    .slice(1)
+                    .join(' ')
+                    .replace(/^(\S+) params (\S+)$/, '$2= on &$1'));
+                refused.set(i, `a set on it moves ${said.join(', ')} too, which a take holds as written`);
+                return null;
+            }
+            return { kind: 'tempo', f, owner };
+        }
+        if (f.key === 'param' && f.param === 'swing')
+            return { kind: 'swing', f, owner };
+        return null;
+    };
+    const starts = [...(takes.frees ?? [])].flatMap(([i, moves]) => {
+        const s = startsOf(i);
+        return s ? [{ i, moves: [...moves].sort((a, b) => a.at - b.at), ...s }] : [];
+    });
     const probe = fresh('takeGrid');
-    const probed = compileSource(`${source}\n&${probe} hold step=${TAKE_GRID}n 0`, undefined, options.compile);
+    const firstOf = (x) => {
+        const [lo, hi] = endsOf(x.f, x.kind);
+        return fine((x.kind === 'swing' ? exactShare : plainShare)(Math.min(x.f.hi, Math.max(x.f.lo, x.f.value)), lo, hi));
+    };
+    const probeText = rewritten(`${source}\n&${probe} hold step=${TAKE_GRID}n 0`, starts.map((x) => ({ span: x.f.span, text: `${rangeOf(x.f, x.kind)} * &${probe}${x.i}` })), starts.map((x) => `&${probe}${x.i} hold step=${TAKE_GRID}n ${firstOf(x)}`));
+    const probed = compileSource(probeText, undefined, options.compile);
+    const statics = codeShifts(probed);
+    if (starts.length) {
+        const read = (meter, amount, t) => {
+            const by = amount === 'tempo' ? probed.cells.get(meter)?.step?.driver : probed.cells.get(meter)?.swingFrom;
+            const x = starts.find((y) => (y.owner.name === meter || y.owner.name === by) && (amount === 'tempo' ? y.kind === 'tempo' : amount === 'swing' && y.kind === 'swing'));
+            if (!x)
+                return NaN;
+            const v = Math.min(x.f.hi, Math.max(x.f.lo, valueAt(x.moves, t, x.f.value)));
+            if (x.kind === 'swing')
+                return v;
+            const range = probed.cells.get(meter)?.tempoMoves?.range;
+            return range ? (perSecond(v, x.f.unit) * range[0]) / perSecond(endsOf(x.f, 'tempo')[0], x.f.unit) : NaN;
+        };
+        readAmountsBy(probed, statics, read);
+    }
     const clock = probed.cells.get(probe)?.clock;
     let at = (k) => k / TAKE_GRID_RATE;
     let step = String(TAKE_GRID_RATE);
     let stepAt = (t) => t * TAKE_GRID_RATE;
     if (clock)
         try {
-            const map = clocking(probed, codeShifts(probed)).map(clock);
+            const map = clocking(probed, statics).map(clock);
             if (Number.isFinite(map.q(1)) && map.q(1) > 0) {
                 at = (k) => map.q(k);
                 stepAt = (t) => map.stepAt(t);
@@ -68,16 +125,33 @@ export function withTake(source, result, takes, options = {}) {
     };
     const edits = [];
     if (takes.frees?.size) {
-        const frees = freeList(result);
-        const live = new Set(createRenderer(result, codeShifts(result)).live);
         for (const [i, moves] of takes.frees) {
             const f = frees[i];
             if (!f) {
                 problems.push(`free() #${i}: there is no such free()`);
                 continue;
             }
+            const start = starts.find((x) => x.i === i);
+            if (start) {
+                const name = fresh(`${start.owner.name}${start.kind === 'tempo' ? 'Step' : 'Swing'}Take`);
+                const [lo, hi] = endsOf(f, start.kind);
+                const values = valuesOf(moves, f.value).map((v) => (start.kind === 'swing' ? exactShare : plainShare)(Math.min(f.hi, Math.max(f.lo, v)), lo, hi));
+                lines.set(name, { step, values });
+                edits.push({
+                    line: f.span.line,
+                    col: f.span.col,
+                    len: f.span.len,
+                    text: `${rangeOf(f, start.kind)} * &${name}`,
+                    after: `&${name} hold step=${step} ${braidOf(values, fine)}`,
+                });
+                continue;
+            }
+            if (refused.has(i)) {
+                problems.push(`free() #${i} (line ${f.span.line}): its take isn't written: ${refused.get(i)} (decision 130)`);
+                continue;
+            }
             if (!live.has(i) || f.key !== 'param' || !f.param) {
-                problems.push(`free() #${i} (line ${f.span.line}): its take isn't written yet: only a free() a renderer moves live (a filter's, a send) is (decision 126)`);
+                problems.push(`free() #${i} (line ${f.span.line}): its take isn't written yet: only a free() a renderer moves live (a filter's, a send), a meter's tempo or its swing's share is (decisions 126, 130)`);
                 continue;
             }
             const owner = [...result.cells.values()].find((c) => c.frees.includes(f));
@@ -121,4 +195,35 @@ export function withTake(source, result, takes, options = {}) {
     const out = [];
     text.forEach((l, i) => out.push(l, ...(added.get(i + 1) ?? [])));
     return { text: out.join('\n'), lines, problems };
+}
+const plainShare = (v, lo, hi) => Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
+function exactShare(v, lo, hi) {
+    const x = plainShare(v, lo, hi);
+    const bits = new Float64Array(1);
+    const word = new BigInt64Array(bits.buffer);
+    for (const d of [0n, 1n, -1n, 2n, -2n, 3n, -3n, 4n, -4n]) {
+        bits[0] = x;
+        if (x > 0)
+            word[0] = word[0] + d;
+        const y = bits[0];
+        if (y >= 0 && y <= 1 && lo + (hi - lo) * y === v)
+            return y;
+    }
+    return x;
+}
+function endsOf(f, kind) {
+    return kind === 'tempo' ? [+num(f.lo), +num(f.hi)] : [+fine(f.lo), +fine(f.hi)];
+}
+function rangeOf(f, kind) {
+    const [lo, hi] = endsOf(f, kind);
+    const write = kind === 'tempo' ? num : fine;
+    return `${write(lo)}..${write(hi)}${kind === 'tempo' ? (f.unit ?? '') : ''}`;
+}
+function rewritten(text, edits, added) {
+    const lines = text.split('\n');
+    for (const e of [...edits].sort((a, b) => a.span.line - b.span.line || b.span.col - a.span.col)) {
+        const l = lines[e.span.line - 1];
+        lines[e.span.line - 1] = l.slice(0, e.span.col - 1) + e.text + l.slice(e.span.col - 1 + e.span.len);
+    }
+    return [...lines, ...added].join('\n');
 }

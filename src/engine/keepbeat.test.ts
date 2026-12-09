@@ -6,8 +6,10 @@ import { windowAt } from './schedule';
 import { resolveSeed } from '../repository/library';
 
 // #56: a tempo moved on its slider recompiles the piece; anchored where it is heard, the beat in progress keeps its place
-// and only what follows runs at the new rate. Three pieces with a `free()` tempo, each moved at three seconds that fall
-// between onsets: the next onset after the move lands where the old one was due, the time to it scaled by old / new.
+// and only what follows runs at the new rate, from the next 64n of the bar (#1102: where a tempo moved by cells is read,
+// so a take of the moves is the performance). Three pieces with a `free()` tempo, each moved at three seconds that fall
+// between onsets: the next onset after the move lands where the old one was due, the time to it past that 64n scaled by
+// old / new.
 
 /** A piece with its tempo slider moved: the `free(<old>bpm` its text holds rewritten, as the slider rewrites it. */
 const moved = (code: string, from: number, to: number) => {
@@ -40,7 +42,11 @@ describe('a tempo moved keeps the beat (#56)', () => {
         // (the old plan's next onset, strictly after the move: the move falls between onsets)
         const due = Math.min(...windowAt(before, t, 4).events.map((e) => e.at));
         expect(due).toBeGreaterThan(t + 1e-6);
-        const expected = t + ((due - t) * from) / to;
+        // (the next 64n of the bar: a sixteenth of a beat, at most, away)
+        const line = keepBar(before, planOf(moved(code, from, to), undefined, options), t)!.line;
+        expect(line - t).toBeGreaterThan(0);
+        expect(line - t).toBeLessThanOrEqual(60 / from / 16 + 1e-9);
+        const expected = due <= line ? due : line + ((due - line) * from) / to;
         const host = createHost(undefined, options);
         host({ type: 'load', code });
         expect(nextOnset(host, t)).toBe(due);
@@ -66,10 +72,14 @@ describe('a tempo moved keeps the beat (#56)', () => {
     host({ type: 'load', code });
     host({ type: 'load', code: moved(code, 112, 140), anchor: 10.1 });
     const mid = planOf(moved(code, 112, 140), undefined, options);
-    const shift = keepBeat(planOf(code, undefined, options), mid, 10.1) - 10.1;
+    // (the first move heard from its 64n on)
+    const first = keepBar(planOf(code, undefined, options), mid, 10.1)!;
+    const shift = first.at - first.line;
     const due = Math.min(...windowAt(mid, 20 + shift, 4).events.map((e) => e.at)) - shift;
+    // (the next 64n after 20 s of the piece as the first move put it)
+    const line = keepBar(mid, planOf(moved(code, 112, 90), undefined, options), 20 + shift)!.line - shift;
     host({ type: 'load', code: moved(code, 112, 90), anchor: 20 });
-    expect(Math.abs(nextOnset(host, 20) - (20 + ((due - 20) * 140) / 90))).toBeLessThan(1e-9);
+    expect(Math.abs(nextOnset(host, 20) - (due <= line ? due : line + ((due - line) * 140) / 90))).toBeLessThan(1e-9);
   });
 
   it('the same tempo anchored anywhere is the same piece, and a piece at its start stays there', () => {
@@ -134,12 +144,17 @@ describe('a swing or a bend moved keeps the bar it is in (#701)', () => {
     }
   }
 
-  it('a tempo moved alone waits for nothing: no bar is kept', () => {
+  it('a tempo moved alone keeps no bar: it waits for the next 64n of it (#1102), and on one for nothing', () => {
     for (const { key, from, to, at } of CASES) {
       const code = EXAMPLES[key].source;
       const old = planOf(code, undefined, options);
       const next = planOf(moved(code, from, to), undefined, options);
-      for (const t of at) expect(keepBar(old, next, t)).toBeNull();
+      const n64 = 60 / from / 16;
+      for (const t of at) {
+        const line = keepBar(old, next, t)!.line;
+        expect(line - t).toBeLessThanOrEqual(n64 + 1e-9);
+        expect(keepBar(old, next, line)).toBeNull();
+      }
     }
   });
 
@@ -260,23 +275,16 @@ describe('a meter with a motor (#701)', () => {
     }
   });
 
-  it("a tempo moved alone waits for nothing, though the motor's speed moves within the bar", () => {
+  it("a tempo moved alone keeps no bar, though the motor's speed moves within it: it waits for the next 64n (#1102)", () => {
     const moved$ = code.replace('&tempo step=78bpm', '&tempo step=100bpm');
     expect(moved$).not.toBe(code);
-    const old = planOf(code, undefined, options);
-    const next = planOf(moved$, undefined, options);
     for (const t of [5.1, 12.3]) {
-      expect(keepBar(old, next, t)).toBeNull();
-      const host = createHost(undefined, options);
-      host({ type: 'load', code });
-      host({ type: 'load', code: moved$, anchor: t });
-      const shift = keepBeat(old, next, t) - t;
-      expect(
-        near(
-          onsets(host, t, 4),
-          windowAt(next, t + shift, 4).events.map((e) => e.at - shift),
-        ),
-      ).toBe(true);
+      const { host, old, next, line, from } = spliced(code, moved$, t);
+      // (a 64n at 78 bpm is 48 ms; the motor runs below it as it spins up)
+      expect(line - t).toBeLessThan(0.1);
+      const upTo = windowAt(old, t, line - t).events.map((e) => e.at);
+      const onwards = windowAt(next, from, t + 4 - line).events.map((e) => e.at + line - from);
+      expect(near(onsets(host, t, 4), [...upTo, ...onwards])).toBe(true);
     }
   });
 });

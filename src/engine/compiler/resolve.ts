@@ -12,6 +12,7 @@ import type { Declared } from './declare';
 import { notesCells, type Typed } from './sorts';
 import type { Sort } from '../algebra';
 import { styleRefs } from './bindings';
+import { perSecond } from '../parser/units';
 
 class Abort extends Error {}
 
@@ -220,6 +221,7 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
       beat: stepsPerBeat(meterOf(d)),
       meter: meterOf(d),
       ...(d.swingMoves ? { swingMoves: { level: d.swingMoves.level, range: d.swingMoves.range, factors: d.swingMoves.factors.map((f) => f.name) } } : {}),
+      ...tempoMovesOf(d),
       label: d.label ?? null,
       note: isNote(d),
       env: d.env?.name ?? null,
@@ -332,4 +334,11 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
       warn(`&${o} is a table, so decimal indexes are rounded down`, d.span);
   }
   return cells;
+}
+
+/** A meter's rate moved by cells (#1102): its range in beats a second, and its cells. */
+function tempoMovesOf(d: CellDecl): { tempoMoves?: { range: [number, number]; factors: string[] } } {
+  const mv = d.step?.kind === 'rate' ? d.step.moves : undefined;
+  if (!mv?.range) return {};
+  return { tempoMoves: { range: [perSecond(mv.range[0], mv.unit), perSecond(mv.range[1], mv.unit)], factors: mv.factors.map((f) => f.name) } };
 }

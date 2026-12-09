@@ -1,6 +1,6 @@
 export { addCell, attrValue, attrsOf, declLine, declWords, deleteCell, nameProblem, offProblem, renameCell, setAttr, setBraid, setFree, setOff, setReading, setShift, setTiming, spansLines, splitComment, splitToken, splitWords, usersOf, } from "./engine/edit.js";
 export { freeIndex, freeList, withHeld } from "./engine/held.js";
-export { heldLine, withHeldNotes, MAX_HELD } from "./engine/heldnotes.js";
+export { heldLine, heldLevelLine, withHeldNotes, MAX_HELD } from "./engine/heldnotes.js";
 export { controlAt, controlPosition, controlsOf, controlValue } from "./engine/addresses.js";
 export { instrumentOf, knobLive, knobsOf, withFromArgs, withKnobs } from "./engine/instrument.js";
 export { TAKE_GRID, TAKE_GRID_RATE, withTake } from "./engine/take.js";

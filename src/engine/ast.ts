@@ -366,7 +366,14 @@ export type StepSpec = { readonly whole: boolean; readonly restart?: Restart } &
       readonly chain: readonly RateOp[];
       readonly span: Span;
     }
-  | { readonly kind: 'rate'; readonly perSecond: number; readonly span: Span; readonly free?: FreeSpec }
+  | {
+      readonly kind: 'rate';
+      readonly perSecond: number;
+      readonly span: Span;
+      readonly free?: FreeSpec;
+      /** A meter's rate moved by cells (#1102, `step=60..140bpm * &take`): its range in `unit`, read at each 64n; `perSecond` its first end's. */
+      readonly moves?: ParamCells & { readonly unit: string };
+    }
   /**
    * A tap of a meter (decision 040): `step=16n`, `step=pulse*2`, `step=&bar2:beat`. The meter is the piece's main meter
    * unless named; the chain is read as on a driven step, steps per step of the tap.

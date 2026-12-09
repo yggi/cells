@@ -66,7 +66,7 @@ At depth *d* a node's length is its table's number to the power *d*, normalized 
 ### 5. Where it is read with no time
 
 The meter's drawing, `params.swing`, and anything that reads the meter before it plays (or with no plan) read a held amount:
-- a range's first end;
+- a range's first end (a swing's range: the share its cells give at the start, each its first value, amended by [130](130-a-tempo-moved-by-cells.md));
 - a bare cell's first value as written;
 - where it has none, the amount's "none" (.5, 0).
 
