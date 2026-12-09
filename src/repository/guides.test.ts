@@ -47,8 +47,8 @@ const ROOT: Guide = { name: 'root', id: 'root_guide', over: 'harm' };
 const PHRASE: Guide = { name: 'phrase', id: 'phrase_guide', over: 'key' };
 
 describe('the facet guide (#1035)', () => {
-  it('holds the four guides, each a template over one cell of the score, at the centre of style space', () => {
-    expect(ofFacet('guide').map((f) => f.id)).toEqual(['tonic_guide', 'chord_guide', 'root_guide', 'phrase_guide']);
+  it('holds the five guides (#1053: the held notes’ arpeggiator), each a template over one cell of the score, at the centre of style space', () => {
+    expect(ofFacet('guide').map((f) => f.id)).toEqual(['tonic_guide', 'chord_guide', 'root_guide', 'phrase_guide', 'held_arp']);
   });
 
   it('each compiles beside a band’s score with nothing said', () => {

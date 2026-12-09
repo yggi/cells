@@ -37,6 +37,8 @@ const WORKBENCH: Record<string, (head: string, use: string) => string> = {
     return lines(text, heardHead(text, head.split(',')[0]!));
   },
   '&harm': (head, use) => lines(METER, KEY, '&harm over=&key step=1m [0,2,4] [3,5,7]', `${head} from ${use} &harm`, HEARD('&x')),
+  // (the keys held, decision 128: a stack in force, as the host writes it)
+  '&held': (head, use) => lines(METER, '&held [0,4,7]', `${head} from ${use} &held`, HEARD('&x')),
   '&call': (head, use) => lines(METER, KEY, '&m over=&key step=8n 0 2 4 7', `${head} from ${use} &m`, HEARD('&x')),
   '&a': (head, use) => lines(METER, KEY, '&m over=&key step=8n 0 2 4 7', `${head} from ${use} &m`, HEARD('&x')),
   // (a law, decision 085: the day it reads, and a voice it plays on)
@@ -55,8 +57,8 @@ const templates = LIBRARY.filter((f) => signatureOf(f.text) && !f.association.so
 const NOTHING_PLAYS = 'Nothing plays yet — write a sound: a voice alone plays its own pitch (&a loop=A4), a melody plays on one ([&melody * &a])';
 
 describe('the seed library’s signatures', () => {
-  it('241 templates (#1035: the four guides; #947: four harmonies; #902: the meters twelve; #720: the six endings, and three section kinds and a song form of a style’s own; #718 and #720: the eight fills and the four counts; #719: the melodic scales, the pentatonic two; #799: the metric accent and the breathing pulse; #810: the nine section kinds and the seven song forms; #772: the law five_to_twelve; #572: ten more, two stabs, three bass lines, a harmony and four motifs; #542: ten more, three harmonies, three bass lines and four motifs, then eleven more, four beats, four bass lines, a harmony and two motifs; #540: five harmonies; #637: the 26 rhythms, now 32 with #646’s two): the meters, modes, harmonies, bass lines, motifs, forms, section kinds, song forms, the stabs, the performers, the four instruments that read a style, the band and the rhythms; #988: the vibrato and the 24 instruments of one voice, whose use sets its voice and its clock before from; the rest collections', () => {
-    expect(templates).toHaveLength(241);
+  it('242 templates (#1053: held_arp; #1035: the four guides; #947: four harmonies; #902: the meters twelve; #720: the six endings, and three section kinds and a song form of a style’s own; #718 and #720: the eight fills and the four counts; #719: the melodic scales, the pentatonic two; #799: the metric accent and the breathing pulse; #810: the nine section kinds and the seven song forms; #772: the law five_to_twelve; #572: ten more, two stabs, three bass lines, a harmony and four motifs; #542: ten more, three harmonies, three bass lines and four motifs, then eleven more, four beats, four bass lines, a harmony and two motifs; #540: five harmonies; #637: the 26 rhythms, now 32 with #646’s two): the meters, modes, harmonies, bass lines, motifs, forms, section kinds, song forms, the stabs, the performers, the four instruments that read a style, the band and the rhythms; #988: the vibrato and the 24 instruments of one voice, whose use sets its voice and its clock before from; the rest collections', () => {
+    expect(templates).toHaveLength(242);
     const collections = LIBRARY.filter((f) => !signatureOf(f.text)).map((f) => f.id);
     expect(collections).toContain('gm_kit');
     expect(collections).not.toContain('upright_bass');
@@ -80,7 +82,7 @@ describe('the seed library’s signatures', () => {
     // (a built-in braid fill: its arguments all optional, #799)
     expect(signatureOf(LIBRARY.find((f) => f.id === 'metric_accent')!.text)!.main).toBeNull();
     for (const f of templates.filter((t) => !instruments.includes(t.id) && !alone.includes(t) && t.id !== 'band' && t.id !== 'metric_accent' && !rhythms.has(t.id)))
-      expect(signatureOf(f.text)!.main, f.id).toMatch(/^&(bar|tempo|tonic|key|harm|call|a|drumlines|bassline|padline|stabline|leadline|day|song)$/);
+      expect(signatureOf(f.text)!.main, f.id).toMatch(/^&(bar|tempo|tonic|key|harm|held|call|a|drumlines|bassline|padline|stabline|leadline|day|song)$/);
   });
 
   it.each(templates.map((f) => [f.id, f.text] as const))('%s: a copy over a workbench that gives its main argument compiles with no diagnostic', (id, text) => {
