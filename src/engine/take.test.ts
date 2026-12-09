@@ -175,4 +175,17 @@ describe('a take of note-start free()s (decision 130)', () => {
     // (and the sets moved it)
     expect(apart(perform(BAR, []), performed)).toBeGreaterThan(-20);
   });
+
+  it('a clock in seconds runs on through a tempo set, and a glide’s run is placed at the tempo it starts in (#1118)', () => {
+    // (a vibrato at 5 Hz, which no meter leads, and a glide whose runs cross the sets; the live set's piece keeps the
+    // vibrato's phase, as the take does)
+    const TEXT = `&bar meter("4/4") step=free(120bpm, 60..180)\n&vib ramp loop=5 0 .3 0 -.3 0\n&v s=saw loop=A2 lpf=900 glide=.05 pitch=&vib\n&n step=8n 0 3 5 7 5 3 0 ~\n&out map=sample [&n * &v]`;
+    const sets: [number, number, number][] = [
+      [window(1.07), 0, 150],
+      [window(3.41), 0, 80],
+    ];
+    const w = withTake(TEXT, compiled(TEXT), { frees: new Map([[0, sets.map(([at, , value]) => ({ at, value }))]]) }, { seconds: SECONDS });
+    expect(w.problems).toEqual([]);
+    expect(apart(perform(w.text, []), perform(TEXT, sets))).toBeLessThan(-100);
+  });
 });

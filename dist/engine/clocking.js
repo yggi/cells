@@ -156,13 +156,23 @@ const MAX_NODES = 1e8;
 let holding = null;
 export function heldFrom(seconds, f) {
     const was = holding;
-    holding = seconds;
+    holding = was === null ? seconds : Math.min(was, seconds);
     try {
         return f();
     }
     finally {
         holding = was;
     }
+}
+const origins = new WeakMap();
+export function clocksBehind(result, statics, behind) {
+    let byShifts = origins.get(result);
+    if (!byShifts)
+        origins.set(result, (byShifts = new WeakMap()));
+    byShifts.set(statics, behind);
+    built.get(result)?.delete(statics);
+    barMeters.get(result)?.delete(statics);
+    spanSteps.get(result)?.delete(statics);
 }
 export function readAmountsBy(result, statics, read) {
     let byShifts = readers.get(result);
@@ -285,6 +295,7 @@ export function clocking(result, statics, seconds = 0) {
     const maps = byShifts.get(statics) ?? new Map();
     byShifts.set(statics, maps);
     const reader = readers.get(result)?.get(statics);
+    const behind = origins.get(result)?.get(statics);
     const spansOf = (meter, real) => {
         const bend = result.cells.get(meter)?.bend;
         const dm = bend?.depth;
@@ -400,7 +411,7 @@ export function clocking(result, statics, seconds = 0) {
                 readingAmount = true;
                 let read;
                 try {
-                    read = reader(meter, 'tempo', T[j]);
+                    read = reader(meter, 'tempo', T[j] + 1e-9);
                 }
                 finally {
                     readingAmount = false;
@@ -437,7 +448,7 @@ export function clocking(result, statics, seconds = 0) {
             }
             return lo;
         };
-        const held = (n) => (holding === null ? n : Math.min(n, nodeAt(holding)));
+        const held = (n) => (holding === null ? n : Math.min(n, nodeAt(holding + 1e-9)));
         const real = (nominal, step) => {
             const n = held(nodeOf(step));
             const k = slope(n) === S[n] ? R[n] : n;
@@ -562,6 +573,11 @@ export function clocking(result, statics, seconds = 0) {
                             ? { beats: ideal.beats, q: (st) => led.real(ideal.q(st)), stepAt: (t) => ideal.stepAt(led.nominal(t)) }
                             : ideal;
             }
+            const by = behind?.get(clock);
+            if (by) {
+                const was = m;
+                m = { beats: was.beats, q: (st) => was.q(st) + by, stepAt: (t) => was.stepAt(t - by), ...(was.speed ? { speed: (t) => was.speed(t - by) } : {}) };
+            }
             maps.set(`${clock}\0plain`, m);
         }
         return m;
@@ -593,11 +609,11 @@ export function clocking(result, statics, seconds = 0) {
     };
     const code = (clock, t) => {
         if (!reader)
-            return t;
+            return t - (behind?.get(result.clocks.get(clock)?.tap?.meter ?? clock) ?? 0);
         const meter = result.clocks.get(clock)?.tap?.meter ?? clock;
         map(clock);
         const tempo = tempos.get(meter) ?? ledBy(meter);
-        return tempo ? tempo.code(t) : t;
+        return tempo ? tempo.code(t) : t - (behind?.get(meter) ?? 0);
     };
     return { map, written, played, swingOf, code, stepOf: (clock) => map(clock).stepAt(Math.max(0, seconds)) };
 }

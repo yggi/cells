@@ -146,7 +146,8 @@ export function withTake(source: string, result: CompileResult, takes: Takes, op
   if (starts.length) {
     const read = (meter: string, amount: string, t: number) => {
       // (a tempo cell's moves read for the meter that reads it: `step=&tempo`, its chain the ratio of the two ranges)
-      const by = probed.cells.get(meter)?.step?.driver;
+      // (and a swing cell's: `swing=&swing`)
+      const by = amount === 'tempo' ? probed.cells.get(meter)?.step?.driver : probed.cells.get(meter)?.swingFrom;
       const x = starts.find((y) => (y.owner.name === meter || y.owner.name === by) && (amount === 'tempo' ? y.kind === 'tempo' : amount === 'swing' && y.kind === 'swing'));
       if (!x) return NaN;
       const v = Math.min(x.f.hi, Math.max(x.f.lo, valueAt(x.moves, t, x.f.value)));

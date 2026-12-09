@@ -24,6 +24,7 @@ import type { Diagnostic } from './ast';
 import { plan, pressedNote, type Plan, type Played } from './realize';
 import { retime, windowAt } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
+import { clocksBehind } from './clocking';
 import { createRenderer, DEFAULT_RATE, type RenderDiagnostic, type Rendered, type Renderer } from './render';
 import type { Sound } from './sounds';
 import { controlsOf } from './addresses';
@@ -165,6 +166,8 @@ interface Piece extends Asked {
   readonly start: number;
   /** A renderer of it built ahead, never played, for the takeover to take its voices from. */
   readonly built: Renderer;
+  /** Its clocks a set left alone, each its seconds behind the piece's own: they run on from the piece before (#1118). */
+  readonly behind: ReadonlyMap<string, number>;
 }
 
 const patchable = (m: Moves | undefined): m is Extract<Moves, { patch: unknown }> => !!m && 'patch' in m;
@@ -271,7 +274,18 @@ export function createPlayer(options: PlayerOptions = {}): Player {
         offset = bar.at - (bar.line - heard.offset);
       } else offset = keepBeat(heard.plan, p, anchor + heard.offset) - anchor;
     }
-    const piece: Piece = { ...asked, own, starts, result, plan: p, offset, start, built };
+    // (a set's piece, the text the piece heard plays with numbers moved: a clock whose rate the set leaves alone, and its
+    // drivers', runs on in the time it ran in, its phase kept where the beat moved, a vibrato under a tempo set: #1118)
+    const behind = new Map<string, number>();
+    if (heard && heard.text === text) {
+      const kept = keptClocks(heard.result, result);
+      for (const c of kept) {
+        const by = offset - heard.offset + (heard.behind.get(c) ?? 0);
+        if (Math.abs(by) > 1e-12) behind.set(c, by);
+      }
+      if (behind.size) clocksBehind(result, shifts, behind);
+    }
+    const piece: Piece = { ...asked, own, starts, result, plan: p, offset, start, built, behind };
     pending.push(piece);
     return piece;
   };
@@ -505,4 +519,28 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     render,
     stats: () => ({ compiles, builtWhilePlaying }),
   };
+}
+
+/**
+ * The clocks of a piece a set placed that run as they ran in the piece before (#1118): each at the rate it had, driven by
+ * none that moved (its drivers up the chain, a belt's, a tap's meter). A tap is its meter's, and goes with it.
+ */
+function keptClocks(before: CompileResult, after: CompileResult): string[] {
+  const same = new Map<string, boolean>();
+  const kept = (name: string, depth = 0): boolean => {
+    const known = same.get(name);
+    if (known !== undefined) return known;
+    same.set(name, false);
+    const a = before.clocks.get(name);
+    const b = after.clocks.get(name);
+    const c = after.cells.get(name);
+    let ok = depth < 32 && !!c === !!before.cells.get(name);
+    if (ok && b?.tap) ok = kept(b.tap.meter, depth + 1);
+    else if (ok && b) ok = !!a && a.perSecond === b.perSecond && a.positional === b.positional && (!b.belt || kept(b.belt.driver, depth + 1));
+    else if (ok && a) ok = false;
+    if (ok && c?.step) ok = kept(c.step.driver, depth + 1);
+    same.set(name, ok);
+    return ok;
+  };
+  return [...after.clocks].filter(([name, clock]) => !clock.tap && kept(name)).map(([name]) => name);
 }

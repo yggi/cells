@@ -3,6 +3,7 @@ import { codeShifts } from "./program.js";
 import { plan, pressedNote } from "./realize.js";
 import { retime, windowAt } from "./schedule.js";
 import { keepBar, keepBeat } from "./keepbeat.js";
+import { clocksBehind } from "./clocking.js";
 import { createRenderer, DEFAULT_RATE } from "./render.js";
 import { controlsOf } from "./addresses.js";
 import { freeList } from "./held.js";
@@ -102,7 +103,18 @@ export function createPlayer(options = {}) {
             else
                 offset = keepBeat(heard.plan, p, anchor + heard.offset) - anchor;
         }
-        const piece = { ...asked, own, starts, result, plan: p, offset, start, built };
+        const behind = new Map();
+        if (heard && heard.text === text) {
+            const kept = keptClocks(heard.result, result);
+            for (const c of kept) {
+                const by = offset - heard.offset + (heard.behind.get(c) ?? 0);
+                if (Math.abs(by) > 1e-12)
+                    behind.set(c, by);
+            }
+            if (behind.size)
+                clocksBehind(result, shifts, behind);
+        }
+        const piece = { ...asked, own, starts, result, plan: p, offset, start, built, behind };
         pending.push(piece);
         return piece;
     };
@@ -332,4 +344,28 @@ export function createPlayer(options = {}) {
         render,
         stats: () => ({ compiles, builtWhilePlaying }),
     };
+}
+function keptClocks(before, after) {
+    const same = new Map();
+    const kept = (name, depth = 0) => {
+        const known = same.get(name);
+        if (known !== undefined)
+            return known;
+        same.set(name, false);
+        const a = before.clocks.get(name);
+        const b = after.clocks.get(name);
+        const c = after.cells.get(name);
+        let ok = depth < 32 && !!c === !!before.cells.get(name);
+        if (ok && b?.tap)
+            ok = kept(b.tap.meter, depth + 1);
+        else if (ok && b)
+            ok = !!a && a.perSecond === b.perSecond && a.positional === b.positional && (!b.belt || kept(b.belt.driver, depth + 1));
+        else if (ok && a)
+            ok = false;
+        if (ok && c?.step)
+            ok = kept(c.step.driver, depth + 1);
+        same.set(name, ok);
+        return ok;
+    };
+    return [...after.clocks].filter(([name, clock]) => !clock.tap && kept(name)).map(([name]) => name);
 }

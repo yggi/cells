@@ -43,6 +43,12 @@ export declare const TEMPO_GRID = 64;
  * starts, as any note-start control is read (decision 127). A clock whose tempo doesn't move is as it is.
  */
 export declare function heldFrom<T>(seconds: number, f: () => T): T;
+/**
+ * Clocks that run on from a piece before (#1118): each one's seconds this far behind the piece's own, so a set that
+ * leaves its rate alone leaves its phase alone (a vibrato in seconds, under a tempo moved). The player hands them a
+ * piece a set placed; the maps built before are forgotten.
+ */
+export declare function clocksBehind(result: CompileResult, statics: Shifts, behind: ReadonlyMap<string, number>): void;
 /** A plan hands the clocks its reader of moving time maps (decision 081); the maps built before it are forgotten. */
 export declare function readAmountsBy(result: CompileResult, statics: Shifts, read: AmountReader): void;
 /**
