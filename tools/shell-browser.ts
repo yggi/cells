@@ -2,7 +2,7 @@
 // not a dependency). Not in verify: a measurement, run by hand and quoted on the pull request.
 //
 //   node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/shell-browser.ts \
-//     [--piece <example>] [--seconds 5] [--live 300] [--live-piece musicbox] [--ring 3072] [--fallback]
+//     [--piece <example>] [--seconds 5] [--live 300] [--live-piece musicbox] [--ring 3072] [--chunk 512] [--hands] [--fallback]
 //
 // 1. Offline: an OfflineAudioContext plays `--piece` through the shell (worker, ring, worklet) for `--seconds`; what it
 //    renders is compared with the player's own render (expected: the same, to the bit) and with `pieceAudio` (the
@@ -10,6 +10,8 @@
 // 2. Live: a realtime AudioContext plays `--live-piece` for `--live` seconds; the late quanta (silence because no block
 //    had come), the worker's worst and mean block, and how long after a set it is heard (the ring, measured against the
 //    worklet's clock) are reported, for a ring `--ring` frames deep; `--fallback` plays it through the fallback instead.
+//    With `--hands` (decision 129, #1104) it plays an instrument with 16 keys held for the whole run instead, one let go
+//    and another pressed every 50 ms, and measures how long after a press it is heard, as a set's is.
 //
 // It serves dist/ (the shell as a host receives it) from localhost, which a browser counts as secure (a worklet needs it).
 import { createServer } from 'node:http';
@@ -32,7 +34,15 @@ const SECONDS = Number(arg('seconds', '5'));
 const LIVE = Number(arg('live', '300'));
 const LIVE_PIECE = arg('live-piece', 'musicbox') as ExampleKey;
 const RING = Number(arg('ring', '3072'));
+const CHUNK = Number(arg('chunk', '512'));
 const WORKLET = !process.argv.includes('--fallback');
+const HANDS = process.argv.includes('--hands');
+/** An instrument for hands: a saw through a filter and a level that move by envelopes, into the room, under a quiet beat. */
+const KEYS_PIECE = `&v s=saw loop=C4 lpf=300..3000 * &(map=adsr .01 .2 .5 .3) lpq=3 room=.2 env=&(map=adsr .01 .1 .7 .2)
+&hat s=white hpf=8000 env=&(map=adsr 0 .03 0 .02)
+&n step=8 ~
+&h step=8 0
+&out map=sample postgain=1 [&n * &v * .15, &h * &hat * .1]`;
 const RATE = 48000;
 
 const PAGE = `<!doctype html><meta charset="utf-8"><title>shell</title><script type="module">
@@ -125,9 +135,9 @@ const dB = (a: Float32Array, b: Float32Array, n: number) => {
 
 // 2. live
 {
-  const code = EXAMPLES[LIVE_PIECE].source;
+  const code = HANDS ? KEYS_PIECE : EXAMPLES[LIVE_PIECE].source;
   const got = await page.evaluate(
-    async ({ code, seconds, ring, worklet }) => {
+    async ({ code, seconds, ring, chunk, worklet, hands }) => {
       type Stats = { rendered: number; played: number; late: number; clock: { frame: number; context: number } | null; worstMs: number; meanMs: number };
       type Shell = {
         context: AudioContext;
@@ -135,19 +145,34 @@ const dB = (a: Float32Array, b: Float32Array, n: number) => {
         fallback: string | null;
         load(c: string): Promise<{ ok: boolean }>;
         set(f: number, v: number): Promise<{ ok: boolean; frame: number }>;
+        press(voice: string, key?: number, velocity?: number): Promise<{ ok: boolean; frame: number | null }>;
+        release(voice: string, key?: number): Promise<{ ok: boolean; frame: number }>;
         stats(): Promise<Stats>;
         close(): Promise<void>;
       };
       const w = window as unknown as { shell: { createLivePlayer: (o: unknown) => Promise<Shell> } };
-      const shell = await w.shell.createLivePlayer({ worker: new Worker('/worker.js', { type: 'module' }), ring, worklet });
+      const shell = await w.shell.createLivePlayer({ worker: new Worker('/worker.js', { type: 'module' }), ring, chunk, worklet });
       await shell.context.resume();
       const loaded = await shell.load(code);
+      // (hands: 16 keys held, one let go and another pressed every 50 ms, a texture over two octaves)
+      const held: number[] = [];
+      let k = 0;
+      const keys = hands
+        ? setInterval(() => {
+            if (held.length >= 16) void shell.release('v', held.shift());
+            const key = (k++ * 7) % 24;
+            if (held.includes(key)) return;
+            held.push(key);
+            void shell.press('v', key, 0.6);
+          }, 50)
+        : null;
       await new Promise((r) => setTimeout(r, 2000));
-      // how far ahead of what is heard a set lands: its frame against the worklet's clock, read now
+      // how far ahead of what is heard a set (or a press) lands: its frame against the worklet's clock, read now
       const ahead: number[] = [];
       for (let i = 0; i < 20; i++) {
         const t0 = performance.now();
-        const moved = await shell.set(0, 0.5);
+        const moved = hands ? await shell.press('v', 30, 0.5).then((p) => ({ frame: p.frame ?? 0 })) : await shell.set(0, 0.5);
+        if (hands) void shell.release('v', 30);
         const ms = performance.now() - t0;
         const s = await shell.stats();
         const now = s.clock ? s.clock.frame + (shell.context.currentTime * shell.context.sampleRate - s.clock.context) : 0;
@@ -157,6 +182,7 @@ const dB = (a: Float32Array, b: Float32Array, n: number) => {
       const start = await shell.stats();
       await new Promise((r) => setTimeout(r, seconds * 1000 - 4000));
       const end = await shell.stats();
+      if (keys) clearInterval(keys);
       const out = {
         ok: loaded.ok,
         fallback: shell.fallback,
@@ -172,13 +198,17 @@ const dB = (a: Float32Array, b: Float32Array, n: number) => {
       await shell.close();
       return out;
     },
-    { code, seconds: LIVE, ring: RING, worklet: WORKLET },
+    { code, seconds: LIVE, ring: RING, chunk: CHUNK, worklet: WORKLET, hands: HANDS },
   );
   const ms = (s: number) => (s * 1000).toFixed(1);
   const ahead = [...got.ahead].sort((a, b) => a - b);
-  console.log(`live ${LIVE_PIECE}, ${LIVE} s at ${got.rate} Hz: loaded ${got.ok}${got.fallback ? ` (${got.fallback})` : ''}; context ran ${got.clock.toFixed(1)} s`);
-  console.log(`  ring ${ms(got.ring)} ms; context base ${ms(got.base)} ms, output ${ms(got.output)} ms`);
-  console.log(`  a set heard after (ring, measured): median ${ms(ahead[ahead.length >> 1]!)} ms, worst ${ms(ahead.at(-1)!)} ms; plus the output's ${ms(got.output)} ms`);
+  console.log(
+    `live ${HANDS ? '16 keys held' : LIVE_PIECE}, ${LIVE} s at ${got.rate} Hz: loaded ${got.ok}${got.fallback ? ` (${got.fallback})` : ''}; context ran ${got.clock.toFixed(1)} s`,
+  );
+  console.log(`  ring ${ms(got.ring)} ms in blocks of ${CHUNK}; context base ${ms(got.base)} ms, output ${ms(got.output)} ms`);
+  console.log(
+    `  a ${HANDS ? 'press' : 'set'} heard after (ring, measured): median ${ms(ahead[ahead.length >> 1]!)} ms, worst ${ms(ahead.at(-1)!)} ms; plus the output's ${ms(got.output)} ms`,
+  );
   console.log(
     `  late quanta: ${got.end.late} (of ${Math.round(got.end.played / 128)} played); worker's block: worst ${got.end.worstMs.toFixed(2)} ms, mean ${got.end.meanMs.toFixed(3)} ms`,
   );

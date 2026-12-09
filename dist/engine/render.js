@@ -4,7 +4,7 @@ import { filterModel } from "./attributes.js";
 import { cellId } from "./ids.js";
 import { grainKeyOf, grainOffset, noise, NOISE_SECONDS } from "./noise.js";
 import { DEFAULT_FREQ, noteFrequency } from "./program.js";
-import { outputSounds } from "./realize.js";
+import { HELD, outputSounds } from "./realize.js";
 import { knobNumber } from "./series.js";
 import { harmonics, waveform } from "./wave.js";
 export const DEFAULT_RATE = 48000;
@@ -61,6 +61,7 @@ class Auto {
         this.start = initial;
     }
     cancel(at) {
+        this.cuts.push({ at, by: Auto.by });
         const k = this.events.findIndex((e) => e.at >= at);
         if (k >= 0) {
             const n = this.events[k];
@@ -83,6 +84,47 @@ class Auto {
         while (i > 0 && this.events[i - 1].at > e.at)
             i--;
         this.events.splice(i, 0, e);
+    }
+    static by = null;
+    cuts = [];
+    close(me, since, from, d, min) {
+        const cut = Math.min(Infinity, ...this.cuts.slice(since).flatMap((c) => (c.by !== me && c.at > from ? [c.at] : [])));
+        const end = from + d;
+        if (min === null) {
+            this.events = this.events.filter((e) => !(e.at > end && e.at < cut));
+        }
+        else {
+            const open = from + HELD;
+            let i = -1;
+            this.events.forEach((e, k) => {
+                if (e.kind === 'set' && Math.abs(e.at - open) < 1e-6)
+                    i = k;
+            });
+            if (i < 0)
+                return;
+            const next = this.events[i + 1];
+            const far = [this.events[i], ...(next && (next.kind === 'lin' || next.kind === 'exp') && next.at > open ? [next] : [])];
+            const by = open - (from + Math.max(d, min));
+            this.events = this.events.filter((e) => !far.includes(e));
+            let prev = null;
+            for (const f of far) {
+                const e = { ...f, at: f.at - by };
+                if (e.at < cut)
+                    this.push(e);
+                else {
+                    if (prev && prev.at < cut && f.kind !== 'set' && e.at > prev.at) {
+                        const x = (cut - prev.at) / (e.at - prev.at);
+                        const v = e.kind === 'exp' && prev.value > 0 && e.value > 0 ? prev.value * Math.pow(e.value / prev.value, x) : prev.value + (e.value - prev.value) * x;
+                        const k = this.events.findIndex((y) => y.at >= cut);
+                        this.events.splice(k < 0 ? this.events.length : k, 0, { at: cut, value: v, kind: e.kind });
+                    }
+                    break;
+                }
+                prev = e;
+            }
+        }
+        if (this.j >= this.events.length)
+            this.j = this.events.length - 1;
     }
     segment(t) {
         const e = this.events[this.j];
@@ -546,8 +588,7 @@ function schedule(auto, key, track, time, dur) {
     auto.push({ at: held, value: v(hold), kind: 'set' });
     auto.push({ at: held + Math.max(0.005, release), value: v(from), kind: ramp });
 }
-function pitchShape(track, time, dur) {
-    const a = new Auto(0);
+function pitchShape(track, time, dur, a = new Auto(0)) {
     if (track.kind === 'points') {
         track.points.forEach((x, i) => {
             if (finite(x.at) && finite(x.value))
@@ -673,7 +714,7 @@ export function createRenderer(result, shifts, options = {}) {
         options.onBuild?.(name);
         return v;
     };
-    const fmOf = (of, carrier, depth, index, at, dur) => {
+    const fmOf = (of, carrier, depth, index, at, dur, open) => {
         const c = result.cells.get(of);
         const name = c?.params.fm;
         if (typeof name !== 'string' || depth > 5)
@@ -686,8 +727,8 @@ export function createRenderer(result, shifts, options = {}) {
         const fixed = typeof c.params.index === 'number' ? c.params.index : 1;
         let moving = null;
         if (index) {
-            moving = new Auto(fixed);
-            schedule(moving, 'index', index, at, dur);
+            const m = (moving = new Auto(fixed));
+            opened(open, m, index, () => schedule(m, 'index', index, at, dur));
         }
         return { wave: mv?.wave ?? builtinWave('sine'), freq, index: fixed, moving, inner: fmOf(name, freq, depth + 1, undefined, at, dur), phase: 0 };
     };
@@ -923,9 +964,23 @@ export function createRenderer(result, shifts, options = {}) {
         const now = position / rate;
         for (const v of [...voices.values(), ...retired])
             for (const ch of v.chains)
-                ch.notes = ch.notes.map((n) => (n.held && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n));
+                ch.notes = ch.notes.map((n) => (n.held && !n.press && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n));
     }
-    const add = (events) => {
+    const opened = (open, auto, track, lay) => {
+        if (!open)
+            return lay();
+        const since = auto.cuts.length;
+        Auto.by = open;
+        try {
+            lay();
+        }
+        finally {
+            Auto.by = null;
+        }
+        const min = track && track.kind !== 'points' ? track.attack + track.decay + 0.003 : null;
+        open.closers.push((d) => auto.close(open, since, open.at, d, min));
+    };
+    const add = (events, open) => {
         const sorted = [...events].sort((a, b) => a.at - b.at || (a.voice < b.voice ? -1 : a.voice > b.voice ? 1 : 0) || a.freq - b.freq || a.dur - b.dur);
         for (const e of sorted) {
             if (e.unheard || !heard.has(e.voice))
@@ -935,6 +990,8 @@ export function createRenderer(result, shifts, options = {}) {
             const v = voiceOf(e.voice);
             if (!v)
                 continue;
+            if (open)
+                open.voice = v;
             if (!v.sound && !v.wave && !v.noise)
                 continue;
             const c = result.cells.get(e.voice);
@@ -974,18 +1031,24 @@ export function createRenderer(result, shifts, options = {}) {
                 return a;
             };
             const params = e.params ?? {};
-            const semis = () => (params.pitch ? pitchShape(params.pitch, e.at, dur) : null);
+            const semis = () => {
+                if (!params.pitch)
+                    return null;
+                const a = new Auto(0);
+                opened(open, a, params.pitch, () => pitchShape(params.pitch, e.at, dur, a));
+                return a;
+            };
             const shareOf = params.s?.kind === 'points' ? params.s.points[0]?.value : undefined;
             const blended = v.blend && shareOf !== undefined ? blendWave(v.blend.from, v.blend.to, shareOf) : undefined;
             for (const k of FILTER) {
                 const track = params[k];
                 const auto = v.autos[k];
                 if (track && auto && !c.inherited?.[k])
-                    scheduled(e.voice, auto, k, track, e.at, dur);
+                    opened(open, auto, track, () => scheduled(e.voice, auto, k, track, e.at, dur, open));
             }
             for (const sd of v.sends)
                 if (params[sd.key] && !c.inherited?.[sd.key])
-                    scheduled(e.voice, sd.level, sd.key, params[sd.key], e.at, dur);
+                    opened(open, sd.level, params[sd.key], () => scheduled(e.voice, sd.level, sd.key, params[sd.key], e.at, dur, open));
             const through = [];
             for (const x of e.through ?? []) {
                 const st = stageOf(x.instrument);
@@ -995,11 +1058,11 @@ export function createRenderer(result, shifts, options = {}) {
                     const track = x.params?.[k];
                     const auto = st.autos[k];
                     if (track && auto)
-                        scheduled(x.instrument, auto, k, track, e.at, dur);
+                        opened(open, auto, track, () => scheduled(x.instrument, auto, k, track, e.at, dur, open));
                 }
                 for (const sd of st.sends)
                     if (x.params?.[sd.key])
-                        scheduled(x.instrument, sd.level, sd.key, x.params[sd.key], e.at, dur);
+                        opened(open, sd.level, x.params[sd.key], () => scheduled(x.instrument, sd.level, sd.key, x.params[sd.key], e.at, dur, open));
                 for (const k of Object.keys(x.params ?? {}))
                     if (LATER[k])
                         say(x.instrument, k, `&${x.instrument}'s moving ${k}= is sounded from stage R2: rendered without it`);
@@ -1026,6 +1089,7 @@ export function createRenderer(result, shifts, options = {}) {
                     start,
                     at: e.at,
                     held: !!e.held,
+                    ...(open ? { press: open.id } : {}),
                     end,
                     gateEnd,
                     peak: (v.sound ? SOUND_PEAK : NOTE_PEAK) * level * (v.noise ? NOISE_PEAK : 1),
@@ -1040,7 +1104,7 @@ export function createRenderer(result, shifts, options = {}) {
                     semis: semis(),
                     cents: cents(),
                     grain: v.noise ? Math.floor(grainOffset(grainKey(e.voice).seed, grainKey(e.voice).place, e.code ?? e.at, NOISE_SECONDS) * rate) : 0,
-                    fm: v.noise || v.sound ? null : fmOf(e.voice, e.freq, 0, params.index, e.at, end - e.at),
+                    fm: v.noise || v.sound ? null : fmOf(e.voice, e.freq, 0, params.index, e.at, end - e.at, open),
                     phase: 0,
                     pos: v.sound ? v.sound.from + (start - e.at * rate) * ratio : 0,
                     ratio,
@@ -1050,6 +1114,11 @@ export function createRenderer(result, shifts, options = {}) {
                 while (i > 0 && chain.notes[i - 1].at > note.at)
                     i--;
                 chain.notes.splice(i, 0, note);
+                if (open)
+                    open.closers.push((d) => {
+                        const gate = e.at + Math.min(part, Math.max(0.02, d));
+                        chain.notes = chain.notes.map((n) => (n.press === open.id && n.at === e.at ? { ...n, gateEnd: gate, end: gate + env.release * 4 + 0.05 } : n));
+                    });
             }
         }
     };
@@ -1474,13 +1543,15 @@ export function createRenderer(result, shifts, options = {}) {
                 ? { kind: 'points', points: track.points.map((x) => ({ ...x, value: lo + (x.value - lo) * r })) }
                 : { ...track, peak: lo + (track.peak - lo) * r };
     };
-    function scheduled(target, auto, key, track, at, dur) {
+    function scheduled(target, auto, key, track, at, dur, open) {
         const k = `${target}\u0000${key}`;
         const kb = knobbed.get(k);
         if (!kb)
             return schedule(auto, key, track, at, dur);
         const list = (laidTracks.get(k) ?? []).filter((x) => x.at + x.dur >= position / rate - 1 || x.at >= at);
-        list.push({ track, at, dur });
+        const laid = { track, at, dur, ...(open ? { open } : {}) };
+        list.push(laid);
+        open?.closers.push((d) => void (laid.dur = d));
         list.sort((a, b) => a.at - b.at);
         laidTracks.set(k, list);
         schedule(auto, key, scaledBy(track, kb, ratioOf(kb, at)), at, dur);
@@ -1533,11 +1604,20 @@ export function createRenderer(result, shifts, options = {}) {
             if (!auto || !list?.length)
                 continue;
             const inForce = [...list].reverse().find((x) => x.at <= when);
+            const as = (x, lay) => {
+                Auto.by = x.open ?? null;
+                try {
+                    lay();
+                }
+                finally {
+                    Auto.by = null;
+                }
+            };
             if (inForce)
-                relayFrom(auto, u.key, kb, inForce, when);
+                as(inForce, () => relayFrom(auto, u.key, kb, inForce, when));
             for (const x of list)
                 if (x.at > when)
-                    schedule(auto, u.key, scaledBy(x.track, kb, ratioOf(kb, x.at)), x.at, x.dur);
+                    as(x, () => schedule(auto, u.key, scaledBy(x.track, kb, ratioOf(kb, x.at)), x.at, x.dur));
         }
     };
     const knob = (cell, value, at) => {
@@ -1552,6 +1632,34 @@ export function createRenderer(result, shifts, options = {}) {
                 relay(uses, x.at);
         return true;
     };
+    const keys = new Map();
+    const release = (id, at) => {
+        const open = keys.get(id);
+        if (!open || !Number.isFinite(at))
+            return false;
+        keys.delete(id);
+        const d = Math.max(0, Math.max(at, position / rate) - open.at);
+        for (const close of open.closers)
+            close(d);
+        return true;
+    };
+    const press = (id, note) => {
+        if (keys.has(id))
+            release(id, note.at);
+        const open = { id, at: note.at, closers: [] };
+        keys.set(id, open);
+        add([note], note.held ? open : undefined);
+    };
+    if (prior) {
+        const now = position / rate;
+        for (const [id, open] of prior.keys()) {
+            if (open.voice && [...voices.values()].includes(open.voice))
+                keys.set(id, open);
+            else
+                for (const close of open.closers)
+                    close(Math.max(0, now - open.at));
+        }
+    }
     let spent = false;
     const live = (what) => {
         if (spent)
@@ -1572,6 +1680,17 @@ export function createRenderer(result, shifts, options = {}) {
             return knob(cell, value, at);
         },
         turned: () => new Map([...turned].map(([c, xs]) => [c, xs[xs.length - 1].value])),
+        press: (id, note) => {
+            live('press a key on');
+            press(id, note);
+        },
+        release: (id, at) => {
+            live('let a key go on');
+            return release(id, at);
+        },
+        get pressed() {
+            return [...keys.keys()];
+        },
         get position() {
             return position;
         },
@@ -1605,6 +1724,7 @@ export function createRenderer(result, shifts, options = {}) {
         buses: () => [...buses],
         sendLevels: () => [...sendLevels],
         sendRead: () => [...sendRead],
+        keys: () => [...keys],
         held: () => {
             const out = new Map();
             for (const [i, x] of sets) {

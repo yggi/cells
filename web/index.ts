@@ -7,9 +7,9 @@
  * Not pure: this folder is the one in cells with browser types (AGENTS.md), and `src/` never imports it.
  */
 import { PROCESSOR, PROCESSOR_NAME } from './processor';
-import type { FromWorker, ShellLoaded, ShellMoved, ShellStats, ToWorker } from './protocol';
+import type { FromWorker, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ToWorker } from './protocol';
 
-export type { ShellDiagnostic, ShellLoaded, ShellMoved, ShellStats } from './protocol';
+export type { ShellDiagnostic, ShellLoaded, ShellMoved, ShellPressed, ShellStats } from './protocol';
 
 /** The frames of a block the worker renders at a time: four render quanta. */
 export const DEFAULT_CHUNK = 512;
@@ -46,6 +46,14 @@ export interface LivePlayer {
   set(free: number, value: number, at?: number): Promise<ShellMoved>;
   /** A knob of the piece playing holds `value` from `at` seconds (now where left out). */
   knob(cell: string, value: number, at?: number): Promise<ShellMoved>;
+  /**
+   * A key pressed into a voice of the piece playing (decision 129): `key` in semitones from C4 (a MIDI key less 60; left
+   * out, the voice's own 0), `velocity` 0 to 1 (a MIDI velocity over 127), from `at` seconds of the player (now where left
+   * out), held until `release`. A kit's member is pressed by its name.
+   */
+  press(voice: string, key?: number, velocity?: number, at?: number): Promise<ShellPressed>;
+  /** A key let go, at `at` seconds of the player (now where left out). */
+  release(voice: string, key?: number, at?: number): Promise<ShellMoved>;
   stats(): Promise<ShellStats>;
   /** Stops the sound and the worker; the context is closed if the shell made it. */
   close(): Promise<void>;
@@ -134,7 +142,7 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     if (!w) return;
     waiting.delete(m.id);
     if (m.type === 'error') w.reject(new Error(m.message));
-    else w.resolve((m.type === 'loaded' ? m.loaded : m.type === 'moved' ? m.moved : m.stats) as never);
+    else w.resolve((m.type === 'loaded' ? m.loaded : m.type === 'moved' ? m.moved : m.type === 'pressed' ? m.pressed : m.stats) as never);
   });
   const ask = <T>(m: Exclude<ToWorker, { type: 'init' }>): Promise<T> =>
     new Promise<T>((resolve, reject) => {
@@ -156,6 +164,9 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     load: (code, at) => ask({ type: 'load', id: next++, code, ...(at === undefined ? {} : { at }) }),
     set: (free, value, at) => ask({ type: 'set', id: next++, free, value, ...(at === undefined ? {} : { at }) }),
     knob: (cell, value, at) => ask({ type: 'knob', id: next++, cell, value, ...(at === undefined ? {} : { at }) }),
+    press: (voice, key, velocity, at) =>
+      ask({ type: 'press', id: next++, voice, ...(key === undefined ? {} : { key }), ...(velocity === undefined ? {} : { velocity }), ...(at === undefined ? {} : { at }) }),
+    release: (voice, key, at) => ask({ type: 'release', id: next++, voice, ...(key === undefined ? {} : { key }), ...(at === undefined ? {} : { at }) }),
     stats: () => ask({ type: 'stats', id: next++ }),
     async close() {
       node.disconnect();

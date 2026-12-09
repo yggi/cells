@@ -4,6 +4,16 @@ import { type RenderDiagnostic, type Rendered } from './render';
 import type { Sound } from './sounds';
 /** A window's length when none is given (frames): 2048, 43 ms at 48 kHz, the longest a set at a note's start waits (#1081). */
 export declare const DEFAULT_WINDOW = 2048;
+/** The keys one voice holds at once (decision 129): a key pressed past them takes the oldest one's place. */
+export declare const KEYS = 16;
+/** What a press did: whether it sounds, why not, the player's second it sounds from, and the key it let go to make room. */
+export interface Pressed {
+    readonly ok: boolean;
+    readonly why?: string;
+    readonly at: number | null;
+    /** The key let go for it, the oldest its voice held, where it already held `KEYS` (its key; null: the voice's 0). */
+    readonly stole?: number | null;
+}
 export interface PlayerOptions {
     /** Hz: `DEFAULT_RATE` where left out. */
     readonly sampleRate?: number;
@@ -66,6 +76,18 @@ export interface Player {
     knob(cell: string, value: number, at?: number): boolean;
     /** The value each knob turned holds last: what Keep writes into the `from` lines (`withKnobs`). */
     turned(): ReadonlyMap<string, number>;
+    /**
+     * A key pressed into a voice of the piece playing (decision 129), from `at` seconds (now where left out): `key` in
+     * semitones from C4 in concert pitch (left out: the voice's own 0, as written), `velocity` 0 to 1 (its level its
+     * square). It sounds as the voice does on the first line that plays it, held until `release`, with no load and no
+     * compile; a voice already holding `KEYS` keys lets the oldest go for it. It goes on through a load where its voice
+     * sounds as it did, and is let go there where it doesn't.
+     */
+    press(voice: string, key?: number, velocity?: number, at?: number): Pressed;
+    /** A key let go at `at` seconds (now where left out); false where the voice holds no such key. */
+    release(voice: string, key?: number, at?: number): boolean;
+    /** The keys held now, voice by voice, in the order pressed (null: the voice's 0). */
+    pressed(): ReadonlyMap<string, readonly (number | null)[]>;
     /** The next `frames` frames. */
     render(frames: number): Rendered;
     stats(): PlayerStats;

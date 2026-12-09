@@ -1,6 +1,6 @@
 import { compileSource } from "./compile.js";
 import { codeShifts } from "./program.js";
-import { plan } from "./realize.js";
+import { plan, pressedNote } from "./realize.js";
 import { retime, windowAt } from "./schedule.js";
 import { keepBar, keepBeat } from "./keepbeat.js";
 import { createRenderer, DEFAULT_RATE } from "./render.js";
@@ -8,6 +8,7 @@ import { controlsOf } from "./addresses.js";
 import { freeList } from "./held.js";
 import { movesOf } from "./moves.js";
 export const DEFAULT_WINDOW = 2048;
+export const KEYS = 16;
 const patchable = (m) => !!m && 'patch' in m;
 export function createPlayer(options = {}) {
     const rate = options.sampleRate ?? DEFAULT_RATE;
@@ -26,6 +27,8 @@ export function createPlayer(options = {}) {
     let position = 0;
     let laid = 0;
     let current = null;
+    const hands = new Map();
+    const idOf = (voice, key) => `${voice}\u0000${key ?? ''}`;
     let pending = [];
     let begins = 0;
     const silence = (n) => ({ mix: [new Float32Array(n), new Float32Array(n)], stems: new Map() });
@@ -135,6 +138,7 @@ export function createPlayer(options = {}) {
     };
     const takeOver = () => {
         const next = pending.shift();
+        const was = current?.renderer.pressed ?? [];
         const shifts = codeShifts(next.result);
         const renderer = current
             ? createRenderer(next.result, shifts, { ...made, from: current.renderer, built: next.built, ready: true, onBuild })
@@ -151,6 +155,77 @@ export function createPlayer(options = {}) {
             renderer.set(free, value, at);
         for (const [cell, value, at] of next.turns)
             renderer.knob(cell, value, at);
+        const still = new Set(renderer.pressed);
+        const gone = new Set(was.filter((id) => !still.has(id)));
+        for (const [voice, ks] of hands) {
+            const left = ks.filter((k) => !gone.has(k.id));
+            if (left.length)
+                hands.set(voice, left);
+            else
+                hands.delete(voice);
+        }
+    };
+    let queue = [];
+    const frameOf = (when) => Math.ceil(when * rate - 1e-6);
+    const give = (h) => {
+        if (!current)
+            return;
+        if ('note' in h)
+            current.renderer.press(h.id, h.note);
+        else
+            current.renderer.release(h.id, h.at);
+    };
+    const hand = (h) => {
+        if (h.frame <= laid && current && !pending.some((x) => x.start <= h.frame))
+            return give(h);
+        let i = queue.length;
+        while (i > 0 && queue[i - 1].frame > h.frame)
+            i--;
+        queue.splice(i, 0, h);
+    };
+    const due = () => {
+        while (queue[0] && queue[0].frame <= laid)
+            give(queue.shift());
+    };
+    const inForce = (f) => pending.filter((x) => x.start <= f + 1e-6).pop() ?? current;
+    const press = (voice, key, velocity, at) => {
+        const when = Math.max(at ?? position / rate, position / rate);
+        const piece = inForce(when * rate);
+        if (!piece)
+            return { ok: false, why: 'nothing is loaded', at: null };
+        const got = pressedNote(piece.plan, { voice, ...(key !== undefined ? { key } : {}), velocity, at: when + piece.offset });
+        if (typeof got === 'string')
+            return { ok: false, why: got, at: null };
+        const note = piece.offset === 0 ? got : retime({ from: when + piece.offset, to: when + piece.offset, events: [got], tapes: [], clock: null }, when, 1).events[0];
+        const k = key ?? null;
+        const id = idOf(voice, k);
+        const ks = (hands.get(voice) ?? []).filter((x) => x.id !== id);
+        let stole;
+        if (ks.length >= KEYS) {
+            const oldest = ks.shift();
+            letGo(oldest.id, when);
+            stole = oldest.key;
+        }
+        hand({ id, note, frame: frameOf(when) });
+        ks.push({ key: k, id });
+        hands.set(voice, ks);
+        return { ok: true, at: when, ...(stole !== undefined ? { stole } : {}) };
+    };
+    const letGo = (id, when) => hand({ id, at: when, frame: frameOf(when) });
+    const release = (voice, key, at) => {
+        const id = idOf(voice, key ?? null);
+        const ks = hands.get(voice);
+        const when = Math.max(at ?? position / rate, position / rate);
+        const piece = inForce(when * rate);
+        if (!piece || !ks?.some((x) => x.id === id))
+            return false;
+        const left = ks.filter((x) => x.id !== id);
+        if (left.length)
+            hands.set(voice, left);
+        else
+            hands.delete(voice);
+        letGo(id, when);
+        return true;
     };
     const lay = (to) => {
         if (!current || to <= laid) {
@@ -174,9 +249,12 @@ export function createPlayer(options = {}) {
                 if (pending[0] && position >= pending[0].start)
                     takeOver();
                 if (position >= laid) {
+                    due();
                     let to = (Math.floor(laid / W) + 1) * W;
                     if (pending[0] && pending[0].start > laid)
                         to = Math.min(to, pending[0].start);
+                    if (queue[0] && queue[0].frame > laid)
+                        to = Math.min(to, queue[0].frame);
                     lay(to);
                 }
                 let stop = Math.min(end, laid);
@@ -248,6 +326,9 @@ export function createPlayer(options = {}) {
             return true;
         },
         turned: () => current?.renderer.turned() ?? new Map(),
+        press: (voice, key, velocity = 1, at) => press(voice, key, velocity, at),
+        release: (voice, key, at) => release(voice, key, at),
+        pressed: () => new Map([...hands].map(([v, ks]) => [v, ks.map((k) => k.key)])),
         render,
         stats: () => ({ compiles, builtWhilePlaying }),
     };

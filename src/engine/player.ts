@@ -21,7 +21,7 @@
 import { compileSource } from './compile';
 import { codeShifts, type CompileOptions, type CompileResult, type Env } from './program';
 import type { Diagnostic } from './ast';
-import { plan, type Plan } from './realize';
+import { plan, pressedNote, type Plan, type Played } from './realize';
 import { retime, windowAt } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
 import { createRenderer, DEFAULT_RATE, type RenderDiagnostic, type Rendered, type Renderer } from './render';
@@ -32,6 +32,18 @@ import { movesOf, type Moves } from './moves';
 
 /** A window's length when none is given (frames): 2048, 43 ms at 48 kHz, the longest a set at a note's start waits (#1081). */
 export const DEFAULT_WINDOW = 2048;
+
+/** The keys one voice holds at once (decision 129): a key pressed past them takes the oldest one's place. */
+export const KEYS = 16;
+
+/** What a press did: whether it sounds, why not, the player's second it sounds from, and the key it let go to make room. */
+export interface Pressed {
+  readonly ok: boolean;
+  readonly why?: string;
+  readonly at: number | null;
+  /** The key let go for it, the oldest its voice held, where it already held `KEYS` (its key; null: the voice's 0). */
+  readonly stole?: number | null;
+}
 
 export interface PlayerOptions {
   /** Hz: `DEFAULT_RATE` where left out. */
@@ -98,6 +110,18 @@ export interface Player {
   knob(cell: string, value: number, at?: number): boolean;
   /** The value each knob turned holds last: what Keep writes into the `from` lines (`withKnobs`). */
   turned(): ReadonlyMap<string, number>;
+  /**
+   * A key pressed into a voice of the piece playing (decision 129), from `at` seconds (now where left out): `key` in
+   * semitones from C4 in concert pitch (left out: the voice's own 0, as written), `velocity` 0 to 1 (its level its
+   * square). It sounds as the voice does on the first line that plays it, held until `release`, with no load and no
+   * compile; a voice already holding `KEYS` keys lets the oldest go for it. It goes on through a load where its voice
+   * sounds as it did, and is let go there where it doesn't.
+   */
+  press(voice: string, key?: number, velocity?: number, at?: number): Pressed;
+  /** A key let go at `at` seconds (now where left out); false where the voice holds no such key. */
+  release(voice: string, key?: number, at?: number): boolean;
+  /** The keys held now, voice by voice, in the order pressed (null: the voice's 0). */
+  pressed(): ReadonlyMap<string, readonly (number | null)[]>;
   /** The next `frames` frames. */
   render(frames: number): Rendered;
   stats(): PlayerStats;
@@ -124,6 +148,9 @@ interface Asked {
   /** Its text's renderer built ahead, where it has one: it plays that where it holds no value. */
   readonly ready?: Renderer;
 }
+
+/** A key pressed (its renderer id and its note) or let go (its id and second), at the frame it is laid. */
+type Hand = ({ readonly id: string; readonly note: Played } | { readonly id: string; readonly at: number }) & { readonly frame: number };
 
 /** A piece compiled and planned, with where its seconds stand against the player's and where it took over. */
 interface Piece extends Asked {
@@ -160,6 +187,9 @@ export function createPlayer(options: PlayerOptions = {}): Player {
   /** The frame up to which notes are laid. */
   let laid = 0;
   let current: (Piece & { renderer: Renderer }) | null = null;
+  /** The keys held, voice by voice, in the order pressed: the renderer's ids. */
+  const hands = new Map<string, { key: number | null; id: string }[]>();
+  const idOf = (voice: string, key: number | null) => `${voice}\u0000${key ?? ''}`;
   /** The pieces loaded and waiting, by when each takes over: a load replaces those at or after its own. */
   let pending: Piece[] = [];
   /** The player's second the piece playing now began at: its drones are struck from there. */
@@ -286,6 +316,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
   /** The piece waiting takes over: a renderer that goes on from the one playing, its voices from the one built ahead. */
   const takeOver = () => {
     const next = pending.shift()!;
+    const was = current?.renderer.pressed ?? [];
     const shifts = codeShifts(next.result);
     const renderer = current
       ? createRenderer(next.result, shifts, { ...made, from: current.renderer, built: next.built, ready: true, onBuild })
@@ -300,6 +331,76 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     begins = next.start / rate;
     for (const [free, value, at] of next.sets) renderer.set(free, value, at);
     for (const [cell, value, at] of next.turns) renderer.knob(cell, value, at);
+    // (the keys its renderer let go, on voices that changed, are no longer held)
+    const still = new Set(renderer.pressed);
+    const gone = new Set(was.filter((id) => !still.has(id)));
+    for (const [voice, ks] of hands) {
+      const left = ks.filter((k) => !gone.has(k.id));
+      if (left.length) hands.set(voice, left);
+      else hands.delete(voice);
+    }
+  };
+
+  /**
+   * Hands wait for the frame they fall on: the notes before it are laid first, then the hand, then the rest (a window
+   * is cut there), so a scripted run of hands renders as it would whole, in chunks of any size. A hand on a frame
+   * already laid is the renderer's at once.
+   */
+  const queue: Hand[] = [];
+  const frameOf = (when: number) => Math.ceil(when * rate - 1e-6);
+  const give = (h: Hand) => {
+    if (!current) return;
+    if ('note' in h) current.renderer.press(h.id, h.note);
+    else current.renderer.release(h.id, h.at);
+  };
+  const hand = (h: Hand) => {
+    if (h.frame <= laid && current && !pending.some((x) => x.start <= h.frame)) return give(h);
+    let i = queue.length;
+    while (i > 0 && queue[i - 1]!.frame > h.frame) i--;
+    queue.splice(i, 0, h);
+  };
+  const due = () => {
+    while (queue[0] && queue[0].frame <= laid) give(queue.shift()!);
+  };
+
+  /** The piece in force at frame `f`: the last waiting to take over by then, or the one playing. */
+  const inForce = (f: number): Piece | null => pending.filter((x) => x.start <= f + 1e-6).pop() ?? current;
+
+  const press = (voice: string, key: number | undefined, velocity: number, at: number | undefined): Pressed => {
+    const when = Math.max(at ?? position / rate, position / rate);
+    const piece = inForce(when * rate);
+    if (!piece) return { ok: false, why: 'nothing is loaded', at: null };
+    const got = pressedNote(piece.plan, { voice, ...(key !== undefined ? { key } : {}), velocity, at: when + piece.offset });
+    if (typeof got === 'string') return { ok: false, why: got, at: null };
+    const note = piece.offset === 0 ? got : retime({ from: when + piece.offset, to: when + piece.offset, events: [got], tapes: [], clock: null }, when, 1).events[0]!;
+    const k = key ?? null;
+    const id = idOf(voice, k);
+    const ks = (hands.get(voice) ?? []).filter((x) => x.id !== id);
+    let stole: number | null | undefined;
+    if (ks.length >= KEYS) {
+      const oldest = ks.shift()!;
+      letGo(oldest.id, when);
+      stole = oldest.key;
+    }
+    hand({ id, note, frame: frameOf(when) });
+    ks.push({ key: k, id });
+    hands.set(voice, ks);
+    return { ok: true, at: when, ...(stole !== undefined ? { stole } : {}) };
+  };
+
+  const letGo = (id: string, when: number) => hand({ id, at: when, frame: frameOf(when) });
+
+  const release = (voice: string, key: number | undefined, at: number | undefined): boolean => {
+    const id = idOf(voice, key ?? null);
+    const ks = hands.get(voice);
+    const when = Math.max(at ?? position / rate, position / rate);
+    const piece = inForce(when * rate);
+    if (!piece || !ks?.some((x) => x.id === id)) return false;
+    const left = ks.filter((x) => x.id !== id);
+    if (left.length) hands.set(voice, left);
+    else hands.delete(voice);
+    letGo(id, when);
+    return true;
   };
 
   /** Lay the notes of [laid, to) of the piece playing now, on the player's seconds. */
@@ -325,9 +426,11 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       while (position < end) {
         if (pending[0] && position >= pending[0].start) takeOver();
         if (position >= laid) {
-          // (a window's notes, up to where a piece waiting takes over)
+          due();
+          // (a window's notes, up to where a piece waiting takes over, or a hand falls)
           let to = (Math.floor(laid / W) + 1) * W;
           if (pending[0] && pending[0].start > laid) to = Math.min(to, pending[0].start);
+          if (queue[0] && queue[0].frame > laid) to = Math.min(to, queue[0].frame);
           lay(to);
         }
         let stop = Math.min(end, laid);
@@ -394,6 +497,9 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       return true;
     },
     turned: () => current?.renderer.turned() ?? new Map(),
+    press: (voice, key, velocity = 1, at) => press(voice, key, velocity, at),
+    release: (voice, key, at) => release(voice, key, at),
+    pressed: () => new Map([...hands].map(([v, ks]) => [v, ks.map((k) => k.key)])),
     render,
     stats: () => ({ compiles, builtWhilePlaying }),
   };
