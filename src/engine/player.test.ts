@@ -227,6 +227,7 @@ describe('the live player (#1079)', () => {
     });
   });
 
+  // law L27
   describe('a set read as notes start (#1081, decision 127)', () => {
     const BAR = `&bar meter("4/4") step=free(120bpm, 60..180) swing=8n:free(.55, 1/2..2/3)\n&v s=saw loop=A2 lpf=free(800, 200..5000)\n&n step=8n 0 3 5 7 [5 3] 0\n&out map=sample [&n * &v]`;
     /** The text with values written, as Keep writes them. */

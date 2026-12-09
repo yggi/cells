@@ -26,6 +26,7 @@ const pieces = Object.entries(EXAMPLES as Record<string, { source: string }>).fl
   return starts.length ? [{ key, source, r, starts }] : [];
 });
 
+// law L27
 describe('a note-start control moves numbers, not the piece (#1081)', () => {
   const found = pieces.map((p) => ({ ...p, moves: p.starts.map(({ f, i }) => movesOf(p.source, p.r, i, f, { compile: options })) }));
   const patched = found.flatMap((p) => p.moves.filter((m): m is Extract<Moves, { patch: unknown }> => 'patch' in m).map((m) => ({ ...p, m })));
