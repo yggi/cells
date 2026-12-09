@@ -24,7 +24,10 @@ export interface Loaded {
     /** The second it is heard from: a window's start, or the bar line where it waits for one; null if it didn't compile. */
     readonly at: number | null;
 }
-/** What it has done so far, for a host's checks: compiles (one a load), and voices or instruments built while playing. */
+/**
+ * What it has done so far, for a host's checks: compiles (a load's, and two more for each free() it reads as notes start,
+ * to find what that moves; a set compiles nothing), and voices or instruments built while playing.
+ */
 export interface PlayerStats {
     readonly compiles: number;
     readonly builtWhilePlaying: number;
@@ -42,7 +45,15 @@ export interface Player {
     readonly diagnostics: readonly RenderDiagnostic[];
     /** Compile a piece and swap it in at the first window at or after `at` seconds (now where left out), or at the bar line. */
     load(code: string, at?: number): Loaded;
-    /** A played free() of the piece playing now holds `value` from `at` seconds (now where left out): false where it isn't live. */
+    /**
+     * The played free()s of the piece playing now read as notes start that a set moves with no compile (decision 127):
+     * from the first window at or after the set, its beat kept, or from the bar line for a swing's share or a depth.
+     */
+    readonly starts: readonly number[];
+    /**
+     * A played free() of the piece playing at `at` seconds (now where left out) holds `value` from then on: false where
+     * neither the renderer moves it (`live`) nor its numbers do (`starts`), and a load of the text moves it.
+     */
     set(free: number, value: number, at?: number): boolean;
     /** The values set on the piece playing now, the last of each: what Keep writes (`withHeld`). */
     held(): ReadonlyMap<number, number>;

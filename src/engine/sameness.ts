@@ -171,14 +171,14 @@ type Reading = 'whole' | 'note';
  * alike, and each one's events as heard (computed when asked). Null where either doesn't compile.
  */
 function hearBoth(
-  a: string,
-  b: string,
+  a: string | Result,
+  b: string | Result,
   until: number | ((ra: Result, rb: Result) => number),
   reading: Reading,
   options: CompileOptions = {},
 ): { readonly exact: boolean; readonly a: () => Heard[]; readonly b: () => Heard[] } | null {
-  const ra = compileSource(a, undefined, options);
-  const rb = compileSource(b, undefined, options);
+  const ra = typeof a === 'string' ? compileSource(a, undefined, options) : a;
+  const rb = typeof b === 'string' ? compileSource(b, undefined, options) : b;
   if (!ra.ok || !rb.ok) return null;
   const to = typeof until === 'number' ? until : until(ra, rb);
   const played = (r: Result) => {
@@ -234,7 +234,7 @@ function hearBoth(
 }
 
 /** Do two texts compile and play the same events to the ear, read as `reading` says, from 0 to `until` seconds? Their `from` lines read through `options`. */
-function sameEvents(a: string, b: string, until: number | ((ra: Result, rb: Result) => number), reading: Reading, options: CompileOptions = {}): boolean {
+function sameEvents(a: string | Result, b: string | Result, until: number | ((ra: Result, rb: Result) => number), reading: Reading, options: CompileOptions = {}): boolean {
   try {
     const both = hearBoth(a, b, until, reading, options);
     if (!both) return false;
@@ -332,6 +332,11 @@ export function wholeWindow(a: Result, b: Result): number {
  */
 export function soundsIdentical(a: string, b: string, until?: number, options?: CompileOptions): boolean {
   return sameEvents(a, b, until ?? wholeWindow, 'whole', options);
+}
+
+/** S1 over two pieces compiled: a piece with its numbers moved (`movesOf`, #1081) against the text compiled with the value written. */
+export function resultsSoundIdentical(a: Result, b: Result, until?: number): boolean {
+  return sameEvents(a, b, until ?? wholeWindow, 'whole');
 }
 
 /** S2, **plays the same notes** (#180): every event's voice, onset, length and pitch alike, its gains and the rest free, over the whole piece or to `until`. */

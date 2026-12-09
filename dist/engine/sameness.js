@@ -80,8 +80,8 @@ function soundOf(r) {
     return (voice) => of(voice, new Set());
 }
 function hearBoth(a, b, until, reading, options = {}) {
-    const ra = compileSource(a, undefined, options);
-    const rb = compileSource(b, undefined, options);
+    const ra = typeof a === 'string' ? compileSource(a, undefined, options) : a;
+    const rb = typeof b === 'string' ? compileSource(b, undefined, options) : b;
     if (!ra.ok || !rb.ok)
         return null;
     const to = typeof until === 'number' ? until : until(ra, rb);
@@ -207,6 +207,9 @@ export function wholeWindow(a, b) {
 }
 export function soundsIdentical(a, b, until, options) {
     return sameEvents(a, b, until ?? wholeWindow, 'whole', options);
+}
+export function resultsSoundIdentical(a, b, until) {
+    return sameEvents(a, b, until ?? wholeWindow, 'whole');
 }
 export function playsSameNotes(a, b, until, options) {
     return sameEvents(a, b, until ?? wholeWindow, 'note', options);

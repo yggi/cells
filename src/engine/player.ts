@@ -11,8 +11,12 @@
  *   renderer takes the old one over there (`createRenderer`'s `from`): what sounds the same goes on as it was, the rest
  *   rings out, and a drone is struck again by the new piece. The piece is compiled when it is loaded, and its voices
  *   built then, so playing builds nothing.
- * - **A set** moves a played free() with no compile (decision 122), from the next 32-frame block after its `at`: the ones
- *   the renderer moves live (`live`). The rest (#1081) are moved by loading the text with the value written.
+ * - **A set** moves a played free() with no compile (decision 122). The ones the renderer moves live (`live`) move from the
+ *   next 32-frame block after its `at`. The ones read as notes start (`starts`: a tempo, a swing's share, a gain in a
+ *   mix, an axis; decision 127, #1081) move the piece's numbers that `movesOf` found as it loaded: the piece with them
+ *   moved is laid again and swapped in as a load is, at the first window at or after `at` (its beat kept, or at the bar
+ *   line), so it is heard on the first note that starts there. The rest (a value that moves the piece's shape) are
+ *   moved by loading the text with the value written.
  */
 import { compileSource } from './compile';
 import { codeShifts, type CompileOptions, type CompileResult, type Env } from './program';
@@ -22,6 +26,9 @@ import { retime, windowAt } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
 import { createRenderer, DEFAULT_RATE, type RenderDiagnostic, type Rendered, type Renderer } from './render';
 import type { Sound } from './sounds';
+import { controlsOf } from './addresses';
+import { freeList } from './held';
+import { movesOf, type Moves } from './moves';
 
 /** A window's length when none is given (frames): 2048, 43 ms at 48 kHz, the longest a set at a note's start waits (#1081). */
 export const DEFAULT_WINDOW = 2048;
@@ -48,7 +55,10 @@ export interface Loaded {
   readonly at: number | null;
 }
 
-/** What it has done so far, for a host's checks: compiles (one a load), and voices or instruments built while playing. */
+/**
+ * What it has done so far, for a host's checks: compiles (a load's, and two more for each free() it reads as notes start,
+ * to find what that moves; a set compiles nothing), and voices or instruments built while playing.
+ */
 export interface PlayerStats {
   readonly compiles: number;
   readonly builtWhilePlaying: number;
@@ -67,7 +77,15 @@ export interface Player {
   readonly diagnostics: readonly RenderDiagnostic[];
   /** Compile a piece and swap it in at the first window at or after `at` seconds (now where left out), or at the bar line. */
   load(code: string, at?: number): Loaded;
-  /** A played free() of the piece playing now holds `value` from `at` seconds (now where left out): false where it isn't live. */
+  /**
+   * The played free()s of the piece playing now read as notes start that a set moves with no compile (decision 127):
+   * from the first window at or after the set, its beat kept, or from the bar line for a swing's share or a depth.
+   */
+  readonly starts: readonly number[];
+  /**
+   * A played free() of the piece playing at `at` seconds (now where left out) holds `value` from then on: false where
+   * neither the renderer moves it (`live`) nor its numbers do (`starts`), and a load of the text moves it.
+   */
   set(free: number, value: number, at?: number): boolean;
   /** The values set on the piece playing now, the last of each: what Keep writes (`withHeld`). */
   held(): ReadonlyMap<number, number>;
@@ -85,8 +103,33 @@ export interface Player {
   stats(): PlayerStats;
 }
 
+/** A text compiled, with what its note-start free()s move: what a load gives, and a set on one of those keeps. */
+interface Text {
+  /** As compiled: its free()s as written. */
+  readonly base: CompileResult;
+  /** What each played free() read as notes start moves (`movesOf`), by its place. */
+  readonly moves: ReadonlyMap<number, Moves>;
+  /** Each free()'s address (`controlsOf`): a value held goes on through a load to the one at the same address. */
+  readonly addresses: readonly string[];
+}
+
+/** A piece to place: a text, the values held at its note-start free()s, and the frame asked for. */
+interface Asked {
+  readonly text: Text;
+  /** Values set on it not yet heard (a set's piece, or one it replaced); those of the piece before are added as it is placed. */
+  readonly own: ReadonlyMap<number, number>;
+  readonly want: number;
+  readonly sets: [number, number, number][];
+  readonly turns: [string, number, number][];
+  /** Its text's renderer built ahead, where it has one: it plays that where it holds no value. */
+  readonly ready?: Renderer;
+}
+
 /** A piece compiled and planned, with where its seconds stand against the player's and where it took over. */
-interface Piece {
+interface Piece extends Asked {
+  /** Its values held at note-start free()s, its own and carried. */
+  readonly starts: ReadonlyMap<number, number>;
+  /** Its text with those values: what it plays. */
   readonly result: CompileResult;
   readonly plan: Plan;
   /** Its own second at each of the player's, less that (keepBeat's shift). */
@@ -95,11 +138,9 @@ interface Piece {
   readonly start: number;
   /** A renderer of it built ahead, never played, for the takeover to take its voices from. */
   readonly built: Renderer;
-  /** Sets made on it before it took over, made on its renderer when it does. */
-  readonly sets: [number, number, number][];
-  /** Knobs turned on it before it took over, likewise. */
-  readonly turns: [string, number, number][];
 }
+
+const patchable = (m: Moves | undefined): m is Extract<Moves, { patch: unknown }> => !!m && 'patch' in m;
 
 export function createPlayer(options: PlayerOptions = {}): Player {
   const rate = options.sampleRate ?? DEFAULT_RATE;
@@ -126,33 +167,120 @@ export function createPlayer(options: PlayerOptions = {}): Player {
 
   const silence = (n: number): Rendered => ({ mix: [new Float32Array(n), new Float32Array(n)], stems: new Map() });
 
+  /** The first window's start at or after `at` seconds (now where left out). */
+  const windowFrom = (at?: number) => Math.max(0, Math.ceil(((at ?? position / rate) * rate - 1e-6) / W) * W);
+
+  /** What a text's note-start free()s move: found once, as it loads (two compiles each). */
+  const textOf = (code: string, r: CompileResult, live: readonly number[]): Text => {
+    const moves = new Map<number, Moves>();
+    const paths = new Set<string>();
+    const controls = controlsOf(r, code);
+    for (const c of controls) {
+      if (!c.played || !c.written || live.includes(c.index) || c.scale === 'text') continue;
+      let m = movesOf(code, r, c.index, c.spec, {
+        ...(options.env ? { env: options.env } : {}),
+        ...(options.compile ? { compile: options.compile } : {}),
+        onCompile: () => compiles++,
+      });
+      // (two that move one number can't both be patched: the later is a load's)
+      if (patchable(m) && m.paths.some((x) => paths.has(x))) m = { free: c.index, why: 'it moves a number another control moves: a load moves it' };
+      if (patchable(m)) for (const x of m.paths) paths.add(x);
+      moves.set(c.index, m);
+    }
+    return { base: r, moves, addresses: controls.map((c) => c.address) };
+  };
+
+  /**
+   * Place a piece at the first window at or after what it asks for, not before what is laid, against the piece heard
+   * then (its beat kept, or at the bar line), and with the values held there at its note-start free()s that are written
+   * as they were: those waiting from there on are dropped, and a value set on one of them goes on in it.
+   */
+  const place = (asked: Asked): Piece => {
+    const T = Math.max(asked.want, laid);
+    const dropped = pending.filter((x) => x.start >= T);
+    pending = pending.filter((x) => x.start < T);
+    // (its beat against the piece heard then: the last one waiting before it, or the one playing)
+    const heard = pending[pending.length - 1] ?? current;
+    const { text } = asked;
+    // (what is held there goes on, where it is written as it was: the values set on the pieces it replaces, still
+    // waiting, are its own, the later first; and the piece heard's, unless it holds its own)
+    const now = freeList(text.base);
+    const carry = (from: Piece, values: ReadonlyMap<number, number>, into: Map<number, number>) => {
+      const was = freeList(from.text.base);
+      for (const [free, value] of values) {
+        const i = text.addresses.indexOf(from.text.addresses[free]!);
+        const a = was[free];
+        const b = now[i];
+        if (i < 0 || !patchable(text.moves.get(i)) || !a || !b) continue;
+        if (a.value === b.value && a.lo === b.lo && a.hi === b.hi) into.set(i, value);
+      }
+    };
+    const own = new Map<number, number>();
+    for (const x of dropped) carry(x, x.own, own);
+    for (const [i, value] of asked.own) own.set(i, value);
+    const starts = new Map<number, number>();
+    if (heard) carry(heard, heard.starts, starts);
+    for (const [i, value] of own) starts.set(i, value);
+    let result = text.base;
+    for (const [free, value] of starts) result = (text.moves.get(free) as Extract<Moves, { patch: unknown }>).patch(value, result);
+    const shifts = codeShifts(result);
+    const p = plan(result, shifts, result.off);
+    // (built now, not while playing: the takeover takes its voices)
+    // (only what the renderer playing now hasn't alike: the takeover goes on with the rest, from it or from the pieces
+    // between, which took it over)
+    const besides = current?.renderer ?? heard?.built;
+    const built = result === text.base && asked.ready ? asked.ready : createRenderer(result, shifts, { ...made, ready: true, ...(besides ? { besides } : {}) });
+    let offset = 0;
+    let start = T;
+    if (heard) {
+      const anchor = T / rate;
+      const bar = keepBar(heard.plan, p, anchor + heard.offset);
+      if (bar) {
+        start = Math.max(T, Math.ceil((bar.line - heard.offset) * rate - 1e-6));
+        offset = bar.at - start / rate;
+      } else offset = keepBeat(heard.plan, p, anchor + heard.offset) - anchor;
+    }
+    const piece: Piece = { ...asked, own, starts, result, plan: p, offset, start, built };
+    pending.push(piece);
+    return piece;
+  };
+
   const load = (code: string, at?: number): Loaded => {
     const r = compileSource(code, options.env, options.compile);
     compiles++;
     if (!r.ok) return { ok: false, diagnostics: r.diagnostics, at: null };
-    const shifts = codeShifts(r);
-    const p = plan(r, shifts, r.off);
     // (built now, not while playing: the takeover takes its voices)
-    const built = createRenderer(r, shifts, { ...made, ready: true });
-    // (the first window's start at or after `at`, and not before what is laid: what is laid stays)
-    const want = Math.max(0, Math.ceil(((at ?? position / rate) * rate - 1e-6) / W) * W);
-    const T = Math.max(want, laid);
-    pending = pending.filter((x) => x.start < T);
-    // (its beat against the piece heard then: the last one waiting before it, or the one playing)
-    const heard = pending[pending.length - 1] ?? current;
-    let piece: Piece;
-    if (!heard) piece = { result: r, plan: p, offset: 0, start: T, built, sets: [], turns: [] };
-    else {
-      const anchor = T / rate;
-      const bar = keepBar(heard.plan, p, anchor + heard.offset);
-      if (bar) {
-        const until = bar.line - heard.offset;
-        const start = Math.max(T, Math.ceil(until * rate - 1e-6));
-        piece = { result: r, plan: p, offset: bar.at - start / rate, start, built, sets: [], turns: [] };
-      } else piece = { result: r, plan: p, offset: keepBeat(heard.plan, p, anchor + heard.offset) - anchor, start: T, built, sets: [], turns: [] };
-    }
-    pending.push(piece);
+    const ready = createRenderer(r, codeShifts(r), { ...made, ready: true });
+    const piece = place({ text: textOf(code, r, ready.live), own: new Map(), want: windowFrom(at), sets: [], turns: [], ready });
     return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate };
+  };
+
+  /**
+   * A set on a note-start free() (decision 127): the piece in force then, its numbers moved, placed as a load is; the
+   * pieces waiting after it placed again after it, each taking the value where its free() is written as it was.
+   */
+  const setStart = (free: number, value: number, when: number): boolean => {
+    const T = Math.max(windowFrom(when), laid);
+    const from = pending.filter((x) => x.start <= T).pop() ?? current;
+    if (!from || !Number.isFinite(value)) return false;
+    const m = from.text.moves.get(free);
+    if (!patchable(m)) return false;
+    const spec = freeList(from.text.base)[free]!;
+    const later = pending.filter((x) => x.start >= T && x !== from);
+    pending = pending.filter((x) => x.start < T);
+    // (one waiting to take over at that very window is replaced, where it asked to be, its own values kept; one in force
+    // before it goes on, and the piece made carries its values)
+    const replaces = from !== current && from.start >= T;
+    const own = new Map(replaces ? from.own : []).set(free, Math.min(spec.hi, Math.max(spec.lo, value)));
+    let last = place({ text: from.text, own, want: replaces ? from.want : T, sets: replaces ? from.sets : [], turns: replaces ? from.turns : [] });
+    // (each after the one before it: no earlier than the next window, where one waiting for a bar line asked for less)
+    for (const x of later) {
+      const after = (Math.floor(last.start / W) + 1) * W;
+      // (this set is the later: it holds there, not a value set before it on one still waiting)
+      const own = new Map([...x.own].filter(([i]) => x.text.addresses[i] !== from.text.addresses[free]));
+      last = place({ text: x.text, own, want: Math.max(x.want, after), sets: x.sets, turns: x.turns, ...(x.ready ? { ready: x.ready } : {}) });
+    }
+    return true;
   };
 
   /** The piece waiting takes over: a renderer that goes on from the one playing, its voices from the one built ahead. */
@@ -238,16 +366,21 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       return current?.renderer.diagnostics ?? [];
     },
     load,
+    get starts() {
+      return current ? [...current.text.moves.values()].filter(patchable).map((m) => m.free) : [];
+    },
     set: (free, value, at) => {
       const when = at ?? position / rate;
       // (made on the piece playing at `when`: one waiting holds it until it takes over)
       const waiting = pending.filter((x) => x.start <= when * rate + 1e-6).pop();
+      const piece = waiting ?? current;
+      if (piece && patchable(piece.text.moves.get(free))) return setStart(free, value, when);
       if (!waiting) return current?.renderer.set(free, value, when) ?? false;
       if (!waiting.built.live.includes(free) || !Number.isFinite(value)) return false;
       waiting.sets.push([free, value, when]);
       return true;
     },
-    held: () => current?.renderer.held() ?? new Map(),
+    held: () => new Map([...(current?.renderer.held() ?? []), ...(current?.starts ?? [])]),
     get knobs() {
       return current?.renderer.knobs ?? [];
     },

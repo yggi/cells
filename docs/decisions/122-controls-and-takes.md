@@ -50,4 +50,4 @@ cell-universe plays performances whose knobs move while the piece plays (yggi/ce
 
 - No event or audio snapshot moves. A text with no played `free()` renders as before, and `FreeSpec` gains an optional field.
 - A frontend moves a live control by `set` and keeps it by `withHeld(…, renderer.held())`. It moves the rest as it does now.
-- The note-start horizon, and L27 over every example with a played `free()`, are the next rung, #1081, with the player (#1079). `controlsOf` and stable addresses are #1077; the take written is #1078.
+- The note-start horizon, and L27 over every example with a played `free()`, are the next rung, #1081, with the player (#1079): built by [decision 127](127-a-set-read-as-notes-start.md), a set moving the numbers a compile at two more values finds. `controlsOf` and stable addresses are #1077; the take written is #1078.

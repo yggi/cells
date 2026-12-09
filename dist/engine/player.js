@@ -4,7 +4,11 @@ import { plan } from "./realize.js";
 import { retime, windowAt } from "./schedule.js";
 import { keepBar, keepBeat } from "./keepbeat.js";
 import { createRenderer, DEFAULT_RATE } from "./render.js";
+import { controlsOf } from "./addresses.js";
+import { freeList } from "./held.js";
+import { movesOf } from "./moves.js";
 export const DEFAULT_WINDOW = 2048;
+const patchable = (m) => !!m && 'patch' in m;
 export function createPlayer(options = {}) {
     const rate = options.sampleRate ?? DEFAULT_RATE;
     const tracks = options.tracks ?? 'mix';
@@ -25,34 +29,109 @@ export function createPlayer(options = {}) {
     let pending = [];
     let begins = 0;
     const silence = (n) => ({ mix: [new Float32Array(n), new Float32Array(n)], stems: new Map() });
+    const windowFrom = (at) => Math.max(0, Math.ceil(((at ?? position / rate) * rate - 1e-6) / W) * W);
+    const textOf = (code, r, live) => {
+        const moves = new Map();
+        const paths = new Set();
+        const controls = controlsOf(r, code);
+        for (const c of controls) {
+            if (!c.played || !c.written || live.includes(c.index) || c.scale === 'text')
+                continue;
+            let m = movesOf(code, r, c.index, c.spec, {
+                ...(options.env ? { env: options.env } : {}),
+                ...(options.compile ? { compile: options.compile } : {}),
+                onCompile: () => compiles++,
+            });
+            if (patchable(m) && m.paths.some((x) => paths.has(x)))
+                m = { free: c.index, why: 'it moves a number another control moves: a load moves it' };
+            if (patchable(m))
+                for (const x of m.paths)
+                    paths.add(x);
+            moves.set(c.index, m);
+        }
+        return { base: r, moves, addresses: controls.map((c) => c.address) };
+    };
+    const place = (asked) => {
+        const T = Math.max(asked.want, laid);
+        const dropped = pending.filter((x) => x.start >= T);
+        pending = pending.filter((x) => x.start < T);
+        const heard = pending[pending.length - 1] ?? current;
+        const { text } = asked;
+        const now = freeList(text.base);
+        const carry = (from, values, into) => {
+            const was = freeList(from.text.base);
+            for (const [free, value] of values) {
+                const i = text.addresses.indexOf(from.text.addresses[free]);
+                const a = was[free];
+                const b = now[i];
+                if (i < 0 || !patchable(text.moves.get(i)) || !a || !b)
+                    continue;
+                if (a.value === b.value && a.lo === b.lo && a.hi === b.hi)
+                    into.set(i, value);
+            }
+        };
+        const own = new Map();
+        for (const x of dropped)
+            carry(x, x.own, own);
+        for (const [i, value] of asked.own)
+            own.set(i, value);
+        const starts = new Map();
+        if (heard)
+            carry(heard, heard.starts, starts);
+        for (const [i, value] of own)
+            starts.set(i, value);
+        let result = text.base;
+        for (const [free, value] of starts)
+            result = text.moves.get(free).patch(value, result);
+        const shifts = codeShifts(result);
+        const p = plan(result, shifts, result.off);
+        const besides = current?.renderer ?? heard?.built;
+        const built = result === text.base && asked.ready ? asked.ready : createRenderer(result, shifts, { ...made, ready: true, ...(besides ? { besides } : {}) });
+        let offset = 0;
+        let start = T;
+        if (heard) {
+            const anchor = T / rate;
+            const bar = keepBar(heard.plan, p, anchor + heard.offset);
+            if (bar) {
+                start = Math.max(T, Math.ceil((bar.line - heard.offset) * rate - 1e-6));
+                offset = bar.at - start / rate;
+            }
+            else
+                offset = keepBeat(heard.plan, p, anchor + heard.offset) - anchor;
+        }
+        const piece = { ...asked, own, starts, result, plan: p, offset, start, built };
+        pending.push(piece);
+        return piece;
+    };
     const load = (code, at) => {
         const r = compileSource(code, options.env, options.compile);
         compiles++;
         if (!r.ok)
             return { ok: false, diagnostics: r.diagnostics, at: null };
-        const shifts = codeShifts(r);
-        const p = plan(r, shifts, r.off);
-        const built = createRenderer(r, shifts, { ...made, ready: true });
-        const want = Math.max(0, Math.ceil(((at ?? position / rate) * rate - 1e-6) / W) * W);
-        const T = Math.max(want, laid);
-        pending = pending.filter((x) => x.start < T);
-        const heard = pending[pending.length - 1] ?? current;
-        let piece;
-        if (!heard)
-            piece = { result: r, plan: p, offset: 0, start: T, built, sets: [], turns: [] };
-        else {
-            const anchor = T / rate;
-            const bar = keepBar(heard.plan, p, anchor + heard.offset);
-            if (bar) {
-                const until = bar.line - heard.offset;
-                const start = Math.max(T, Math.ceil(until * rate - 1e-6));
-                piece = { result: r, plan: p, offset: bar.at - start / rate, start, built, sets: [], turns: [] };
-            }
-            else
-                piece = { result: r, plan: p, offset: keepBeat(heard.plan, p, anchor + heard.offset) - anchor, start: T, built, sets: [], turns: [] };
-        }
-        pending.push(piece);
+        const ready = createRenderer(r, codeShifts(r), { ...made, ready: true });
+        const piece = place({ text: textOf(code, r, ready.live), own: new Map(), want: windowFrom(at), sets: [], turns: [], ready });
         return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate };
+    };
+    const setStart = (free, value, when) => {
+        const T = Math.max(windowFrom(when), laid);
+        const from = pending.filter((x) => x.start <= T).pop() ?? current;
+        if (!from || !Number.isFinite(value))
+            return false;
+        const m = from.text.moves.get(free);
+        if (!patchable(m))
+            return false;
+        const spec = freeList(from.text.base)[free];
+        const later = pending.filter((x) => x.start >= T && x !== from);
+        pending = pending.filter((x) => x.start < T);
+        const replaces = from !== current && from.start >= T;
+        const own = new Map(replaces ? from.own : []).set(free, Math.min(spec.hi, Math.max(spec.lo, value)));
+        let last = place({ text: from.text, own, want: replaces ? from.want : T, sets: replaces ? from.sets : [], turns: replaces ? from.turns : [] });
+        for (const x of later) {
+            const after = (Math.floor(last.start / W) + 1) * W;
+            const own = new Map([...x.own].filter(([i]) => x.text.addresses[i] !== from.text.addresses[free]));
+            last = place({ text: x.text, own, want: Math.max(x.want, after), sets: x.sets, turns: x.turns, ...(x.ready ? { ready: x.ready } : {}) });
+        }
+        return true;
     };
     const takeOver = () => {
         const next = pending.shift();
@@ -138,9 +217,15 @@ export function createPlayer(options = {}) {
             return current?.renderer.diagnostics ?? [];
         },
         load,
+        get starts() {
+            return current ? [...current.text.moves.values()].filter(patchable).map((m) => m.free) : [];
+        },
         set: (free, value, at) => {
             const when = at ?? position / rate;
             const waiting = pending.filter((x) => x.start <= when * rate + 1e-6).pop();
+            const piece = waiting ?? current;
+            if (piece && patchable(piece.text.moves.get(free)))
+                return setStart(free, value, when);
             if (!waiting)
                 return current?.renderer.set(free, value, when) ?? false;
             if (!waiting.built.live.includes(free) || !Number.isFinite(value))
@@ -148,7 +233,7 @@ export function createPlayer(options = {}) {
             waiting.sets.push([free, value, when]);
             return true;
         },
-        held: () => current?.renderer.held() ?? new Map(),
+        held: () => new Map([...(current?.renderer.held() ?? []), ...(current?.starts ?? [])]),
         get knobs() {
             return current?.renderer.knobs ?? [];
         },
