@@ -2,7 +2,7 @@
  * `@yggi/cells/edit`: change a text, and the files and operators around it. Edit a line's attributes (`setAttr`,
  * `setTiming`, `setReading`, `setBraid`, `setShift`, `setOff`, `setFree`), add, rename and delete a cell, read what a text holds
  * (`attrsOf`, `usersOf`, `declLine`), patch a cable (`patch`, `unpatch`), record a take into a cell (`recordTarget`),
- * hold a `free()` still (`withHeld`), name each `free()` by an address a controller binds (`controlsOf`), read an instrument's interface and keep a piece's knobs (`instrumentOf`, `knobsOf`, `withKnobs`), vary a fragment (`variations`, `varied`, `anchorsOf`), write a piece shorter
+ * hold a `free()` still (`withHeld`), name each `free()` by an address a controller binds (`controlsOf`), read an instrument's interface and keep a piece's knobs (`instrumentOf`, `knobsOf`, `withKnobs`), keep a control's moves as a line (`withTake`), vary a fragment (`variations`, `varied`, `anchorsOf`), write a piece shorter
  * (`shorten`), canonical (`normalise`), in the core grammar (`toCore`) or as the current version (`migrate`), and read
  * and write a piece's file (`readPiece`, `writePiece`, `readLiterate`). Nothing here is new: each name is what a frontend
  * reached by a module path (`docs/api.md` lists them), now from one place. A `Recording` here is
@@ -11,7 +11,8 @@
 export { addCell, attrValue, attrsOf, declLine, declWords, deleteCell, nameProblem, offProblem, renameCell, setAttr, setBraid, setFree, setOff, setReading, setShift, setTiming, spansLines, splitComment, splitToken, splitWords, usersOf, } from './engine/edit';
 export { freeIndex, freeList, withHeld } from './engine/held';
 export { controlAt, controlPosition, controlsOf, controlValue, type Control, type ControlScale } from './engine/addresses';
-export { instrumentOf, knobLive, knobsOf, withKnobs, type Instrument, type Knob, type PieceKnob, type InstrumentReference } from './engine/instrument';
+export { instrumentOf, knobLive, knobsOf, withFromArgs, withKnobs, type Instrument, type Knob, type PieceKnob, type InstrumentReference } from './engine/instrument';
+export { TAKE_GRID, TAKE_GRID_RATE, withTake, type TakeMove, type TakeOptions, type Takes, type TakeWritten } from './engine/take';
 export { soundsIdentical } from './engine/sameness';
 export { recordTarget, tableReader, type RecordTarget, Take as Recording, type Written } from './engine/capture';
 export { jacksOf, MOVING, patch, PatchError, unpatch, type Jack } from './engine/patch';
