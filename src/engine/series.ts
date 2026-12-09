@@ -7,6 +7,7 @@ import { entries, resolveIn, restsAt, semitones, struckTurn } from './helix';
 import { clocking, EPS, playing, shiftsAt } from './clocking';
 import { tapped, type StepEvent } from './flatten';
 import type { Plan } from './realize';
+import type { CompileResult } from './program';
 
 export interface Series {
   readonly sign: 1 | -1;
@@ -42,6 +43,8 @@ const drawnOf = (m: Series, e: StepEvent, lap: number): StepEvent | null => (m.d
 export interface VoiceParam {
   readonly range: readonly [number, number] | null;
   readonly series: readonly Series[];
+  /** Which of `series` are knobs written 0 that a renderer turns (decision 123, #1096): a note's track has a `unit` beside it. */
+  readonly zero?: readonly number[];
   readonly env: { readonly attack: number; readonly decay: number; readonly sustain: number; readonly release: number } | null;
 }
 
@@ -49,9 +52,24 @@ export interface VoiceParam {
  * A parameter over one note: points (held, or ramp: glide there), or an
  * envelope from `from` up to `peak` and down to its sustain, released after the note.
  */
-export type ParamTrack =
+export type ParamTrack = (
   | { readonly kind: 'points'; readonly points: readonly { readonly at: number; readonly value: number; readonly ramp?: boolean }[] }
-  | { readonly kind: 'env'; readonly from: number; readonly peak: number; readonly attack: number; readonly decay: number; readonly sustain: number; readonly release: number };
+  | { readonly kind: 'env'; readonly from: number; readonly peak: number; readonly attack: number; readonly decay: number; readonly sustain: number; readonly release: number }
+) & {
+  /**
+   * The track with each knob written 0 at 1 (decision 123, #1096): what a renderer scales when the knob is turned, so a
+   * knob at 0 stays live. The track itself is what plays: at its range's bottom while the knob holds 0.
+   */
+  readonly unit?: ParamTrack;
+};
+
+/** A knob's written number (decision 123): the value of a cell of one number on no clock (`&cutoff .5`), or null. */
+export function knobNumber(result: CompileResult, cell: string): number | null {
+  const c = result.cells.get(cell);
+  if (!c || c.voice || c.rate !== 0 || c.units?.length !== 1) return null;
+  const a = c.units[0]!.atom as { kind: string; value?: number; alter?: number };
+  return a.kind === 'note' && typeof a.value === 'number' && Number.isFinite(a.value) && !a.alter ? a.value : null;
+}
 
 /** A moving value at one moment: its factors multiplied there, laid on its range (an envelope's slot at a note's start, #411). */
 export function paramAt(p: Plan, prm: VoiceParam, at: number): number {
@@ -69,15 +87,14 @@ export function paramTracks(p: Plan, voice: string, at: number, dur: number): Re
     // (a moving pan= is read at the note's start into its channel gains, as a fixed one is: realize's `movingPan`, #696)
     if (key === 'pan') continue;
     const series = prm.series.map((m) => levelSeries(p, m, at, at + dur));
-    // the factors, multiplied, at a time
-    const product = (time: number) => series.reduce((a, s) => a * valueThen(s, time, (x) => x.level), 1);
     const scaled = (x: number) => (prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * x : x);
-    if (prm.env && prm.range) {
+    // the factors, multiplied, at a time (those in `ones` read as 1: a knob written 0, for its `unit`)
+    const track = (ones: ReadonlySet<number>): ParamTrack => {
+      const product = (time: number) => series.reduce((a, s, i) => (ones.has(i) ? a : a * valueThen(s, time, (x) => x.level)), 1);
       // an envelope per note: from the bottom of the range to its top scaled by the other factors (an accent, a knob) at the start
-      out[key] = { kind: 'env', from: prm.range[0], peak: scaled(product(at)), ...prm.env };
-    } else {
+      if (prm.env && prm.range) return { kind: 'env', from: prm.range[0], peak: scaled(product(at)), ...prm.env };
       const times = [...new Set(series.flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
-      out[key] = {
+      return {
         kind: 'points',
         points: (times.length ? times : [at]).map((time) => ({
           at: time,
@@ -85,7 +102,8 @@ export function paramTracks(p: Plan, voice: string, at: number, dur: number): Re
           ...(series.some((s) => s.some((x) => x.ramp && Math.abs(x.at - time) < EPS)) ? { ramp: true } : {}),
         })),
       };
-    }
+    };
+    out[key] = prm.zero?.length ? { ...track(new Set()), unit: track(new Set(prm.zero)) } : track(new Set());
   }
   return Object.keys(out).length ? out : undefined;
 }

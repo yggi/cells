@@ -1,5 +1,6 @@
 import { type StepEvent } from './flatten';
 import type { Plan } from './realize';
+import type { CompileResult } from './program';
 export interface Series {
     readonly sign: 1 | -1;
     /** ramp: values ramp from step to step instead of holding. */
@@ -36,6 +37,8 @@ export interface Series {
 export interface VoiceParam {
     readonly range: readonly [number, number] | null;
     readonly series: readonly Series[];
+    /** Which of `series` are knobs written 0 that a renderer turns (decision 123, #1096): a note's track has a `unit` beside it. */
+    readonly zero?: readonly number[];
     readonly env: {
         readonly attack: number;
         readonly decay: number;
@@ -47,7 +50,7 @@ export interface VoiceParam {
  * A parameter over one note: points (held, or ramp: glide there), or an
  * envelope from `from` up to `peak` and down to its sustain, released after the note.
  */
-export type ParamTrack = {
+export type ParamTrack = ({
     readonly kind: 'points';
     readonly points: readonly {
         readonly at: number;
@@ -62,7 +65,15 @@ export type ParamTrack = {
     readonly decay: number;
     readonly sustain: number;
     readonly release: number;
+}) & {
+    /**
+     * The track with each knob written 0 at 1 (decision 123, #1096): what a renderer scales when the knob is turned, so a
+     * knob at 0 stays live. The track itself is what plays: at its range's bottom while the knob holds 0.
+     */
+    readonly unit?: ParamTrack;
 };
+/** A knob's written number (decision 123): the value of a cell of one number on no clock (`&cutoff .5`), or null. */
+export declare function knobNumber(result: CompileResult, cell: string): number | null;
 /** A moving value at one moment: its factors multiplied there, laid on its range (an envelope's slot at a note's start, #411). */
 export declare function paramAt(p: Plan, prm: VoiceParam, at: number): number;
 /** A voice's moving parameters over one note [at, at + dur). */
