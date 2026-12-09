@@ -14,7 +14,7 @@ description: A bass line whose filter opens on every note and swells over four b
 
 &line step=16n 0 0 12 0 ~ 0 10 0 0 3 0 ~ 7 0 12 ~
 &accent map=amp step=16n 1 .5 .9 .5 0 .6 1 .5 .8 .5 .7 0 1 .5 .9 0
-&swell ramp loop=&bar/4 .2 1 .2
+&swell ramp loop=cycle(&bar) .2 1 .2
 &fade map=db step=1m 0 -3 -6 -3
 
 &acid s=saw loop=C2 lpf=150..2800 * &(map=adsr .002 .15 .1 .05) * &swell lpq=10 env=&strike

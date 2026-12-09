@@ -21,7 +21,7 @@ description: "Slow, serene and looping: four soft chords with bells drifting abo
 &a3 seed=2704494309091379 3 5? 7 9?.4
 &a4 seed=1113305061577325 4 6? 8 9?.4
 &arp seed=3183938156543531 over=&major step=8n label="the bells" &a1!8 &a2!8 &a3!8 &a4!8
-&breath ramp loop=&bar/24 .15 .8 .35 .15
+&breath ramp loop=cycle(&bar)/6 .15 .8 .35 .15
 
 &pad s=saw loop=D3 lpf=300..1800 * &breath room=.6 env=&(map=adsr 2.5 1 .8 4) pitch=&(ramp loop=.11 0 .06 0 -.06 0)
 &bell pan=.31 s=sine loop=D4 room=.7 delaytime=&bar*4/3 delay=.35 delayfeedback=.45 env=&(map=adsr .004 1.4 0 2.2)
