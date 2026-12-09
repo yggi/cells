@@ -12,7 +12,7 @@ description: "The voice tells the synth what to be: the patch to recall before t
 &tempo step=110bpm
 
 &tune over=scale(minor, A) step=8n 0 2 4 7 4 2 0 ~
-&open ramp loop=&bar*2 .2 .9 .2
+&open ramp loop=&bar/8 .2 .9
 
 &lead s=saw loop=A2 program=12 bank=1 cc74=&open cc71=.4 env=&(map=adsr .01 .2 .6 .2)
 
