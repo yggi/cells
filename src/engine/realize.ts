@@ -619,11 +619,16 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       }
     }
   }
-  if (amounts.swing.size || amounts.depth.size || amounts.tempo.size)
+  if (amounts.swing.size || amounts.depth.size || amounts.tempo.size) {
     readAmountsBy(result, statics, (meter, amount, t) => {
       const prm = amounts[amount].get(meter);
       return prm ? paramAt(out, prm, t) : NaN;
     });
+    // (a line's laps end where the clocks, moving now, put them: at the tempo as it moves, not as it is held, #1119)
+    for (let k = 0; k < tracks.length; k++) tracks[k] = { ...tracks[k]!, end: endOf(result, statics, tracks[k]!.output) };
+    const lapsAgain = tracks.length && ends.length ? Math.max(...tracks.map((t) => t.end)) : Infinity;
+    (out as { end: number }).end = Math.min(lapsAgain, stops > -Infinity ? stops : Infinity);
+  }
   return out;
 }
 
@@ -1175,7 +1180,8 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
         const sj = base + jl * t.period + t.events[j].step;
         if (sj >= bound - EPS || !tied(j, jl, minLap, base, notBefore)) break;
         const r = thrown(result, t, t.events[j], jl);
-        const next = r && voicings(sj, r).length === 1 && make(sj, r, sj + t.events[j].duration, bound);
+        // (a run is one note: placed whole at the tempo its first note starts in, as a live set's piece placed it, #1118)
+        const next = r && voicings(sj, r).length === 1 && heldFrom(first.at, () => make(sj, r, sj + t.events[j].duration, bound));
         if (!next) break;
         const cents = 1200 * Math.log2(next.freq / run.freq);
         // (from where it was, held to the next note, then a slide there, at most the note's length)

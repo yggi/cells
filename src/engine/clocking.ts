@@ -249,12 +249,29 @@ let holding: number | null = null;
  */
 export function heldFrom<T>(seconds: number, f: () => T): T {
   const was = holding;
-  holding = seconds;
+  // (nested, the earliest held: a glide's run is placed from its first note's tempo, each later note in it too)
+  holding = was === null ? seconds : Math.min(was, seconds);
   try {
     return f();
   } finally {
     holding = was;
   }
+}
+
+const origins = new WeakMap<CompileResult, WeakMap<Shifts, ReadonlyMap<string, number>>>();
+
+/**
+ * Clocks that run on from a piece before (#1118): each one's seconds this far behind the piece's own, so a set that
+ * leaves its rate alone leaves its phase alone (a vibrato in seconds, under a tempo moved). The player hands them a
+ * piece a set placed; the maps built before are forgotten.
+ */
+export function clocksBehind(result: CompileResult, statics: Shifts, behind: ReadonlyMap<string, number>): void {
+  let byShifts = origins.get(result);
+  if (!byShifts) origins.set(result, (byShifts = new WeakMap()));
+  byShifts.set(statics, behind);
+  built.get(result)?.delete(statics);
+  barMeters.get(result)?.delete(statics);
+  spanSteps.get(result)?.delete(statics);
 }
 
 /** A plan hands the clocks its reader of moving time maps (decision 081); the maps built before it are forgotten. */
@@ -420,6 +437,7 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
   const maps = byShifts.get(statics) ?? new Map<string, TimeMap>();
   byShifts.set(statics, maps);
   const reader = readers.get(result)?.get(statics);
+  const behind = origins.get(result)?.get(statics);
   // a bent meter whose depth moves by cells (decision 081): each span of its table at the depth read at its line
   const spansOf = (meter: string, real: (nominal: number) => number): ((span: number, nominal: number) => { positions: number[]; lap: number }) | undefined => {
     const bend = result.cells.get(meter)?.bend;
@@ -533,7 +551,8 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
         readingAmount = true;
         let read: number;
         try {
-          read = reader(meter, 'tempo', T[j]!);
+          // (a hair past the line: a step of the line that moves it, laid on the line, read as there whatever its last bits say)
+          read = reader(meter, 'tempo', T[j]! + 1e-9);
         } finally {
           readingAmount = false;
         }
@@ -567,7 +586,7 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
       return lo;
     };
     // (a node past the one a note starts in, while it is placed: the node it starts in, #1102)
-    const held = (n: number) => (holding === null ? n : Math.min(n, nodeAt(holding)));
+    const held = (n: number) => (holding === null ? n : Math.min(n, nodeAt(holding + 1e-9)));
     const real = (nominal: number, step: number) => {
       const n = held(nodeOf(step));
       const k = slope(n) === S[n] ? R[n]! : n;
@@ -705,6 +724,12 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
               ? { beats: ideal.beats, q: (st) => led.real(ideal.q(st)), stepAt: (t) => ideal.stepAt(led.nominal(t)) }
               : ideal;
       }
+      // (a clock a set left alone runs on from the piece before, its seconds behind the piece's own: #1118)
+      const by = behind?.get(clock);
+      if (by) {
+        const was = m;
+        m = { beats: was.beats, q: (st) => was.q(st) + by, stepAt: (t) => was.stepAt(t - by), ...(was.speed ? { speed: (t: number) => was.speed!(t - by) } : {}) };
+      }
       maps.set(`${clock}\0plain`, m);
     }
     return m;
@@ -732,11 +757,11 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
     return (moving ? moving(bar) : result.cells.get(meter)?.meter)?.swing ?? null;
   };
   const code = (clock: string, t: number): number => {
-    if (!reader) return t;
+    if (!reader) return t - (behind?.get(result.clocks.get(clock)?.tap?.meter ?? clock) ?? 0);
     const meter = result.clocks.get(clock)?.tap?.meter ?? clock;
     map(clock);
     const tempo = tempos!.get(meter) ?? ledBy(meter);
-    return tempo ? tempo.code(t) : t;
+    return tempo ? tempo.code(t) : t - (behind?.get(meter) ?? 0);
   };
   return { map, written, played, swingOf, code, stepOf: (clock) => map(clock).stepAt(Math.max(0, seconds)) };
 }

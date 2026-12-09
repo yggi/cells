@@ -86,7 +86,7 @@ export function withTake(source, result, takes, options = {}) {
     const statics = codeShifts(probed);
     if (starts.length) {
         const read = (meter, amount, t) => {
-            const by = probed.cells.get(meter)?.step?.driver;
+            const by = amount === 'tempo' ? probed.cells.get(meter)?.step?.driver : probed.cells.get(meter)?.swingFrom;
             const x = starts.find((y) => (y.owner.name === meter || y.owner.name === by) && (amount === 'tempo' ? y.kind === 'tempo' : amount === 'swing' && y.kind === 'swing'));
             if (!x)
                 return NaN;
