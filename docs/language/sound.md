@@ -135,8 +135,8 @@ A sound parameter can be a range times cells, so it moves with the music: `lpf=1
 &tempo step=120bpm
 &accent map=amp step=16n 1 .4 .8 .4
 &fenv map=adsr .003 .18 .1 .06
-&knob ramp loop=&bar/16 .2 1 .35 .2
-&res ramp loop=&bar/32 6 19 6
+&knob ramp loop=cycle(&bar)/4 .2 1 .35 .2
+&res ramp loop=cycle(&bar)/8 6 19 6
 &tb303 note=54 s=saw loop=A2 lpf=110..3800 * &fenv * &accent * &knob lpq=&res delaytime=&bar*4/3 delay=.22 delayfeedback=.35
 ```
 

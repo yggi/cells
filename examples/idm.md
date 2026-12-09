@@ -27,7 +27,7 @@ description: A breakbeat backwards every other bar, with ratchets and hats.
 &acid over=&lydian step=16n &riff!2 &riff^1!2
 &accent map=amp step=16n 1 .5 .8 .5 0 .5 1 0 .6 .5 .9 0 .7 .5 0 1      # louder, and brighter
 
-&breath ramp loop=&bar/8 .15 1 .15                       # one breath, for pad and lead
+&breath ramp loop=cycle(&bar)/2 .15 1 .15                       # one breath, for pad and lead
 
 &bd note=36 oneshot=1 s=sine loop=A1 pitch=0..36 * &(map=adsr 0 .03 0 0) env=&(map=adsr 0 .2 0 .05)
 &sd seed=0 note=38 s=white hpf=900 env=&tap

@@ -229,6 +229,13 @@ for writing new text (the language docs' advice: a `ramp` turning in Hz or in a 
 bars stays `step=` on its tap), not a Normalise rule, until `loop=` takes a tap (`loop=8m`, a turn of eight bars),
 which is a language change of its own and the owner's.
 
+**Ruled (the owner, 2026-12-09, #1123): a lap per lap of another cell is `loop=cycle(&x)`.**
+`loop=&bar/n` couples a lap to the bar's steps, its beats, and was read as bars: midi-knobs wrote `loop=&bar*2` for "over two bars" and turned twice a beat (#1122), and the lfo module called `&bar/16` eight bars.
+It is meter-bound as well: `loop=&bar/8` is two bars of 4/4 and 2⅔ of 3/4, where `loop=cycle(&bar)/2` is two bars in either.
+So a turn of a bar or longer is `loop=cycle(&bar)/n`, the spelling the language already had and nobody wrote, and `loop=&x` stays where a step of x is the unit: a lap faster than the bar counts beats (effects' `&vibrato hold loop=&bar*3`, three a beat), and `&pluck ramp loop=&tune` is a shape per note; no `ratio=` was added.
+The library's 15 lines of a bar or longer and the docs' 4 were respelt with no snapshot moving (all 4/4); three lines faster than a bar stay per beat (band-pass, baustelle, effects), and so does mix.md's sweep. Warning on the per-beat form, and Normalise's rule, are #1123's later rungs.
+Example 3's case, a `step=1m` ramp read as a parameter, may now be `loop=cycle(&bar)/8` with no beats written; whether Normalise takes it stays open with S1's reading of a respelled modulator.
+
 ### Other rows, re-counted at `d9f90d5`
 
 For the owner's next batch; the table above keeps the draft's counts (77 pieces). F1: `loop=NOTE` 233×90, plain 28×14,
