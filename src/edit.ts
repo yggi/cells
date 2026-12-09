@@ -32,6 +32,7 @@ export {
   usersOf,
 } from './engine/edit';
 export { freeIndex, freeList, withHeld } from './engine/held';
+export { heldLine, withHeldNotes, MAX_HELD } from './engine/heldnotes';
 export { controlAt, controlPosition, controlsOf, controlValue, type Control, type ControlScale } from './engine/addresses';
 export { instrumentOf, knobLive, knobsOf, withFromArgs, withKnobs, type Instrument, type Knob, type PieceKnob, type InstrumentReference } from './engine/instrument';
 export { TAKE_GRID, TAKE_GRID_RATE, withTake, type TakeMove, type TakeOptions, type Takes, type TakeWritten } from './engine/take';

@@ -57,6 +57,7 @@ export const ENTRY_POINTS: readonly { readonly match: string; readonly entry: En
     'patch',
     'capture',
     'held',
+    'heldnotes',
     'addresses',
     'instrument',
     'take',

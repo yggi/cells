@@ -98,6 +98,9 @@ const benches: Readonly<Record<string, readonly string[]>> = {
   '&tonic': [METER, '&tonic D'],
   '&key': KEYED,
   '&harm': [...KEYED, '&harm over=&key step=1m [0,2,4] [3,5,7]'],
+  // (the keys held, as an import writes them, decision 119: a stack a step; the line a host writes, with no step, is taken
+  //  by name, `withGuides`)
+  '&held': [METER, '&held step=1m [0,4,7]'],
   // (a phrase short enough that the form it makes comes round at a bar: a form says no restart (%n), so its lap is a bar; at
   // the forms' own step, 8n, since a call of another step spliced into a form is an error, #973)
   '&call': [...KEYED, '&call over=&key step=8n 0 2'],

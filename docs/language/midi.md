@@ -48,6 +48,22 @@ A guide never changes what the piece sounds like: a score that writes no card of
 `guideOf(note, guides)` reads a played note back by its card, so a guide is told apart from the band's parts on any channel.
 A guide strikes at each step, as its line is written, unless it holds (`hold: true`): then `holdGuides(plan, notes, guides)` gives a chord it strikes again on the next step as one note, held until the chord changes (struck again each whole minute), the same however the windows are cut; for an arpeggiator, which restarts at every note-on.
 
+## Held notes in
+
+A host turns the keys a player holds into a line of the piece ([decision 128](https://github.com/yggi/cells/blob/main/docs/decisions/128-held-notes-in.md)): `withHeldNotes(source, keys)` (`@yggi/cells/edit`) writes them as `&held`, the line an import of the same notes writes (decision 119), a stack in the order struck as semitones from C4 (`[67, 60, 64]` writes `&held [7,0,4]`), or `&held ~` where none is held, replacing the `&held` line the text writes or adding one at its end.
+The host writes it at each key struck or let go and loads it; the player swaps it in at the next window (43 ms at 48 kHz), the beat kept.
+A line reads it with `over=&held`: the library's `held_arp` is an arpeggiator, a guide over it (`{ name: 'arp', id: 'held_arp', over: 'held' }`: `&guide over=&held gaps step=16n up(1)`), the keys held up, low to high, a sixteenth each, resting where none is held.
+
+```cells
+&bar meter("4/4") step=120bpm
+&arp over=&held gaps step=16n up(1)
+&v s=sine loop=C4
+&out map=sample [&arp * &v]
+&held [0,4,7]
+```
+
+A key let go is heard from the window the load lands in, so a release written on a bar line sounds the step that starts it; a host that wants the bar exact lets go a window before. The figure counts from the start of the piece, where the live `&held` stack starts, not from the key struck.
+
 ## A MIDI file
 
 `pieceMidi(result, shifts)` writes what MIDI out sends as a Standard MIDI File (`writeMidi`), a track a channel, on the main meter's steps, or the steps of the finest level its swing leans where that is finer (`meter("4/4") swing=8n:2/3` on eighths, #558): the file's quarter note is the meter's beat, and the tempo each step's length, so a swing is tempos that alternate and a note on a step is on the grid.
