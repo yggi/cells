@@ -67,6 +67,21 @@ export function serve(scope, options = {}) {
                     const ok = m.type === 'set' ? player.set(m.free, m.value, m.at) : player.knob(m.cell, m.value, m.at);
                     return reply({ type: 'moved', id: m.id, moved: { ok, frame: Math.max(frame, player.position) } });
                 }
+                case 'press': {
+                    const p = player.press(m.voice, m.key, m.velocity ?? 1, m.at);
+                    const pressed = {
+                        ok: p.ok,
+                        frame: p.at === null ? null : Math.round(p.at * player.sampleRate),
+                        ...(p.why ? { why: p.why } : {}),
+                        ...(p.stole !== undefined ? { stole: p.stole } : {}),
+                    };
+                    return reply({ type: 'pressed', id: m.id, pressed });
+                }
+                case 'release': {
+                    const frame = m.at === undefined ? player.position : Math.round(m.at * player.sampleRate);
+                    const ok = player.release(m.voice, m.key, m.at);
+                    return reply({ type: 'moved', id: m.id, moved: { ok, frame: Math.max(frame, player.position) } });
+                }
                 case 'stats': {
                     const s = player.stats();
                     return reply({

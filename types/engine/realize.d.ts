@@ -214,3 +214,22 @@ export declare function kitPickAt(p: Plan, o: Output, at: number): string | null
  * a note is only what sounds.
  */
 export declare function eventsBetween(p: Plan, from: number, to: number, outputs?: boolean, held?: Held): Played[];
+/** What a key pressed into an instrument asks (decision 129): its cell, its key, how hard, from when. */
+export interface Press {
+    /** The voice it sounds: a voice cell of the piece, a kit's member among them, by name. */
+    readonly voice: string;
+    /** Semitones from C4, in concert pitch (a MIDI key less 60); absent: the voice's own 0, its reference, as written. */
+    readonly key?: number;
+    /** How hard, 0 to 1 (a MIDI velocity over 127): the note's level is its square, as MIDI out sends a level back. */
+    readonly velocity: number;
+    /** Seconds, on the piece's clock. */
+    readonly at: number;
+}
+/**
+ * A key pressed into an instrument (decision 129): the note a line playing its voice would start there, held open
+ * (`dur` HELD, `held`, so its gate isn't shortened) until a release closes it. It sounds as the first output that plays
+ * the voice sounds it (the line's gain in the mix, the instruments it plays through, its envelope, the MIDI entries it
+ * goes out on), or, where no output plays it, as the voice alone would; at its own key, in concert pitch, not the
+ * line's. A string: why it can't be pressed.
+ */
+export declare function pressedNote(p: Plan, press: Press): Played | string;

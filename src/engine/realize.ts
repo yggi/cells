@@ -1345,3 +1345,68 @@ function droneEvents(p: Plan, from: number, to: number, outputs: boolean, held: 
   }
   return out;
 }
+
+/** What a key pressed into an instrument asks (decision 129): its cell, its key, how hard, from when. */
+export interface Press {
+  /** The voice it sounds: a voice cell of the piece, a kit's member among them, by name. */
+  readonly voice: string;
+  /** Semitones from C4, in concert pitch (a MIDI key less 60); absent: the voice's own 0, its reference, as written. */
+  readonly key?: number;
+  /** How hard, 0 to 1 (a MIDI velocity over 127): the note's level is its square, as MIDI out sends a level back. */
+  readonly velocity: number;
+  /** Seconds, on the piece's clock. */
+  readonly at: number;
+}
+
+/** C4 in concert pitch: a key's 0. */
+const C4 = 440 * Math.pow(2, -9 / 12);
+
+/**
+ * A key pressed into an instrument (decision 129): the note a line playing its voice would start there, held open
+ * (`dur` HELD, `held`, so its gate isn't shortened) until a release closes it. It sounds as the first output that plays
+ * the voice sounds it (the line's gain in the mix, the instruments it plays through, its envelope, the MIDI entries it
+ * goes out on), or, where no output plays it, as the voice alone would; at its own key, in concert pitch, not the
+ * line's. A string: why it can't be pressed.
+ */
+export function pressedNote(p: Plan, press: Press): Played | string {
+  const { result } = p;
+  const c = result.cells.get(press.voice);
+  if (!c?.voice) return `&${press.voice} is no voice of this piece`;
+  if (p.muted.has(cellId(press.voice))) return `&${press.voice} is switched off`;
+  if (!(press.velocity >= 0 && press.velocity <= 1)) return `a velocity is 0 to 1, not ${press.velocity}`;
+  if (press.key !== undefined && !Number.isFinite(press.key)) return `a key is a number of semitones from C4, not ${press.key}`;
+  const at = press.at;
+  const plays = (o: Output) => !o.gate && (o.kit ? result.cells.get(o.voice)?.children.has(press.voice) : o.voice === press.voice);
+  const o = result.outputs.find((x) => plays(x) && !x.silent && outputOn(result, x, p.muted)) ?? null;
+  const freq = press.key === undefined ? c.freq : C4 * Math.pow(2, press.key / 12);
+  if (!(freq > 0 && freq < 20000)) return `key ${press.key} is out of hearing`;
+  const envCell = o ? (o.envelope ? o.envelopeCell : o.kit ? c.env : null) : c.env;
+  const envelope = envelopeAt(p, envCell, o?.envelope ?? (!o || o.kit ? memberEnvelope(result, press.voice) : null), at);
+  const hit = c.oneshot ? (envelope ?? memberEnvelope(result, press.voice)) : null;
+  const dur = hit ? hit.attack + hit.decay : HELD;
+  const k = voiceGain(result, press.voice);
+  const [bl, br] = o && !o.kit ? [1, 1] : balance(c.params.pan);
+  const heard = o ? heardGains(o, p.muted) : ([1, 1] as const);
+  const [ml, mr] = movingPan(p, [press.voice, ...(o?.through ?? [])], at);
+  const gains: [number, number] = [heard[0] * bl * k * ml, heard[1] * br * k * mr];
+  const midi = o?.midi ? liveMidi(o, p.muted) : [];
+  const params = paramTracks(p, press.voice, at, dur);
+  return {
+    at,
+    dur,
+    voice: press.voice,
+    freq,
+    bends: [],
+    value: press.key ?? 0,
+    gains,
+    levels: [{ at, level: press.velocity * press.velocity }],
+    ...(o && !o.silent && !audible(gains) ? { unheard: true as const } : {}),
+    ...(midi.length ? { midi } : {}),
+    ...(envelope ? { env: envelope } : {}),
+    ...(o?.through.length ? { instrument: o.through[0] } : {}),
+    ...(params ? { params } : {}),
+    ...(o ? stagesOf(p, o, at, dur) : {}),
+    ...(hit ? {} : { held: true as const }),
+    ...(o ? { output: o.id } : {}),
+  };
+}

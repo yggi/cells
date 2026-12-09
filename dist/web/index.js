@@ -1,6 +1,7 @@
 import { PROCESSOR, PROCESSOR_NAME } from "./processor.js";
 export const DEFAULT_CHUNK = 512;
 export const DEFAULT_RING = 3072;
+export const HANDS_RING = 1536;
 export function processorUrl() {
     return URL.createObjectURL(new Blob([PROCESSOR], { type: 'text/javascript' }));
 }
@@ -74,7 +75,7 @@ export async function createLivePlayer(options) {
         if (m.type === 'error')
             w.reject(new Error(m.message));
         else
-            w.resolve((m.type === 'loaded' ? m.loaded : m.type === 'moved' ? m.moved : m.stats));
+            w.resolve((m.type === 'loaded' ? m.loaded : m.type === 'moved' ? m.moved : m.type === 'pressed' ? m.pressed : m.stats));
     });
     const ask = (m) => new Promise((resolve, reject) => {
         waiting.set(m.id, { resolve: resolve, reject });
@@ -93,6 +94,8 @@ export async function createLivePlayer(options) {
         load: (code, at) => ask({ type: 'load', id: next++, code, ...(at === undefined ? {} : { at }) }),
         set: (free, value, at) => ask({ type: 'set', id: next++, free, value, ...(at === undefined ? {} : { at }) }),
         knob: (cell, value, at) => ask({ type: 'knob', id: next++, cell, value, ...(at === undefined ? {} : { at }) }),
+        press: (voice, key, velocity, at) => ask({ type: 'press', id: next++, voice, ...(key === undefined ? {} : { key }), ...(velocity === undefined ? {} : { velocity }), ...(at === undefined ? {} : { at }) }),
+        release: (voice, key, at) => ask({ type: 'release', id: next++, voice, ...(key === undefined ? {} : { key }), ...(at === undefined ? {} : { at }) }),
         stats: () => ask({ type: 'stats', id: next++ }),
         async close() {
             node.disconnect();

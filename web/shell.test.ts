@@ -73,6 +73,39 @@ describe('the worker', () => {
     port1.close();
   });
 
+  it('plays keys pressed and let go as the player replaying them headless does, block for block, to the bit (decision 129)', async () => {
+    const w = scope();
+    serve(w.scope, { resolve: resolveSeed });
+    const { port1, port2 } = new MessageChannel();
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1 });
+    w.send({ type: 'load', id: 1, code: PIECE });
+    // (a run of hands, each made after the blocks before it, as a page makes them while it plays)
+    const script: { after: number; hand: (id: number) => object; replay: (p: ReturnType<typeof createPlayer>) => unknown }[] = [
+      { after: 10, hand: (id) => ({ type: 'press', id, voice: 'a', key: 0, velocity: 0.8 }), replay: (p) => p.press('a', 0, 0.8) },
+      { after: 12, hand: (id) => ({ type: 'press', id, voice: 'a', key: 7 }), replay: (p) => p.press('a', 7) },
+      { after: 30, hand: (id) => ({ type: 'release', id, voice: 'a', key: 0 }), replay: (p) => p.release('a', 0) },
+      { after: 45, hand: (id) => ({ type: 'release', id, voice: 'a', key: 7 }), replay: (p) => p.release('a', 7) },
+    ];
+    const got: ToWorklet[] = [];
+    let id = 2;
+    for (const s of script) {
+      got.push(...(await blocks(port2, s.after - got.length)));
+      w.send(s.hand(id));
+      const a = w.answer(id++);
+      expect(a?.type === 'pressed' ? a.pressed.ok : a?.type === 'moved' && a.moved.ok).toBe(true);
+    }
+    got.push(...(await blocks(port2, 60 - got.length)));
+
+    const reference = createPlayer({ sampleRate: RATE, compile: { resolve: resolveSeed } });
+    reference.load(PIECE);
+    for (const [i, b] of got.entries()) {
+      for (const s of script) if (s.after === i) s.replay(reference);
+      const r = reference.render(CHUNK);
+      expect(b.left).toEqual(r.mix[0]);
+    }
+    port1.close();
+  });
+
   it('blocks asked for before the first load are owed: the first piece is heard from its start', async () => {
     const w = scope();
     serve(w.scope, { resolve: resolveSeed });

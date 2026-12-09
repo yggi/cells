@@ -1,9 +1,14 @@
-import type { ShellLoaded, ShellMoved, ShellStats } from './protocol';
-export type { ShellDiagnostic, ShellLoaded, ShellMoved, ShellStats } from './protocol';
+import type { ShellLoaded, ShellMoved, ShellPressed, ShellStats } from './protocol';
+export type { ShellDiagnostic, ShellLoaded, ShellMoved, ShellPressed, ShellStats } from './protocol';
 /** The frames of a block the worker renders at a time: four render quanta. */
 export declare const DEFAULT_CHUNK = 512;
 /** The ring's depth in frames: 3072 at 48 kHz is 64 ms, what a set waits to be heard. */
 export declare const DEFAULT_RING = 3072;
+/**
+ * A ring for hands (decision 129): 1536 frames, 32 ms at 48 kHz, the smallest that played 60 s of 16 keys held with no
+ * late quantum where it was measured. A host that presses keys asks for it (`ring: HANDS_RING`).
+ */
+export declare const HANDS_RING = 1536;
 export interface LivePlayerOptions {
     /** A worker whose script calls `serve(self, …)`: the host makes it, so its bundler builds it. */
     readonly worker: Worker;
@@ -33,6 +38,14 @@ export interface LivePlayer {
     set(free: number, value: number, at?: number): Promise<ShellMoved>;
     /** A knob of the piece playing holds `value` from `at` seconds (now where left out). */
     knob(cell: string, value: number, at?: number): Promise<ShellMoved>;
+    /**
+     * A key pressed into a voice of the piece playing (decision 129): `key` in semitones from C4 (a MIDI key less 60; left
+     * out, the voice's own 0), `velocity` 0 to 1 (a MIDI velocity over 127), from `at` seconds of the player (now where left
+     * out), held until `release`. A kit's member is pressed by its name.
+     */
+    press(voice: string, key?: number, velocity?: number, at?: number): Promise<ShellPressed>;
+    /** A key let go, at `at` seconds of the player (now where left out). */
+    release(voice: string, key?: number, at?: number): Promise<ShellMoved>;
     stats(): Promise<ShellStats>;
     /** Stops the sound and the worker; the context is closed if the shell made it. */
     close(): Promise<void>;

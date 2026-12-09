@@ -1,7 +1,7 @@
 /**
  * The worker (decision 124): the pure player (`createPlayer`, #1079) behind messages. A host's worker file is one line,
  * `serve(self, { resolve, sounds })`, so its bundler builds the worker as it builds any; the worker answers the page (loads, sets,
- * knobs, stats) and fills the worklet's ring through their own channel, the page out of the way. It keeps no timer: the
+ * knobs, keys pressed and let go, stats) and fills the worklet's ring through their own channel, the page out of the way. It keeps no timer: the
  * worklet's asking drives it, so a page throttled in the background (a phone's screen off) doesn't starve the ring.
  */
 import { createPlayer, type Player } from '../src/engine/player';
@@ -102,6 +102,21 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
         case 'knob': {
           const frame = m.at === undefined ? player!.position : Math.round(m.at * player!.sampleRate);
           const ok = m.type === 'set' ? player!.set(m.free, m.value, m.at) : player!.knob(m.cell, m.value, m.at);
+          return reply({ type: 'moved', id: m.id, moved: { ok, frame: Math.max(frame, player!.position) } });
+        }
+        case 'press': {
+          const p = player!.press(m.voice, m.key, m.velocity ?? 1, m.at);
+          const pressed = {
+            ok: p.ok,
+            frame: p.at === null ? null : Math.round(p.at * player!.sampleRate),
+            ...(p.why ? { why: p.why } : {}),
+            ...(p.stole !== undefined ? { stole: p.stole } : {}),
+          };
+          return reply({ type: 'pressed', id: m.id, pressed });
+        }
+        case 'release': {
+          const frame = m.at === undefined ? player!.position : Math.round(m.at * player!.sampleRate);
+          const ok = player!.release(m.voice, m.key, m.at);
           return reply({ type: 'moved', id: m.id, moved: { ok, frame: Math.max(frame, player!.position) } });
         }
         case 'stats': {

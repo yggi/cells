@@ -1016,3 +1016,51 @@ function droneEvents(p, from, to, outputs, held) {
     }
     return out;
 }
+const C4 = 440 * Math.pow(2, -9 / 12);
+export function pressedNote(p, press) {
+    const { result } = p;
+    const c = result.cells.get(press.voice);
+    if (!c?.voice)
+        return `&${press.voice} is no voice of this piece`;
+    if (p.muted.has(cellId(press.voice)))
+        return `&${press.voice} is switched off`;
+    if (!(press.velocity >= 0 && press.velocity <= 1))
+        return `a velocity is 0 to 1, not ${press.velocity}`;
+    if (press.key !== undefined && !Number.isFinite(press.key))
+        return `a key is a number of semitones from C4, not ${press.key}`;
+    const at = press.at;
+    const plays = (o) => !o.gate && (o.kit ? result.cells.get(o.voice)?.children.has(press.voice) : o.voice === press.voice);
+    const o = result.outputs.find((x) => plays(x) && !x.silent && outputOn(result, x, p.muted)) ?? null;
+    const freq = press.key === undefined ? c.freq : C4 * Math.pow(2, press.key / 12);
+    if (!(freq > 0 && freq < 20000))
+        return `key ${press.key} is out of hearing`;
+    const envCell = o ? (o.envelope ? o.envelopeCell : o.kit ? c.env : null) : c.env;
+    const envelope = envelopeAt(p, envCell, o?.envelope ?? (!o || o.kit ? memberEnvelope(result, press.voice) : null), at);
+    const hit = c.oneshot ? (envelope ?? memberEnvelope(result, press.voice)) : null;
+    const dur = hit ? hit.attack + hit.decay : HELD;
+    const k = voiceGain(result, press.voice);
+    const [bl, br] = o && !o.kit ? [1, 1] : balance(c.params.pan);
+    const heard = o ? heardGains(o, p.muted) : [1, 1];
+    const [ml, mr] = movingPan(p, [press.voice, ...(o?.through ?? [])], at);
+    const gains = [heard[0] * bl * k * ml, heard[1] * br * k * mr];
+    const midi = o?.midi ? liveMidi(o, p.muted) : [];
+    const params = paramTracks(p, press.voice, at, dur);
+    return {
+        at,
+        dur,
+        voice: press.voice,
+        freq,
+        bends: [],
+        value: press.key ?? 0,
+        gains,
+        levels: [{ at, level: press.velocity * press.velocity }],
+        ...(o && !o.silent && !audible(gains) ? { unheard: true } : {}),
+        ...(midi.length ? { midi } : {}),
+        ...(envelope ? { env: envelope } : {}),
+        ...(o?.through.length ? { instrument: o.through[0] } : {}),
+        ...(params ? { params } : {}),
+        ...(o ? stagesOf(p, o, at, dur) : {}),
+        ...(hit ? {} : { held: true }),
+        ...(o ? { output: o.id } : {}),
+    };
+}

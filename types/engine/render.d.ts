@@ -101,6 +101,20 @@ export interface Renderer {
     knob(cell: string, value: number, at: number): boolean;
     /** The value each knob turned holds last: what Keep writes into the `from` line's arguments (`withKnobs`). */
     turned(): ReadonlyMap<string, number>;
+    /**
+     * A key pressed (decision 129): its note (`pressedNote`), held under `id` from its start until `release`, its gate open
+     * and its envelopes held at their sustain. A note that isn't held (a hit, `oneshot=1`) plays its length, and its id
+     * is held only until then. A key already held under `id` is let go first, where the new one starts.
+     */
+    press(id: string, note: Played): void;
+    /**
+     * A key let go at `at` seconds (one already rendered is taken as `position`): its note sounds as a note of that length
+     * would have (its gate closed there, its envelopes and moving parameters released there), and rings out its release.
+     * False where no key is held under `id`.
+     */
+    release(id: string, at: number): boolean;
+    /** The ids of the keys held now (a hit's until its length is over). */
+    readonly pressed: readonly string[];
 }
 /** A compressor's settings (#1055): Web Audio's DynamicsCompressorNode's, superdough's compressor, its defaults theirs. */
 export interface CompressorSettings {

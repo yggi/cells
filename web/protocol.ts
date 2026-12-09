@@ -24,6 +24,15 @@ export interface ShellMoved {
   readonly frame: number;
 }
 
+/** What a press did (decision 129): whether it sounds, why not, the player's frame it sounds from, the key it let go. */
+export interface ShellPressed {
+  readonly ok: boolean;
+  readonly why?: string;
+  readonly frame: number | null;
+  /** The oldest key its voice held, let go for it where the voice held 16 (null: the voice's 0). */
+  readonly stole?: number | null;
+}
+
 /** What the shell has done so far. */
 export interface ShellStats {
   /** The player's frames rendered, and those the worklet has played. */
@@ -53,12 +62,15 @@ export type ToWorker =
   | { readonly type: 'load'; readonly id: number; readonly code: string; readonly at?: number }
   | { readonly type: 'set'; readonly id: number; readonly free: number; readonly value: number; readonly at?: number }
   | { readonly type: 'knob'; readonly id: number; readonly cell: string; readonly value: number; readonly at?: number }
+  | { readonly type: 'press'; readonly id: number; readonly voice: string; readonly key?: number; readonly velocity?: number; readonly at?: number }
+  | { readonly type: 'release'; readonly id: number; readonly voice: string; readonly key?: number; readonly at?: number }
   | { readonly type: 'stats'; readonly id: number };
 
 /** The worker to the page: each answer carries the id it answers. */
 export type FromWorker =
   | { readonly type: 'loaded'; readonly id: number; readonly loaded: ShellLoaded }
   | { readonly type: 'moved'; readonly id: number; readonly moved: ShellMoved }
+  | { readonly type: 'pressed'; readonly id: number; readonly pressed: ShellPressed }
   | { readonly type: 'stats'; readonly id: number; readonly stats: ShellStats }
   | { readonly type: 'error'; readonly id: number; readonly message: string };
 

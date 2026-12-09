@@ -17,7 +17,7 @@ import { filterModel } from './attributes';
 import { cellId } from './ids';
 import { grainKeyOf, grainOffset, noise, NOISE_SECONDS } from './noise';
 import { DEFAULT_FREQ, noteFrequency, type CompileResult, type Shifts } from './program';
-import { outputSounds, type Played } from './realize';
+import { HELD, outputSounds, type Played } from './realize';
 import { knobNumber, type ParamTrack } from './series';
 import { harmonics, waveform } from './wave';
 
@@ -123,6 +123,20 @@ export interface Renderer {
   knob(cell: string, value: number, at: number): boolean;
   /** The value each knob turned holds last: what Keep writes into the `from` line's arguments (`withKnobs`). */
   turned(): ReadonlyMap<string, number>;
+  /**
+   * A key pressed (decision 129): its note (`pressedNote`), held under `id` from its start until `release`, its gate open
+   * and its envelopes held at their sustain. A note that isn't held (a hit, `oneshot=1`) plays its length, and its id
+   * is held only until then. A key already held under `id` is let go first, where the new one starts.
+   */
+  press(id: string, note: Played): void;
+  /**
+   * A key let go at `at` seconds (one already rendered is taken as `position`): its note sounds as a note of that length
+   * would have (its gate closed there, its envelopes and moving parameters released there), and rings out its release.
+   * False where no key is held under `id`.
+   */
+  release(id: string, at: number): boolean;
+  /** The ids of the keys held now (a hit's until its length is over). */
+  readonly pressed: readonly string[];
 }
 
 /** Parameters of the later stages: rendered dry, and said (decision 062's stages R2 and R3). The echo is R2's, built (#452). */
@@ -217,6 +231,7 @@ class Auto {
   }
   /** Events from `at` on dropped (a note scheduling its own track on the voice's parameter). */
   cancel(at: number): void {
+    this.cuts.push({ at, by: Auto.by });
     const k = this.events.findIndex((e) => e.at >= at);
     if (k >= 0) {
       const n = this.events[k]!;
@@ -235,6 +250,51 @@ class Auto {
     let i = this.events.length;
     while (i > 0 && this.events[i - 1]!.at > e.at) i--;
     this.events.splice(i, 0, e);
+  }
+  /** The key's note being laid now, if any (decision 129): each cut says whose it was. */
+  static by: unknown = null;
+  /** Every time `cancel` cut it at, in the order cut, and whose note cut it: a key let go asks which notes cut its points. */
+  readonly cuts: { readonly at: number; readonly by: unknown }[] = [];
+  /**
+   * A key let go (decision 129): what its note `me`, laid from `from` with its end open (HELD on), laid there, laid where its
+   * true length `d` puts it; where another note's laying cut it since (`since`, its cuts), as that cut would have: what
+   * falls before the cut kept, a ramp across it ending there. `min` is the shortest its envelope holds (attack and
+   * decay); a points track (`min` null) loses what it laid past its end.
+   */
+  close(me: unknown, since: number, from: number, d: number, min: number | null): void {
+    const cut = Math.min(Infinity, ...this.cuts.slice(since).flatMap((c) => (c.by !== me && c.at > from ? [c.at] : [])));
+    const end = from + d;
+    if (min === null) {
+      this.events = this.events.filter((e) => !(e.at > end && e.at < cut));
+    } else {
+      const open = from + HELD;
+      let i = -1;
+      this.events.forEach((e, k) => {
+        if (e.kind === 'set' && Math.abs(e.at - open) < 1e-6) i = k;
+      });
+      if (i < 0) return;
+      const next = this.events[i + 1];
+      const far = [this.events[i]!, ...(next && (next.kind === 'lin' || next.kind === 'exp') && next.at > open ? [next] : [])];
+      const by = open - (from + Math.max(d, min));
+      this.events = this.events.filter((e) => !far.includes(e));
+      let prev: AutoEvent | null = null;
+      for (const f of far) {
+        const e: AutoEvent = { ...f, at: f.at - by };
+        if (e.at < cut) this.push(e);
+        else {
+          if (prev && prev.at < cut && f.kind !== 'set' && e.at > prev.at) {
+            const x = (cut - prev.at) / (e.at - prev.at);
+            const v = e.kind === 'exp' && prev.value > 0 && e.value > 0 ? prev.value * Math.pow(e.value / prev.value, x) : prev.value + (e.value - prev.value) * x;
+            // (before what the cutting note laid there: a ramp up to it, as cancel leaves one)
+            const k = this.events.findIndex((y) => y.at >= cut);
+            this.events.splice(k < 0 ? this.events.length : k, 0, { at: cut, value: v, kind: e.kind });
+          }
+          break;
+        }
+        prev = e;
+      }
+    }
+    if (this.j >= this.events.length) this.j = this.events.length - 1;
   }
   private segment(t: number): number {
     const e = this.events[this.j];
@@ -911,6 +971,8 @@ interface Note {
   readonly at: number;
   /** A drone's note (decision 028): let go where a renderer is taken over, for the new piece to strike its own. */
   readonly held: boolean;
+  /** A key's note (decision 129): held until it is let go, its id the key's; a takeover lets it go only with its voice. */
+  readonly press?: string;
   readonly end: number;
   readonly gateEnd: number;
   readonly peak: number;
@@ -939,6 +1001,15 @@ interface Note {
 }
 
 const finite = (x: number) => Number.isFinite(x);
+
+/** A key held (decision 129): its id, its start, and what its note laid open, each closed when it is let go, given its length. */
+interface Open {
+  readonly id: string;
+  readonly at: number;
+  readonly closers: ((d: number) => void)[];
+  /** The voice its note sounds on: a takeover carries the key where that voice goes on, and lets it go where it doesn't. */
+  voice?: Voice;
+}
 
 /** Its amplitude envelope at t: a line up to its peak, a fall to its sustain, and after the gate a fall to silence. */
 function envelopeAt(n: Note, t: number): number {
@@ -977,8 +1048,7 @@ function schedule(auto: Auto, key: FilterKey | Send['key'] | 'index', track: Par
 }
 
 /** A pitch's shape in semitones over one note (`pitch=lo..hi * &shape`): with no attack it starts at its peak, a drop. */
-function pitchShape(track: ParamTrack, time: number, dur: number): Auto {
-  const a = new Auto(0);
+function pitchShape(track: ParamTrack, time: number, dur: number, a = new Auto(0)): Auto {
   if (track.kind === 'points') {
     track.points.forEach((x, i) => {
       if (finite(x.at) && finite(x.value)) a.push({ at: Math.max(time, x.at), value: x.value, kind: i > 0 && x.ramp ? 'lin' : 'set' });
@@ -1103,7 +1173,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
    * at most; a modulator's wave its own (a noise one's, as an oscillator given none, a sine). `index`: the carrier's
    * moving index= over the note, the first modulator's only, as Cell studio schedules it.
    */
-  const fmOf = (of: string, carrier: number, depth: number, index: ParamTrack | undefined, at: number, dur: number): Mod | null => {
+  const fmOf = (of: string, carrier: number, depth: number, index: ParamTrack | undefined, at: number, dur: number, open?: Open): Mod | null => {
     const c = result.cells.get(of);
     const name = c?.params.fm;
     if (typeof name !== 'string' || depth > 5) return null;
@@ -1114,8 +1184,8 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     const fixed = typeof c!.params.index === 'number' ? c!.params.index : 1;
     let moving: Auto | null = null;
     if (index) {
-      moving = new Auto(fixed);
-      schedule(moving, 'index', index, at, dur);
+      const m = (moving = new Auto(fixed));
+      opened(open, m, index, () => schedule(m, 'index', index, at, dur));
     }
     return { wave: mv?.wave ?? builtinWave('sine'), freq, index: fixed, moving, inner: fmOf(name, freq, depth + 1, undefined, at, dur), phase: 0 };
   };
@@ -1373,16 +1443,33 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     const now = position / rate;
     for (const v of [...voices.values(), ...retired])
       for (const ch of v.chains)
-        ch.notes = ch.notes.map((n) => (n.held && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n));
+        ch.notes = ch.notes.map((n) => (n.held && !n.press && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n));
   }
 
-  const add = (events: readonly Played[]) => {
+  /** A key's note laid on a parameter's points, its end open: closed where it is let go (`Auto.close`). */
+  const opened = (open: Open | undefined, auto: Auto, track: ParamTrack | null, lay: () => void) => {
+    if (!open) return lay();
+    const since = auto.cuts.length;
+    Auto.by = open;
+    try {
+      lay();
+    } finally {
+      Auto.by = null;
+    }
+    const min = track && track.kind !== 'points' ? track.attack + track.decay + 0.003 : null;
+    open.closers.push((d) => auto.close(open, since, open.at, d, min));
+  };
+
+  const add = (events: readonly Played[], open?: Open, pressing = false) => {
     const sorted = [...events].sort((a, b) => a.at - b.at || (a.voice < b.voice ? -1 : a.voice > b.voice ? 1 : 0) || a.freq - b.freq || a.dur - b.dur);
     for (const e of sorted) {
-      if (e.unheard || !heard.has(e.voice)) continue;
+      // (a key is pressed into any voice of the piece, one no card hears included: decision 129)
+      if (e.unheard || (!pressing && !heard.has(e.voice))) continue;
+      if (pressing) heard.add(e.voice);
       if (!finite(e.at) || !finite(e.dur) || !finite(e.freq)) continue;
       const v = voiceOf(e.voice);
       if (!v) continue;
+      if (open) open.voice = v;
       // (a recording the host hasn't handed in: silent, and said where its voice was made)
       if (!v.sound && !v.wave && !v.noise) continue;
       const c = result.cells.get(e.voice)!;
@@ -1421,16 +1508,22 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         return a;
       };
       const params = e.params ?? {};
-      const semis = () => (params.pitch ? pitchShape(params.pitch, e.at, dur) : null);
+      const semis = () => {
+        if (!params.pitch) return null;
+        const a = new Auto(0);
+        opened(open, a, params.pitch, () => pitchShape(params.pitch!, e.at, dur, a));
+        return a;
+      };
       // (a blend's share where the note starts: the wave it plays through)
       const shareOf = params.s?.kind === 'points' ? params.s.points[0]?.value : undefined;
       const blended = v.blend && shareOf !== undefined ? blendWave(v.blend.from, v.blend.to, shareOf) : undefined;
       for (const k of FILTER) {
         const track = params[k];
         const auto = v.autos[k];
-        if (track && auto && !c.inherited?.[k]) scheduled(e.voice, auto, k, track, e.at, dur);
+        if (track && auto && !c.inherited?.[k]) opened(open, auto, track, () => scheduled(e.voice, auto, k, track, e.at, dur, open));
       }
-      for (const sd of v.sends) if (params[sd.key] && !c.inherited?.[sd.key]) scheduled(e.voice, sd.level, sd.key, params[sd.key]!, e.at, dur);
+      for (const sd of v.sends)
+        if (params[sd.key] && !c.inherited?.[sd.key]) opened(open, sd.level, params[sd.key]!, () => scheduled(e.voice, sd.level, sd.key, params[sd.key]!, e.at, dur, open));
       // the instruments it plays through, each a stage after the voice's own filters, its parameters moved by this note
       const through: Stage[] = [];
       for (const x of e.through ?? []) {
@@ -1439,9 +1532,10 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         for (const k of FILTER) {
           const track = x.params?.[k];
           const auto = st.autos[k];
-          if (track && auto) scheduled(x.instrument, auto, k, track, e.at, dur);
+          if (track && auto) opened(open, auto, track, () => scheduled(x.instrument, auto, k, track, e.at, dur, open));
         }
-        for (const sd of st.sends) if (x.params?.[sd.key]) scheduled(x.instrument, sd.level, sd.key, x.params[sd.key]!, e.at, dur);
+        for (const sd of st.sends)
+          if (x.params?.[sd.key]) opened(open, sd.level, x.params[sd.key]!, () => scheduled(x.instrument, sd.level, sd.key, x.params![sd.key]!, e.at, dur, open));
         for (const k of Object.keys(x.params ?? {})) if (LATER[k]) say(x.instrument, k, `&${x.instrument}'s moving ${k}= is sounded from stage R2: rendered without it`);
         through.push(st);
       }
@@ -1462,6 +1556,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
           start,
           at: e.at,
           held: !!e.held,
+          ...(open ? { press: open.id } : {}),
           end,
           gateEnd,
           peak: (v.sound ? SOUND_PEAK : NOTE_PEAK) * level * (v.noise ? NOISE_PEAK : 1),
@@ -1476,7 +1571,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
           semis: semis(),
           cents: cents(),
           grain: v.noise ? Math.floor(grainOffset(grainKey(e.voice).seed, grainKey(e.voice).place, e.code ?? e.at, NOISE_SECONDS) * rate) : 0,
-          fm: v.noise || v.sound ? null : fmOf(e.voice, e.freq, 0, params.index, e.at, end - e.at),
+          fm: v.noise || v.sound ? null : fmOf(e.voice, e.freq, 0, params.index, e.at, end - e.at, open),
           phase: 0,
           // (where the note starts between two frames, it starts as far into the recording)
           pos: v.sound ? v.sound.from + (start - e.at * rate) * ratio : 0,
@@ -1486,6 +1581,12 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         let i = chain.notes.length;
         while (i > 0 && chain.notes[i - 1]!.at > note.at) i--;
         chain.notes.splice(i, 0, note);
+        // (a key held: let go, its gate closes there, and it rings out its release)
+        if (open)
+          open.closers.push((d) => {
+            const gate = e.at + Math.min(part, Math.max(0.02, d));
+            chain.notes = chain.notes.map((n) => (n.press === open.id && n.at === e.at ? { ...n, gateEnd: gate, end: gate + env.release * 4 + 0.05 } : n));
+          });
       }
     }
   };
@@ -1885,7 +1986,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   /** Each knob's turns, by time. */
   const turned = new Map<string, { at: number; value: number }[]>();
   /** The tracks laid on each knobbed parameter, by time (the one in force and those after it: older ones are dropped). */
-  const laidTracks = new Map<string, { readonly track: ParamTrack; readonly at: number; readonly dur: number }[]>();
+  const laidTracks = new Map<string, { readonly track: ParamTrack; readonly at: number; dur: number; readonly open?: Open }[]>();
   /**
    * What a parameter's knobs multiply its track by at a time: each one's value then (turned, or as written) over the
    * number the track was laid with: the one written, or 1 for a knob written 0 (its track's `unit`).
@@ -1910,12 +2011,15 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         : { ...track, peak: lo + (track.peak - lo) * r };
   };
   /** A note's track laid on a parameter, a knob turned on it applied (and kept, for a turn while it rings). */
-  function scheduled(target: string, auto: Auto, key: FilterKey | Send['key'], track: ParamTrack, at: number, dur: number): void {
+  function scheduled(target: string, auto: Auto, key: FilterKey | Send['key'], track: ParamTrack, at: number, dur: number, open?: Open): void {
     const k = `${target}\u0000${key}`;
     const kb = knobbed.get(k);
     if (!kb) return schedule(auto, key, track, at, dur);
     const list = (laidTracks.get(k) ?? []).filter((x) => x.at + x.dur >= position / rate - 1 || x.at >= at);
-    list.push({ track, at, dur });
+    const laid = { track, at, dur, ...(open ? { open } : {}) };
+    list.push(laid);
+    // (a key held: its length is its own once it is let go, for a turn after)
+    open?.closers.push((d) => void (laid.dur = d));
     list.sort((a, b) => a.at - b.at);
     laidTracks.set(k, list);
     schedule(auto, key, scaledBy(track, kb, ratioOf(kb, at)), at, dur);
@@ -1974,8 +2078,17 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       const list = laidTracks.get(k);
       if (!auto || !list?.length) continue;
       const inForce = [...list].reverse().find((x) => x.at <= when);
-      if (inForce) relayFrom(auto, u.key, kb, inForce, when);
-      for (const x of list) if (x.at > when) schedule(auto, u.key, scaledBy(x.track, kb, ratioOf(kb, x.at)), x.at, x.dur);
+      // (each laid again as the note it is: a key's cuts are its own)
+      const as = (x: { readonly open?: Open }, lay: () => void) => {
+        Auto.by = x.open ?? null;
+        try {
+          lay();
+        } finally {
+          Auto.by = null;
+        }
+      };
+      if (inForce) as(inForce, () => relayFrom(auto, u.key, kb, inForce, when));
+      for (const x of list) if (x.at > when) as(x, () => schedule(auto, u.key, scaledBy(x.track, kb, ratioOf(kb, x.at)), x.at, x.dur));
     }
   };
   const knob = (cell: string, value: number, at: number): boolean => {
@@ -1988,6 +2101,31 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     for (const x of turns) if (x.at >= when) relay(uses, x.at);
     return true;
   };
+
+  /** The keys held, by id. */
+  const keys = new Map<string, Open>();
+  const release = (id: string, at: number): boolean => {
+    const open = keys.get(id);
+    if (!open || !Number.isFinite(at)) return false;
+    keys.delete(id);
+    const d = Math.max(0, Math.max(at, position / rate) - open.at);
+    for (const close of open.closers) close(d);
+    return true;
+  };
+  const press = (id: string, note: Played) => {
+    if (keys.has(id)) release(id, note.at);
+    const open: Open = { id, at: note.at, closers: [] };
+    keys.set(id, open);
+    add([note], note.held ? open : undefined, true);
+  };
+  // (a takeover carries the keys held on the voices that go on; those on a voice that changed are let go there)
+  if (prior) {
+    const now = position / rate;
+    for (const [id, open] of prior.keys()) {
+      if (open.voice && [...voices.values()].includes(open.voice)) keys.set(id, open);
+      else for (const close of open.closers) close(Math.max(0, now - open.at));
+    }
+  }
 
   let spent = false;
   const live = (what: string) => {
@@ -2008,6 +2146,17 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       return knob(cell, value, at);
     },
     turned: () => new Map([...turned].map(([c, xs]) => [c, xs[xs.length - 1]!.value])),
+    press: (id, note) => {
+      live('press a key on');
+      press(id, note);
+    },
+    release: (id, at) => {
+      live('let a key go on');
+      return release(id, at);
+    },
+    get pressed() {
+      return [...keys.keys()];
+    },
     get position() {
       return position;
     },
@@ -2041,6 +2190,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     buses: () => [...buses],
     sendLevels: () => [...sendLevels],
     sendRead: () => [...sendRead],
+    keys: () => [...keys],
     held: () => {
       const out = new Map<string, { at: number; value: number; written: string }>();
       for (const [i, x] of sets) {
@@ -2073,6 +2223,8 @@ interface Internal {
   buses(): [string, Bus][];
   sendLevels(): [Send, Float64Array][];
   sendRead(): [Send, number][];
+  /** The keys held (decision 129), by id. */
+  keys(): [string, Open][];
   /** What was set, by cell and parameter. */
   held(): Map<string, { at: number; value: number; written: string }>;
   /** Each knob's last turn, by its cell, with the number written for it and what it moves (`usesOf`, in its own names). */
