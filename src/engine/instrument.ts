@@ -55,7 +55,6 @@ const MOVED = new Set(['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'delay', 'room'
 export function knobLive(result: CompileResult, cell: string): { live: boolean; why?: string } {
   const w = knobNumber(result, cell);
   if (w === null) return { live: false, why: 'it is no single number' };
-  if (w === 0) return { live: false, why: 'it is written 0, so what it multiplies is at its range’s bottom whatever moves it: a load moves it' };
   const uses = [...result.cells.values()].flatMap((c) => Object.entries(c.paramCells ?? {}).flatMap(([k, pc]) => (pc.factors.includes(cell) ? [{ c, k, pc }] : [])));
   if (!uses.length) return { live: false, why: 'it multiplies no moving parameter: it is read as the piece is built, and a load moves it' };
   const built = uses.find(({ c, k, pc }) => !MOVED.has(k) || !pc.range || c.inherited?.[k]);

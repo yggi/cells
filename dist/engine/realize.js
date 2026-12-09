@@ -9,11 +9,12 @@ import { cellId } from "./ids.js";
 import { refsOf, stepsPerSecond } from "./readers.js";
 import { VOICE_PARAMS } from "./attributes.js";
 import { drawSeedOf } from "./drawkey.js";
-import { chordSizeAt, heldAt, levelSeries, modulation, paramAt, paramTracks, pitchOf, valueThen } from "./series.js";
+import { chordSizeAt, heldAt, knobNumber, levelSeries, modulation, paramAt, paramTracks, pitchOf, valueThen } from "./series.js";
 import { warpOf } from "./physics.js";
 import { tapShare } from "./meter.js";
 import { mod } from "../theory/modes.js";
 import { SILENT } from "./silence.js";
+const KNOBBED = new Set(['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'delay', 'room']);
 export { SILENT } from "./silence.js";
 const heardLevel = (levels) => levels.some((l) => l.level >= SILENT);
 export const HELD = 600;
@@ -325,10 +326,14 @@ export function plan(result, statics, muted = new Set()) {
                 const out = {};
                 for (const [key, pc] of Object.entries(vc?.paramCells ?? {})) {
                     const envCell = pc.factors.find((f) => result.cells.get(f)?.map?.kind === 'adsr');
+                    const factors = pc.factors.filter((f) => f !== envCell);
+                    const turnable = !!pc.range && !vc?.inherited?.[key] && KNOBBED.has(key);
+                    const zero = turnable ? factors.flatMap((f, i) => (knobNumber(result, f) === 0 ? [i] : [])) : [];
                     out[key] = {
                         range: pc.range,
-                        series: pc.factors.filter((f) => f !== envCell).map((f) => capped(series(f, null, 0, 1), f)),
+                        series: factors.map((f) => capped(series(f, null, 0, 1), f)),
                         env: envCell ? adsrOf(result.cells.get(envCell)) : null,
+                        ...(zero.length ? { zero } : {}),
                     };
                 }
                 voiceParams.set(voice, out);

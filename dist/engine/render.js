@@ -5,6 +5,7 @@ import { cellId } from "./ids.js";
 import { grainKeyOf, grainOffset, noise, NOISE_SECONDS } from "./noise.js";
 import { DEFAULT_FREQ, noteFrequency } from "./program.js";
 import { outputSounds } from "./realize.js";
+import { knobNumber } from "./series.js";
 import { harmonics, waveform } from "./wave.js";
 export const DEFAULT_RATE = 48000;
 export const RATES = { lowest: 8000, highest: 192000 };
@@ -844,6 +845,7 @@ export function createRenderer(result, shifts, options = {}) {
     const quietFor = new Map();
     const claimedVoices = new Set();
     const claimedStages = new Set();
+    const renamed = new Map();
     if (prior) {
         prior.spend();
         position = prior.position();
@@ -858,6 +860,7 @@ export function createRenderer(result, shifts, options = {}) {
             for (const [n, v] of order)
                 if (!claimed.has(v) && prior.voiceKey(n) === key) {
                     voices.set(c.name, v);
+                    renamed.set(c.name, n);
                     claimed.add(v);
                     claimedVoices.add(c.name);
                     break;
@@ -875,6 +878,7 @@ export function createRenderer(result, shifts, options = {}) {
             for (const [n, st] of order)
                 if (!taken.has(st) && prior.stageKey(n) === key) {
                     stages.set(name, st);
+                    renamed.set(name, n);
                     taken.add(st);
                     claimedStages.add(name);
                     break;
@@ -1413,24 +1417,36 @@ export function createRenderer(result, shifts, options = {}) {
                 continue;
             for (const f of pc.factors) {
                 const w = knobNumber(result, f);
-                if (w === null || w === 0)
+                if (w === null)
                     continue;
                 knobWritten.set(f, w);
                 knobUses.set(f, [...(knobUses.get(f) ?? []), { target: c.name, voice: !!c.voice, key: k }]);
-                knobbed.set(`${c.name}\u0000${k}`, { lo: pc.range[0], factors: pc.factors });
+                const unit = pc.factors.some((x) => knobNumber(result, x) === 0);
+                knobbed.set(`${c.name}\u0000${k}`, { lo: pc.range[0], factors: pc.factors, unit });
             }
         }
     const turned = new Map();
     const laidTracks = new Map();
-    const ratioOf = (factors, t) => factors.reduce((r, f) => {
+    const ratioOf = (kb, t) => kb.factors.reduce((r, f) => {
+        const w = knobWritten.get(f);
+        if (w === undefined)
+            return r;
         const then = [...(turned.get(f) ?? [])].reverse().find((x) => x.at <= t + 1e-9);
-        return then ? (r * then.value) / knobWritten.get(f) : r;
+        const value = then ? then.value : w;
+        const laid = kb.unit ? (w === 0 ? 1 : w) : w;
+        return value === laid ? r : (r * value) / laid;
     }, 1);
-    const scaledBy = (track, lo, r) => r === 1
-        ? track
-        : track.kind === 'points'
-            ? { kind: 'points', points: track.points.map((x) => ({ ...x, value: lo + (x.value - lo) * r })) }
-            : { ...track, peak: lo + (track.peak - lo) * r };
+    const scaledBy = (given, kb, r) => {
+        const lo = kb.lo;
+        const track = kb.unit ? (given.unit ?? given) : given;
+        if (kb.unit && !given.unit)
+            return given;
+        return r === 1
+            ? track
+            : track.kind === 'points'
+                ? { kind: 'points', points: track.points.map((x) => ({ ...x, value: lo + (x.value - lo) * r })) }
+                : { ...track, peak: lo + (track.peak - lo) * r };
+    };
     function scheduled(target, auto, key, track, at, dur) {
         const k = `${target}\u0000${key}`;
         const kb = knobbed.get(k);
@@ -1440,7 +1456,7 @@ export function createRenderer(result, shifts, options = {}) {
         list.push({ track, at, dur });
         list.sort((a, b) => a.at - b.at);
         laidTracks.set(k, list);
-        schedule(auto, key, scaledBy(track, kb.lo, ratioOf(kb.factors, at)), at, dur);
+        schedule(auto, key, scaledBy(track, kb, ratioOf(kb, at)), at, dur);
         const inside = [...new Set(kb.factors.flatMap((f) => (turned.get(f) ?? []).map((x) => x.at)))].filter((t) => t > at).sort((a, b) => a - b);
         for (const t of inside)
             relayFrom(auto, key, kb, { track, at, dur }, t);
@@ -1448,9 +1464,9 @@ export function createRenderer(result, shifts, options = {}) {
     function relayFrom(auto, key, kb, note, when) {
         if (note.track.kind !== 'points')
             return;
-        const rest = note.track.points.filter((x) => x.at > when);
-        const track = { kind: 'points', points: [{ at: when, value: valueAt(note.track.points, when) }, ...rest] };
-        schedule(auto, key, scaledBy(track, kb.lo, ratioOf(kb.factors, when)), when, Math.max(0, note.at + note.dur - when));
+        const cut = (t) => t.kind !== 'points' ? t : { kind: 'points', points: [{ at: when, value: valueAt(t.points, when) }, ...t.points.filter((x) => x.at > when)] };
+        const track = { ...cut(note.track), ...(note.track.unit ? { unit: cut(note.track.unit) } : {}) };
+        schedule(auto, key, scaledBy(track, kb, ratioOf(kb, when)), when, Math.max(0, note.at + note.dur - when));
     }
     const valueAt = (points, t) => {
         let i = 0;
@@ -1462,10 +1478,24 @@ export function createRenderer(result, shifts, options = {}) {
             return a.value;
         return a.value + ((b.value - a.value) * (t - a.at)) / Math.max(1e-9, b.at - a.at);
     };
-    if (prior)
-        for (const [cell, x] of prior.turned())
+    const usesOf = (cell, names) => (knobUses.get(cell) ?? [])
+        .map((u) => `${names(u.target)}\u0000${u.key}`)
+        .sort()
+        .join('\u0001');
+    if (prior) {
+        const carried = new Set();
+        const turns = [...prior.turned()];
+        for (const [cell, x] of turns)
             if (knobWritten.get(cell) === x.written)
-                turned.set(cell, [{ at: position / rate, value: x.value }]);
+                (turned.set(cell, [{ at: position / rate, value: x.value }]), carried.add(cell));
+        for (const [cell, x] of turns) {
+            if (carried.has(cell) || knobWritten.has(cell))
+                continue;
+            const to = [...knobWritten].find(([c, w]) => w === x.written && !turned.has(c) && usesOf(c, (n) => renamed.get(n) ?? n) === x.uses);
+            if (to)
+                turned.set(to[0], [{ at: position / rate, value: x.value }]);
+        }
+    }
     const relay = (uses, when) => {
         for (const u of uses) {
             const k = `${u.target}\u0000${u.key}`;
@@ -1480,7 +1510,7 @@ export function createRenderer(result, shifts, options = {}) {
                 relayFrom(auto, u.key, kb, inForce, when);
             for (const x of list)
                 if (x.at > when)
-                    schedule(auto, u.key, scaledBy(x.track, kb.lo, ratioOf(kb.factors, x.at)), x.at, x.dur);
+                    schedule(auto, u.key, scaledBy(x.track, kb, ratioOf(kb, x.at)), x.at, x.dur);
         }
     };
     const knob = (cell, value, at) => {
@@ -1557,7 +1587,7 @@ export function createRenderer(result, shifts, options = {}) {
             }
             return out;
         },
-        turned: () => new Map([...turned].map(([c, xs]) => [c, { value: xs[xs.length - 1].value, written: knobWritten.get(c) }])),
+        turned: () => new Map([...turned].map(([c, xs]) => [c, { value: xs[xs.length - 1].value, written: knobWritten.get(c), uses: usesOf(c, (n) => n) }])),
     });
     return renderer;
 }
@@ -1581,13 +1611,7 @@ function stageKey(result, name) {
         return '';
     return JSON.stringify([c.params, Object.fromEntries(Object.entries(c.paramCells ?? {}).map(([k, m]) => [k, m.range ?? null]))]);
 }
-export function knobNumber(result, cell) {
-    const c = result.cells.get(cell);
-    if (!c || c.voice || c.rate !== 0 || c.units?.length !== 1)
-        return null;
-    const a = c.units[0].atom;
-    return a.kind === 'note' && typeof a.value === 'number' && Number.isFinite(a.value) && !a.alter ? a.value : null;
-}
+export { knobNumber } from "./series.js";
 export function loudness(channels) {
     let sum = 0;
     let top = 0;
