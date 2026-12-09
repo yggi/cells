@@ -61,6 +61,7 @@ export const ORDER = [
   'funk',
   'drumtrack',
   'ending',
+  'ensemble',
   'twelve',
   'five',
   'aksak',

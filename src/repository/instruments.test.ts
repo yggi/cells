@@ -214,8 +214,16 @@ describe('General MIDI’s drum names (GM_KIT)', () => {
 
 describe('the instrument fragments', () => {
   it("are the General MIDI kit and the four default instruments, each placed by idiom (#540: no longer at the centre for 'any style'), the kit weighted first; then the nine for Electro swing and Spooky, the five for Kinderlied, Acid, Happy hardcore and Elektro (#572) and the eight for #542's styles, each at or near its style at half a default's weight (#350), and some shared with other styles after (#540)", () => {
-    expect(INSTRUMENT_FRAGMENTS.map((f) => f.id)).toEqual(['gm_kit', ...DEFAULTS, ...Object.keys(AT_PRESET)]);
-    for (const f of INSTRUMENT_FRAGMENTS) {
+    // (then the ensemble's four, with no point: taken by name, found by no query, decision 090; #1086)
+    const ENSEMBLE = ['ensemble_kit', 'ensemble_bass', 'ensemble_keys', 'ensemble_lead'];
+    expect(INSTRUMENT_FRAGMENTS.map((f) => f.id).filter((id) => !ENSEMBLE.includes(id))).toEqual(['gm_kit', ...DEFAULTS, ...Object.keys(AT_PRESET)]);
+    expect(INSTRUMENT_FRAGMENTS.map((f) => f.id).filter((id) => ENSEMBLE.includes(id))).toEqual(ENSEMBLE);
+    for (const f of INSTRUMENT_FRAGMENTS.filter((f) => ENSEMBLE.includes(f.id)))
+      expect(
+        f.association.map((wp) => [wp.point, wp.facet]),
+        f.id,
+      ).toEqual([[{}, 'instrument']]);
+    for (const f of INSTRUMENT_FRAGMENTS.filter((f) => !ENSEMBLE.includes(f.id))) {
       const own = PLACED[f.id]
         ? PLACED[f.id]!.map((point) => ({ point, weight: f.id === 'gm_kit' ? 1 : 0.25 }))
         : [{ point: AT_PRESET[f.id]!, weight: f.id === 'tb303' ? 0.0625 : 0.125 }];
@@ -261,7 +269,9 @@ describe('the instrument fragments', () => {
       expect(holesOf(text, compileSource).uses).toEqual([]);
       // (an instrument that reads the section's style declares it, its default the centre: #560 rung 3c–e)
       const declared = new Set(signatureOf(text)?.optional.map((n) => n.slice(1)) ?? []);
-      for (const name of linesOf(text).keys()) if (!declared.has(name)) expect(r.cells.get(name)?.voice, name).toBeTruthy();
+      // (or the head of an instrument of several voices, a mix of them: decision 123 item 4, #1085)
+      const mixing = (name: string) => r.cells.get(name)?.mix?.every((b) => r.cells.get(b.voice.name)?.voice) ?? false;
+      for (const name of linesOf(text).keys()) if (!declared.has(name)) expect(r.cells.get(name)?.voice || mixing(name), name).toBeTruthy();
     },
   );
 
