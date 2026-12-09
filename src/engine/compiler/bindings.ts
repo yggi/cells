@@ -56,9 +56,22 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
       error(`&${v.name} plays itself through its mixes`, v.span);
       return [];
     }
+    // (an instrument's head with a loop= of its own, `&hook loop=D3 [&sawA * .5, &sawB * .5]`: the reference of its
+    // first voice, every voice moved by the same interval, their intervals as written: decision 123 item 4, #1085)
+    const own = decls.get(v.name)?.step;
+    const first = own?.whole && own.kind !== 'driven' ? firstVoice(v.name) : null;
+    const moved = first && first.freq > 0 && v.freq > 0 ? 12 * Math.log2(v.freq / first.freq) : 0;
     return v.mix.flatMap((inner) =>
-      expand({ voice: inner.voice, pitches: [...b.pitches, ...inner.pitches], offset: b.offset + inner.offset, gain: b.gain * inner.gain }, [...through, v.name]),
+      expand({ voice: inner.voice, pitches: [...b.pitches, ...inner.pitches], offset: b.offset + inner.offset + moved, gain: b.gain * inner.gain }, [...through, v.name]),
     );
+  };
+  /** The first voice a mix plays, through its mixes. */
+  const firstVoice = (name: string, depth = 0): { freq: number } | null => {
+    const c = cells.get(name);
+    if (!c || depth > 16) return null;
+    if (!c.mix || c.sink) return c;
+    const inner = c.mix[0];
+    return inner ? firstVoice(inner.voice.name, depth + 1) : null;
   };
   const gathered = new Map<string, Gathered>();
   /** Each sound a mix plays, and the instruments it plays it through, once for each way (an instrument's parameters, decision 067). */

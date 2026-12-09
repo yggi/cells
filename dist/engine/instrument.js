@@ -24,12 +24,29 @@ export function instrumentOf(text, options = {}) {
     const r = compileSource(body, undefined, options);
     const voices = [...r.cells.values()].filter((c) => c.voice);
     const heads = signature ? signature.names.map((n) => n.replace(/^&/, '')) : voices.map((c) => c.name);
-    const refOf = (name) => {
-        const c = r.cells.get(name);
-        const { note, cents } = noteOf(c.freq);
-        return { voice: name, hz: c.freq, midi: note, cents, note: nameOf(note) };
+    const refOf = (name, semis = 0) => {
+        const hz = r.cells.get(name).freq * 2 ** (semis / 12);
+        const { note, cents } = noteOf(hz);
+        return { voice: name, hz, midi: note, cents, note: nameOf(note) };
     };
-    const references = heads.flatMap((h) => (r.cells.get(h)?.voice ? [refOf(h)] : voices.map((v) => refOf(v.name))));
+    const mixed = (name, semis, depth = 0) => {
+        const c = r.cells.get(name);
+        if (!c || depth > 16)
+            return [];
+        if (c.voice || !c.mix)
+            return c.voice ? [refOf(name, semis)] : [];
+        const parts = c.mix.flatMap((b) => mixed(b.voice.name, semis + b.offset, depth + 1));
+        const first = parts[0];
+        const moved = c.clock === name && first ? 12 * Math.log2(c.freq / first.hz) : 0;
+        return moved ? parts.map((x) => refOf(x.voice, Math.log2(x.hz / r.cells.get(x.voice).freq) * 12 + moved)) : parts;
+    };
+    const references = heads.flatMap((h) => {
+        const c = r.cells.get(h);
+        if (c?.voice)
+            return [refOf(h)];
+        const got = c?.mix ? mixed(h, 0) : [];
+        return got.length ? got : voices.map((v) => refOf(v.name));
+    });
     const problems = [];
     let range = null;
     for (const h of heads) {

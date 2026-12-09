@@ -69,13 +69,30 @@ export function instrumentOf(text: string, options: CompileOptions = {}): Instru
   const r = compileSource(body, undefined, options);
   const voices = [...r.cells.values()].filter((c) => c.voice);
   const heads = signature ? signature.names.map((n) => n.replace(/^&/, '')) : voices.map((c) => c.name);
-  const refOf = (name: string): InstrumentReference => {
-    const c = r.cells.get(name)!;
-    const { note, cents } = noteOf(c.freq);
-    return { voice: name, hz: c.freq, midi: note, cents, note: nameOf(note) };
+  const refOf = (name: string, semis = 0): InstrumentReference => {
+    const hz = r.cells.get(name)!.freq * 2 ** (semis / 12);
+    const { note, cents } = noteOf(hz);
+    return { voice: name, hz, midi: note, cents, note: nameOf(note) };
   };
-  // (a head that is a voice is its own reference; one that mixes voices, each of them)
-  const references = heads.flatMap((h) => (r.cells.get(h)?.voice ? [refOf(h)] : voices.map((v) => refOf(v.name))));
+  // (each voice a head mixes, through its mixes, with the semitones its mix moves it by)
+  const mixed = (name: string, semis: number, depth = 0): InstrumentReference[] => {
+    const c = r.cells.get(name);
+    if (!c || depth > 16) return [];
+    if (c.voice || !c.mix) return c.voice ? [refOf(name, semis)] : [];
+    const parts = c.mix.flatMap((b) => mixed(b.voice.name, semis + b.offset, depth + 1));
+    // (a head with a loop= of its own is its first voice's reference, every voice moved alike: decision 123 item 4)
+    const first = parts[0];
+    const moved = c.clock === name && first ? 12 * Math.log2(c.freq / first.hz) : 0;
+    return moved ? parts.map((x) => refOf(x.voice, Math.log2(x.hz / r.cells.get(x.voice)!.freq) * 12 + moved)) : parts;
+  };
+  // (a head that is a voice is its own reference; one that mixes voices, each of them, its first first; a text whose
+  // heads mix nothing, each voice)
+  const references = heads.flatMap((h) => {
+    const c = r.cells.get(h);
+    if (c?.voice) return [refOf(h)];
+    const got = c?.mix ? mixed(h, 0) : [];
+    return got.length ? got : voices.map((v) => refOf(v.name));
+  });
   const problems: string[] = [];
   let range: Instrument['range'] = null;
   for (const h of heads) {
