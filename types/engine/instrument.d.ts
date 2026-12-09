@@ -50,3 +50,5 @@ export declare function knobsOf(result: CompileResult): PieceKnob[];
  * the argument replaced where the line gives it, else added. `held` is by the knob's cell (a renderer's `turned()`).
  */
 export declare function withKnobs(source: string, result: CompileResult, held: ReadonlyMap<string, number>): string;
+/** A `from` line taking `id` with arguments given (`name=value`, as written): each replaced where the line gives it, else added. */
+export declare function withFromArgs(line: string, id: string, args: readonly (readonly [string, string])[]): string;

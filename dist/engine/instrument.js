@@ -75,50 +75,49 @@ export function withKnobs(source, result, held) {
     }
     for (const [line, { id, args }] of byLine) {
         const text = lines[line - 1];
-        if (text === undefined)
-            continue;
-        const m = new RegExp(`\\bfrom\\s+("?)${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`).exec(text);
-        if (!m)
-            continue;
-        const end = m.index + m[0].length;
-        let inner = [];
-        if (text[end] === '(') {
-            let depth = 0;
-            let close = end;
-            for (; close < text.length; close++) {
-                if (text[close] === '(')
-                    depth++;
-                else if (text[close] === ')' && --depth === 0)
-                    break;
-            }
-            let part = '';
-            depth = 0;
-            for (const ch of text.slice(end + 1, close)) {
-                if (ch === '(')
-                    depth++;
-                if (ch === ')')
-                    depth--;
-                if (ch === ',' && depth === 0) {
-                    inner.push(part.trim());
-                    part = '';
-                }
-                else
-                    part += ch;
-            }
-            if (part.trim())
-                inner.push(part.trim());
-            lines[line - 1] = text.slice(0, end) + '\u0000' + text.slice(close + 1);
-        }
-        else
-            lines[line - 1] = text.slice(0, end) + '\u0000' + text.slice(end);
-        for (const [name, value] of args) {
-            const i = inner.findIndex((a) => a.split('=')[0].trim() === name);
-            if (i >= 0)
-                inner[i] = `${name}=${written(value)}`;
-            else
-                inner = [...inner, `${name}=${written(value)}`];
-        }
-        lines[line - 1] = lines[line - 1].replace('\u0000', `(${inner.join(', ')})`);
+        if (text !== undefined)
+            lines[line - 1] = withFromArgs(text, id, args.map(([name, value]) => [name, written(value)]));
     }
     return lines.join('\n');
+}
+export function withFromArgs(line, id, args) {
+    const m = new RegExp(`\\bfrom\\s+("?)${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`).exec(line);
+    if (!m)
+        return line;
+    const end = m.index + m[0].length;
+    let inner = [];
+    let rest = line.slice(end);
+    if (line[end] === '(') {
+        let depth = 0;
+        let close = end;
+        for (; close < line.length; close++) {
+            if (line[close] === '(')
+                depth++;
+            else if (line[close] === ')' && --depth === 0)
+                break;
+        }
+        let part = '';
+        depth = 0;
+        for (const ch of line.slice(end + 1, close)) {
+            if (ch === '(')
+                depth++;
+            if (ch === ')')
+                depth--;
+            if (ch === ',' && depth === 0)
+                (inner.push(part.trim()), (part = ''));
+            else
+                part += ch;
+        }
+        if (part.trim())
+            inner.push(part.trim());
+        rest = line.slice(close + 1);
+    }
+    for (const [name, value] of args) {
+        const i = inner.findIndex((a) => a.split('=')[0].trim() === name);
+        if (i >= 0)
+            inner[i] = `${name}=${value}`;
+        else
+            inner = [...inner, `${name}=${value}`];
+    }
+    return `${line.slice(0, end)}(${inner.join(', ')})${rest}`;
 }
