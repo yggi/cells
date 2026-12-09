@@ -845,6 +845,7 @@ export function createRenderer(result, shifts, options = {}) {
     const quietFor = new Map();
     const claimedVoices = new Set();
     const claimedStages = new Set();
+    const renamed = new Map();
     if (prior) {
         prior.spend();
         position = prior.position();
@@ -859,6 +860,7 @@ export function createRenderer(result, shifts, options = {}) {
             for (const [n, v] of order)
                 if (!claimed.has(v) && prior.voiceKey(n) === key) {
                     voices.set(c.name, v);
+                    renamed.set(c.name, n);
                     claimed.add(v);
                     claimedVoices.add(c.name);
                     break;
@@ -876,6 +878,7 @@ export function createRenderer(result, shifts, options = {}) {
             for (const [n, st] of order)
                 if (!taken.has(st) && prior.stageKey(n) === key) {
                     stages.set(name, st);
+                    renamed.set(name, n);
                     taken.add(st);
                     claimedStages.add(name);
                     break;
@@ -1475,10 +1478,24 @@ export function createRenderer(result, shifts, options = {}) {
             return a.value;
         return a.value + ((b.value - a.value) * (t - a.at)) / Math.max(1e-9, b.at - a.at);
     };
-    if (prior)
-        for (const [cell, x] of prior.turned())
+    const usesOf = (cell, names) => (knobUses.get(cell) ?? [])
+        .map((u) => `${names(u.target)}\u0000${u.key}`)
+        .sort()
+        .join('\u0001');
+    if (prior) {
+        const carried = new Set();
+        const turns = [...prior.turned()];
+        for (const [cell, x] of turns)
             if (knobWritten.get(cell) === x.written)
-                turned.set(cell, [{ at: position / rate, value: x.value }]);
+                (turned.set(cell, [{ at: position / rate, value: x.value }]), carried.add(cell));
+        for (const [cell, x] of turns) {
+            if (carried.has(cell) || knobWritten.has(cell))
+                continue;
+            const to = [...knobWritten].find(([c, w]) => w === x.written && !turned.has(c) && usesOf(c, (n) => renamed.get(n) ?? n) === x.uses);
+            if (to)
+                turned.set(to[0], [{ at: position / rate, value: x.value }]);
+        }
+    }
     const relay = (uses, when) => {
         for (const u of uses) {
             const k = `${u.target}\u0000${u.key}`;
@@ -1570,7 +1587,7 @@ export function createRenderer(result, shifts, options = {}) {
             }
             return out;
         },
-        turned: () => new Map([...turned].map(([c, xs]) => [c, { value: xs[xs.length - 1].value, written: knobWritten.get(c) }])),
+        turned: () => new Map([...turned].map(([c, xs]) => [c, { value: xs[xs.length - 1].value, written: knobWritten.get(c), uses: usesOf(c, (n) => n) }])),
     });
     return renderer;
 }
