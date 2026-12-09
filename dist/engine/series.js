@@ -1,6 +1,7 @@
 import { entries, resolveIn, restsAt, semitones, struckTurn } from "./helix.js";
 import { clocking, EPS, playing, shiftsAt } from "./clocking.js";
 import { tapped } from "./flatten.js";
+import { SENT_PARAMS } from "./attributes.js";
 const drawnOf = (m, e, lap) => (m.drawn ? m.drawn(e, lap) : e);
 export function knobNumber(result, cell) {
     const c = result.cells.get(cell);
@@ -13,13 +14,15 @@ export function paramAt(p, prm, at) {
     const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1), at, (x) => x.level), 1);
     return prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * product : product;
 }
-export function paramTracks(p, voice, at, dur) {
+export function paramTracks(p, voice, at, dur, sent = false) {
     const vp = p.voiceParams.get(voice);
     if (!vp || Object.keys(vp).length === 0)
         return undefined;
     const out = {};
     for (const [key, prm] of Object.entries(vp)) {
         if (key === 'pan')
+            continue;
+        if (SENT_PARAMS.has(key) !== sent)
             continue;
         const series = prm.series.map((m) => levelSeries(p, m, at, at + dur));
         const scaled = (x) => (prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * x : x);

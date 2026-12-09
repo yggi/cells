@@ -5,6 +5,7 @@ import { clocking } from "./clocking.js";
 import { spanOf } from "./span.js";
 import { eventsBetween, plan } from "./realize.js";
 import { DEFAULT_FREQ } from "./program.js";
+import { midiControls } from "./midicontrols.js";
 const PPQ = 480;
 const SAME_TEMPO = 2;
 function meterOf(result, root) {
@@ -85,6 +86,17 @@ export function pieceMidi(result, shifts, muted = result.off, name, span = {}) {
                 bend(tickAt(b.at), b.value);
         }
     }
+    const programs = new Map();
+    const controls = new Map();
+    for (const m of midiControls(p, table, 0, seconds)) {
+        if (!byChannel.has(m.channel))
+            byChannel.set(m.channel, { notes: [], at: [] });
+        const tick = tickAt(m.at);
+        if (m.kind === 'program')
+            programs.set(m.channel, [...(programs.get(m.channel) ?? []), { tick, channel: m.channel, program: m.program }]);
+        else
+            controls.set(m.channel, [...(controls.get(m.channel) ?? []), { tick, channel: m.channel, controller: m.controller, value: m.value }]);
+    }
     const names = new Map();
     for (const v of table.voices)
         names.set(v.channel, [...(names.get(v.channel) ?? []), v.voice]);
@@ -96,7 +108,8 @@ export function pieceMidi(result, shifts, muted = result.off, name, span = {}) {
         name: [...new Set(names.get(channel) ?? [`channel ${channel}`])].join(' '),
         notes: struckOnce(t.notes),
         bends: t.at.map((b) => ({ ...b, channel })),
-        programs: [],
+        programs: programs.get(channel) ?? [],
+        ...(controls.has(channel) ? { controls: controls.get(channel) } : {}),
     }));
     const once = meter !== null && result.cells.get(meter.cell)?.meter?.written === 'scan' && result.cells.get(meter.cell)?.laps === 1;
     const m = meter && !once ? meterOf(result, meter.cell) : undefined;

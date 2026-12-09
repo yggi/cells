@@ -380,6 +380,10 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       // MIDI out
       'map map=midi',
       'map map=midi(c)',
+      // what a voice says to the device (decision 125): its patch, and its knobs
+      'parameter program',
+      'parameter bank',
+      'parameter ccN',
     ],
   },
 ];
@@ -577,7 +581,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
       if (d.braid.kind === 'list' && d.braid.tokens.some((t) => t.atom.kind === 'mix')) use('gate [&a, &b]');
     }
     for (const k of [...Object.keys(d.params), ...Object.keys(d.paramCells ?? {}), ...Object.keys(d.paramClocks ?? {})])
-      if (k !== 'pitch' && !(gate && (k === 'play' || k === 'level'))) use(`parameter ${k === 'play' && d.readHead ? 'read' : k}`);
+      if (k !== 'pitch' && !(gate && (k === 'play' || k === 'level'))) use(`parameter ${k === 'play' && d.readHead ? 'read' : (PARAMS[k]?.family ?? k)}`);
     // (a meter's bend= is a parameter of its own, decision 080: its table is a cell the meter reads)
     if (d.bend) (use('parameter bend'), ref(d.bend.table));
     for (const pc of Object.values(d.paramCells ?? {})) for (const r of pc.factors) ref(r);

@@ -1,6 +1,6 @@
 /**
  * `@yggi/cells/midi`: a piece as MIDI, and MIDI as a piece. A text's notes and routes (`channelTable`, `router`,
- * `routesOf`, `midiNote`, `noteOf`, `gmDrumNote`), the MIDI file and text formats (`readMidi`, `writeMidi`,
+ * `routesOf`, `midiNote`, `noteOf`, `gmDrumNote`; a voice's program and controllers, `midiControls`), the MIDI file and text formats (`readMidi`, `writeMidi`,
  * `pieceMidi`, `midiText`), notes folded into cells (`fold`, `cellsFromMidi`, `hints`), the keys a MIDI controller
  * plays (`keyboardOf`, `kitPads`), the clock, and the performer that reads a frame as a feel (`readerOf`, `played`,
  * `perform`). Nothing here is new: each name is what a frontend reached by a module path (`docs/api.md` lists them),
@@ -14,6 +14,7 @@ export { mainMeter, ticksBetween, type ClockTicks } from './engine/midiclock';
 export { isMidi, readMidi, writeMidi, type Smf } from './engine/midifile';
 export { cellsFromMidi, type Imported, type StoryStep } from './engine/midiimport';
 export { pieceMidi } from './engine/midiexport';
+export { midiControls, type MidiControl } from './engine/midicontrols';
 export { isMidiText, midiText, parseMidiText } from './engine/miditext';
 export { armable, keyboardOf, keyFrequency, keyLevel, kitPads, rowNote, scaleKeys, type Armable, type Keyboard, type KeyMode, type Pad } from './engine/keys';
 export { fold } from './engine/fold';

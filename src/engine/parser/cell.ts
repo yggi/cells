@@ -4,7 +4,7 @@ import type { Braid, CellDecl, FreeSpec, MapSpec, ParamCells, Ref, Restart, Span
 import { TIME_PARAMS } from '../attributes';
 import { RETIRED_PARAMS } from '../dough-params';
 import { LABEL_FIELDS, MAX_EVENTS } from '../program';
-import { CELL_PARAMS, CORE, filterModel, PARAMS, PARAM_ALIASES, nearestAttribute } from '../attributes';
+import { CELL_PARAMS, CORE, filterModel, PARAMS, PARAM_ALIASES, nearestAttribute, paramNames } from '../attributes';
 import { IDENT, LineScanner } from './scanner';
 import { OPERATIONS, parseToken, pushStep } from './braid';
 import { FREE_BRAID_WHOLE } from './free';
@@ -1053,7 +1053,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
         if (word in RETIRED_KEYS) s.fail(RETIRED_KEYS[word], at, word.length);
         const near = nearestAttribute(word);
         s.fail(
-          `Unknown attribute ${word}=${near ? ` — did you mean ${near}=?` : ''} (a cell: ${Object.keys(CORE).join(' ')}; a sound or a physical cell: ${Object.keys(PARAMS).join(' ')})`,
+          `Unknown attribute ${word}=${near ? ` — did you mean ${near}=?` : ''} (a cell: ${Object.keys(CORE).join(' ')}; a sound or a physical cell: ${paramNames().join(' ')})`,
           at,
           word.length,
         );
@@ -1278,6 +1278,27 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     delete b.params.note;
     delete b.paramSpans.note;
   }
+  // what MIDI sends of a voice beside its notes (decision 125): a program, a bank, a controller's share
+  for (const [key, top, what] of [
+    ['program', 127, 'program= is a MIDI program, a whole number from 0 to 127'],
+    ['bank', 16383, 'bank= is a MIDI bank, a whole number from 0 to 16383 (sent as controllers 0 and 32)'],
+  ] as const) {
+    const v = b.params[key];
+    if (v === undefined) continue;
+    const at = b.paramSpans[key];
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > top) s.fail(what, at ? at.col - 1 : 0, key.length);
+  }
+  for (const key of Object.keys(b.params).filter((k) => /^cc\d+$/.test(k))) {
+    const v = b.params[key];
+    const at = b.paramSpans[key];
+    if (typeof v !== 'number' || v < 0 || v > 1)
+      s.fail(`${key}= is a controller's share, from 0 to 1 (sent as 0 to 127): ${key}=.5, or moved, ${key}=&sweep`, at ? at.col - 1 : 0, key.length);
+  }
+  for (const [key, pc] of Object.entries(b.paramCells))
+    if (/^cc\d+$/.test(key) && pc.range && (Math.min(...pc.range) < 0 || Math.max(...pc.range) > 1)) {
+      const at = b.paramSpans[key];
+      s.fail(`${key}= moves within a share, 0 to 1: ${key}=0..1 * &sweep`, at ? at.col - 1 : 0, key.length);
+    }
   // (a voice plays its notes one way: each through, or tied as one)
   if (oneshot && typeof b.params.glide === 'number' && b.params.glide > 0) {
     const at = b.paramSpans.glide;

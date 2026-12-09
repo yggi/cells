@@ -23,6 +23,8 @@ export interface SmfTrack {
   readonly notes: readonly SmfNote[];
   readonly bends: readonly { readonly tick: number; readonly channel: number; readonly value: number }[];
   readonly programs: readonly { readonly tick: number; readonly channel: number; readonly program: number }[];
+  /** Its control changes (written; read as skipped, as before): a bank select, a device's knob (decision 125). */
+  readonly controls?: readonly { readonly tick: number; readonly channel: number; readonly controller: number; readonly value: number }[];
 }
 
 /**
@@ -259,6 +261,12 @@ export function writeMidi(smf: Smf): Uint8Array {
     const ch = (c: number) => (Math.max(1, Math.min(16, c)) - 1) & 0x0f;
     chunk([
       ...(t.name !== undefined ? [{ tick: 0, order: 0, bytes: meta(0x03, utf8(t.name)) }] : []),
+      // (at one tick: a bank select, then the program it selects from, then the other controllers, before any note)
+      ...(t.controls ?? []).map((c) => ({
+        tick: c.tick,
+        order: c.controller === 0 || c.controller === 32 ? 0.5 : 1.5,
+        bytes: [0xb0 | ch(c.channel), c.controller & 0x7f, c.value & 0x7f],
+      })),
       ...t.programs.map((p) => ({ tick: p.tick, order: 1, bytes: [0xc0 | ch(p.channel), p.program & 0x7f] })),
       // (at one tick: notes end, then bends move, then notes start: a bend for a note sits before it)
       ...t.notes.map((n) => ({ tick: n.end, order: 2, bytes: [0x80 | ch(n.channel), n.key & 0x7f, 0x40] })),

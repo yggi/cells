@@ -49,6 +49,7 @@
   "gate": {"kept":true,"score":209,"back":1,"of":1},
   "play-in": {"kept":true,"score":131,"back":0,"of":0},
   "midi-out": {"kept":true,"score":167,"back":1,"of":1},
+  "midi-knobs": {"kept":true,"score":94,"back":1,"of":1},
   "lullaby": {"kept":true,"score":2610,"back":0,"of":8},
   "jazz": {"kept":true,"score":489,"back":2,"of":4},
   "funk": {"kept":true,"score":510,"back":1,"of":2},

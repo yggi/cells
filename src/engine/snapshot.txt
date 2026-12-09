@@ -51,6 +51,7 @@ daytime  171 notes  notes f202a59b6df3d90e  events 10a4f5eae2d6020b  values 10cc
 gate  384 notes  notes 938454806e0cb2ca  events d3c4f0e3f4ed44f5  values f9af19827cfd7209
 play-in  224 notes  notes 4b7d011642b35a7c  events d24c928bdecf8725  values f08a5ad5a8aea130
 midi-out  184 notes  notes 4604886bcb280fd1  events 72e096ca86db2427  values 274e2d7a9eb37d1d
+midi-knobs  129 notes  notes 3def81d81b0e79e7  events e7b2e4500d42bf55  values 9e1e49ce9ae6f4a1
 lullaby  52 notes  notes 7bd4bd55efe1623d  events 1a888f73f2003915  values fe5bda38f490e57d
 jazz  416 notes  notes 45909a9ce8510f80  events c0a53b8b78d87ac0  values 9f1e992e29f3e653
 funk  766 notes  notes a507f2d86a86d73f  events b67254d59e4b955a  values 6dd9dede2ea30427

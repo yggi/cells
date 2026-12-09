@@ -220,6 +220,11 @@ export function writeMidi(smf) {
         const ch = (c) => (Math.max(1, Math.min(16, c)) - 1) & 0x0f;
         chunk([
             ...(t.name !== undefined ? [{ tick: 0, order: 0, bytes: meta(0x03, utf8(t.name)) }] : []),
+            ...(t.controls ?? []).map((c) => ({
+                tick: c.tick,
+                order: c.controller === 0 || c.controller === 32 ? 0.5 : 1.5,
+                bytes: [0xb0 | ch(c.channel), c.controller & 0x7f, c.value & 0x7f],
+            })),
             ...t.programs.map((p) => ({ tick: p.tick, order: 1, bytes: [0xc0 | ch(p.channel), p.program & 0x7f] })),
             ...t.notes.map((n) => ({ tick: n.end, order: 2, bytes: [0x80 | ch(n.channel), n.key & 0x7f, 0x40] })),
             ...t.bends.map((b) => ({ tick: b.tick, order: 3, bytes: [0xe0 | ch(b.channel), b.value & 0x7f, (b.value >> 7) & 0x7f] })),

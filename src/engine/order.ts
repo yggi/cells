@@ -54,6 +54,7 @@ export const ORDER = [
   'gate',
   'play-in',
   'midi-out',
+  'midi-knobs',
   // the pieces
   'lullaby',
   'jazz',

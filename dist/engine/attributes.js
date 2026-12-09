@@ -257,7 +257,44 @@ export const HEAD_PROCESSORS = new Set([
     'delayfeedback',
 ]);
 export const NOTE_TAPE_IGNORES = ['tone', 'drive', 'hiss', 'print', 'printgap', 'dropout'];
-export const PARAMS = Object.fromEntries(Object.entries(WRITTEN_PARAMS).map(([k, a]) => [k, HEAD_PROCESSORS.has(k) ? { ...a, on: [...(a.on ?? []), 'head'] } : a]));
+export const LAST_CC = 119;
+const MIDI_PARAMS = {
+    program: {
+        help: 'on MIDI: the program (patch) the device recalls on the voice’s channel, 0 to 127, sent before its first note (decision 125)',
+        doc: 'midi.md',
+        value: 'number',
+        on: ['voice'],
+        voice: true,
+        midi: true,
+    },
+    bank: {
+        help: 'on MIDI: the bank the program is recalled from, 0 to 16383, sent as bank select (controllers 0 and 32) before the program',
+        doc: 'midi.md',
+        value: 'number',
+        on: ['voice'],
+        voice: true,
+        midi: true,
+    },
+    ...Object.fromEntries(Array.from({ length: LAST_CC + 1 }, (_, n) => [
+        `cc${n}`,
+        {
+            help: 'on MIDI: controller N (0 to 119) on the voice’s channel, a share from 0 to 1 sent as 0 to 127; it can move (cc74=&sweep), sent where it changes, at most once a sixteenth (decision 125)',
+            doc: 'midi.md',
+            value: 'number',
+            on: ['voice'],
+            voice: true,
+            moves: true,
+            midi: true,
+            family: 'ccN',
+        },
+    ])),
+};
+export const PARAMS = Object.fromEntries([
+    ...Object.entries(WRITTEN_PARAMS).map(([k, a]) => [k, HEAD_PROCESSORS.has(k) ? { ...a, on: [...(a.on ?? []), 'head'] } : a]),
+    ...Object.entries(MIDI_PARAMS),
+]);
+export const SENT_PARAMS = new Set(Object.keys(MIDI_PARAMS));
+export const paramNames = () => [...new Set(Object.entries(PARAMS).map(([k, a]) => a.family ?? k))];
 export const ATTRIBUTES = { ...CORE, ...PARAMS };
 export const CELL_PARAMS = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].value === 'cell'));
 export const TIME_PARAMS = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].clock));
@@ -297,6 +334,8 @@ export function nearestAttribute(word) {
     let best = null;
     let bestD = word.length < 5 ? 2 : 3;
     for (const k of Object.keys(ATTRIBUTES)) {
+        if (ATTRIBUTES[k].family && !word.startsWith('cc'))
+            continue;
         const d = distance(word, k);
         if (d < bestD)
             [best, bestD] = [k, d];
