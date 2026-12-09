@@ -112,7 +112,16 @@ describe('Normalise: valid spellings into the canonical one (decision 049, #28)'
     ]);
     for (const f of LIBRARY) {
       const holes = holesOf(f.text, compiled, resolveSeed);
-      const bench = holes.defines.includes('&bar') ? '&tempo step=100bpm' : holes.defines.includes('&key') ? `${meter}\n&tonic C` : holes.defines.includes('&harm') ? keyed : bar;
+      const bench = holes.defines.includes('&bar')
+        ? '&tempo step=100bpm'
+        : holes.defines.includes('&key')
+          ? `${meter}\n&tonic C`
+          : holes.defines.includes('&harm')
+            ? keyed
+            : holes.uses.includes('&held')
+              ? `${meter}\n&held step=1m [0,4,7]`
+              : bar;
+      // (the keys held, decision 128, read by the arpeggiator over them)
       // (a fragment's sound holes, the voices an instrument fills (#244), are filled by the General MIDI kit's and the bass's lines)
       const voices = [...LIBRARY.find((k) => k.id === 'gm_kit')!.text.split('\n'), ...LIBRARY.find((k) => k.id === 'bass')!.text.split('\n')];
       // (a form's hole is read as a splice alone, as a sound is: a part fills it, not a voice)

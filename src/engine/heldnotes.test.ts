@@ -1,0 +1,98 @@
+// Live held notes into a piece (decision 128, #1053): the keys held now written as `&held`, decision 119's line, and an
+// arpeggiator over it that starts with the hands and stops with them, read off the text and heard through the player.
+import { describe, expect, it } from 'vitest';
+import { compileSource } from './compile';
+import { codeShifts } from './program';
+import { eventsBetween, plan } from './realize';
+import { createPlayer, DEFAULT_WINDOW } from './player';
+import { heldLine, MAX_HELD, withHeldNotes } from './heldnotes';
+import { withGuides } from '../repository/guides';
+import { resolveSeed } from '../repository/library';
+
+const RATE = 48000;
+const key = (freq: number) => Math.round(69 + 12 * Math.log2(freq / 440));
+const SCORE = '&bar meter("4/4") step=120bpm\n&key scale(major, C)\n&a s=saw loop=A2\n&out map=sample [&a]';
+const ARP = [{ name: 'arp', id: 'held_arp', over: 'held' }] as const;
+
+/** The arpeggiator's notes of a text, `at:key`, from `from` to `to` seconds. */
+const arp = (text: string, from: number, to: number) => {
+  const r = compileSource(text, undefined, { resolve: resolveSeed });
+  expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+  return eventsBetween(plan(r, codeShifts(r), r.off), from, to, true)
+    .filter((e) => e.midi?.some((m) => m.card === 'arp'))
+    .map((e) => `${+e.at.toFixed(3)}:${key(e.freq)}`);
+};
+
+describe('the keys held now as a line (decision 128)', () => {
+  it('writes the keys in the order struck, as semitones from C4, or a rest for none', () => {
+    expect(heldLine([67, 60, 64])).toBe('&held [7,0,4]');
+    expect(heldLine([48])).toBe('&held [-12]');
+    expect(heldLine([])).toBe('&held ~');
+    // (a key struck again while held counts where it was first struck)
+    expect(heldLine([60, 64, 60])).toBe('&held [0,4]');
+    // (past 16, the lowest, in the order struck, as the import's)
+    const many = Array.from({ length: 20 }, (_, i) => 100 - i);
+    expect(heldLine(many)).toBe(`&held [${many.slice(4).map((k) => k - 60)}]`);
+    expect(heldLine(many).split(',')).toHaveLength(MAX_HELD);
+    expect(() => heldLine([128])).toThrow(/0 to 127/);
+    expect(() => heldLine([60.5])).toThrow(/whole number/);
+  });
+
+  it('replaces the line the text writes, an imported one too, or adds it at the end; every other line is as it was', () => {
+    expect(withHeldNotes(SCORE, [60])).toBe(`${SCORE}\n&held [0]`);
+    expect(withHeldNotes(`${SCORE}\n`, [60])).toBe(`${SCORE}\n&held [0]`);
+    const imported = `&held step=4n [-12,0,4,7]@2 [-12]@2\n${SCORE}`;
+    expect(withHeldNotes(imported, [])).toBe(`&held ~\n${SCORE}`);
+    expect(withHeldNotes(withHeldNotes(SCORE, [60, 64]), [62])).toBe(`${SCORE}\n&held [2]`);
+    // (a line of another name that starts the same is not it)
+    expect(withHeldNotes('&heldLevel map=amp 1', [60])).toBe('&heldLevel map=amp 1\n&held [0]');
+  });
+});
+
+describe('an arpeggiator over the keys held (held_arp, #1053)', () => {
+  it('plays the held keys up, low to high whatever the order struck, a sixteenth each, on the guide’s card at the keys held', () => {
+    const text = withGuides(withHeldNotes(SCORE, [64, 60, 67]), ARP);
+    expect(arp(text, 0, 1)).toEqual(['0:60', '0.125:64', '0.25:67', '0.375:60', '0.5:64', '0.625:67', '0.75:60', '0.875:64']);
+    // (none held: nothing)
+    expect(arp(withGuides(withHeldNotes(SCORE, []), ARP), 0, 2)).toEqual([]);
+  });
+
+  it('a C triad held one bar, then let go: sixteen sixteenths, then silence', () => {
+    // (the text a host writes for a hold of one bar: the stack, then a rest)
+    const text = withGuides(withHeldNotes(SCORE, [60, 64, 67]).replace('&held [0,4,7]', '&held step=1m [0,4,7] ~'), ARP);
+    const notes = arp(text, 0, 4);
+    expect(notes).toHaveLength(16);
+    expect(notes.map((n) => +n.split(':')[0]!)).toEqual(Array.from({ length: 16 }, (_, i) => i / 8));
+    expect(notes.map((n) => +n.split(':')[1]!)).toEqual(Array.from({ length: 16 }, (_, i) => [60, 64, 67][i % 3]));
+  });
+
+  /** A C triad held from 0 through the player, let go by a load at `release` seconds: the mix's peak between two seconds. */
+  const performed = (release: number) => {
+    // (a voice the arpeggiator sounds, so the player renders it; a guide's own card is MIDI alone)
+    const score = '&bar meter("4/4") step=120bpm\n&arp over=&held gaps step=16n up(1)\n&v s=sine loop=C4\n&out map=sample postgain=1 [&arp * &(map=adsr .005 .05 0 .01) * &v]';
+    const player = createPlayer({ compile: { resolve: resolveSeed } });
+    expect(player.load(withHeldNotes(score, [60, 64, 67]), 0).ok).toBe(true);
+    const out = new Float32Array(3 * RATE);
+    let released = false;
+    for (let at = 0; at < out.length; at += DEFAULT_WINDOW) {
+      if (!released && at + DEFAULT_WINDOW > release * RATE) {
+        expect(player.load(withHeldNotes(score, []), release).ok).toBe(true);
+        released = true;
+      }
+      out.set(player.render(Math.min(DEFAULT_WINDOW, out.length - at)).mix[0], at);
+    }
+    return (from: number, to: number) => out.subarray(Math.round(from * RATE), Math.round(to * RATE)).reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+  };
+
+  it('through the player: the hold loaded, the release loaded a window before the bar line, sounds one bar and stops', () => {
+    // (a load lands at the first window at or after it: let go a window before the bar line, at 2 s, the bar is all; past
+    // the last note’s release, below −120 dB)
+    const peak = performed(2 - DEFAULT_WINDOW / RATE);
+    for (let i = 0; i < 16; i++) expect(peak(i / 8, i / 8 + 0.06), `sixteenth ${i}`).toBeGreaterThan(0.01);
+    expect(peak(2.05, 3)).toBeLessThan(1e-6);
+    // (let go on the bar line itself, the window it lands in starts just after it: the next sixteenth has started, and sounds)
+    const late = performed(2);
+    expect(late(2, 2.06)).toBeGreaterThan(0.01);
+    expect(late(2.2, 3)).toBeLessThan(1e-6);
+  });
+});
