@@ -20,9 +20,9 @@ A modular synthesizer's patch, each module a line and each cable a reference. Tw
 &accent map=amp step=16n 1 .4 .6 .4 .9 .4 .6 .4 1 .4 .6 .4 .9 .5 .7 .5
 
 &contour map=adsr .002 .22 .1 .08
-&sweep loop=&bar/16 from lfo
+&sweep loop=cycle(&bar)/4 from lfo
 &jitter from sh
-&drift loop=&bar/8 ramp 0 .12 0
+&drift loop=cycle(&bar)/2 ramp 0 .12 0
 
 &saw s=saw loop=C2 from osc
 &sub s=square loop=C1 from osc(pitch=&drift)

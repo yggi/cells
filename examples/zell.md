@@ -22,7 +22,7 @@ In the manner of Kraftwerk, an original. Am – F – C – G, two bars each. Th
 
 &shape tags="arpeggio" 0 2 4 7                                               # a chord's tones, up (degrees)
 &arp tags="arpeggio" over=&minor step=&arpBar*4 label="Arpeggio" &shape!8 &shape^5!8 &shape^2!8 &shape^6!8   # on A, F, C, G
-&sweep tags="arpeggio" ramp loop=&bar/16 .1 1 .1
+&sweep tags="arpeggio" ramp loop=cycle(&bar)/4 .1 1 .1
 
 &melody tags="melody" over=&minor step=&melodyBar label="Melodie" 4@2 2 1 0@4 5@2 4 2 4@4 2@2 1 0 1@4 6@2 4 3 4@4
 

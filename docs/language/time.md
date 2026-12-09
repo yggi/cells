@@ -12,6 +12,8 @@ What a meter and a tempo are, beside the key and the tonic, and how they line up
 | `step=`  | one step per second          | one per step of &x | one per cycle of &x    | one per pulse, beat or note value of the meter ([taps](#taps)) |
 | `loop=`  | whole braid per second       | whole braid per step of &x | whole braid per cycle of &x | |
 
+A meter's steps are its beats, so `loop=&bar` is a lap a beat and `loop=&bar/8` one per eight beats, two bars of 4/4 but 2⅔ of 3/4; a lap of a bar or longer is a lap per **cycle** of the bar, `loop=cycle(&bar)/2` once every two bars, in any meter, and a faster one counts beats, `loop=&bar*2` twice a beat (#1123).
+
 Driven forms and taps take a chain of `*n` (n per one: faster) and `/n` (one per n: slower), read left to right, n any positive number: `step=&x*4` is four steps per step of `&x`, `&x/2` one per two, `&x*3/2` triplets — three steps per two; `step=pulse*2` two a pulse, `step=1m/4` one every four bars. The signs mean what they mean on a step (`x*n`, a ratchet) and in Strudel (`fast`, `slow`). On a parameter that takes a time from a clock (`delaytime=`, a tape's `length=`, a head's `at=`), the time is one step of the clock so made: `delaytime=&bar*2` is half a step of `&bar`, `length=&bar/4` four steps. It reads a tap too, as a length (`delaytime=8n`, below).
 
 A played cell starts at most 2,000 notes a second (`MAX_NOTES_PER_SECOND`, `src/engine/program.ts`): faster, `step=1000000`, is an error, and the player keeps the last piece that compiled. A rate left `free(…)` has its slider stop where the cap does, with a warning when its written range goes past it (`step=free(100bpm, 60..9999999)`). Cells at audio rate that start no notes (a voice's wave, a vibrato) aren't counted.
