@@ -2,6 +2,13 @@ import { entries, resolveIn, restsAt, semitones, struckTurn } from "./helix.js";
 import { clocking, EPS, playing, shiftsAt } from "./clocking.js";
 import { tapped } from "./flatten.js";
 const drawnOf = (m, e, lap) => (m.drawn ? m.drawn(e, lap) : e);
+export function knobNumber(result, cell) {
+    const c = result.cells.get(cell);
+    if (!c || c.voice || c.rate !== 0 || c.units?.length !== 1)
+        return null;
+    const a = c.units[0].atom;
+    return a.kind === 'note' && typeof a.value === 'number' && Number.isFinite(a.value) && !a.alter ? a.value : null;
+}
 export function paramAt(p, prm, at) {
     const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1), at, (x) => x.level), 1);
     return prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * product : product;
@@ -15,14 +22,13 @@ export function paramTracks(p, voice, at, dur) {
         if (key === 'pan')
             continue;
         const series = prm.series.map((m) => levelSeries(p, m, at, at + dur));
-        const product = (time) => series.reduce((a, s) => a * valueThen(s, time, (x) => x.level), 1);
         const scaled = (x) => (prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * x : x);
-        if (prm.env && prm.range) {
-            out[key] = { kind: 'env', from: prm.range[0], peak: scaled(product(at)), ...prm.env };
-        }
-        else {
+        const track = (ones) => {
+            const product = (time) => series.reduce((a, s, i) => (ones.has(i) ? a : a * valueThen(s, time, (x) => x.level)), 1);
+            if (prm.env && prm.range)
+                return { kind: 'env', from: prm.range[0], peak: scaled(product(at)), ...prm.env };
             const times = [...new Set(series.flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
-            out[key] = {
+            return {
                 kind: 'points',
                 points: (times.length ? times : [at]).map((time) => ({
                     at: time,
@@ -30,7 +36,8 @@ export function paramTracks(p, voice, at, dur) {
                     ...(series.some((s) => s.some((x) => x.ramp && Math.abs(x.at - time) < EPS)) ? { ramp: true } : {}),
                 })),
             };
-        }
+        };
+        out[key] = prm.zero?.length ? { ...track(new Set()), unit: track(new Set(prm.zero)) } : track(new Set());
     }
     return Object.keys(out).length ? out : undefined;
 }

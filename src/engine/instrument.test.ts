@@ -54,7 +54,7 @@ describe('the instrument interface (decision 123)', () => {
     expect(i.panel.map((k) => [k.name, k.value, k.live])).toEqual([
       ['cutoff', 0.5, true],
       ['res', 0.3, true],
-      ['air', 0, false],
+      ['air', 0, true],
       ['shape', 2, false],
     ]);
     expect(i.problems).toEqual([]);
@@ -77,10 +77,10 @@ describe('the instrument interface (decision 123)', () => {
     expect(knobsOf(r).map((k) => [k.address, k.cell, k.value, k.live])).toEqual([
       ['bass.cutoff', 'bass_cutoff', 0.42, true],
       ['bass.res', 'bass_res', 0.3, true],
-      ['bass.air', 'bass_air', 0, false],
+      ['bass.air', 'bass_air', 0, true],
       ['lead.cutoff', 'lead_cutoff', 0.5, true],
       ['lead.res', 'lead_res', 0.3, true],
-      ['lead.air', 'lead_air', 0, false],
+      ['lead.air', 'lead_air', 0, true],
     ]);
     // (`shape`, which nothing of it reads, isn't copied: no knob; one given by reference is the piece's own cell, its free() the control: no knob)
     const own = compileSource(`&k free(.3, 0..1)\n${PIECE('(cutoff=&k)')}`, undefined, { resolve });
@@ -95,8 +95,8 @@ describe('the instrument interface (decision 123)', () => {
     expect(apart(turned.out.subarray(at, at + 2400), still.subarray(at, at + 2400))).toBeGreaterThan(-40);
     for (const sizes of [[32], [128, 777], [1, 31, 5000]]) expect(bits(render(PIECE(), 2, [['bass_cutoff', 0.05, 0.6]], sizes).out), String(sizes)).toBe(bits(turned.out));
     expect(turned.rr.turned()).toEqual(new Map([['bass_cutoff', 0.05]]));
-    expect(turned.rr.knobs).toEqual(expect.arrayContaining(['bass_cutoff', 'bass_res', 'lead_cutoff', 'lead_res']));
-    expect(turned.rr.knob('bass_air', 0.5, 0)).toBe(false);
+    expect(turned.rr.knobs).toEqual(expect.arrayContaining(['bass_cutoff', 'bass_res', 'bass_air', 'lead_cutoff', 'lead_res', 'lead_air']));
+    expect(turned.rr.knob('bass_nothing', 0.5, 0)).toBe(false);
   });
 
   it('keeps a knob into its from line: turned before the piece is the piece with it written (a take written, L27)', () => {
@@ -107,6 +107,36 @@ describe('the instrument interface (decision 123)', () => {
     const kept = withKnobs(PIECE(), turned.r, turned.rr.turned());
     expect(kept.split('\n').slice(0, 2)).toEqual(['&bass loop=C2 from synth(cutoff=0.15)', '&lead from synth(res=0.9)']);
     expect(apart(render(kept, 2).out, turned.out)).toBeLessThan(-100);
+  });
+
+  it('turns a knob written 0 live: at 0 the render is as before, turned up it is the piece with it written (#1096)', () => {
+    const zero = PIECE('(cutoff=0)');
+    const r = compileSource(zero, undefined, { resolve });
+    // (as before: each note's track as played, its `unit` left out, renders the same to the bit)
+    const events = eventsBetween(plan(r, codeShifts(r), r.off), 0, 2, true, {});
+    const bare = events.map((e) =>
+      'params' in e && e.params ? { ...e, params: Object.fromEntries(Object.entries(e.params).map(([k, t]) => [k, { ...t, unit: undefined }])) } : e,
+    );
+    expect(events.some((e) => 'params' in e && Object.values(e.params ?? {}).some((t) => t.unit))).toBe(true);
+    const old = createRenderer(r, codeShifts(r));
+    old.add(bare as typeof events);
+    expect(bits(render(zero, 2).out)).toBe(bits(old.render(2 * RATE).mix[0]));
+    expect(knobsOf(r).find((k) => k.address === 'bass.cutoff')).toMatchObject({ value: 0, live: true });
+    // turned before the piece: the piece with it written; the air's room likewise
+    expect(apart(render(zero, 2, [['bass_cutoff', 0.42, 0]]).out, render(PIECE(), 2).out)).toBeLessThan(-100);
+    expect(apart(render(PIECE(), 2, [['lead_air', 0.6, 0]]).out, render(PIECE().replace('&lead from synth', '&lead from synth(air=.6)'), 2).out)).toBeLessThan(-100);
+    // turned while it plays: heard, and the same in chunks as whole
+    const up = render(zero, 2, [['bass_cutoff', 0.8, 0.6]]);
+    const at = Math.round(0.6 * RATE) + 64;
+    expect(apart(up.out.subarray(at, at + 2400), render(zero, 2).out.subarray(at, at + 2400))).toBeGreaterThan(-40);
+    for (const sizes of [[32], [128, 777]]) expect(bits(render(zero, 2, [['bass_cutoff', 0.8, 0.6]], sizes).out), String(sizes)).toBe(bits(up.out));
+    // and back to 0: at its range's bottom again, as written
+    const back = render(zero, 2, [
+      ['bass_cutoff', 0.8, 0.6],
+      ['bass_cutoff', 0, 1.2],
+    ]).out;
+    const late = Math.round(1.6 * RATE);
+    expect(apart(back.subarray(late), render(zero, 2).out.subarray(late))).toBeLessThan(-100);
   });
 
   it('says a free() written inside a fragment can’t be held there', () => {
