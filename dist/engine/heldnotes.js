@@ -1,5 +1,6 @@
 export const MAX_HELD = 16;
 const HELD_LINE = /^&held(?=[\s=]|$)/;
+const HELD_LEVEL = /^&heldLevel(?=[\s=]|$)/;
 export function heldLine(keys) {
     for (const k of keys)
         if (!Number.isInteger(k) || k < 0 || k > 127)
@@ -11,13 +12,25 @@ export function heldLine(keys) {
     }
     return held.length ? `&held [${held.map((k) => k - 60).join(',')}]` : '&held ~';
 }
-export function withHeldNotes(source, keys) {
-    const line = heldLine(keys);
+export function heldLevelLine(velocities) {
+    for (const v of velocities)
+        if (!(v >= 0 && v <= 127))
+            throw new Error(`a velocity is a MIDI velocity, 0 to 127: ${v}`);
+    const loudest = velocities.length ? Math.max(...velocities) : 0;
+    return `&heldLevel map=amp ${Number(((loudest / 127) ** 2).toFixed(2))}`;
+}
+function put(source, head, line) {
     const lines = source.split('\n');
-    const at = lines.findIndex((l) => HELD_LINE.test(l));
+    const at = lines.findIndex((l) => head.test(l));
     if (at >= 0) {
         lines[at] = line;
         return lines.join('\n');
     }
     return `${source.replace(/\n*$/, '')}\n${line}`;
+}
+export function withHeldNotes(source, keys, velocities) {
+    if (velocities && velocities.length !== keys.length)
+        throw new Error(`a velocity for each key: ${keys.length} keys, ${velocities.length} velocities`);
+    const held = put(source, HELD_LINE, heldLine(keys));
+    return velocities ? put(held, HELD_LEVEL, heldLevelLine(velocities)) : held;
 }

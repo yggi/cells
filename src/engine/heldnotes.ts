@@ -12,6 +12,7 @@ export const MAX_HELD = 16;
 
 /** A line that starts `&held`, written or imported: its head, then a space, `=` or the end. */
 const HELD_LINE = /^&held(?=[\s=]|$)/;
+const HELD_LEVEL = /^&heldLevel(?=[\s=]|$)/;
 
 /**
  * The `&held` line of the keys held now (MIDI keys, 0–127, in the order struck): `&held [0,4,7]`, each key less 60,
@@ -28,17 +29,34 @@ export function heldLine(keys: readonly number[]): string {
 }
 
 /**
- * The text with the keys held now as its `&held` line (`heldLine`): the line it writes replaced, an imported one
- * included, or added at its end where it writes none. Every other line is as it was, so a load of it moves nothing
- * else (L1).
+ * The `&heldLevel` line of the keys held now (decision 119's, live): the loudest of their velocities (MIDI, 1–127) on
+ * the square law MIDI out reads a gain by, `(v/127)²`, to two digits, as the import writes it; `&heldLevel map=amp 0`
+ * where none is held. A line multiplied by it plays at the level the keys were struck at.
  */
-export function withHeldNotes(source: string, keys: readonly number[]): string {
-  const line = heldLine(keys);
+export function heldLevelLine(velocities: readonly number[]): string {
+  for (const v of velocities) if (!(v >= 0 && v <= 127)) throw new Error(`a velocity is a MIDI velocity, 0 to 127: ${v}`);
+  const loudest = velocities.length ? Math.max(...velocities) : 0;
+  return `&heldLevel map=amp ${Number(((loudest / 127) ** 2).toFixed(2))}`;
+}
+
+/** The text with `line` in place of the line `head` matches, or added at its end. */
+function put(source: string, head: RegExp, line: string): string {
   const lines = source.split('\n');
-  const at = lines.findIndex((l) => HELD_LINE.test(l));
+  const at = lines.findIndex((l) => head.test(l));
   if (at >= 0) {
     lines[at] = line;
     return lines.join('\n');
   }
   return `${source.replace(/\n*$/, '')}\n${line}`;
+}
+
+/**
+ * The text with the keys held now as its `&held` line (`heldLine`): the line it writes replaced, an imported one
+ * included, or added at its end where it writes none. With their velocities (in the keys' order), its `&heldLevel`
+ * line too (`heldLevelLine`). Every other line is as it was, so a load of it moves nothing else (L1).
+ */
+export function withHeldNotes(source: string, keys: readonly number[], velocities?: readonly number[]): string {
+  if (velocities && velocities.length !== keys.length) throw new Error(`a velocity for each key: ${keys.length} keys, ${velocities.length} velocities`);
+  const held = put(source, HELD_LINE, heldLine(keys));
+  return velocities ? put(held, HELD_LEVEL, heldLevelLine(velocities)) : held;
 }

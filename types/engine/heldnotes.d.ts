@@ -14,8 +14,14 @@ export declare const MAX_HELD = 16;
  */
 export declare function heldLine(keys: readonly number[]): string;
 /**
- * The text with the keys held now as its `&held` line (`heldLine`): the line it writes replaced, an imported one
- * included, or added at its end where it writes none. Every other line is as it was, so a load of it moves nothing
- * else (L1).
+ * The `&heldLevel` line of the keys held now (decision 119's, live): the loudest of their velocities (MIDI, 1–127) on
+ * the square law MIDI out reads a gain by, `(v/127)²`, to two digits, as the import writes it; `&heldLevel map=amp 0`
+ * where none is held. A line multiplied by it plays at the level the keys were struck at.
  */
-export declare function withHeldNotes(source: string, keys: readonly number[]): string;
+export declare function heldLevelLine(velocities: readonly number[]): string;
+/**
+ * The text with the keys held now as its `&held` line (`heldLine`): the line it writes replaced, an imported one
+ * included, or added at its end where it writes none. With their velocities (in the keys' order), its `&heldLevel`
+ * line too (`heldLevelLine`). Every other line is as it was, so a load of it moves nothing else (L1).
+ */
+export declare function withHeldNotes(source: string, keys: readonly number[], velocities?: readonly number[]): string;
