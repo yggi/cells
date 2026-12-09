@@ -7,6 +7,7 @@ import { clocking } from './clocking';
 import { codeShifts, type CompileOptions, type CompileResult } from './program';
 import { eventsBetween, plan } from './realize';
 import { createRenderer } from './render';
+import { createPlayer } from './player';
 import { TAKE_GRID, withTake, type TakeMove } from './take';
 
 const RATE = 48000;
@@ -120,13 +121,58 @@ describe('a take written (decision 126)', () => {
     expect(worst).toBeLessThan(0.01);
   });
 
-  it("says what it can't write: a free() read as a note starts", () => {
-    const text = '&bar meter("4/4") step=free(120bpm, 60..180)\n&v s=saw loop=A2\n&n step=8n 0 3\n&out [&n * &v]';
-    const w = withTake(text, compiled(text), { frees: new Map([[0, [{ at: 0.5, value: 90 }]]]), knobs: new Map([['nothing', []]]) }, { compile: options });
+  it("says what it can't write: a free() read as a note starts that is no tempo or swing", () => {
+    const text = '&bar meter("4/4") step=120bpm\n&v s=saw loop=A2\n&n step=8n 0 3\n&out [&n * &v * free(.8, 0..1)]';
+    const w = withTake(text, compiled(text), { frees: new Map([[0, [{ at: 0.5, value: 0.5 }]]]), knobs: new Map([['nothing', []]]) }, { compile: options });
     expect(w.text).toBe(text);
     expect(w.problems).toEqual([
-      "free() #0 (line 1): its take isn't written yet: only a free() a renderer moves live (a filter's, a send) is (decision 126)",
+      "free() #0 (line 4): its take isn't written yet: only a free() a renderer moves live (a filter's, a send), a meter's tempo or its swing's share is (decisions 126, 130)",
       'nothing: no knob of the piece is held there',
     ]);
+  });
+});
+
+// A tempo's and a swing's moves, sets on the live player, written as a take on the 64n the moves place; played back,
+// the take is the performance (decision 130, #1102).
+// law L27
+describe('a take of note-start free()s (decision 130)', () => {
+  const BAR = `&bar meter("4/4") step=free(120bpm, 60..180) swing=8n:free(.55, 1/2..2/3)\n&v s=saw loop=A2 lpf=900\n&n step=8n 0 3 5 7 [5 3] 0\n&out map=sample [&n * &v]`;
+  const SECONDS = 6;
+  /** The first window's second at or after `x`: where the player hears a set. */
+  const window = (x: number) => (Math.ceil((x * RATE) / 2048) * 2048) / RATE;
+  const perform = (code: string, sets: readonly [number, number, number][]) => {
+    const p = createPlayer();
+    expect(p.load(code, 0).ok).toBe(true);
+    const out = new Float32Array(SECONDS * RATE);
+    let at = 0;
+    for (const [t, free, value] of sets) {
+      const frame = Math.round(t * RATE);
+      out.set(p.render(frame - at).mix[0], at);
+      at = frame;
+      expect(p.set(free, value, t)).toBe(true);
+    }
+    out.set(p.render(out.length - at).mix[0], at);
+    return out;
+  };
+
+  it('a tempo and a swing set as it plays, written, are the performance (−100 dB), the tempo a range times a line', () => {
+    const sets: [number, number, number][] = [
+      [window(0.71), 0, 150],
+      [window(1.93), 1, 0.6],
+      [window(3.37), 0, 75],
+    ];
+    const moves = new Map<number, TakeMove[]>();
+    for (const [at, free, value] of sets) moves.set(free, [...(moves.get(free) ?? []), { at, value }]);
+    const w = withTake(BAR, compiled(BAR), { frees: moves }, { seconds: SECONDS });
+    expect(w.problems).toEqual([]);
+    expect(w.text.split('\n').slice(0, 3)).toEqual([
+      '&bar meter("4/4") step=60..180bpm * &barStepTake swing=8n:0.5..0.6666666666666666 * &barSwingTake',
+      '&barSwingTake hold step=64n 0.3000000000000003@72 0.6@120',
+      '&barStepTake hold step=64n 0.5@23 0.75@106 0.125@63',
+    ]);
+    const performed = perform(BAR, sets);
+    expect(apart(perform(w.text, []), performed)).toBeLessThan(-100);
+    // (and the sets moved it)
+    expect(apart(perform(BAR, []), performed)).toBeGreaterThan(-20);
   });
 });

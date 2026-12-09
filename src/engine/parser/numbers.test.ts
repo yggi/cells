@@ -36,7 +36,8 @@ const ROWS: Readonly<Record<keyof typeof NUMBER_PLACES, readonly [string, string
   hit: ['&beat step=8 &bd &hh:0:X', '.4', 'free(.4, 0..1)', NOT_HERE, NOT_HERE],
   weight: ['&s style=[&funk * X, &bossa * .2]', '.8', 'free(.8, 0..1)', NOT_HERE, NOT_HERE],
   tonic: ['&key scale(dorian, X)', '2', 'free(2, 0..11)', 'ok', NOT_HERE],
-  rate: ['&bar meter("4/4") step=X', '90bpm', 'free(90bpm, 60..240)', 'ok', NOT_HERE],
+  // (a meter's rate moved by cells, decision 130)
+  rate: ['&bar meter("4/4") step=X', '90bpm', 'free(90bpm, 60..240)', 'ok', 'ok'],
   by: ['&fast step=&bar*X 0 2', '2', 'free(2, 1..4)', 'ok', BUILT],
   shift: ['&key step=cycle(&theme) shift=X', '3', 'free(0, 0..11)', 'ok', BUILT],
   stride: ['&key step=cycle(&theme) stride=X', '2', 'free(0, 0..7)', 'ok', BUILT],

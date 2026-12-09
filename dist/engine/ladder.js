@@ -23,6 +23,7 @@ export const PENDING = new Set([
     'free free(v, lo..hi, unit=bpm)',
     'map map=lin',
     'parameter play',
+    'rate step=lo..hi * &x',
 ]);
 export function formKey(e) {
     if (e.section === 'attribute' || e.section === 'parameter')

@@ -125,6 +125,14 @@ export interface ResolvedCell {
         readonly range: readonly [number, number] | null;
         readonly factors: readonly string[];
     };
+    /**
+     * A meter's rate moved by cells (#1102, `step=60..140bpm * &take`): its range in beats a second and its cells, read at
+     * each 64n of the meter by the plan's reader (`clocking.ts`); the clock's `perSecond` is the first end's, the one held.
+     */
+    readonly tempoMoves?: {
+        readonly range: readonly [number, number];
+        readonly factors: readonly string[];
+    };
     /** A scan(…): its intervals, and its lap (their sum) — the cell climbs by that lap. */
     readonly scan: {
         readonly lap: number;

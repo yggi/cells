@@ -1,6 +1,6 @@
 import { NUMBER_PLACES } from "./numbers.js";
 import { syntax } from "./syntax.js";
-import { perSecond, UNIT } from "./units.js";
+import { perSecond, RATE_UNITS, UNIT } from "./units.js";
 import { MAX_EVENTS } from "../program.js";
 export const STEP_SYNTAX = [
     syntax('rate', 'step=r · loop=r', "step= moves a cell a step at a time, r steps a second, each step a note; loop= turns its whole braid r times a second (the rate of step=r·k for k steps) and reads it as a signal, each value held, no note started each step: a bend, a waveform, a voice's frequency (a voice alone sounds as one held note, &a loop=A4) (decision 068: dilate, then a held ramp). One of the two.", ['&tune step=2 0 2 4', '&lead loop=261.63 0 1'], 'time.md'),
@@ -16,6 +16,7 @@ export const STEP_SYNTAX = [
     syntax('rate', 'step=&x*n · step=&x/n · step=&x*n/d', "A chain read left to right, as Strudel's fast and slow: *n n steps per step of &x, /n one per n steps; *3/2 is three per two (triplets).", ['&fast step=&clock*2 0 1', '&trip step=&clock*3/2 0 2 4'], 'time.md'),
     syntax('rate', 'step=pulse · step=beat · step=pulse*k · step=beat*k', "A tap of the piece's main meter (decision 040): each pulse (the numerator: 7/8 has seven), each beat (what is counted: 6/8 has two, 7/8 three unequal), or each in k equal steps; it comes round at the bar.", ['&tune step=pulse 0 2 4', '&hats step=pulse*2 0!8', '&chords step=beat [0,2,4]'], 'time.md'),
     syntax('rate', 'step=16n · step=8t · step=4n. · step=1m', 'A tap by note value: 1n 2n 4n 8n 16n 32n, triplets (4t 8t 16t), dotted (2n. 4n. 8n.), the bar (1m); one longer than what is left of the bar is cut at the bar line. %nm runs it n bars before it comes round (step=1m%n: the bar’s steps are bars).', ['&drums step=16n 0 ~ 1 ~', '&tresillo step=4n. 0 0 0', '&roots step=1n%4m 0 5 7'], 'time.md'),
+    syntax('rate', 'step=lo..hi * &x', "A meter's rate moved by cells (decision 130): the range in a rate's unit, read at each 64n of the bar and held to the next; a note's end at the tempo where it starts.", ['&bar meter("4/4") step=60..180bpm * &take'], 'time.md'),
     syntax('rate', 'step=&m:16n', 'A tap of another meter than the main one: step=&m:pulse, &m:beat*3, &m:8n.', ['&comp step=&bar2:8n 0 2'], 'time.md'),
     syntax('rate', 'step=free(r, lo..hi) · step=free(marking)', 'A rate left free: a slider, with units (free(90bpm, 60..240)), or a tempo marking (free(adagio)).', ['&bar meter("4/4") step=free(90bpm, 60..240)', '&bar meter("4/4") step=free(adagio)'], 'free.md'),
 ];
@@ -47,12 +48,44 @@ function rateChain(s) {
     }
     return { ratio, chain };
 }
+const MOVED_RATE = /(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))\.\.(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))([A-Za-z]*)(?=\s*\*\s*&)/y;
+function movedRate(s, start) {
+    MOVED_RATE.lastIndex = s.i;
+    const m = MOVED_RATE.exec(s.text);
+    if (!m)
+        return null;
+    const unit = m[3];
+    if (unit && !(unit in RATE_UNITS))
+        s.fail(`step=${m[0]}: ${unit} is no rate's unit (${Object.keys(RATE_UNITS).join(', ')})`, start, m[0].length);
+    const lo = parseFloat(m[1]);
+    const hi = parseFloat(m[2]);
+    if (!(lo > 0 && hi > 0))
+        s.fail(`step=${m[0]}: a rate moved by cells is positive at both ends — step=60..140bpm * &take`, start, m[0].length);
+    s.i += m[0].length;
+    const factors = [];
+    for (;;) {
+        const save = s.i;
+        s.skipSpace();
+        if (s.peek() !== '*') {
+            s.i = save;
+            break;
+        }
+        s.i++;
+        s.skipSpace();
+        factors.push(s.cellRef(`a cell after *, like step=60..140bpm * &take`, 'in step='));
+    }
+    const span = s.span(start);
+    return { whole: false, kind: 'rate', perSecond: perSecond(lo, unit), span, moves: { range: [lo, hi], unit, factors, span } };
+}
 export function parseStep(s, whole) {
     const start = s.i;
     const what = whole ? 'loop' : 'step';
     const tap = whole ? null : tapWord(s);
     if (tap)
         return { whole, kind: 'tap', meter: null, tap, ...rateChain(s), span: s.span(start) };
+    const moved = whole ? null : movedRate(s, start);
+    if (moved)
+        return moved;
     const f = s.free(whole ? { ...NUMBER_PLACES.rate, key: 'loop' } : NUMBER_PLACES.rate);
     if (f !== null) {
         const rate = perSecond(f.value, f.unit);

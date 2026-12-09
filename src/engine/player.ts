@@ -266,8 +266,9 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       const anchor = T / rate;
       const bar = keepBar(heard.plan, p, anchor + heard.offset);
       if (bar) {
-        start = Math.max(T, Math.ceil((bar.line - heard.offset) * rate - 1e-6));
-        offset = bar.at - start / rate;
+        // (from the frame the line falls in, the line itself where it is heard: a note on it starts there, exactly)
+        start = Math.max(T, Math.floor((bar.line - heard.offset) * rate + 1e-6));
+        offset = bar.at - (bar.line - heard.offset);
       } else offset = keepBeat(heard.plan, p, anchor + heard.offset) - anchor;
     }
     const piece: Piece = { ...asked, own, starts, result, plan: p, offset, start, built };
@@ -291,7 +292,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
    */
   const setStart = (free: number, value: number, when: number): boolean => {
     const T = Math.max(windowFrom(when), laid);
-    const from = pending.filter((x) => x.start <= T).pop() ?? current;
+    // (the last asked for by then: one waiting for its line, a bar's or a 64n's, is in force from it, and a set replaces it)
+    const from = pending.filter((x) => x.want <= T).pop() ?? current;
     if (!from || !Number.isFinite(value)) return false;
     const m = from.text.moves.get(free);
     if (!patchable(m)) return false;

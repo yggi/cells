@@ -1,4 +1,4 @@
-import { clocking } from "./clocking.js";
+import { clocking, TEMPO_GRID } from "./clocking.js";
 import { mainMeter } from "./midiclock.js";
 function beatClock(p) {
     if (!p.result.ok)
@@ -57,7 +57,30 @@ export function keepBar(before, after, seconds) {
     if (Math.abs(steps - b * bar) < 1e-9)
         return null;
     if (!warped(before, was, after, now, b, bar))
-        return null;
+        return tempoMoved(before, was, after, now, b, bar) ? atNode(before, after, was, bar, seconds) : null;
     const line = old.q(next);
+    return Number.isFinite(line) && line > seconds ? { line, at: keepBeat(before, after, line) } : null;
+}
+function tempoMoved(before, was, after, now, b, bar) {
+    const length = (p, clock) => {
+        const map = clocking(p.result, p.statics).map(clock);
+        return map.q((b + 1) * bar) - map.q(b * bar);
+    };
+    const x = length(before, was);
+    const y = length(after, now);
+    return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) > 1e-9 * Math.max(x, y);
+}
+function atNode(before, after, was, bar, seconds) {
+    const m = before.result.cells.get(was)?.meter;
+    if (!m)
+        return null;
+    const nodes = Math.max(1, Math.round((TEMPO_GRID * m.pulses) / m.unit));
+    const sigma = bar / nodes;
+    const played = clocking(before.result, before.statics).played(was);
+    const w = played.stepAt(seconds) / sigma;
+    const n = Math.floor(w + 1e-9);
+    if (Math.abs(w - n) < 1e-9)
+        return null;
+    const line = played.q((n + 1) * sigma);
     return Number.isFinite(line) && line > seconds ? { line, at: keepBeat(before, after, line) } : null;
 }

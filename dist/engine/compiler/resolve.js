@@ -8,6 +8,7 @@ import { beatCount, bentSteps, meterOfLevels, meterOfScan, noteValue, stepsPerPu
 import { gridSteps, lengthOf as lengthIn, tableOf, unitsOf as unitsIn } from "./tables.js";
 import { notesCells } from "./sorts.js";
 import { styleRefs } from "./bindings.js";
+import { perSecond } from "../parser/units.js";
 class Abort extends Error {
 }
 export function meterOf(d) {
@@ -191,6 +192,7 @@ export function resolveCells(ctx, { decls, implicit, implicitRoot, overOk, stack
             beat: stepsPerBeat(meterOf(d)),
             meter: meterOf(d),
             ...(d.swingMoves ? { swingMoves: { level: d.swingMoves.level, range: d.swingMoves.range, factors: d.swingMoves.factors.map((f) => f.name) } } : {}),
+            ...tempoMovesOf(d),
             label: d.label ?? null,
             note: isNote(d),
             env: d.env?.name ?? null,
@@ -292,4 +294,10 @@ export function resolveCells(ctx, { decls, implicit, implicitRoot, overOk, stack
             warn(`&${o} is a table, so decimal indexes are rounded down`, d.span);
     }
     return cells;
+}
+function tempoMovesOf(d) {
+    const mv = d.step?.kind === 'rate' ? d.step.moves : undefined;
+    if (!mv?.range)
+        return {};
+    return { tempoMoves: { range: [perSecond(mv.range[0], mv.unit), perSecond(mv.range[1], mv.unit)], factors: mv.factors.map((f) => f.name) } };
 }
