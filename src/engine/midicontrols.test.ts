@@ -112,7 +112,7 @@ describe('programs and controllers (decision 125, #1042)', () => {
   });
 
   it('midi-knobs opens its filter over a bar and closes it over the next, as its description says', () => {
-    // (`loop=&bar/8`: a lap of eight of the bar's beats, two bars of 4/4 at 110 bpm, 4.36 s; `&bar*2` was two laps a beat)
+    // (`loop=cycle(&bar)/2`: a lap per two of the bar's laps, two bars, 4.36 s at 110 bpm; `&bar*2` was two laps a beat)
     const r = compileSource((EXAMPLES as Record<string, { source: string }>)['midi-knobs']!.source, undefined, { resolve: resolveSeed });
     const bar = (4 * 60) / 110;
     const cutoff = midiControls(plan(r, codeShifts(r), r.off), channelTable(r), 0, 2 * bar).filter((m) => m.kind === 'control' && m.controller === 74);

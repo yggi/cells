@@ -34,7 +34,7 @@ A voice says what the device it is sent to recalls and how its knobs stand ([dec
 &bar meter("4/4") step=&tempo
 &tempo step=110bpm
 &tune step=8n 0 3 5 7 5 3 0 ~
-&open ramp loop=&bar/8 .2 .9
+&open ramp loop=cycle(&bar)/2 .2 .9
 &lead loop=C3 program=12 bank=1 cc74=&open cc71=.4
 &synth map=midi [&tune * &lead]
 ```
