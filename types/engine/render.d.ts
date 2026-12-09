@@ -141,8 +141,7 @@ export declare class Compressor {
 }
 /** A renderer for a compiled piece's voices (see the module's comment). */
 export declare function createRenderer(result: CompileResult, shifts: Shifts, options?: RenderOptions): Renderer;
-/** A knob's written number (decision 123): the value of a cell of one number on no clock (`&cutoff .5`), or null. */
-export declare function knobNumber(result: CompileResult, cell: string): number | null;
+export { knobNumber } from './series';
 /** A render's loudness: the RMS of its channels and its peak, in dB below full scale, and how many samples reached it. */
 export declare function loudness(channels: readonly Float32Array[]): {
     rms: number;
