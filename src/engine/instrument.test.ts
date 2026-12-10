@@ -6,7 +6,8 @@ import { codeShifts } from './program';
 import { eventsBetween, plan } from './realize';
 import { createRenderer } from './render';
 import { instrumentOf, knobsOf, withKnobs } from './instrument';
-import { LIBRARY } from '../repository/library';
+import { LIBRARY, resolveSeed } from '../repository/library';
+import { EXAMPLES } from './examples';
 
 const RATE = 48000;
 const SYNTH = [
@@ -145,5 +146,53 @@ describe('the instrument interface (decision 123)', () => {
       [1, '&bass’s free(4, …) is written inside the fragment it comes f'.replace('’', "'")],
       [2, '&lead’s free(4, …) is written inside the fragment it comes f'.replace('’', "'")],
     ]);
+  });
+});
+
+describe('an instrument of several voices (decision 123 item 4, #1085)', () => {
+  const MIXED = (head: string) =>
+    `&bar meter("4/4") step=120bpm\n&n step=4n 0 7\n&sawA s=saw loop=C3\n&sawB s=saw loop=C4\n&hook ${head}[&sawA * .5, &sawB * .25]\n&out map=sample [&n * &hook]`;
+  const notes = (text: string) => {
+    const r = compileSource(text);
+    expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    return eventsBetween(plan(r, codeShifts(r)), 0, 1).map((e) => [e.voice, +e.freq.toFixed(2), e.gains[0]]);
+  };
+
+  it('a note line times a head that mixes voices plays each voice, at its gain in the mix', () => {
+    expect(notes(MIXED(''))).toEqual([
+      ['sawA', 130.81, 0.5],
+      ['sawB', 261.63, 0.25],
+      ['sawA', 196, 0.5],
+      ['sawB', 392, 0.25],
+    ]);
+  });
+
+  it('the head’s loop= is its first voice’s reference, and moves every voice by the same interval', () => {
+    expect(notes(MIXED('loop=D3 '))).toEqual([
+      ['sawA', 146.83, 0.5],
+      ['sawB', 293.66, 0.25],
+      ['sawA', 220, 0.5],
+      ['sawB', 440, 0.25],
+    ]);
+    const { references } = instrumentOf('&hook from\n&sawA s=saw loop=C3\n&sawB s=saw loop=C4\n&hook loop=D3 [&sawA * .5, &sawB * .25]');
+    expect(references.map((x) => [x.voice, x.note])).toEqual([
+      ['sawA', 'D3'],
+      ['sawB', 'D4'],
+    ]);
+  });
+
+  it('hypercell’s hook as one head of two saws plays as its two products did (−100 dB)', () => {
+    const was = EXAMPLES.hypercell!.source;
+    const line = '&hookPart [&hook * &sawA * .13, &hook * &sawB * .13]';
+    expect(was).toContain(line);
+    const now = was.replace(line, '&hookPart [&hook * &saws]\n&saws [&sawA * .13, &sawB * .13]');
+    const heard = (text: string) => {
+      const r = compileSource(text, undefined, { resolve: resolveSeed });
+      expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+      const rr = createRenderer(r, codeShifts(r));
+      rr.add(eventsBetween(plan(r, codeShifts(r), r.off), 0, 8, true, {}));
+      return rr.render(8 * RATE).mix[0];
+    };
+    expect(apart(heard(now), heard(was))).toBeLessThan(-100);
   });
 });
