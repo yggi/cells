@@ -10,7 +10,7 @@
  * scan places them); a piece without one is followed by its first played line's clock. Where either plan has none, or
  * they can't be read, the new plan continues at the same second: a load as it was before an anchor.
  */
-import { clocking } from './clocking';
+import { clocking, TEMPO_GRID } from './clocking';
 import { mainMeter } from './midiclock';
 import type { Plan } from './realize';
 
@@ -99,7 +99,35 @@ export function keepBar(before: Plan, after: Plan, seconds: number): KeptBar | n
   const b = Math.floor(steps / bar + 1e-9);
   const next = (b + 1) * bar;
   if (Math.abs(steps - b * bar) < 1e-9) return null;
-  if (!warped(before, was, after, now, b, bar)) return null;
+  if (!warped(before, was, after, now, b, bar)) return tempoMoved(before, was, after, now, b, bar) ? atNode(before, after, was, bar, seconds) : null;
   const line = old.q(next);
+  return Number.isFinite(line) && line > seconds ? { line, at: keepBeat(before, after, line) } : null;
+}
+
+/** Whether `after` plays bar `b` at another tempo than `before` does: its length otherwise. */
+function tempoMoved(before: Plan, was: string, after: Plan, now: string, b: number, bar: number): boolean {
+  const length = (p: Plan, clock: string) => {
+    const map = clocking(p.result, p.statics).map(clock);
+    return map.q((b + 1) * bar) - map.q(b * bar);
+  };
+  const x = length(before, was);
+  const y = length(after, now);
+  return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) > 1e-9 * Math.max(x, y);
+}
+
+/**
+ * A tempo moved waits for the next 64n of the bar as it plays (#1102): the line a tempo moved by cells is read at, so
+ * a take of the sets is the performance. Null on a node itself, or where the beat clock is no meter.
+ */
+function atNode(before: Plan, after: Plan, was: string, bar: number, seconds: number): KeptBar | null {
+  const m = before.result.cells.get(was)?.meter;
+  if (!m) return null;
+  const nodes = Math.max(1, Math.round((TEMPO_GRID * m.pulses) / m.unit));
+  const sigma = bar / nodes;
+  const played = clocking(before.result, before.statics).played(was);
+  const w = played.stepAt(seconds) / sigma;
+  const n = Math.floor(w + 1e-9);
+  if (Math.abs(w - n) < 1e-9) return null;
+  const line = played.q((n + 1) * sigma);
   return Number.isFinite(line) && line > seconds ? { line, at: keepBeat(before, after, line) } : null;
 }

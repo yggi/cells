@@ -9,6 +9,7 @@ import { IMPLICIT, isRootDecl, tableOf } from "./tables.js";
 import { leaves } from "../subseq.js";
 import { overdub } from "../parser/base.js";
 import { diatonicSteps, mod } from "../../theory/modes.js";
+import { perSecond as rateIn } from "../parser/units.js";
 export function declare(ctx) {
     const { parsed, error, unknownCell } = ctx;
     const decls = new Map();
@@ -27,6 +28,7 @@ export function declare(ctx) {
     evens(ctx, decls);
     swings(ctx, decls);
     movingSwings(ctx, decls);
+    movingRates(ctx, decls);
     movingDepths(ctx, decls);
     const sections = sectionTables(decls, error);
     const stacks = gates(decls, implicit, error);
@@ -378,8 +380,15 @@ function movingSwings(ctx, decls) {
             if (!decls.has(f.name))
                 ctx.unknownCell(f.name, f.span);
         if (mv.range) {
-            if (!mv.range.every((x) => x >= 0 && x <= 1))
+            if (!mv.range.every((x) => x >= 0 && x <= 1)) {
                 ctx.error(`swing=${mv.level}:${mv.range[0]}..${mv.range[1]}: a share's range lies within 0..1 — swing=${mv.level}:.5...75 * &k`, mv.span);
+                continue;
+            }
+            const share = firstsOf(decls, mv.factors);
+            if (share === null)
+                continue;
+            const held = mv.range[0] + (mv.range[1] - mv.range[0]) * share;
+            decls.set(name, { ...d, params: { ...d.params, swing: held }, swing: (d.swing ?? []).map((l) => (l.level === mv.level ? { ...l, share: held } : l)) });
             continue;
         }
         const cell = decls.get(mv.factors[0].name);
@@ -394,6 +403,34 @@ function movingSwings(ctx, decls) {
             continue;
         decls.set(name, { ...d, params: { ...d.params, swing: held }, swing: (d.swing ?? []).map((l) => (l.level === mv.level ? { ...l, share: held } : l)) });
     }
+}
+function movingRates(ctx, decls) {
+    for (const [name, d] of decls) {
+        const st = d.step;
+        const mv = st?.kind === 'rate' ? st.moves : undefined;
+        if (!mv?.range || st?.kind !== 'rate')
+            continue;
+        for (const f of mv.factors)
+            if (!decls.has(f.name))
+                ctx.unknownCell(f.name, f.span);
+        const share = firstsOf(decls, mv.factors);
+        if (share === null)
+            continue;
+        const held = mv.range[0] + (mv.range[1] - mv.range[0]) * share;
+        if (held > 0)
+            decls.set(name, { ...d, step: { ...st, perSecond: rateIn(held, mv.unit) } });
+    }
+}
+function firstsOf(decls, factors) {
+    let share = 1;
+    for (const f of factors) {
+        const cell = decls.get(f.name);
+        const first = cell?.braid.kind === 'list' ? cell.braid.tokens.flatMap((t) => leaves(t.atom)).find((a) => a.kind === 'note') : undefined;
+        if (first?.kind !== 'note')
+            return null;
+        share *= first.value + first.alter;
+    }
+    return share;
 }
 function movingDepths(ctx, decls) {
     for (const [name, d] of decls) {

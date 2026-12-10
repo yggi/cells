@@ -8,7 +8,7 @@ A modular synthesizer's patch, each module a line and each cable a reference. Tw
 
 ```cells
 &patchNote label="Each module is a fragment: its jacks are its parameters, a knob at its default until a cable (a cell) is patched in: lowpass(eg=&contour, cutoff=&sweep, res=&jitter)." about=(&vcf &vca)
-&modNote label="The modulation: a contour on every note (&contour), an LFO once every eight bars (&sweep), a value at random each eighth, held (&jitter)." about=(&contour &sweep &jitter)
+&modNote label="The modulation: a contour on every note (&contour), an LFO once every four bars (&sweep), a value at random each eighth, held (&jitter)." about=(&contour &sweep &jitter)
 &bar from bar &tempo
 &thump, &click from envelopes
 &tempo step=free(116bpm, 90..140)
@@ -20,9 +20,9 @@ A modular synthesizer's patch, each module a line and each cable a reference. Tw
 &accent map=amp step=16n 1 .4 .6 .4 .9 .4 .6 .4 1 .4 .6 .4 .9 .5 .7 .5
 
 &contour map=adsr .002 .22 .1 .08
-&sweep loop=&bar/16 from lfo
+&sweep loop=cycle(&bar)/4 from lfo
 &jitter from sh
-&drift loop=&bar/8 ramp 0 .12 0
+&drift loop=cycle(&bar)/2 ramp 0 .12 0
 
 &saw s=saw loop=C2 from osc
 &sub s=square loop=C1 from osc(pitch=&drift)

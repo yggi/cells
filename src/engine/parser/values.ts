@@ -1,9 +1,9 @@
 /** The values with a syntax of their own: step= and loop= (rates, clocks, chains), map= (kinds, grids, tables). */
-import type { MapSpec, RateOp, StepSpec, Tap } from '../ast';
+import type { MapSpec, RateOp, Ref, StepSpec, Tap } from '../ast';
 import type { LineScanner } from './scanner';
 import { NUMBER_PLACES } from './numbers';
 import { syntax, type Syntax } from './syntax';
-import { perSecond, UNIT } from './units';
+import { perSecond, RATE_UNITS, UNIT } from './units';
 import { MAX_EVENTS } from '../program';
 
 /** step= and loop=: what moves a cell — the forms besides the units. */
@@ -57,6 +57,13 @@ export const STEP_SYNTAX: readonly Syntax[] = [
     ['&drums step=16n 0 ~ 1 ~', '&tresillo step=4n. 0 0 0', '&roots step=1n%4m 0 5 7'],
     'time.md',
   ),
+  syntax(
+    'rate',
+    'step=lo..hi * &x',
+    "A meter's rate moved by cells (decision 130): the range in a rate's unit, read at each 64n of the bar and held to the next; a note's end at the tempo where it starts.",
+    ['&bar meter("4/4") step=60..180bpm * &take'],
+    'time.md',
+  ),
   syntax('rate', 'step=&m:16n', 'A tap of another meter than the main one: step=&m:pulse, &m:beat*3, &m:8n.', ['&comp step=&bar2:8n 0 2'], 'time.md'),
   syntax(
     'rate',
@@ -97,11 +104,46 @@ function rateChain(s: LineScanner): { ratio: number; chain: RateOp[] } {
   return { ratio, chain };
 }
 
+const MOVED_RATE = /(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))\.\.(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))([A-Za-z]*)(?=\s*\*\s*&)/y;
+
+/**
+ * A meter's rate moved by cells (#1102): `step=60..140bpm * &take`, a range in a rate's units scaled by cells, read at
+ * each 64n of the meter (`clocking.ts`); the rate held, where there is no time, is the range's first end. Null where
+ * no range scaled by a cell starts here.
+ */
+function movedRate(s: LineScanner, start: number): StepSpec | null {
+  MOVED_RATE.lastIndex = s.i;
+  const m = MOVED_RATE.exec(s.text);
+  if (!m) return null;
+  const unit = m[3]!;
+  if (unit && !(unit in RATE_UNITS)) s.fail(`step=${m[0]}: ${unit} is no rate's unit (${Object.keys(RATE_UNITS).join(', ')})`, start, m[0].length);
+  const lo = parseFloat(m[1]!);
+  const hi = parseFloat(m[2]!);
+  if (!(lo > 0 && hi > 0)) s.fail(`step=${m[0]}: a rate moved by cells is positive at both ends — step=60..140bpm * &take`, start, m[0].length);
+  s.i += m[0].length;
+  const factors: Ref[] = [];
+  for (;;) {
+    const save = s.i;
+    s.skipSpace();
+    if (s.peek() !== '*') {
+      s.i = save;
+      break;
+    }
+    s.i++;
+    s.skipSpace();
+    factors.push(s.cellRef(`a cell after *, like step=60..140bpm * &take`, 'in step='));
+  }
+  const span = s.span(start);
+  return { whole: false, kind: 'rate', perSecond: perSecond(lo, unit), span, moves: { range: [lo, hi], unit, factors, span } };
+}
+
 export function parseStep(s: LineScanner, whole: boolean): StepSpec {
   const start = s.i;
   const what = whole ? 'loop' : 'step';
   const tap = whole ? null : tapWord(s);
   if (tap) return { whole, kind: 'tap', meter: null, tap, ...rateChain(s), span: s.span(start) };
+  const moved = whole ? null : movedRate(s, start);
+  if (moved) return moved;
   const f = s.free(whole ? { ...NUMBER_PLACES.rate, key: 'loop' } : NUMBER_PLACES.rate);
   if (f !== null) {
     const rate = perSecond(f.value, f.unit);

@@ -1,6 +1,6 @@
 # 129 · Keys pressed into an instrument: a voice, a key from C4, a velocity squared, 16 held, the oldest let go
 
-**Date:** 2026-12-09 · **Status:** proposed, built · Issues: #1104, #1074 (rung 4), #1053, yggi/cell-universe#202, yggi/cell-universe#158
+**Date:** 2026-12-09 · **Status:** accepted (the owner, 2026-12-09: "decision 129 accepted"), built · Issues: #1104, #1074 (rung 4), #1053, yggi/cell-universe#202, yggi/cell-universe#158
 
 *Read with [124](124-the-host-shell.md) (the shell and its ring), [123](123-the-instrument-interface.md) (an instrument's reference, its knobs), [122](122-controls-and-takes.md) (a played `free()` moved with no compile), 128 (#1053, #1107: the keys held now, as a harmony loaded at the window) and [039](039-midi-lives-in-webmidi.md) (MIDI lives in the host).*
 

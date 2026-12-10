@@ -51,6 +51,7 @@ function readAt(x, pos, from, to) {
     const y3 = at(i + 2);
     return y1 + 0.5 * f * (y2 - y0 + f * (2 * y0 - 5 * y1 + 4 * y2 - y3 + f * (3 * (y1 - y2) + y3 - y0)));
 }
+const NOTE_SLACK = 1e-6;
 class Auto {
     initial;
     events = [];
@@ -140,8 +141,9 @@ class Auto {
             return e.value + (this.start - e.value) * Math.exp(-(t - e.at) / Math.max(1e-6, e.tau ?? 0));
         return this.start;
     }
+    static slack = NOTE_SLACK / 48000;
     at(t) {
-        while (this.j + 1 < this.events.length && this.events[this.j + 1].at <= t) {
+        while (this.j + 1 < this.events.length && this.events[this.j + 1].at <= t + Auto.slack) {
             const next = this.events[this.j + 1];
             const before = this.j < 0 && next.kind !== 'set' ? this.initial : this.segment(next.at);
             this.j++;
@@ -554,9 +556,10 @@ const stemKey = (ch) => ch.key.split('\u0000')[0];
 const finite = (x) => Number.isFinite(x);
 function envelopeAt(n, t) {
     const { attack, decay, sustain } = n.env;
-    const open = (u) => {
-        if (u < 0)
+    const open = (w) => {
+        if (w < -Auto.slack)
             return 0;
+        const u = Math.max(0, w);
         if (u < attack)
             return (n.peak * u) / attack;
         const s = n.peak * sustain;
@@ -1086,7 +1089,7 @@ export function createRenderer(result, shifts, options = {}) {
             for (const share of shares) {
                 if (!share.left && !share.right)
                     continue;
-                const start = Math.max(0, Math.ceil(e.at * rate - 1e-9));
+                const start = Math.max(0, Math.ceil(e.at * rate - NOTE_SLACK));
                 const note = {
                     start,
                     at: e.at,
@@ -1230,6 +1233,7 @@ export function createRenderer(result, shifts, options = {}) {
         }
     };
     const render = (frames) => {
+        Auto.slack = NOTE_SLACK / rate;
         const n = Math.max(0, Math.floor(frames));
         const mix = [new Float32Array(n), new Float32Array(n)];
         const stemOut = new Map(stems.map((s) => [s, [new Float32Array(n), new Float32Array(n)]]));

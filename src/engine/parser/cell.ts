@@ -822,14 +822,14 @@ export const LINE_SYNTAX: readonly Syntax[] = [
     'line',
     'ramp',
     'Values ramp from each to the next instead of holding: a glide, a fade, a triangle (#782; map=lin before). In a mix it is plain: a volume in a product, a pitch in a sum.',
-    ['&swell ramp loop=&bar/8 .2 1', '&fade ramp step=1m/4 1 0'],
+    ['&swell ramp loop=cycle(&bar)/2 .2 1', '&fade ramp step=1m/4 1 0'],
     'sound.md',
   ),
   syntax(
     'line',
     'hold',
     'Values held, a signal that starts no notes: chord changes under a melody, a stepped vibrato, a stepped wave (#1027). Without it (or ramp) a line with written steps starts notes, whether its rate is step= or loop=; a voice and a wave (an audio rate) read their loop= as a frequency, a meter and the sound card as a rate, and need none.',
-    ['&changes hold loop=&bar/32 0 0 -5 0', '&vibrato hold loop=5 0 .1 0 -.1'],
+    ['&changes hold loop=cycle(&bar)/8 0 0 -5 0', '&vibrato hold loop=5 0 .1 0 -.1'],
     'time.md',
   ),
   syntax(

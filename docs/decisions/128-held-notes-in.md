@@ -14,6 +14,7 @@ The player (#1079) swaps a text in at the next window, its beat kept, and decisi
 1. **The keys held now are a line of the text, `&held`**, decision 119's: a stack in the order struck, as semitones from C4 (MIDI key − 60), or `~` where none is held.
    `heldLine(keys)` writes it; a key struck again while held counts where it was first struck; past 16 (`MAX_HELD`, 119's), the lowest.
 2. **`withHeldNotes(source, keys)` (`@yggi/cells/edit`) writes it into a text**: the line that starts `&held` replaced, an imported one included, or one added at the end. Every other line is as it was, so a load of it moves nothing else (L1).
+   With the keys' velocities (`withHeldNotes(source, keys, velocities)`, #1116) it writes `&heldLevel map=amp` beside it, 119's line too: the loudest velocity squared, to two digits, 0 where none is held (`heldLevelLine`). A line multiplied by it plays at the level the keys were struck at.
 3. **The host loads it at each key struck or let go**: the player swaps it in at the first window at or after the load (2048 frames, 43 ms at 48 kHz), its beat kept, so the line reading it follows the hands within a window.
 4. **The library's arpeggiator is a guide over it, `held_arp`**: `&guide from &held`, `&guide over=&held gaps step=16n up(1)`: the keys held up, low to high, a sixteenth each, resting where none is held (`gaps`). A frontend plays it as any guide (decision 112): `withGuides(score, [{ name: 'arp', id: 'held_arp', over: 'held' }])`, on a MIDI card of its own, its voice at C4 placing a held 0 at 60, the key struck.
 

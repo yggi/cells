@@ -111,6 +111,16 @@ describe('programs and controllers (decision 125, #1042)', () => {
     expect(warnings('program=3 lpf=900').find((m) => /isn't sent/.test(m))).toMatch(/\(lpf=\)/);
   });
 
+  it('midi-knobs opens its filter over a bar and closes it over the next, as its description says', () => {
+    // (`loop=cycle(&bar)/2`: a lap per two of the bar's laps, two bars, 4.36 s at 110 bpm; `&bar*2` was two laps a beat)
+    const r = compileSource((EXAMPLES as Record<string, { source: string }>)['midi-knobs']!.source, undefined, { resolve: resolveSeed });
+    const bar = (4 * 60) / 110;
+    const cutoff = midiControls(plan(r, codeShifts(r), r.off), channelTable(r), 0, 2 * bar).filter((m) => m.kind === 'control' && m.controller === 74);
+    const at = (t: number) => cutoff.filter((m) => m.at <= t + 1e-6).at(-1)!;
+    expect([0, bar / 2, bar, (3 * bar) / 2].map((t) => (at(t) as { value: number }).value)).toEqual([25, 70, 114, 70]);
+    expect(cutoff.length).toBeGreaterThan(24);
+  });
+
   it('a piece that writes none sends none: every example but the one that shows them', () => {
     for (const [key, { source }] of Object.entries(EXAMPLES as Record<string, { source: string }>)) {
       if (key === 'midi-knobs') continue;

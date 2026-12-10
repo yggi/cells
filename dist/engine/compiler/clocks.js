@@ -1,5 +1,6 @@
 import { isPositional } from "../program.js";
 import { bareSwingLevel, noteValue, stepsPerPulse, swingAt, swingLevelProblem, swungSteps, tapPositions } from "../meter.js";
+import { perSecond as rateIn } from "../parser/units.js";
 export const tapClockName = (meter, tap, bars) => `${meter}:${tap.written}${bars > 1 ? `:${bars}` : ''}`;
 export function derivedTap(root, second) {
     const pulses = root.perSecond / stepsPerPulse(root.meter);
@@ -69,6 +70,7 @@ export function clockCells(ctx, decls, given) {
         const r = rateOf(t.step);
         return r === null ? null : r * st.ratio;
     };
+    const tempoCells = new Set([...decls.values()].flatMap((d) => (tempoOf(d) !== null && d.step?.kind === 'driven' ? [d.step.driver.name] : [])));
     for (const [name, d] of decls) {
         const c = cells.get(name);
         if (!c || c.voice || c.kit)
@@ -81,6 +83,21 @@ export function clockCells(ctx, decls, given) {
             continue;
         if (d.params.pulse !== undefined && (d.braid.kind !== 'scan' || typeof d.params.pulse !== 'string' || noteValue(d.params.pulse) === null))
             warn(`pulse= says the note value of a scan's entries (pulse=16n: sixteenths, its bpm counting quarters); ${d.braid.kind === 'scan' ? `${d.params.pulse} is not one (16n, 8t, 4n.)` : `on &${name}, not a scan, it does nothing`}`, d.paramSpans?.pulse ?? d.span);
+        if (d.step.kind === 'rate' && d.step.moves && ((!c.meter && !tempoCells.has(name)) || typeof d.params.motor === 'number'))
+            error(!c.meter
+                ? `step=${d.step.moves.range.join('..')}${d.step.moves.unit} * &…: a rate moved by cells is a meter's (or a tempo cell's a meter reads), read at each 64n of its bar — &bar meter("4/4") step=60..140bpm * &take`
+                : `step= moved by cells and motor= on &${name}: a motor places the meter's time itself — one or the other`, d.step.moves.span);
+        const driver = tempo !== null && d.step.kind === 'driven' ? decls.get(d.step.driver.name) : undefined;
+        const moves = driver?.step?.kind === 'rate' ? driver.step.moves : undefined;
+        if (moves?.range && d.step.kind === 'driven') {
+            const ratio = d.step.ratio;
+            if (typeof d.params.motor === 'number')
+                error(`step=&${d.step.driver.name} moved by cells and motor= on &${name}: a motor places the meter's time itself — one or the other`, d.step.span);
+            cells.set(name, {
+                ...c,
+                tempoMoves: { range: [rateIn(moves.range[0], moves.unit) * ratio, rateIn(moves.range[1], moves.unit) * ratio], factors: moves.factors.map((f) => f.name) },
+            });
+        }
         const lapped = tempo === null && d.step.whole;
         const perSecond = (lapped ? r * Math.max(1, c.steps) : r) * (lapped ? 1 : c.beat);
         const swingSpan = d.paramSpans?.swing ?? d.span;

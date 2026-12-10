@@ -150,6 +150,30 @@ const barMeters = new WeakMap();
 const spanSteps = new WeakMap();
 const sharedMeters = new WeakMap();
 let readingAmount = false;
+const movingTempos = new WeakMap();
+export const TEMPO_GRID = 64;
+const MAX_NODES = 1e8;
+let holding = null;
+export function heldFrom(seconds, f) {
+    const was = holding;
+    holding = was === null ? seconds : Math.min(was, seconds);
+    try {
+        return f();
+    }
+    finally {
+        holding = was;
+    }
+}
+const origins = new WeakMap();
+export function clocksBehind(result, statics, behind) {
+    let byShifts = origins.get(result);
+    if (!byShifts)
+        origins.set(result, (byShifts = new WeakMap()));
+    byShifts.set(statics, behind);
+    built.get(result)?.delete(statics);
+    barMeters.get(result)?.delete(statics);
+    spanSteps.get(result)?.delete(statics);
+}
 export function readAmountsBy(result, statics, read) {
     let byShifts = readers.get(result);
     if (!byShifts)
@@ -271,6 +295,7 @@ export function clocking(result, statics, seconds = 0) {
     const maps = byShifts.get(statics) ?? new Map();
     byShifts.set(statics, maps);
     const reader = readers.get(result)?.get(statics);
+    const behind = origins.get(result)?.get(statics);
     const spansOf = (meter, real) => {
         const bend = result.cells.get(meter)?.bend;
         const dm = bend?.depth;
@@ -346,13 +371,142 @@ export function clocking(result, statics, seconds = 0) {
             finally {
                 readingAmount = false;
             }
-            const share = Number.isFinite(read) ? Math.min(0.95, Math.max(0.05, Math.round(read * 1e9) / 1e9)) : null;
+            const share = Number.isFinite(read) ? Math.min(0.95, Math.max(0.05, read)) : null;
             let mb = share === null ? m : shares.get(share);
             if (!mb)
                 shares.set(share, (mb = { ...m, swing: m.swing.map((l) => (l.level === mv.level ? { ...l, share: share } : l)) }));
             known.set(bar, mb);
             return mb;
         };
+    };
+    const movingTempo = (meter) => {
+        const c = result.cells.get(meter);
+        const mv = c?.tempoMoves;
+        const m = c?.meter;
+        const info = result.clocks.get(meter);
+        if (!mv || !m || !reader || !info)
+            return null;
+        const K = Math.max(1, m.levels.length);
+        const nodes = Math.max(1, Math.round((TEMPO_GRID * m.pulses) / m.unit));
+        const sigma = K / nodes;
+        const r0 = info.perSecond;
+        let sw;
+        const swung = () => (sw === undefined ? (sw = swungMeter(result, meter, ofBar(meter))) : sw);
+        const bnd = (n) => (n % nodes === 0 ? n * sigma : (swung()?.S(n * sigma) ?? n * sigma));
+        const nodeOf = (p) => {
+            const b = Math.floor(p / K + EPS);
+            if (Math.abs(p - b * K) < EPS)
+                return b * nodes;
+            const w = swung()?.W(p) ?? p;
+            return Math.floor(w / sigma + EPS);
+        };
+        let ideal = null;
+        const nominalAt = (st) => ideal.q(st);
+        const T = [0];
+        const S = [];
+        const R = [];
+        const grow = (n) => {
+            while (S.length <= n && S.length < MAX_NODES && !readingAmount) {
+                const j = S.length;
+                readingAmount = true;
+                let read;
+                try {
+                    read = reader(meter, 'tempo', T[j] + 1e-9);
+                }
+                finally {
+                    readingAmount = false;
+                }
+                const rate = Number.isFinite(read) && read > 0 ? read * c.beat : r0;
+                S.push(r0 / rate);
+                const run = j > 0 && S[j - 1] === S[j] ? R[j - 1] : j;
+                R.push(run);
+                T.push(T[run] + (nominalAt(bnd(j + 1)) - nominalAt(bnd(run))) * S[j]);
+            }
+        };
+        const slope = (n) => {
+            grow(n);
+            return S[Math.min(n, S.length - 1)] ?? 1;
+        };
+        const lineOf = (n) => {
+            grow(n - 1);
+            if (n < T.length)
+                return T[n];
+            const last = T.length - 1;
+            return T[last] + (nominalAt(bnd(n)) - nominalAt(bnd(last))) * slope(last);
+        };
+        const nodeAt = (t) => {
+            while (T[T.length - 1] <= t && S.length < MAX_NODES && !readingAmount && Number.isFinite(t))
+                grow(S.length);
+            let lo = 0;
+            let hi = T.length - 1;
+            while (lo < hi) {
+                const mid = (lo + hi + 1) >> 1;
+                if (T[mid] <= t)
+                    lo = mid;
+                else
+                    hi = mid - 1;
+            }
+            return lo;
+        };
+        const held = (n) => (holding === null ? n : Math.min(n, nodeAt(holding + 1e-9)));
+        const real = (nominal, step) => {
+            const n = held(nodeOf(step));
+            const k = slope(n) === S[n] ? R[n] : n;
+            return lineOf(k) + (nominal - nominalAt(bnd(k))) * slope(n);
+        };
+        return {
+            real: (nominal) => (ideal ? real(nominal, ideal.stepAt(nominal)) : nominal),
+            nominal: (t) => {
+                if (!ideal || !(t > 0))
+                    return t;
+                const n = held(nodeAt(t));
+                const k = slope(n) === S[n] ? R[n] : n;
+                return nominalAt(bnd(k)) + (t - lineOf(k)) / slope(n);
+            },
+            code: (t) => {
+                if (!ideal || !(t > 0))
+                    return t;
+                const n = nodeAt(t + 1e-9);
+                const k = slope(n) === S[n] ? R[n] : n;
+                return (nominalAt(bnd(k)) + (t - lineOf(k)) / slope(n)) * slope(n);
+            },
+            over: (plain) => {
+                ideal = plain;
+                return {
+                    beats: plain.beats,
+                    q: (st) => real(plain.q(st), st),
+                    stepAt: (t) => {
+                        if (!(t > 0))
+                            return plain.stepAt(Math.max(0, t));
+                        const n = held(nodeAt(t));
+                        const k = slope(n) === S[n] ? R[n] : n;
+                        return plain.stepAt(nominalAt(bnd(k)) + (t - lineOf(k)) / slope(n));
+                    },
+                };
+            },
+        };
+    };
+    let tempos = movingTempos.get(maps);
+    if (!tempos)
+        movingTempos.set(maps, (tempos = new Map()));
+    const ledBy = (cell) => {
+        let c = result.cells.get(cell);
+        for (let depth = 0; depth < 16 && c?.step && !c.step.cycle; depth++) {
+            const d = result.cells.get(c.step.driver);
+            if (!d)
+                return null;
+            if (d.tempoMoves && d.meter && reader) {
+                base(d.name);
+                return tempos.get(d.name) ?? null;
+            }
+            const by = !d.meter && reader ? [...result.cells.values()].find((m) => m.meter && m.tempoMoves && m.step?.driver === d.name) : undefined;
+            if (by) {
+                base(by.name);
+                return tempos.get(by.name) ?? null;
+            }
+            c = d;
+        }
+        return null;
     };
     const map = (clock) => {
         let m = maps.get(clock);
@@ -405,9 +559,24 @@ export function clocking(result, statics, seconds = 0) {
             }
             else {
                 const w0 = warpOf(result, info.cell);
-                const ideal = plainMap(result, info, statics, spansOf(info.cell, (nominal) => (w0 ? w0.real(nominal) : nominal)));
+                const tempo = movingTempo(info.cell);
+                if (tempo)
+                    tempos.set(info.cell, tempo);
+                const ideal = plainMap(result, info, statics, spansOf(info.cell, (nominal) => (w0 ? w0.real(nominal) : tempo ? tempo.real(nominal) : nominal)));
                 const w = warpOf(result, info.cell);
-                m = w ? { beats: ideal.beats, q: (st) => w.real(ideal.q(st)), stepAt: (t) => ideal.stepAt(w.nominal(t)), speed: (t) => w.speed(t) } : ideal;
+                const led = w || tempo ? null : ledBy(info.cell);
+                m = w
+                    ? { beats: ideal.beats, q: (st) => w.real(ideal.q(st)), stepAt: (t) => ideal.stepAt(w.nominal(t)), speed: (t) => w.speed(t) }
+                    : tempo
+                        ? tempo.over(ideal)
+                        : led
+                            ? { beats: ideal.beats, q: (st) => led.real(ideal.q(st)), stepAt: (t) => ideal.stepAt(led.nominal(t)) }
+                            : ideal;
+            }
+            const by = behind?.get(clock);
+            if (by) {
+                const was = m;
+                m = { beats: was.beats, q: (st) => was.q(st) + by, stepAt: (t) => was.stepAt(t - by), ...(was.speed ? { speed: (t) => was.speed(t - by) } : {}) };
             }
             maps.set(`${clock}\0plain`, m);
         }
@@ -438,7 +607,15 @@ export function clocking(result, statics, seconds = 0) {
         const moving = ofBar(meter);
         return (moving ? moving(bar) : result.cells.get(meter)?.meter)?.swing ?? null;
     };
-    return { map, written, played, swingOf, stepOf: (clock) => map(clock).stepAt(Math.max(0, seconds)) };
+    const code = (clock, t) => {
+        if (!reader)
+            return t - (behind?.get(result.clocks.get(clock)?.tap?.meter ?? clock) ?? 0);
+        const meter = result.clocks.get(clock)?.tap?.meter ?? clock;
+        map(clock);
+        const tempo = tempos.get(meter) ?? ledBy(meter);
+        return tempo ? tempo.code(t) : t - (behind?.get(meter) ?? 0);
+    };
+    return { map, written, played, swingOf, code, stepOf: (clock) => map(clock).stepAt(Math.max(0, seconds)) };
 }
 export function shiftsAt(result, statics, seconds) {
     const clk = clocking(result, statics, seconds);

@@ -18,7 +18,7 @@ A host moves a control while a piece plays: a played `free()` (decision 122) or 
 3. **Equal neighbours are merged** (`.42@12`): a take of a few moves is a short line, a sweep a long one.
 4. **Its length** runs to the later of the performance's end (`seconds`) and the piece's end (where it ends), rounded up to whole notes, the last value held there. A loop comes round with it, as any line does.
 5. **`withTake(source, result, takes, options)`** writes it (`@yggi/cells/edit`): the moves by `free()` place and by knob cell, each `{ at, value }` in the control's own units. The line goes under the line it serves. It returns the text, each line's grid and values, and what it couldn't write. Revert is the text before it, as with any Keep.
-6. **Only a control a renderer moves live is written**: a filter's or a send's (decision 122's first horizon, 123's knobs). A `free()` read as a note starts (a tempo, a swing, a gain: #1081) says so and is left as it was. Its take is #1081's to write once those move without compiling.
+6. **Only a control a renderer moves live is written**: a filter's or a send's (decision 122's first horizon, 123's knobs). A `free()` read as a note starts (a tempo, a swing, a gain: #1081) says so and is left as it was. Its take is #1081's to write once those move without compiling. (Amended by [130](130-a-tempo-moved-by-cells.md): a meter's tempo and its swing's share are written too.)
 
 ## Measured
 

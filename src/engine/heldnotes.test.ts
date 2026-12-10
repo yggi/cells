@@ -5,7 +5,7 @@ import { compileSource } from './compile';
 import { codeShifts } from './program';
 import { eventsBetween, plan } from './realize';
 import { createPlayer, DEFAULT_WINDOW } from './player';
-import { heldLine, MAX_HELD, withHeldNotes } from './heldnotes';
+import { heldLevelLine, heldLine, MAX_HELD, withHeldNotes } from './heldnotes';
 import { withGuides } from '../repository/guides';
 import { resolveSeed } from '../repository/library';
 
@@ -46,6 +46,28 @@ describe('the keys held now as a line (decision 128)', () => {
     expect(withHeldNotes(withHeldNotes(SCORE, [60, 64]), [62])).toBe(`${SCORE}\n&held [2]`);
     // (a line of another name that starts the same is not it)
     expect(withHeldNotes('&heldLevel map=amp 1', [60])).toBe('&heldLevel map=amp 1\n&held [0]');
+  });
+});
+
+describe('the level the keys were struck at (decision 128, #1066 item 3 live)', () => {
+  it('writes the loudest velocity squared, as the import writes &heldLevel, beside &held', () => {
+    expect(heldLevelLine([40, 100, 70])).toBe('&heldLevel map=amp 0.62');
+    expect(heldLevelLine([])).toBe('&heldLevel map=amp 0');
+    expect(() => heldLevelLine([200])).toThrow(/velocity/);
+    expect(withHeldNotes('&v s=saw', [60, 64], [100, 50])).toBe('&v s=saw\n&held [0,4]\n&heldLevel map=amp 0.62');
+    expect(withHeldNotes('&held [0]\n&heldLevel map=amp 1', [], [])).toBe('&held ~\n&heldLevel map=amp 0');
+    expect(() => withHeldNotes('', [60], [])).toThrow(/a velocity for each key/);
+  });
+
+  it('a line over the keys held, times their level, plays at it', () => {
+    const code = (v: number) =>
+      withHeldNotes('&bar meter("4/4") step=120bpm\n&v s=saw loop=C4\n&a over=&held step=16n up(1)\n&out map=sample [&a * &heldLevel * &v]', [60, 64, 67], [v, v, v]);
+    const level = (v: number) => {
+      const r = compileSource(code(v), undefined, { resolve: resolveSeed });
+      expect(r.ok).toBe(true);
+      return eventsBetween(plan(r, codeShifts(r)), 0, 0.5)[0]!.levels[0]!.level;
+    };
+    expect(level(127) / level(64)).toBeCloseTo(1 / 0.25, 1);
   });
 });
 
