@@ -229,6 +229,37 @@ describe('S1 hears as a listener does (decision 070, #483)', () => {
   });
 });
 
+describe('S1 hears a parameter knobs alone hold as the number they hold it at (decision 123, #1129)', () => {
+  const piece = (bass: string, more = '') => `&bar meter("4/4") step=120bpm laps=2
+&line step=8n 0 3 7 12 0 ~ 5 7
+${bass}${more}
+&out map=sample [&line * &bass * .5]`;
+  const env = 'env=&(map=adsr .005 .2 .7 .05)';
+
+  it('a range times a knob is the number written: lpf=0..6000 * &k with &k .1 is lpf=600, its events a track of that one value', () => {
+    const written = piece(`&bass s=square loop=A1 lpf=600 ${env}`);
+    expect(soundsIdentical(written, piece(`&bass s=square loop=A1 lpf=0..6000 * &k ${env}`, '\n&k .1'))).toBe(true);
+    expect(soundsIdentical(written, piece(`&bass s=square loop=A1 lpf=60..3000 * &k ${env}`, `\n&k ${540 / 2940}`))).toBe(true);
+    // (a knob two knobs hold, multiplied)
+    expect(soundsIdentical(written, piece(`&bass s=square loop=A1 lpf=0..6000 * &k * &j ${env}`, '\n&k .5\n&j .2'))).toBe(true);
+  });
+
+  it('a knob at another number is another sound; a range a clock moves is still a moving parameter', () => {
+    const written = piece(`&bass s=square loop=A1 lpf=600 ${env}`);
+    expect(soundsIdentical(written, piece(`&bass s=square loop=A1 lpf=60..3000 * &k ${env}`, '\n&k .18'))).toBe(false);
+    expect(soundsIdentical(written, piece(`&bass s=square loop=A1 lpf=0..6000 * &k ${env}`, '\n&k step=1m .1 .1'))).toBe(false);
+  });
+
+  it('a copy of an instrument sounds as its voice written out, its knobs at their defaults or as its line gives them, its range= unheard', () => {
+    const same = (a: string, b: string) => soundsIdentical(a, b, undefined, { resolve: resolveSeed });
+    const literal = (s: string, cutoff: number, res: number) => piece(`&bass s=${s} loop=D2 lpf=${60 + 2940 * cutoff} lpq=${1 + 11 * res} ${env}`);
+    expect(same(literal('saw', 0.4, 0.3), piece('&bass loop=D2 from ensemble_bass'))).toBe(true);
+    expect(same(literal('saw', 0.1, 0), piece('&bass loop=D2 from ensemble_bass(cutoff=.1, res=0)'))).toBe(true);
+    expect(same(literal('square', 0.1, 0), piece('&bass s=square loop=D2 from ensemble_bass(cutoff=.1, res=0)'))).toBe(true);
+    expect(same(literal('saw', 0.4, 0.3), piece('&bass loop=D2 from ensemble_bass(cutoff=.5)'))).toBe(false);
+  });
+});
+
 describe('the residual: the notes one text plays and the other does not (#967)', () => {
   const piece = (line: string, voice = 'v') => `&bar meter("4/4") step=120bpm\n&t step=4n ${line}\n&${voice} s=tri loop=C4\n&out map=sample [&t * &${voice} * .4]`;
   const R = { resolve: resolveSeed };

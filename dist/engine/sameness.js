@@ -4,8 +4,9 @@ import { eventsBetween, plan } from "./realize.js";
 import { SILENT } from "./silence.js";
 import { flatten } from "./flatten.js";
 import { pieceTime } from "./duration.js";
-import { CELL_PARAMS } from "./attributes.js";
+import { CELL_PARAMS, NOT_HEARD } from "./attributes.js";
 import { channelTable, midiNote, router, routesOf } from "./midi.js";
+import { knobNumber } from "./series.js";
 const stepsOf = (r, name) => flatten(r, name, codeShifts(r)).map((e) => `${e.step.toFixed(6)}:${e.duration.toFixed(6)}:${e.value + e.alter + (e.transpose ?? 0)}:${e.table}`);
 export function sameNotes(a, b, names, options = {}) {
     try {
@@ -38,7 +39,7 @@ const samePitch = (a, b) => a === b || (a > 0 && b > 0 && Math.abs(1200 * Math.l
 const sameLevel = (a, b) => Math.abs(a) < HEARD.silent ? Math.abs(b) < HEARD.silent : Math.abs(b) >= HEARD.silent && Math.sign(a) === Math.sign(b) && Math.abs(20 * Math.log10(a / b)) <= HEARD.db;
 const NOISES = new Set(['white', 'pink', 'brown']);
 const nine = (_, v) => (typeof v === 'number' && Number.isFinite(v) ? +v.toPrecision(9) : v);
-const IN_EVENTS = new Set(['gain', 'pan', 'legato']);
+const IN_EVENTS = new Set(['gain', 'pan', 'legato', 'range', ...NOT_HEARD]);
 function soundOf(r) {
     const shifts = codeShifts(r);
     const memo = new Map();
@@ -51,11 +52,13 @@ function soundOf(r) {
         const inner = new Set([...seen, name]);
         const ref = (n) => (n ? of(n, inner) : null);
         const noise = NOISES.has(String(c.params.s));
-        const params = Object.entries(c.params)
+        const held = knobHeld(r, name);
+        const params = [...Object.entries(c.params), ...held]
             .filter(([k]) => !IN_EVENTS.has(k))
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([k, v]) => [k, typeof v === 'string' && CELL_PARAMS.has(k) ? ref(v) : v]);
         const moving = Object.entries(c.paramCells)
+            .filter(([k]) => !held.has(k))
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([k, m]) => [k, m.range, m.factors.map((f) => ref(f))]);
         const steps = noise ? [] : flatten(r, name, shifts).map((e) => [e.step, e.duration, e.value + e.alter + (e.transpose ?? 0)]);
@@ -79,6 +82,29 @@ function soundOf(r) {
     };
     return (voice) => of(voice, new Set());
 }
+function knobHeld(r, voice) {
+    const out = new Map();
+    for (const [k, pc] of Object.entries(r.cells.get(voice)?.paramCells ?? {})) {
+        const held = pc.factors.map((f) => knobNumber(r, f));
+        if (!held.length || held.some((w) => w === null))
+            continue;
+        const product = held.reduce((a, w) => a * w, 1);
+        out.set(k, pc.range ? pc.range[0] + (pc.range[1] - pc.range[0]) * product : product);
+    }
+    return out;
+}
+function eventParams(r, e, memo) {
+    if (!e.params)
+        return null;
+    let held = memo.get(e.voice);
+    if (!held)
+        memo.set(e.voice, (held = knobHeld(r, e.voice)));
+    if (!held.size)
+        return e.params;
+    const holds = (t, v) => t.kind === 'points' && t.points.every((x) => near(x.value, v));
+    const left = Object.entries(e.params).filter(([k, t]) => !(held.has(k) && holds(t, held.get(k))));
+    return left.length ? Object.fromEntries(left) : null;
+}
 function hearBoth(a, b, until, reading, options = {}) {
     const ra = typeof a === 'string' ? compileSource(a, undefined, options) : a;
     const rb = typeof b === 'string' ? compileSource(b, undefined, options) : b;
@@ -94,7 +120,8 @@ function hearBoth(a, b, until, reading, options = {}) {
             return m ? `${x?.port ?? 1}:${m.channel}:${m.note}` : '-';
         })
             .join(',');
-        return { r, events, sent: events.map(sent), sound: soundOf(r) };
+        const memo = new Map();
+        return { r, events, sent: events.map(sent), sound: soundOf(r), params: events.map((e) => eventParams(r, e, memo)) };
     };
     const pa = played(ra);
     const pb = played(rb);
@@ -118,7 +145,7 @@ function hearBoth(a, b, until, reading, options = {}) {
             .map((e, i) => {
             const v = `${voice(e.voice)} ${p.sent[i]}`;
             const n = `${v} ${e.at.toFixed(5)} ${e.dur.toFixed(5)} ${e.freq.toFixed(3)}`;
-            return reading === 'note' ? n : `${n} ${e.gains.map((g) => g.toFixed(5)).join(',')} ${JSON.stringify([e.bends, e.levels, e.params ?? null, e.env ?? null], nine)}`;
+            return reading === 'note' ? n : `${n} ${e.gains.map((g) => g.toFixed(5)).join(',')} ${JSON.stringify([e.bends, e.levels, p.params[i], e.env ?? null], nine)}`;
         })
             .sort()
             .join('\n');
@@ -146,8 +173,8 @@ function sameEvents(a, b, until, reading, options = {}) {
 }
 function heard(p, voice, reading) {
     const out = [];
-    const sorted = p.events.map((e, i) => ({ e, sent: p.sent[i] })).sort((x, y) => x.e.at - y.e.at);
-    for (const { e, sent } of sorted) {
+    const sorted = p.events.map((e, i) => ({ e, sent: p.sent[i], params: p.params[i] ?? null })).sort((x, y) => x.e.at - y.e.at);
+    for (const { e, sent, params } of sorted) {
         const noise = NOISES.has(String(p.r.cells.get(e.voice)?.params.s));
         const h = {
             voice: voice(e.voice),
@@ -156,7 +183,7 @@ function heard(p, voice, reading) {
             dur: e.dur,
             freq: noise ? null : e.freq,
             gains: reading === 'note' ? [0, 0] : e.gains,
-            rest: reading === 'note' ? null : [noise ? [] : e.bends, e.levels, e.params ?? null, e.env ?? null],
+            rest: reading === 'note' ? null : [noise ? [] : e.bends, e.levels, params, e.env ?? null],
             sent,
         };
         let j = out.length - 1;

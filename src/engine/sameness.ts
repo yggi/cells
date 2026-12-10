@@ -20,8 +20,9 @@ import { eventsBetween, plan } from './realize';
 import { SILENT } from './silence';
 import { flatten } from './flatten';
 import { pieceTime } from './duration';
-import { CELL_PARAMS } from './attributes';
+import { CELL_PARAMS, NOT_HEARD } from './attributes';
 import { channelTable, midiNote, router, routesOf } from './midi';
+import { knobNumber, type ParamTrack } from './series';
 
 type Result = ReturnType<typeof compileSource>;
 
@@ -112,8 +113,12 @@ type Event = ReturnType<typeof eventsBetween>[number];
 /** A number as the snapshot reads it, to 9 significant digits (`snapshot.test.ts`): the exact pass's, before the heard one. */
 const nine = (_: string, v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? +v.toPrecision(9) : v);
 
-/** A voice's attributes its events already carry: its gain and pan in their gains, its legato in their lengths. */
-const IN_EVENTS: ReadonlySet<string> = new Set(['gain', 'pan', 'legato']);
+/**
+ * A voice's attributes S1 doesn't read in its sound: those its events already carry (its gain and pan in their gains, its
+ * legato in their lengths), what no listener hears (`NOT_HEARD`), and an instrument's `range=`, advice to a frontend that
+ * sounds nothing (decision 123 item 2): a copy of an instrument that writes one sounds as its voice written out.
+ */
+const IN_EVENTS: ReadonlySet<string> = new Set(['gain', 'pan', 'legato', 'range', ...NOT_HEARD]);
 
 /**
  * What a voice sounds like apart from the events it plays (decision 057): every attribute of its cell that shapes its
@@ -131,11 +136,14 @@ function soundOf(r: Result): (voice: string) => unknown {
     const inner = new Set([...seen, name]);
     const ref = (n: string | null) => (n ? of(n, inner) : null);
     const noise = NOISES.has(String(c.params.s));
-    const params = Object.entries(c.params)
+    // (a parameter knobs alone hold is the number they hold it at, as if written: `knobHeld`)
+    const held = knobHeld(r, name);
+    const params = [...Object.entries(c.params), ...held]
       .filter(([k]) => !IN_EVENTS.has(k))
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([k, v]) => [k, typeof v === 'string' && CELL_PARAMS.has(k) ? ref(v) : v]);
     const moving = Object.entries(c.paramCells)
+      .filter(([k]) => !held.has(k))
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([k, m]) => [k, m.range, m.factors.map((f) => ref(f))]);
     const steps = noise ? [] : flatten(r, name, shifts).map((e) => [e.step, e.duration, e.value + e.alter + (e.transpose ?? 0)]);
@@ -161,6 +169,34 @@ function soundOf(r: Result): (voice: string) => unknown {
     return out;
   };
   return (voice) => of(voice, new Set());
+}
+
+/**
+ * A voice's parameters held by knobs alone (decision 123, #1129): a moving parameter every factor of which is a cell of
+ * one number on no clock (`lpf=0..6000 * &cutoff` with `&cutoff .1`), by the number they hold it at. It moves only when
+ * a host turns a knob, and a knob turned is the piece with that number written (decision 122's law), so S1 hears it as
+ * the number written (`lpf=600`): in the voice's sound, and in its events, where it is a track of that one value.
+ */
+function knobHeld(r: Result, voice: string): ReadonlyMap<string, number> {
+  const out = new Map<string, number>();
+  for (const [k, pc] of Object.entries(r.cells.get(voice)?.paramCells ?? {})) {
+    const held = pc.factors.map((f) => knobNumber(r, f));
+    if (!held.length || held.some((w) => w === null)) continue;
+    const product = held.reduce((a: number, w) => a * w!, 1);
+    out.set(k, pc.range ? pc.range[0] + (pc.range[1] - pc.range[0]) * product : product);
+  }
+  return out;
+}
+
+/** An event's moving parameters, those its voice's knobs hold (`knobHeld`) left out where its track holds their number: null where none is left. */
+function eventParams(r: Result, e: Event, memo: Map<string, ReadonlyMap<string, number>>): Event['params'] | null {
+  if (!e.params) return null;
+  let held = memo.get(e.voice);
+  if (!held) memo.set(e.voice, (held = knobHeld(r, e.voice)));
+  if (!held.size) return e.params;
+  const holds = (t: ParamTrack, v: number) => t.kind === 'points' && t.points.every((x) => near(x.value, v));
+  const left = Object.entries(e.params).filter(([k, t]) => !(held.has(k) && holds(t, held.get(k)!)));
+  return left.length ? Object.fromEntries(left) : null;
 }
 
 /** How two lists of events are compared: all of each (S1), or the notes they play (S2: voice, onset, length, pitch). */
@@ -194,7 +230,8 @@ function hearBoth(
           return m ? `${x?.port ?? 1}:${m.channel}:${m.note}` : '-';
         })
         .join(',');
-    return { r, events, sent: events.map(sent), sound: soundOf(r) };
+    const memo = new Map<string, ReadonlyMap<string, number>>();
+    return { r, events, sent: events.map(sent), sound: soundOf(r), params: events.map((e) => eventParams(r, e, memo)) };
   };
   const pa = played(ra);
   const pb = played(rb);
@@ -219,7 +256,7 @@ function hearBoth(
       .map((e, i) => {
         const v = `${voice(e.voice)} ${p.sent[i]}`;
         const n = `${v} ${e.at.toFixed(5)} ${e.dur.toFixed(5)} ${e.freq.toFixed(3)}`;
-        return reading === 'note' ? n : `${n} ${e.gains.map((g) => g.toFixed(5)).join(',')} ${JSON.stringify([e.bends, e.levels, e.params ?? null, e.env ?? null], nine)}`;
+        return reading === 'note' ? n : `${n} ${e.gains.map((g) => g.toFixed(5)).join(',')} ${JSON.stringify([e.bends, e.levels, p.params[i], e.env ?? null], nine)}`;
       })
       .sort()
       .join('\n');
@@ -247,10 +284,14 @@ function sameEvents(a: string | Result, b: string | Result, until: number | ((ra
 }
 
 /** A text's events as heard: each read as `reading` says, those alike in all but their channel summed, the silent left out. */
-function heard(p: { r: Result; events: readonly Event[]; sent: readonly string[] }, voice: (name: string) => number, reading: Reading): Heard[] {
+function heard(
+  p: { r: Result; events: readonly Event[]; sent: readonly string[]; params: readonly (Event['params'] | null)[] },
+  voice: (name: string) => number,
+  reading: Reading,
+): Heard[] {
   const out: Heard[] = [];
-  const sorted = p.events.map((e, i) => ({ e, sent: p.sent[i]! })).sort((x, y) => x.e.at - y.e.at);
-  for (const { e, sent } of sorted) {
+  const sorted = p.events.map((e, i) => ({ e, sent: p.sent[i]!, params: p.params[i] ?? null })).sort((x, y) => x.e.at - y.e.at);
+  for (const { e, sent, params } of sorted) {
     const noise = NOISES.has(String(p.r.cells.get(e.voice)?.params.s));
     const h: Heard = {
       voice: voice(e.voice),
@@ -259,7 +300,7 @@ function heard(p: { r: Result; events: readonly Event[]; sent: readonly string[]
       dur: e.dur,
       freq: noise ? null : e.freq,
       gains: reading === 'note' ? [0, 0] : e.gains,
-      rest: reading === 'note' ? null : [noise ? [] : e.bends, e.levels, e.params ?? null, e.env ?? null],
+      rest: reading === 'note' ? null : [noise ? [] : e.bends, e.levels, params, e.env ?? null],
       sent,
     };
     // (an event alike to one already heard, but for its channels, sounds with it: their levels add)
