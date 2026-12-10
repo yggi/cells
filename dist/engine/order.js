@@ -94,6 +94,7 @@ export const ORDER = [
     'radio',
     'song',
     'brothers',
+    '42wales',
     'ghosts',
     'tines',
     'phase',

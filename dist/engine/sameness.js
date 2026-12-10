@@ -53,14 +53,25 @@ function soundOf(r) {
         const ref = (n) => (n ? of(n, inner) : null);
         const noise = NOISES.has(String(c.params.s));
         const held = knobHeld(r, name);
-        const params = [...Object.entries(c.params), ...held]
-            .filter(([k]) => !IN_EVENTS.has(k))
+        const slots = c.map?.kind === 'adsr' && Object.keys(c.paramCells).every((k) => held.has(k)) ? adsrHeld(r, name, held) : null;
+        if (slots) {
+            memo.set(name, slots);
+            return slots;
+        }
+        const all = [...Object.entries(c.params), ...held];
+        const noEcho = all.some(([k, v]) => k === 'delay' && v === 0);
+        const params = all
+            .filter(([k, v]) => !IN_EVENTS.has(k) && UNWRITTEN[k] !== v && !(noEcho && ECHO.has(k)))
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([k, v]) => [k, typeof v === 'string' && CELL_PARAMS.has(k) ? ref(v) : v]);
         const moving = Object.entries(c.paramCells)
             .filter(([k]) => !held.has(k))
             .sort(([a], [b]) => a.localeCompare(b))
-            .map(([k, m]) => [k, m.range, m.factors.map((f) => ref(f))]);
+            .map(([k, m]) => {
+            const k1 = m.factors.reduce((a, f) => a * (knobNumber(r, f) ?? 1), 1);
+            const range = m.range && k1 !== 1 ? [m.range[0], m.range[0] + (m.range[1] - m.range[0]) * k1] : m.range;
+            return [k, range, m.factors.filter((f) => knobNumber(r, f) === null).map((f) => ref(f))];
+        });
         const steps = noise ? [] : flatten(r, name, shifts).map((e) => [e.step, e.duration, e.value + e.alter + (e.transpose ?? 0)]);
         const out = [
             c.map?.kind === 'table' ? ref(c.map.table) : c.map,
@@ -93,6 +104,12 @@ function knobHeld(r, voice) {
     }
     return out;
 }
+function adsrHeld(r, name, held) {
+    const c = r.cells.get(name);
+    const v = c.units.map((u) => (u.atom.kind === 'note' ? u.atom.value : NaN));
+    const at = ['attack', 'decay', 'sustain', 'release'].map((k, i) => held.get(k) ?? v[i]);
+    return at.length === 4 && at.every((x) => Number.isFinite(x)) ? ['adsr', ...at] : null;
+}
 function eventParams(r, e, memo) {
     if (!e.params)
         return null;
@@ -105,6 +122,8 @@ function eventParams(r, e, memo) {
     const left = Object.entries(e.params).filter(([k, t]) => !(held.has(k) && holds(t, held.get(k))));
     return left.length ? Object.fromEntries(left) : null;
 }
+const UNWRITTEN = { lpq: 1, hpq: 1, bpq: 1, room: 0, delay: 0 };
+const ECHO = new Set(['delaytime', 'delayfeedback']);
 function hearBoth(a, b, until, reading, options = {}) {
     const ra = typeof a === 'string' ? compileSource(a, undefined, options) : a;
     const rb = typeof b === 'string' ? compileSource(b, undefined, options) : b;

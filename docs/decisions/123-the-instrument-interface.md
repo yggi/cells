@@ -31,6 +31,8 @@ What's missing is saying so, reading it without parsing, and moving a knob witho
 
 **The fallback** (the owner's): if live knobs without a `free()` run into problems (a host can't tell which knobs are live, a knob's turn and a load fight, a frontend needs a range a share doesn't give), a knob is live only where the piece passes `free()`, and item 3's knobs are built. What would make us take it is one of those, found by a frontend.
 
+*Amended by [131](131-engine-patch-part.md) (#1129, 2026-12-10): the panel is the signature of the fragment a part takes. A patch takes an engine with its settings, and its own signature, its macros, is the panel; the engine's parameters are not.*
+
 ## Built here
 
 - `instrumentOf(text)` (`src/engine/instrument.ts`): heads, references, range, panel (each knob live, or why not), problems. It reads all 29 instruments of the seed library (`instrument.test.ts`).

@@ -3,6 +3,20 @@ import { knobNumber } from "./render.js";
 import { noteOf } from "./midi.js";
 import { noteFrequency } from "./program.js";
 import { bodyOf, signatureOf } from "./use.js";
+import { splitComment } from "./edit.js";
+import { readFrom } from "./parser/use.js";
+function engineOf(text, head) {
+    const ids = new Set();
+    for (const raw of text.split('\n')) {
+        const form = readFrom(splitComment(raw)[0].trim());
+        if (form?.kind !== 'use')
+            continue;
+        if (form.names?.includes(`&${head}`))
+            return form.id;
+        ids.add(form.id);
+    }
+    return ids.size === 1 ? [...ids][0] : null;
+}
 const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const nameOf = (midi) => `${NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
 const MOVED = new Set(['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'delay', 'room']);
@@ -65,7 +79,7 @@ export function instrumentOf(text, options = {}) {
         const value = knobNumber(r, name);
         return value === null ? [] : [{ name, value, ...knobLive(r, name) }];
     });
-    return { heads, references, range, panel, problems };
+    return { heads, references, range, panel, problems, engine: heads[0] && signature ? engineOf(body, heads[0]) : null };
 }
 export function knobsOf(result) {
     return (result.takes ?? []).flatMap((t, take) => {

@@ -215,7 +215,23 @@ describe('General MIDI’s drum names (GM_KIT)', () => {
 describe('the instrument fragments', () => {
   it("are the General MIDI kit and the four default instruments, each placed by idiom (#540: no longer at the centre for 'any style'), the kit weighted first; then the nine for Electro swing and Spooky, the five for Kinderlied, Acid, Happy hardcore and Elektro (#572) and the eight for #542's styles, each at or near its style at half a default's weight (#350), and some shared with other styles after (#540)", () => {
     // (then the ensemble's four, with no point: taken by name, found by no query, decision 090; #1086)
-    const ENSEMBLE = ['ensemble_kit', 'ensemble_bass', 'ensemble_keys', 'ensemble_lead'];
+    // (and the seven engines and their twelve patches, the same: decision 131, #1129)
+    const ENGINES = ['drumkit', 'synthbass', 'acidbass', 'synthlead', 'synthstab', 'synthpad', 'synthfx'];
+    const PATCHES = ['zell_bass', 'zell_arp', 'zell_lead', 'hypercell_kit', 'hypercell_stab', 'hypercell_hook'];
+    const ENSEMBLE = [
+      'ensemble_kit',
+      'ensemble_bass',
+      'ensemble_keys',
+      'ensemble_lead',
+      ...ENGINES,
+      ...PATCHES,
+      'brothers_kit',
+      'brothers_stab',
+      'brothers_sub',
+      'brothers_fx',
+      'wales_kit',
+      'wales_bleep',
+    ];
     expect(INSTRUMENT_FRAGMENTS.map((f) => f.id).filter((id) => !ENSEMBLE.includes(id))).toEqual(['gm_kit', ...DEFAULTS, ...Object.keys(AT_PRESET)]);
     expect(INSTRUMENT_FRAGMENTS.map((f) => f.id).filter((id) => ENSEMBLE.includes(id))).toEqual(ENSEMBLE);
     for (const f of INSTRUMENT_FRAGMENTS.filter((f) => ENSEMBLE.includes(f.id)))
@@ -264,9 +280,12 @@ describe('the instrument fragments', () => {
   it.each(INSTRUMENT_FRAGMENTS.map((f) => [f.id, f.text] as const))(
     '%s compiles with no diagnostic, uses no name, and every line is a voice, but a parameter’s default',
     (_, text) => {
-      const r = compileSource(text);
+      // (a patch takes its engine from the library, and reads it: decision 131)
+      const patch = INSTRUMENT_FRAGMENTS.some((f) => text.includes(`from ${f.id}`));
+      const compiled = (t: string) => compileSource(t, undefined, patch ? { resolve: resolveSeed } : undefined);
+      const r = compiled(text);
       expect(r.diagnostics).toEqual([]);
-      expect(holesOf(text, compileSource).uses).toEqual([]);
+      expect(holesOf(text, compiled, patch ? resolveSeed : undefined).uses).toEqual([]);
       // (an instrument that reads the section's style declares it, its default the centre: #560 rung 3c–e)
       const declared = new Set(signatureOf(text)?.optional.map((n) => n.slice(1)) ?? []);
       // (or the head of an instrument of several voices, a mix of them: decision 123 item 4, #1085)

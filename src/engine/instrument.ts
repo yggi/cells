@@ -8,6 +8,8 @@
  * - **Its range**, where it sounds good: `range=E1..G3` on its head, for a frontend choosing a part's octave. No sound.
  * - **Its panel**: its signature's optional parameters with a number for their default, each a knob, live where it
  *   multiplies a moving filter or send (a renderer's `knob`), else read as the piece is built (a load moves it).
+ * - **Its engine** (decision 131): a patch is a fragment that takes another, an engine, with its settings, and its own
+ *   signature is its panel; `engine` names the fragment it takes.
  * - **A piece's knobs** (`knobsOf`): each copy's, addressed `copy.param` (`bass.cutoff`); Keep writes the value a host
  *   holds into the `from` line's arguments (`withKnobs`), so the text stays the truth.
  */
@@ -16,6 +18,8 @@ import { knobNumber } from './render';
 import { noteOf } from './midi';
 import { noteFrequency, type CompileOptions, type CompileResult } from './program';
 import { bodyOf, signatureOf } from './use';
+import { splitComment } from './edit';
+import { readFrom } from './parser/use';
 
 /** The note a voice plays for 0: in Hz, and as the MIDI note nearest it with the cents it is above it, and its name. */
 export interface InstrumentReference {
@@ -45,6 +49,26 @@ export interface Instrument {
   readonly panel: readonly Knob[];
   /** What it says wrong: a `range=` that isn't two notes, low to high. */
   readonly problems: readonly string[];
+  /**
+   * The engine a patch takes (decision 131): the fragment its first head is a copy of (`&bass s=square from synth_bass(…)`
+   * gives `synth_bass`), so a frontend can list patches by engine; null for an engine, whose head it writes itself.
+   */
+  readonly engine: string | null;
+}
+
+/**
+ * The fragment a text's head is a copy of: its `from` line that takes it, its id (decision 131); else, for a head that sums
+ * copies of its own, the one id all its `from` lines take; null where it takes none, or several.
+ */
+function engineOf(text: string, head: string): string | null {
+  const ids = new Set<string>();
+  for (const raw of text.split('\n')) {
+    const form = readFrom(splitComment(raw)[0].trim());
+    if (form?.kind !== 'use') continue;
+    if (form.names?.includes(`&${head}`)) return form.id;
+    ids.add(form.id);
+  }
+  return ids.size === 1 ? [...ids][0]! : null;
 }
 
 const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -108,7 +132,7 @@ export function instrumentOf(text: string, options: CompileOptions = {}): Instru
     const value = knobNumber(r, name);
     return value === null ? [] : [{ name, value, ...knobLive(r, name) }];
   });
-  return { heads, references, range, panel, problems };
+  return { heads, references, range, panel, problems, engine: heads[0] && signature ? engineOf(body, heads[0]) : null };
 }
 
 /** A knob of a piece: a copy's parameter, its address `copy.param`, the cell that holds it, and the take it is on. */

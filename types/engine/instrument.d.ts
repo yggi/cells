@@ -28,6 +28,11 @@ export interface Instrument {
     readonly panel: readonly Knob[];
     /** What it says wrong: a `range=` that isn't two notes, low to high. */
     readonly problems: readonly string[];
+    /**
+     * The engine a patch takes (decision 131): the fragment its first head is a copy of (`&bass s=square from synth_bass(…)`
+     * gives `synth_bass`), so a frontend can list patches by engine; null for an engine, whose head it writes itself.
+     */
+    readonly engine: string | null;
 }
 /** Whether a renderer moves a knob's cell live (decision 123), and if not, why not. */
 export declare function knobLive(result: CompileResult, cell: string): {

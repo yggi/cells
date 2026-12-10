@@ -170,6 +170,7 @@ describe('sound', () => {
             cellscape2: 40, // its glints are rare (dropped at .82): none in the first 12 s since decision 031
             baustelle: 110,
             hypercell: 75,
+            '42wales': 160, // the acid comes in with the second section and the bleeps later
             onemore: 80,
             electroswing: 40, // the clarinet comes in at bar 9, 15.5 s at 124 bpm
             radio: 30, // the lead comes in with the first verse, bar 9, 18.5 s at 104 bpm (#810)
@@ -1629,7 +1630,7 @@ describe('five more: Cell in Focus, Hypercell, One more Cell, Cellular Brothers,
     const sec = (32 * 60) / 160;
     const who = (n: number) => [...new Set(events(r, n * sec, (n + 1) * sec - 1e-3).map((e) => e.voice))].sort().join(' ');
     expect(who(0)).toBe('bd cp hh');
-    expect(who(3)).toBe('bass bd cp hh sawA sawB stab'); // the drop
+    expect(who(3)).toBe('bass bd cp hh hookV_hookA hookV_hookB stab'); // the drop
     expect(who(10)).toBe('padv'); // the break
     expect(plan(r, codeShifts(r)).end).toBeCloseTo(180, 6);
   });

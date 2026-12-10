@@ -60,15 +60,15 @@ describe('the cells counted by kind, over every example (#782)', () => {
     }
     expect(sum).toMatchInlineSnapshot(`
       {
-        "card": 108,
-        "envelope": 593,
+        "card": 109,
+        "envelope": 607,
         "gate": 25,
-        "line": 996,
-        "meter": 103,
-        "mix": 38,
-        "note": 225,
-        "table": 112,
-        "voice": 451,
+        "line": 1075,
+        "meter": 104,
+        "mix": 39,
+        "note": 230,
+        "table": 113,
+        "voice": 461,
       }
     `);
   });

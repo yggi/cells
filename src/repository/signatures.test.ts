@@ -58,7 +58,7 @@ const NOTHING_PLAYS = 'Nothing plays yet — write a sound: a voice alone plays 
 
 describe('the seed library’s signatures', () => {
   it('246 templates (#1086: the ensemble’s four instruments; #1053: held_arp; #1035: the four guides; #947: four harmonies; #902: the meters twelve; #720: the six endings, and three section kinds and a song form of a style’s own; #718 and #720: the eight fills and the four counts; #719: the melodic scales, the pentatonic two; #799: the metric accent and the breathing pulse; #810: the nine section kinds and the seven song forms; #772: the law five_to_twelve; #572: ten more, two stabs, three bass lines, a harmony and four motifs; #542: ten more, three harmonies, three bass lines and four motifs, then eleven more, four beats, four bass lines, a harmony and two motifs; #540: five harmonies; #637: the 26 rhythms, now 32 with #646’s two): the meters, modes, harmonies, bass lines, motifs, forms, section kinds, song forms, the stabs, the performers, the four instruments that read a style, the band and the rhythms; #988: the vibrato and the 24 instruments of one voice, whose use sets its voice and its clock before from; the rest collections', () => {
-    expect(templates).toHaveLength(246);
+    expect(templates).toHaveLength(265); // (#1129: the seven engines and twelve patches)
     const collections = LIBRARY.filter((f) => !signatureOf(f.text)).map((f) => f.id);
     expect(collections).toContain('gm_kit');
     expect(collections).not.toContain('upright_bass');
@@ -77,10 +77,32 @@ describe('the seed library’s signatures', () => {
     const rhythms = new Set([...RHYTHM_FRAGMENTS, ...LAYER_FRAGMENTS].map((f) => f.id));
     // (an instrument of one voice, and the vibrato: a head alone, no parameter, #988)
     // (the ensemble’s four, a panel of knobs each and no main parameter: decision 123 item 5, #1086)
-    const panels = { ensemble_kit: ['&tone', '&snap'], ensemble_bass: ['&cutoff', '&res'], ensemble_keys: ['&bright', '&bite'], ensemble_lead: ['&cutoff', '&echo'] } as Record<
-      string,
-      string[]
-    >;
+    const panels = {
+      ensemble_kit: ['&tone', '&snap'],
+      ensemble_bass: ['&cutoff', '&res'],
+      ensemble_keys: ['&bright', '&bite'],
+      ensemble_lead: ['&cutoff', '&echo'],
+      // (the seed's engines and their patches, a panel each: decision 131, #1129)
+      drumkit: ['&punch', '&snare', '&hats', '&space'],
+      synthbass: ['&cutoff', '&res'],
+      acidbass: ['&cutoff', '&res', '&accent'],
+      synthlead: ['&cutoff', '&echo', '&space', '&time'],
+      synthstab: ['&cutoff', '&res', '&space'],
+      synthpad: ['&cutoff', '&space', '&attack'],
+      synthfx: ['&tone', '&res', '&rise', '&echo', '&time'],
+      zell_bass: ['&cutoff', '&res'],
+      zell_arp: ['&cutoff', '&res', '&space'],
+      zell_lead: ['&cutoff', '&echo', '&space', '&time'],
+      hypercell_kit: ['&punch', '&snare', '&hats', '&space'],
+      hypercell_stab: ['&cutoff', '&res', '&space'],
+      hypercell_hook: ['&cutoff', '&echo', '&space', '&time'],
+      brothers_kit: ['&punch', '&snare', '&hats', '&space'],
+      brothers_stab: ['&cutoff', '&res', '&space'],
+      brothers_sub: ['&cutoff', '&res'],
+      brothers_fx: ['&tone', '&res', '&rise', '&echo', '&time'],
+      wales_kit: ['&punch', '&snare', '&hats', '&space'],
+      wales_bleep: ['&cutoff', '&echo', '&space', '&time'],
+    } as Record<string, string[]>;
     for (const [id, optional] of Object.entries(panels)) expect(signatureOf(LIBRARY.find((f) => f.id === id)!.text), id).toMatchObject({ optional, main: null });
     const alone = templates.filter((f) => f.id === 'vibrato' || (f.association.some((wp) => wp.facet === 'instrument') && !instruments.includes(f.id) && !(f.id in panels)));
     expect(alone).toHaveLength(25);
