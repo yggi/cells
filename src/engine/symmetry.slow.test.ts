@@ -78,11 +78,12 @@ function transposed(text: string): string {
   let out = spliced(text, inline);
   for (const c of r.cells.values()) {
     const d = own.get(c.name);
-    if (!c.voice || c.lambda || !d) continue;
+    if (c.lambda || !d) continue;
     const step = d.step as { kind?: string; whole?: boolean } | undefined;
-    // (a head that mixes voices with no loop= of its own plays its voices' pitches, moved with them; a loop= written
-    // there would move them again, by the interval from its first voice: decision 123 item 4, #1085)
-    if (c.mix && !step) continue;
+    // (a head that mixes voices, decision 123 item 4, #1085: with no loop= of its own it plays its voices' pitches, moved
+    // with them, and a loop= written there would move them again; with one, a voice or not, its loop= is its first
+    // voice's reference and moves with it, or it would move them back)
+    if (c.mix && !c.sink ? !step : !c.voice) continue;
     out = setTiming(out, c.name, step?.kind === 'rate' && !step.whole ? 'step' : 'loop', number(c.freq * TONE));
   }
   return out;
@@ -207,7 +208,9 @@ const SECONDS_HELD: Record<string, string> = {
  * The expand row's exceptions: an action reaches the lines a text writes and what its `from` lines take (`onFrom`), so a
  * `from` line whose fragment writes a voice or a clock it doesn't take (a collection's, a default's default) is out of
  * its reach until written in, by name. Time scaling's twelve came in reach with the vibrato and the instruments of one
- * voice taking theirs (#988); transposition's wait on the kit and the band's defaults.
+ * voice taking theirs (#988); transposition's wait on the kit and the band's defaults. The ensemble's keys (#1086) are an
+ * instrument of two voices it doesn't take: the copy's loop= moves them, so it plays every note where expand does, but
+ * their own loop= stays as written, and S1 tells two voices apart by it (`soundOf`).
  */
 const OUT_OF_REACH: Record<Exclude<Action, 'renaming'>, readonly string[]> = {
   transposition: [
@@ -226,6 +229,7 @@ const OUT_OF_REACH: Record<Exclude<Action, 'renaming'>, readonly string[]> = {
     'kinderlied',
     'radio',
     'song',
+    'ensemble',
   ],
   'time scaling': [],
 };
