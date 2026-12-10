@@ -100,5 +100,6 @@
   "soundtape": {"kept":true,"score":156,"back":1,"of":1},
   "testtones": {"kept":true,"score":435,"back":0,"of":2},
   "forks": {"kept":true,"score":69,"back":0,"of":0},
-  "resonanz": {"kept":true,"score":214,"back":1,"of":1}
+  "resonanz": {"kept":true,"score":214,"back":1,"of":1},
+  "ensemble": {"kept":true,"score":347,"back":2,"of":2}
 }
