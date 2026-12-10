@@ -50,6 +50,12 @@ The last case is the owner's ruling, and it is a choice. A noise copied into two
 
 The event snapshot (`snapshot.txt`'s `notes` and `events`) keeps every number to 9 digits. It catches any change, heard or not, on purpose. It is now stricter than S1, not S1 over 40 s: a respelling that plays numbers 10⁻¹⁵ s apart can move an `events` hash and still be S1-identical. The PR that moves one says so.
 
+### 5. A parameter knobs alone hold is the number they hold it at
+
+*Amended (#1129, the owner, 2026-12-10: "build that first").* An instrument's knob (decision 123) multiplies a range: `lpf=0..6000 * &cutoff`, `&cutoff .1`. Where every factor of a voice's parameter is a cell of one number on no clock, nothing moves it but a host's turn, and a knob turned is the piece with its number written (decision 122's law). S1 reads it as that number: in the voice's sound beside its fixed parameters, and in its events, where it is a track of that one value, left out. So `lpf=0..6000 * &cutoff` with `&cutoff .1` sounds identical to `lpf=600`, and a copy of an instrument (`&bass loop=D2 from ensemble_bass(cutoff=.1)`) sounds identical to its voice written out. A knob at another number, or a range a clocked cell moves, is still read as it plays. An instrument's `range=` sounds nothing (decision 123 item 2), and S1 doesn't read it in a voice's sound, nor what no listener hears (`NOT_HEARD`).
+
+Without this, no piece could take an instrument with knobs and stay S1: a fixed `lpf=600` becomes a one-point track on each note, the same value in another shape. The snapshot's `events` still read the track: it moves where a piece takes such an instrument (item 4), as its `values` do, which read the knobs' cells.
+
 ## Consequences
 
 - **What the tools newly accept, over the examples.** Normalise writes four examples' `&bar scan(1 1 1 1)` as the meter it is: `&bar from meter_4_4 &tempo` in *Pop*, *Alpha* and *One more*, and `meter("4/4")` in *Tape*, whose bar drives a tape. Their onsets differ by at most 7·10⁻¹⁴ s and their pitches by 6·10⁻⁹ cents, which the old S1 refused at a rounding edge.
