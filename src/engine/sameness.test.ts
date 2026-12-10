@@ -250,6 +250,35 @@ ${bass}${more}
     expect(soundsIdentical(written, piece(`&bass s=square loop=A1 lpf=0..6000 * &k ${env}`, '\n&k step=1m .1 .1'))).toBe(false);
   });
 
+  it('a knob beside a cell that moves its parameter is folded into its range: the same curve', () => {
+    const kick = (pitch: string, more = '') =>
+      `&bar meter("4/4") step=120bpm laps=1\n&b step=4n 0 0 0 0\n&bd s=sine loop=A1 ${pitch} env=&(map=adsr 0 .3 0 .05)${more}\n&out map=sample [&b * &bd]`;
+    const written = kick('pitch=0..24 * &(map=adsr 0 .05 0 0)');
+    expect(soundsIdentical(written, kick('pitch=0..40 * &punch * &(map=adsr 0 .05 0 0)', '\n&punch .6'))).toBe(true);
+    expect(soundsIdentical(written, kick('pitch=0..40 * &punch * &(map=adsr 0 .05 0 0)', '\n&punch .7'))).toBe(false);
+  });
+
+  it('an envelope is its four values, however its slots are written, a slot a knob holds at its number', () => {
+    const pad = (env: string, more = '') => piece(`&bass s=saw loop=C3 lpf=1600 env=${env}`, more);
+    const written = pad('&(map=adsr .8 .5 .8 1.5)');
+    expect(soundsIdentical(written, pad('&(map=adsr attack=.8 decay=.5 sustain=.8 release=1.5)'))).toBe(true);
+    expect(soundsIdentical(written, pad('&(map=adsr attack=0..4 * &k decay=.5 sustain=.8 release=1.5)', '\n&k .2'))).toBe(true);
+    expect(soundsIdentical(written, pad('&(map=adsr attack=0..4 * &k decay=.5 sustain=.8 release=1.5)', '\n&k .3'))).toBe(false);
+  });
+
+  it('a Q at 1 and a send at 0, written or held by a knob, are the voice without them: it renders bit for bit alike', () => {
+    const written = piece(`&bass s=saw loop=C2 lpf=900 ${env}`);
+    for (const more of ['lpq=1', 'hpq=1', 'room=0', 'delay=0', 'lpq=1..21 * &k', 'room=0..1 * &k'])
+      expect(soundsIdentical(written, piece(`&bass s=saw loop=C2 lpf=900 ${more} ${env}`, more.includes('&k') ? '\n&k 0' : '')), more).toBe(true);
+    // (an echo sent nothing takes its time and feedback with it; a time alone opens an echo, and is heard)
+    expect(soundsIdentical(written, piece(`&bass s=saw loop=C2 lpf=900 delay=0 delaytime=.3 delayfeedback=.5 ${env}`))).toBe(true);
+    expect(soundsIdentical(written, piece(`&bass s=saw loop=C2 lpf=900 delay=0..1 * &k delaytime=.3 ${env}`, '\n&k 0'))).toBe(true);
+    expect(soundsIdentical(written, piece(`&bass s=saw loop=C2 lpf=900 delaytime=.3 ${env}`))).toBe(false);
+    // (a high-pass at 0 Hz is still a filter: it is heard)
+    expect(soundsIdentical(written, piece(`&bass s=saw loop=C2 lpf=900 hpf=0 ${env}`))).toBe(false);
+    expect(soundsIdentical(written, piece(`&bass s=saw loop=C2 lpf=900 lpq=2 ${env}`))).toBe(false);
+  });
+
   it('a copy of an instrument sounds as its voice written out, its knobs at their defaults or as its line gives them, its range= unheard', () => {
     const same = (a: string, b: string) => soundsIdentical(a, b, undefined, { resolve: resolveSeed });
     const literal = (s: string, cutoff: number, res: number) => piece(`&bass s=${s} loop=D2 lpf=${60 + 2940 * cutoff} lpq=${1 + 11 * res} ${env}`);

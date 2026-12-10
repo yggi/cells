@@ -43,10 +43,12 @@ function explicit(text: string): { text: string; names: string[] } {
     const gave = x.takes.find((u) => u.span.line === i + 1)?.gave ?? [];
     const pairs = f.names ? f.names.map((n, k) => [n, f.takes![k]!] as const) : (s ? s.names : gave.filter((n) => !mine.has(n.slice(1)))).map((n) => [n, n] as const);
     names.push(...pairs.map(([n]) => n.slice(1)));
-    // (\`&bd=bd\`, written out even where the two are one: renamed, it is \`&zq0=bd\`)
-    const left = pairs.map(([n, t]) => `${n}=${t.slice(1)}`).join(', ');
+    // (\`&bd=bd\`, written out even where the two are one: renamed, it is \`&zq0=bd\`; each name's own attributes after it,
+    // #684, and the line's after the last)
+    const each = f.each;
+    const left = pairs.map(([n, t], k) => [`${n}=${t.slice(1)}`, ...(each && k < pairs.length - 1 ? (each[k] ?? []) : [])].join(' ')).join(', ');
     const at = topTokens(code).find((w) => w.text === 'from')!.at;
-    const attributes = topTokens(code.slice(0, at)).flatMap((w) => (isAttribute(w.text) ? [w.text] : []));
+    const attributes = each ? [...f.head] : topTokens(code.slice(0, at)).flatMap((w) => (isAttribute(w.text) ? [w.text] : []));
     return `${/^\s*/.exec(code)![0]}${[left, ...attributes].join(' ')} ${code.slice(at)}${comment}`;
   });
   return { text: out.join('\n'), names };

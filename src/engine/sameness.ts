@@ -138,14 +138,29 @@ function soundOf(r: Result): (voice: string) => unknown {
     const noise = NOISES.has(String(c.params.s));
     // (a parameter knobs alone hold is the number they hold it at, as if written: `knobHeld`)
     const held = knobHeld(r, name);
-    const params = [...Object.entries(c.params), ...held]
-      .filter(([k]) => !IN_EVENTS.has(k))
+    // (an envelope by its four values, however its slots are written: `.8 .5 .8 1.5`, or `attack=0..4 * &k …` with &k .2)
+    const slots = c.map?.kind === 'adsr' && Object.keys(c.paramCells).every((k) => held.has(k)) ? adsrHeld(r, name, held) : null;
+    if (slots) {
+      memo.set(name, slots);
+      return slots;
+    }
+    const all = [...Object.entries(c.params), ...held];
+    // (an echo sent nothing, delay=0, is no echo: its time and feedback with it; delaytime= alone opens one, and is heard)
+    const noEcho = all.some(([k, v]) => k === 'delay' && v === 0);
+    const params = all
+      .filter(([k, v]) => !IN_EVENTS.has(k) && UNWRITTEN[k] !== v && !(noEcho && ECHO.has(k)))
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([k, v]) => [k, typeof v === 'string' && CELL_PARAMS.has(k) ? ref(v) : v]);
+    // (a moving parameter's knobs folded into its range, `lo..lo+(hi−lo)·k`: the same curve, `pitch=0..40 * &punch * &env`
+    // with &punch .6 is `pitch=0..24 * &env`)
     const moving = Object.entries(c.paramCells)
       .filter(([k]) => !held.has(k))
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, m]) => [k, m.range, m.factors.map((f) => ref(f))]);
+      .map(([k, m]) => {
+        const k1 = m.factors.reduce((a, f) => a * (knobNumber(r, f) ?? 1), 1);
+        const range = m.range && k1 !== 1 ? [m.range[0], m.range[0] + (m.range[1] - m.range[0]) * k1] : m.range;
+        return [k, range, m.factors.filter((f) => knobNumber(r, f) === null).map((f) => ref(f))];
+      });
     const steps = noise ? [] : flatten(r, name, shifts).map((e) => [e.step, e.duration, e.value + e.alter + (e.transpose ?? 0)]);
     const out = [
       c.map?.kind === 'table' ? ref(c.map.table) : c.map,
@@ -188,6 +203,14 @@ function knobHeld(r: Result, voice: string): ReadonlyMap<string, number> {
   return out;
 }
 
+/** An envelope's four values (map=adsr), its slots knobs hold read at their numbers (`knobHeld`); null where one isn't a number. */
+function adsrHeld(r: Result, name: string, held: ReadonlyMap<string, number>): unknown {
+  const c = r.cells.get(name)!;
+  const v = c.units.map((u) => (u.atom.kind === 'note' ? u.atom.value : NaN));
+  const at = ['attack', 'decay', 'sustain', 'release'].map((k, i) => held.get(k) ?? v[i]!);
+  return at.length === 4 && at.every((x) => Number.isFinite(x)) ? ['adsr', ...at] : null;
+}
+
 /** An event's moving parameters, those its voice's knobs hold (`knobHeld`) left out where its track holds their number: null where none is left. */
 function eventParams(r: Result, e: Event, memo: Map<string, ReadonlyMap<string, number>>): Event['params'] | null {
   if (!e.params) return null;
@@ -198,6 +221,16 @@ function eventParams(r: Result, e: Event, memo: Map<string, ReadonlyMap<string, 
   const left = Object.entries(e.params).filter(([k, t]) => !(held.has(k) && holds(t, held.get(k)!)));
   return left.length ? Object.fromEntries(left) : null;
 }
+
+/**
+ * A voice's parameters at the value they play when not written (decision 070 §5, #1129): a filter's Q at 1, which the
+ * renderer starts it at, and no send to the reverb or the echo (an echo sent nothing takes its time and feedback with it,
+ * while `delaytime=` alone opens one at its default send). A voice that writes one renders bit for bit as one that
+ * doesn't, so S1 reads it as not written: an engine's `res` or `space` macro at its bottom is the voice without it.
+ */
+const UNWRITTEN: Readonly<Record<string, number>> = { lpq: 1, hpq: 1, bpq: 1, room: 0, delay: 0 };
+/** An echo's own settings: unheard where it is sent nothing (`delay=0`). */
+const ECHO: ReadonlySet<string> = new Set(['delaytime', 'delayfeedback']);
 
 /** How two lists of events are compared: all of each (S1), or the notes they play (S2: voice, onset, length, pitch). */
 type Reading = 'whole' | 'note';

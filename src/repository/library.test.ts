@@ -51,7 +51,7 @@ const ranked = (found: ReturnType<typeof library.query>) => found.map((f) => [f.
 describe('the library', () => {
   const facetsOf = (f: Fragment) => [...new Set(f.association.map((wp) => wp.facet))];
   it('is the law five_to_twelve (#772), the twelve meters (#902: bar, three style meters, the odd ones), the thirty-three rhythms (#799: the breathing pulse), the seventeen bass lines, the twenty-one harmonies (#947: four), the thirty-three instruments (#1086: the ensemble’s four), the vibrato, the envelopes and the metric accent (#799), the nine modes, the five melodic scales (#719), the eight fills and the four counts (#718, #720), the six endings (#720), the five performers, the three stab lines, the fifty-six motifs, the six forms, the twelve section kinds and the eight song forms (#810), the band, the styles and the eight modules, the morse code (#968), the five guides (#1035, #1053: held_arp), every point associated as its facet, the bell and scale as two: two hundred and fifty-nine (#572, #542, #540, #646, #719, #718, #720, #947, #968, #1035, #1053, #1086)', () => {
-    expect(LIBRARY).toHaveLength(259);
+    expect(LIBRARY).toHaveLength(278); // (#1129: the seven engines and twelve patches)
     expect(LIBRARY.filter((f) => facetsOf(f).join() === 'meter')).toEqual(METER_FRAGMENTS);
     // (E31's eight grooves are found as their fills too, #718)
     expect(LIBRARY.filter((f) => facetsOf(f)[0] === 'rhythm')).toEqual(RHYTHM_FRAGMENTS);
@@ -92,7 +92,7 @@ describe('the library', () => {
       FORM_FRAGMENTS.length,
       BAND_FRAGMENTS.length,
       STYLE_FRAGMENTS.length,
-    ]).toEqual([12, 33, 17, 21, 33, 3, 9, 5, 8, 4, 5, 3, 56, 6, 1, 1]);
+    ]).toEqual([12, 33, 17, 21, 52, 3, 9, 5, 8, 4, 5, 3, 56, 6, 1, 1]); // (#1129: the instruments 52, with the seven engines and twelve patches)
   });
 
   it('resolves no retired id, and a seed id as its own text (#196, #643)', () => {

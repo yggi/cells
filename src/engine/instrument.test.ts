@@ -8,6 +8,11 @@ import { createRenderer } from './render';
 import { instrumentOf, knobsOf, withKnobs } from './instrument';
 import { LIBRARY, resolveSeed } from '../repository/library';
 import { EXAMPLES } from './examples';
+import { soundsIdentical } from './sameness';
+import { seedFragments } from '../repository/seed';
+import { NOT_HEARD } from './attributes';
+import { readFrom } from './parser/use';
+import { splitComment } from './edit';
 
 const RATE = 48000;
 const SYNTH = [
@@ -67,7 +72,13 @@ describe('the instrument interface (decision 123)', () => {
     expect(instruments.length).toBeGreaterThanOrEqual(29);
     for (const f of instruments) {
       const i = instrumentOf(f.text);
-      expect(i.references.length, f.id).toBeGreaterThan(0);
+      // (a patch's pitch is its part's: decision 131; its engine is in the library)
+      if (i.engine)
+        expect(
+          LIBRARY.some((g) => g.id === i.engine),
+          f.id,
+        ).toBe(true);
+      else expect(i.references.length, f.id).toBeGreaterThan(0);
       for (const r of i.references) expect(r.hz, `${f.id} ${r.voice}`).toBeGreaterThan(0);
       expect(i.problems, f.id).toEqual([]);
     }
@@ -149,6 +160,48 @@ describe('the instrument interface (decision 123)', () => {
   });
 });
 
+describe('engine, patch, part (decision 131, #1129)', () => {
+  // (a patch: the engine's copy with its settings, a macro of its own passed to two of its parameters)
+  const PATCH = ['&bass from (&tone)', '&bass s=square from synth(cutoff=&tone, res=&tone)', '&tone .1'].join('\n');
+  const both = (id: string) => (id === 'patch' ? PATCH : resolve(id));
+  const piece = (bass: string) => `&bar meter("4/4") step=120bpm laps=2\n&line step=8n 0 3 7 12\n${bass}\n&out map=sample [&line * &bass * .5]`;
+
+  it('an engine names none; a patch names the engine it takes, and its panel is its own macros, not the engine’s parameters', () => {
+    expect(instrumentOf(SYNTH).engine).toBeNull();
+    const i = instrumentOf(PATCH, { resolve: both });
+    expect(i.engine).toBe('synth');
+    expect(i.heads).toEqual(['bass']);
+    expect(i.panel).toEqual([{ name: 'tone', value: 0.1, live: true }]);
+    // (its reference and range are the engine's, through the copy)
+    expect(i.references.map((x) => x.note)).toEqual(['C3']);
+  });
+
+  it('a part takes a patch with loop= alone: it sounds as its voice written out, its macro addressed on the copy and turning both parameters', () => {
+    const r = compileSource(piece('&bass loop=A1 from patch(tone=.2)'), undefined, { resolve: both });
+    expect(knobsOf(r).map((k) => [k.address, k.value, k.live])).toEqual([['bass.tone', 0.2, true]]);
+    const written = piece('&bass s=square loop=A1 lpf=1016 lpq=3.2 room=0 env=&(map=adsr .005 .15 .5 .05)');
+    expect(soundsIdentical(written, piece('&bass loop=A1 from patch(tone=.2)'), undefined, { resolve: both })).toBe(true);
+  });
+});
+
+describe('a part writes loop= alone on an instrument’s copy (decision 131, #1129)', () => {
+  // (a sound setting written on a copy's head edits the patch, where a performer that writes the line again from the
+  // instrument's id, loop= and its knobs won't keep it: the seed's pieces put it in a patch)
+  const instruments = new Set(seedFragments('instruments').map((f) => f.id));
+  const allowed = (attr: string) => {
+    const key = attr.split('=')[0]!;
+    return key === 'loop' || NOT_HEARD.has(key);
+  };
+  it.each(Object.entries(EXAMPLES))('%s', (_, { source }) => {
+    const wrong = source.split('\n').flatMap((raw: string) => {
+      const form = readFrom(splitComment(raw)[0].trim());
+      if (form?.kind !== 'use' || !instruments.has(form.id)) return [];
+      return [...form.head, ...(form.each ?? []).flat()].filter((a) => !allowed(a)).map((a) => `${a} on a copy of ${form.id}`);
+    });
+    expect(wrong).toEqual([]);
+  });
+});
+
 describe('an instrument of several voices (decision 123 item 4, #1085)', () => {
   const MIXED = (head: string) =>
     `&bar meter("4/4") step=120bpm\n&n step=4n 0 7\n&sawA s=saw loop=C3\n&sawB s=saw loop=C4\n&hook ${head}[&sawA * .5, &sawB * .25]\n&out map=sample [&n * &hook]`;
@@ -181,11 +234,17 @@ describe('an instrument of several voices (decision 123 item 4, #1085)', () => {
     ]);
   });
 
-  it('hypercell’s hook as one head of two saws plays as its two products did (−100 dB)', () => {
-    const was = EXAMPLES.hypercell!.source;
-    const line = '&hookPart [&hook * &sawA * .13, &hook * &sawB * .13]';
-    expect(was).toContain(line);
-    const now = was.replace(line, '&hookPart [&hook * &saws]\n&saws [&sawA * .13, &sawB * .13]');
+  it('hypercell’s hook as one patch of two saws plays as two copies of its engine did (−100 dB)', () => {
+    const now = EXAMPLES.hypercell!.source;
+    const lines = ['&hookV tags="synths" loop=C5 from hypercell_hook(time=&hookEcho)', '&hookPart [&hook * &hookV * .26]'];
+    for (const line of lines) expect(now).toContain(line);
+    const was = now
+      .replace(
+        lines[0]!,
+        '&sawA tags="synths" loop=C5 from synthlead(cutoff=.65, echo=.2, space=.3, time=&hookEcho)\n&sawB tags="synths" loop=527.4 from synthlead(cutoff=.65, echo=0, space=.3, time=&hookEcho)',
+      )
+      .replace(lines[1]!, '&hookPart [&hook * &sawA * .13, &hook * &sawB * .13]')
+      .replace('about=(&hook &hookV)', 'about=(&hook &sawA)');
     const heard = (text: string) => {
       const r = compileSource(text, undefined, { resolve: resolveSeed });
       expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);

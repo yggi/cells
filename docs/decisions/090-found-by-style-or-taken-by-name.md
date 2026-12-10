@@ -4,6 +4,8 @@
 
 *Amends #765's ranking of a fragment of no style (unreleased), [085](085-plugin-fragments.md) §6 (a built-in plugin-fragment) and, while it is open, 089 §5 (#766). Read with [046](046-facets-and-co-use.md) (facets) and [047](047-fragments-are-files.md) (fragments are files).*
 
+*Amended by [131](131-engine-patch-part.md) (#1129, 2026-12-10): an instrument is an engine, with no point, or a patch of one, which may carry a point: what a style query finds.*
+
 ## Context
 
 A fragment's association did two jobs. Its **facet** said what kind of part the fragment fills (a meter, a rhythm, a module), and its **points** placed it in style space for the composer's queries. #765 (2026-11-13) let a fragment name a facet and no point (`association: - facet: module`) and found it at `ANY_DISTANCE`, behind every placed fragment, at every style alike. So the 8 modules and the 2 expressions still came back from queries, last.

@@ -8,12 +8,11 @@ description: "90s happy hardcore and eurodance, an original: three minutes of eu
 &fourFloorNote label="Four-on-the-floor at 160." about=&beat
 &offbeatBassNote label="Offbeat octave bass." about=(&off &bass)
 &stabsNote label="Rave stabs." about=(&stabs &stab)
-&hookNote label="A euphoric hook on two detuned saws." about=(&hook &sawA &sawB)
+&hookNote label="A euphoric hook on two detuned saws." about=(&hook &hookV)
 &dropsNote label="Risers and snare rolls into every drop." about=(&roll &riser)
 &songNote label="Fifteen sections of eight bars: three minutes, then it ends." about=&song
 # Hypercell — Am F C G, a bar each; everything in semitones from C. The hook is our own.
 &bar from bar &tempo
-&thump, &click, &snap, &tap, &strike from envelopes
 &tempo step=free(160bpm, 140..180)
 &prog step=1m tags="bass" 9 5 0 7                                        # A F C G: the bass moves with it
 &off tags="bass" step=&bassBar*2 ~ 0 ~ 0 ~ 0 ~ 0                             # the eurodance bass: on the offbeats
@@ -29,20 +28,17 @@ description: "90s happy hardcore and eurodance, an original: three minutes of eu
 &lift tags="rise" step=&riseBar/32 0
 &up tags="rise" ramp loop=cycle(&bar)/8 0 .2 .45 1 0
 
-&bd note=36 tags="drums" gain=.8 oneshot=1 s=sine loop=A1 pitch=0..30 * &(map=adsr 0 .05 0 0) distort=.2 env=&thump
-&hh seed=0 note=42 tags="drums" gain=.2 s=white hpf=8000 env=&click
-&cp seed=1 note=39 tags="drums" gain=.35 oneshot=1 s=white hpf=1400 room=.2 env=&snap
-&sn seed=2 tags="drums" gain=.25 s=white hpf=900 env=&tap
-&bass tags="bass" s=saw loop=C2 lpf=900 lpq=4 env=&strike
-&stab tags="synths" s=square loop=C4 lpf=2800 room=.25 env=&(map=adsr .002 .14 .1 .1)
-&sawA tags="synths" s=saw loop=C5 lpf=5200 room=.3 delaytime=&bar*8/3 delay=.2 delayfeedback=.3 env=&(map=adsr .01 .2 .7 .2)
-&sawB tags="synths" s=saw loop=527.4 lpf=5200 room=.3 env=&(map=adsr .01 .2 .7 .2)
-&padv tags="synths" s=saw loop=C4 lpf=1600 room=.5 env=&(map=adsr .8 .5 .8 1.5)
-&riser seed=3 tags="rise" s=white lpf=300..9000 * &up lpq=6 env=&(map=adsr 1 .5 .9 .5)
+&bd tags="drums", &hh tags="drums", &cp tags="drums", &sn tags="drums" from hypercell_kit
+&bass tags="bass" loop=C2 from synthbass
+&stab tags="synths" loop=C4 from hypercell_stab
+&hookEcho tags="synths" step=pulse*8/3 0
+&hookV tags="synths" loop=C5 from hypercell_hook(time=&hookEcho)
+&padv tags="synths" loop=C4 from synthpad
+&riser tags="rise" from synthfx(rise=&up)
 
 # the three mixes the spectrum (&eq) reads; the other parts go straight into the card
 &bassPart [(&off + &prog) * &bass * .35]
-&hookPart [&hook * &sawA * .13, &hook * &sawB * .13]
+&hookPart [&hook * &hookV * .26]
 &padPart [&held * &padv * .08]
 &sections step=4n &bassBar &stabBar &hookBar &padBar &beatBar &rollBar &riseBar
 &song over=&sections step=1m/8 laps=1 label="intro · groove · build · drop · drop · break · build · drop · drop · bass · break · build · drop · drop · out" [
