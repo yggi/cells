@@ -91,7 +91,7 @@ export async function createLivePlayer(options) {
         sampleRate: context.sampleRate,
         fallback,
         latency: ring / context.sampleRate,
-        load: (code, at) => ask({ type: 'load', id: next++, code, ...(at === undefined ? {} : { at }) }),
+        load: (code, at, options) => ask({ type: 'load', id: next++, code, ...(at === undefined ? {} : { at }), ...(options?.from === undefined ? {} : { from: options.from }) }),
         set: (free, value, at) => ask({ type: 'set', id: next++, free, value, ...(at === undefined ? {} : { at }) }),
         knob: (cell, value, at) => ask({ type: 'knob', id: next++, cell, value, ...(at === undefined ? {} : { at }) }),
         press: (voice, key, velocity, at) => ask({ type: 'press', id: next++, voice, ...(key === undefined ? {} : { key }), ...(velocity === undefined ? {} : { velocity }), ...(at === undefined ? {} : { at }) }),

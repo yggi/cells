@@ -48,6 +48,11 @@ export interface RenderOptions {
    * spent. Its rate and tracks are this one's; not by entry.
    */
   readonly from?: Renderer;
+  /**
+   * With `from`: a seek (#1140), the piece heard from elsewhere. Every note of the renderer taken over is let go where it
+   * takes over, as its drones are, not only those of voices that change; a key held goes on.
+   */
+  readonly seek?: boolean;
   /** Build every voice it hears and every instrument they play through now, not at their first note (a live player). */
   readonly ready?: boolean;
   /**
@@ -1453,11 +1458,13 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         }
       for (const [name, v] of ahead.voices()) if (!voices.has(name)) voices.set(name, { ...v, sends: rebind(v.sends), chains: [] });
     }
-    // (a drone is let go here: the new piece strikes its own)
+    // (a drone is let go here: the new piece strikes its own; under a seek, every note is)
     const now = position / rate;
     for (const v of [...voices.values(), ...retired])
       for (const ch of v.chains)
-        ch.notes = ch.notes.map((n) => (n.held && !n.press && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n));
+        ch.notes = ch.notes.map((n) =>
+          (n.held || options.seek) && !n.press && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n,
+        );
   }
 
   /** A key's note laid on a parameter's points, its end open: closed where it is let go (`Auto.close`). */
@@ -2274,6 +2281,73 @@ function stageKey(result: CompileResult, name: string): string {
 }
 
 export { knobNumber } from './series';
+
+/**
+ * The notes under way at `at` (#1140): each begun before it and ending after it, struck there for the rest of its length,
+ * as a drone is struck where play starts. Its envelope opens again at `at`; its pitch, level and moving parameters start
+ * from what they hold there and go on as written; its `code` stays its onset, so what is drawn for it is drawn as it was.
+ * A live player's seek adds them to the renderer that takes over, with the piece's notes from `at` on.
+ */
+export function struckAt(events: readonly Played[], at: number): Played[] {
+  const out: Played[] = [];
+  for (const e of events) {
+    const end = e.at + e.dur;
+    if (!(e.at < at && end > at)) continue;
+    const c0 = pointAt(
+      e.bends.map((b) => ({ at: b.at, value: b.cents, ...(b.ramp ? { ramp: true } : {}) })),
+      at,
+      e.at,
+      0,
+    );
+    const l0 = pointAt(
+      e.levels.map((l) => ({ at: l.at, value: l.level, ...(l.ramp ? { ramp: true } : {}) })),
+      at,
+      e.at,
+      1,
+    );
+    const params = (ps: Played['params']) => ps && Object.fromEntries(Object.entries(ps).map(([k, t]) => [k, t.kind === 'points' ? fromPoints(t, at) : t]));
+    out.push({
+      ...e,
+      at,
+      dur: end - at,
+      code: e.code ?? e.at,
+      // (the pitch it has there is the one it is struck at, its bends after it measured from there)
+      freq: e.freq * Math.pow(2, c0 / 1200),
+      bends: e.bends.filter((b) => b.at > at).map((b) => ({ ...b, cents: b.cents - c0 })),
+      levels: [{ at, level: l0 }, ...e.levels.filter((l) => l.at > at)],
+      ...(e.params ? { params: params(e.params) } : {}),
+      ...(e.through ? { through: e.through.map((x) => (x.params ? { ...x, params: params(x.params)! } : x)) } : {}),
+      ...(e.legato
+        ? {
+            legato: {
+              ...e.legato,
+              notes: e.legato.notes.filter((n) => n.at + n.dur > at).map((n) => (n.at < at ? { ...n, at, dur: n.at + n.dur - at } : n)),
+            },
+          }
+        : {}),
+    });
+  }
+  return out;
+}
+
+/** A track of points from `at` on: what it holds there, then its points after it. */
+function fromPoints<T extends Extract<ParamTrack, { kind: 'points' }>>(t: T, at: number): T {
+  const v = pointAt(t.points, at, t.points[0]?.at ?? at, t.points[0]?.value ?? 0);
+  return { ...t, points: [{ at, value: v }, ...t.points.filter((x) => x.at > at)], ...(t.unit?.kind === 'points' ? { unit: fromPoints(t.unit, at) } : {}) };
+}
+
+/** What points hold at `t`: the last at or before it, or a ramp to the next under way there; `start` from `since`. */
+function pointAt(points: readonly { readonly at: number; readonly value: number; readonly ramp?: boolean }[], t: number, since: number, start: number): number {
+  let a = { at: since, value: start };
+  for (const x of points) {
+    if (x.at <= t) {
+      a = x;
+      continue;
+    }
+    return x.ramp && x.at > a.at ? a.value + ((x.value - a.value) * (t - a.at)) / (x.at - a.at) : a.value;
+  }
+  return a.value;
+}
 
 /** A render's loudness: the RMS of its channels and its peak, in dB below full scale, and how many samples reached it. */
 export function loudness(channels: readonly Float32Array[]): { rms: number; peak: number; clipped: number } {

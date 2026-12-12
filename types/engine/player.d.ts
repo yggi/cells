@@ -4,6 +4,11 @@ import { type RenderDiagnostic, type Rendered } from './render';
 import type { Sound } from './sounds';
 /** A window's length when none is given (frames): 2048, 43 ms at 48 kHz, the longest a set at a note's start waits (#1081). */
 export declare const DEFAULT_WINDOW = 2048;
+/**
+ * How far before a seek's `from` it looks for notes under way there (s): a note begun longer ago than this isn't struck.
+ * A minute, the longest step a piece is likely to hold; a drone is struck from `from` whatever this is.
+ */
+export declare const REACH_BACK = 60;
 /** The keys one voice holds at once (decision 129): a key pressed past them takes the oldest one's place. */
 export declare const KEYS = 16;
 /** What a press did: whether it sounds, why not, the player's second it sounds from, and the key it let go to make room. */
@@ -27,12 +32,24 @@ export interface PlayerOptions {
     readonly env?: Env;
     readonly compile?: CompileOptions;
 }
+/** How a load places its piece. */
+export interface LoadOptions {
+    /**
+     * A seek (#1140): the piece's second it is heard from, in its own time as written (within its length where it ends,
+     * `laps=`; one that loops comes round by itself). Its notes under way there are struck for the rest of their length,
+     * and it doesn't keep the beat of the piece heard before it, whose notes are let go where it takes over. Left out, a
+     * load keeps the beat (or waits for the bar line), and the first piece starts at its own 0.
+     */
+    readonly from?: number;
+}
 /** What a load did: compiled or not (a piece that doesn't compile changes nothing), and where it takes over (seconds). */
 export interface Loaded {
     readonly ok: boolean;
     readonly diagnostics: readonly Diagnostic[];
     /** The second it is heard from: a window's start, or the bar line where it waits for one; null if it didn't compile. */
     readonly at: number | null;
+    /** A seek's: the piece's second it is heard from there (`from`, within the piece where it ends). */
+    readonly from?: number;
 }
 /**
  * What it has done so far, for a host's checks: compiles (a load's, and two more for each free() it reads as notes start,
@@ -53,8 +70,11 @@ export interface Player {
     readonly live: readonly number[];
     /** Its renderer's diagnostics: what it couldn't sound as written. */
     readonly diagnostics: readonly RenderDiagnostic[];
-    /** Compile a piece and swap it in at the first window at or after `at` seconds (now where left out), or at the bar line. */
-    load(code: string, at?: number): Loaded;
+    /**
+     * Compile a piece and swap it in at the first window at or after `at` seconds (now where left out), or at the bar line;
+     * with `from`, heard from that second of it there (a seek).
+     */
+    load(code: string, at?: number, options?: LoadOptions): Loaded;
     /**
      * The played free()s of the piece playing now read as notes start that a set moves with no compile (decision 127):
      * from the first window at or after the set, its beat kept, or from the bar line for a swing's share or a depth.

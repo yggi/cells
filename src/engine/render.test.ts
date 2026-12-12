@@ -6,7 +6,7 @@ import { compileSource } from './compile';
 import { codeShifts, DEFAULT_ENV, type CompileResult } from './program';
 import { cellId } from './ids';
 import { eventsBetween, plan } from './realize';
-import { createRenderer, loudness } from './render';
+import { createRenderer, loudness, struckAt } from './render';
 import { pieceAudio } from './audioexport';
 import { EXAMPLES } from './examples';
 import { resolveSeed } from '../repository/library';
@@ -664,5 +664,50 @@ describe('the ladder (decision 074 §5)', () => {
     // (the two voices' sum, at the level it leaves them, through one ladder)
     const sum = Float32Array.from(d.stems.get('a')![0], (v, i) => v + d.stems.get('b')![0][i]!);
     expect(farthest(out.stems.get('box')![0], ladder(sum, 700, 12, 0.69))).toBeLessThan(1e-5);
+  });
+});
+
+describe('a note under way, struck (#1140)', () => {
+  const note = {
+    at: 1,
+    dur: 2,
+    voice: 'v',
+    freq: 220,
+    gains: [0.5, 0.5] as const,
+    bends: [{ at: 2, cents: 1200, ramp: true }],
+    levels: [
+      { at: 1, level: 1 },
+      { at: 1.5, level: 0.5 },
+      { at: 2.5, level: 0.2, ramp: true },
+    ],
+    params: {
+      lpf: {
+        kind: 'points' as const,
+        points: [
+          { at: 1, value: 100 },
+          { at: 3, value: 300, ramp: true },
+        ],
+      },
+    },
+  };
+
+  it('strikes what holds there, and goes on as written; leaves what isn’t under way', () => {
+    const [s, ...rest] = struckAt([note, { ...note, at: 0, dur: 1 }, { ...note, at: 1.5 }], 1.5);
+    expect(rest).toEqual([]);
+    expect(s!.at).toBe(1.5);
+    expect(s!.dur).toBe(1.5);
+    expect(s!.code).toBe(1);
+    // (half way up its glide: half an octave up, the rest of the glide from there)
+    expect(s!.freq).toBeCloseTo(220 * Math.SQRT2, 9);
+    expect(s!.bends).toEqual([{ at: 2, cents: 600, ramp: true }]);
+    expect(s!.levels).toEqual([
+      { at: 1.5, level: 0.5 },
+      { at: 2.5, level: 0.2, ramp: true },
+    ]);
+    const lpf = s!.params!.lpf!;
+    expect(lpf.kind === 'points' && lpf.points).toEqual([
+      { at: 1.5, value: 150 },
+      { at: 3, value: 300, ramp: true },
+    ]);
   });
 });

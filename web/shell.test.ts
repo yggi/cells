@@ -73,6 +73,21 @@ describe('the worker', () => {
     port1.close();
   });
 
+  it('seeks: a load with `from` answers where it is heard from, and plays as the player seeking does, to the bit (#1140)', async () => {
+    const w = scope();
+    serve(w.scope, { resolve: resolveSeed });
+    const { port1, port2 } = new MessageChannel();
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1 });
+    w.send({ type: 'load', id: 1, code: PIECE, from: 1.5 });
+    const loaded = w.answer(1);
+    expect(loaded?.type === 'loaded' && loaded.loaded).toMatchObject({ ok: true, at: 0, from: 1.5 });
+    const got = await blocks(port2, 20);
+    const reference = createPlayer({ sampleRate: RATE, compile: { resolve: resolveSeed } });
+    reference.load(PIECE, undefined, { from: 1.5 });
+    for (const b of got) expect(b.left).toEqual(reference.render(CHUNK).mix[0]);
+    port1.close();
+  });
+
   it('plays keys pressed and let go as the player replaying them headless does, block for block, to the bit (decision 129)', async () => {
     const w = scope();
     serve(w.scope, { resolve: resolveSeed });

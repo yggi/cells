@@ -45,8 +45,11 @@ export interface LivePlayer {
   readonly fallback: string | null;
   /** The ring's depth, in seconds: how long after a set or a load it is heard. */
   readonly latency: number;
-  /** Compile a piece in the worker and swap it in at the first window at or after `at` seconds of the player, or now. */
-  load(code: string, at?: number): Promise<ShellLoaded>;
+  /**
+   * Compile a piece in the worker and swap it in at the first window at or after `at` seconds of the player, or now;
+   * with `from`, heard from that second of the piece (a seek, #1140: the player's `load`).
+   */
+  load(code: string, at?: number, options?: { readonly from?: number }): Promise<ShellLoaded>;
   /** A played free() of the piece playing holds `value` from `at` seconds (now where left out). */
   set(free: number, value: number, at?: number): Promise<ShellMoved>;
   /** A knob of the piece playing holds `value` from `at` seconds (now where left out). */
@@ -166,7 +169,7 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     sampleRate: context.sampleRate,
     fallback,
     latency: ring / context.sampleRate,
-    load: (code, at) => ask({ type: 'load', id: next++, code, ...(at === undefined ? {} : { at }) }),
+    load: (code, at, options) => ask({ type: 'load', id: next++, code, ...(at === undefined ? {} : { at }), ...(options?.from === undefined ? {} : { from: options.from }) }),
     set: (free, value, at) => ask({ type: 'set', id: next++, free, value, ...(at === undefined ? {} : { at }) }),
     knob: (cell, value, at) => ask({ type: 'knob', id: next++, cell, value, ...(at === undefined ? {} : { at }) }),
     press: (voice, key, velocity, at) =>

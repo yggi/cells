@@ -10,6 +10,7 @@ import { createPlayer, type Player } from './player';
 import { EXAMPLES } from './examples';
 import { resolveSeed } from '../repository/library';
 import { freeList, withHeld } from './held';
+import { withTake } from './take';
 
 const RATE = 48000;
 const bits = (c: Float32Array) => [...new Uint32Array(c.buffer, c.byteOffset, c.length)].join(',');
@@ -349,5 +350,147 @@ describe('the live player (#1079)', () => {
       p.render(RATE / 2);
       expect(p.held()).toEqual(new Map());
     });
+  });
+});
+
+// A seek (#1140): a piece loaded from a second of it is that piece rendered from 0 and cut there; a note under way there
+// is struck; a seek while playing takes over within a window, its beat not kept; a piece that ends is taken within it.
+describe('a seek: a piece heard from a second of it (#1140)', () => {
+  const W = 2048;
+  /** A fresh player's `seconds` of a piece loaded from `from`. */
+  const seeked = (code: string, from: number, seconds: number, player = createPlayer()) => {
+    const got = player.load(code, 0, { from });
+    expect(got.ok).toBe(true);
+    return { mix: player.render(Math.round(seconds * RATE)).mix[0], got, player };
+  };
+  /** A fresh player's first `seconds` of a piece. */
+  const whole = (code: string, seconds: number) => {
+    const p = createPlayer();
+    p.load(code, 0);
+    return p.render(Math.round(seconds * RATE)).mix[0];
+  };
+  const firstSound = (c: Float32Array) => c.findIndex((x) => x !== 0);
+  const rms = (c: Float32Array) => Math.sqrt(c.reduce((a, x) => a + x * x, 0) / c.length);
+
+  // (notes every second, half a second each: nothing under way between them)
+  const SPARSE = '&v s=tri loop=A3\n&n step=2 0 ~ 3 ~ 5 ~ 7 ~\n&out map=sample postgain=1 [&n * &v]';
+
+  for (const from of [1, 0.8, 2.75])
+    it(`a piece loaded from ${from} s is the piece from 0 cut there, sample for sample`, () => {
+      const cut = whole(SPARSE, from + 2).subarray(Math.round(from * RATE));
+      const { mix, got } = seeked(SPARSE, from, 2);
+      expect(got.at).toBe(0);
+      expect(got.from).toBe(from);
+      expect(apart(mix, cut)).toBeLessThan(-100);
+      // (the first note at or after `from` is heard on the frame it falls on, within 50 ms of `from`'s frame where it is that near)
+      const first = Math.round((Math.ceil(from) - from) * RATE);
+      expect(Math.abs(firstSound(mix) - first)).toBeLessThanOrEqual(1);
+      if (from === 1) expect(firstSound(mix)).toBeLessThan(0.05 * RATE);
+    });
+
+  it('a note under way at `from` sounds from `from`, struck, for the rest of its length', () => {
+    // (two-second notes: from 1 s, the first is half over)
+    const LONG = '&v s=tri loop=A3\n&n step=.5 0 3\n&out map=sample postgain=1 [&n * &v]';
+    const { mix } = seeked(LONG, 1, 1.5);
+    expect(rms(mix.subarray(0, 0.05 * RATE))).toBeGreaterThan(0.01);
+    // (struck: it opens again, from silence, on `from`'s frame: its attack's first sample is 0)
+    expect(firstSound(mix)).toBe(1);
+    expect(Math.abs(mix[0]!)).toBeLessThan(1e-3);
+    // (it ends where it ends: the next note, at 2 s, is the piece's own from there)
+    const cut = whole(LONG, 3).subarray(RATE);
+    const at = Math.round(1.3 * RATE);
+    expect(apart(mix.subarray(at), cut.subarray(at, mix.length))).toBeLessThan(-100);
+  });
+
+  it('a drone is struck from `from`', () => {
+    const DRONE = '&d s=tri loop=A3\n&out map=sample postgain=1 [&d * .3]';
+    const { mix } = seeked(DRONE, 7, 0.5);
+    expect(rms(mix.subarray(0, 0.05 * RATE))).toBeGreaterThan(0.01);
+  });
+
+  it('a seek while playing takes over within a window of `at`, from `from`, its beat not kept', () => {
+    const p = createPlayer();
+    p.load(SPARSE, 0);
+    p.render(Math.round(0.5 * RATE));
+    const got = p.load(SPARSE, 0.5, { from: 3 });
+    expect(got.from).toBe(3);
+    const T = Math.round(got.at! * RATE);
+    expect(T % W).toBe(0);
+    expect(T - 0.5 * RATE).toBeGreaterThanOrEqual(0);
+    expect(T - 0.5 * RATE).toBeLessThan(W);
+    const after = p.render(T - Math.round(0.5 * RATE) + 2 * RATE).mix[0].subarray(T - Math.round(0.5 * RATE));
+    // (the note at 3 s on the window's first frame; the notes before let go there: ringing out at most their release)
+    const fresh = seeked(SPARSE, 3, 2).mix;
+    expect(firstSound(fresh)).toBe(1);
+    const rung = Math.round(0.3 * RATE);
+    expect(apart(after.subarray(rung), fresh.subarray(rung))).toBeLessThan(-100);
+  });
+
+  it('a seek lets go the notes the piece before it sounded; a load without `from` lets them ring', () => {
+    const LONG = '&v s=tri loop=A3\n&n step=.25 0\n&out map=sample postgain=1 [&n * &v]';
+    const QUIET = '&v s=tri loop=A3\n&n step=.25 ~\n&out map=sample postgain=1 [&n * &v]';
+    const run = (how: { from?: number }) => {
+      const p = createPlayer();
+      p.load(LONG, 0);
+      p.render(RATE);
+      const at = p.load(QUIET, 1, how).at!;
+      const n = Math.round((at - 1) * RATE);
+      return p.render(n + RATE).mix[0].subarray(n);
+    };
+    expect(rms(run({}).subarray(0.5 * RATE, 0.6 * RATE))).toBeGreaterThan(0.01);
+    expect(rms(run({ from: 0 }).subarray(0.5 * RATE, 0.6 * RATE))).toBe(0);
+  });
+
+  it('a piece that ends (laps=) is taken within it: `from` modulo its length', () => {
+    const ENDS = '&n step=4 laps=2 0 3 5 7\n&v s=tri loop=A3\n&out map=sample postgain=1 [&n * &v]';
+    const past = seeked(ENDS, 2.25, 1);
+    expect(past.got.from).toBeCloseTo(0.25, 12);
+    expect(apart(past.mix, seeked(ENDS, 0.25, 1).mix)).toBeLessThan(-100);
+  });
+
+  it('a piece that loops is heard from `from` as written: a lap on, it plays as it did', () => {
+    const LOOPS = '&n step=4 0 3 5 7\n&v s=tri loop=A3\n&out map=sample postgain=1 [&n * &v]';
+    const later = seeked(LOOPS, 5.25, 1);
+    expect(later.got.from).toBe(5.25);
+    expect(apart(later.mix, seeked(LOOPS, 0.25, 1).mix)).toBeLessThan(-100);
+  });
+
+  it('a value set and a knob turned keep their values through a seek, as through a load (#1088)', () => {
+    const p = createPlayer();
+    p.load(TWO('lpf=1500'), 0);
+    p.render(RATE / 2);
+    expect(p.set(0, 3000)).toBe(true);
+    p.load(TWO('lpf=1500'), undefined, { from: 7 });
+    p.render(RATE / 2);
+    expect(p.held()).toEqual(new Map([[0, 3000]]));
+
+    const SYNTH = '&synth from (&cutoff, &res)\n&synth s=saw loop=C3 lpf=70..4800 * &cutoff lpq=1..12 * &res env=&(map=adsr .005 .15 .5 .05)\n&cutoff .5\n&res .3';
+    const PIECE = '&bass loop=C2 from synth(cutoff=.42)\n&n step=8 0 3 5 7\n&out map=sample postgain=1 [&n * &bass]';
+    const k = createPlayer({ compile: { resolve: (id) => (id === 'synth' ? SYNTH : resolveSeed(id)) } });
+    k.load(PIECE, 0);
+    k.render(RATE / 2);
+    expect(k.knob('bass_cutoff', 0.05)).toBe(true);
+    k.load(PIECE, undefined, { from: 4 });
+    k.render(RATE / 2);
+    expect(k.turned()).toEqual(new Map([['bass_cutoff', 0.05]]));
+  });
+
+  it('a sweep written as a take holds its value at `from`: the take seeked is the take from 0, cut there', () => {
+    const FREE = '&bar meter("4/4") step=120bpm\n&v s=saw loop=A2 lpf=free(800, 200..5000) lpq=4\n&n step=8n 0 3 5 7\n&out map=sample postgain=1 [&n * &v]';
+    const r = compileSource(FREE);
+    const moves = [0.3, 0.9, 1.6, 2.2].map((at, i) => ({ at, value: [400, 3000, 900, 4200][i]! }));
+    const w = withTake(FREE, r, { frees: new Map([[0, moves]]) }, { seconds: 3 });
+    expect(w.problems).toEqual([]);
+    for (const from of [1, 1.75]) {
+      const cut = whole(w.text, from + 1.5).subarray(Math.round(from * RATE));
+      // (past what rang across `from`: its release, a quarter of a second)
+      const { mix } = seeked(w.text, from, 1.5);
+      const rung = Math.round(0.5 * RATE);
+      expect(apart(mix.subarray(rung), cut.subarray(rung))).toBeLessThan(-100);
+    }
+  });
+
+  it('left out, a load is as it was: the first piece from its own 0', () => {
+    expect(bits(seeked(SPARSE, 0, 1).mix)).toBe(bits(whole(SPARSE, 1)));
   });
 });
