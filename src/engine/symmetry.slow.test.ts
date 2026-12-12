@@ -105,11 +105,16 @@ function timeScaled(text: string, r = R): string {
 }
 
 const keyOf = (attribute: string) => attribute.slice(0, attribute.indexOf('='));
-/** A line with these attributes set, its own of the same keys dropped (as a use's head attributes set its head's, decision 065 §4). */
+/**
+ * A line with these attributes set, its own of the same keys dropped (as a use's head attributes set its head's, decision
+ * 065 §4): on a `from` line, a patch's (decision 131), before `from`, where they are its head's.
+ */
 const withAttributes = (line: string, attributes: readonly string[]) => {
   const keys = new Set(attributes.map(keyOf));
   const [name, ...rest] = topTokens(line).map((t) => t.text);
-  return [name!, ...rest.filter((t) => !(isAttribute(t) && keys.has(keyOf(t)))), ...attributes].join(' ');
+  const at = rest.indexOf('from');
+  const head = at < 0 ? rest : rest.slice(0, at);
+  return [name!, ...head.filter((t) => !(isAttribute(t) && keys.has(keyOf(t)))), ...attributes, ...(at < 0 ? [] : rest.slice(at))].join(' ');
 };
 /** The attributes `after` writes that `before` doesn't. */
 const added = (before: string, after: string) => {
@@ -138,7 +143,9 @@ function onFrom(text: string, act: (text: string) => string): string {
       const one = signature.names.length === 1 && form.names.length === 1;
       const heads = form.names.map((n, i) => ({ n, takes: form.takes![i]!, head: (one ? signature.names[0]! : form.takes![i]!).slice(1) }));
       const own = form.head.filter(isAttribute);
-      const before = fragment.split('\n').map((l) => (own.length && one && definedBy(l) === heads[0]!.head ? withAttributes(l, own) : l));
+      // (the head's own line, not its signature's, `&bass from (&cutoff, &res)`: a patch's, decision 131)
+      const sets = (l: string) => own.length && one && definedBy(l) === heads[0]!.head && readFrom(l.trim())?.kind !== 'signature';
+      const before = fragment.split('\n').map((l) => (sets(l) ? withAttributes(l, own) : l));
       const after = act(before.join('\n')).split('\n');
       // (an action that writes a line of its own in the fragment, a voice's timing on a line of its own: not yet reached)
       if (after.length !== before.length) return [line];
@@ -210,7 +217,9 @@ const SECONDS_HELD: Record<string, string> = {
  * its reach until written in, by name. Time scaling's twelve came in reach with the vibrato and the instruments of one
  * voice taking theirs (#988); transposition's wait on the kit and the band's defaults. The ensemble's keys (#1086) are an
  * instrument of two voices it doesn't take: the copy's loop= moves them, so it plays every note where expand does, but
- * their own loop= stays as written, and S1 tells two voices apart by it (`soundOf`).
+ * their own loop= stays as written, and S1 tells two voices apart by it (`soundOf`). The seed's patches (decision 131,
+ * #1129) whose heads stand several to a line, a kit's or the fx's: the action writes the line a line each in the patch,
+ * which `onFrom` doesn't reach yet; Hypercell's hook is also an instrument of two voices, as the ensemble's keys.
  */
 const OUT_OF_REACH: Record<Exclude<Action, 'renaming'>, readonly string[]> = {
   transposition: [
@@ -230,6 +239,9 @@ const OUT_OF_REACH: Record<Exclude<Action, 'renaming'>, readonly string[]> = {
     'radio',
     'song',
     'ensemble',
+    'hypercell',
+    'brothers',
+    '42wales',
   ],
   'time scaling': [],
 };

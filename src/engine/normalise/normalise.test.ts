@@ -347,6 +347,22 @@ describe('Normalise’s rules reach one text in any order (#729, law L15)', () =
     expect(backwards(text).source).toBe(a);
   });
 
+  it('cells of one fragment named in either order are one line: its names as the piece first reads them, before the first', () => {
+    // (the seed's patches, #1129: each voice's envelope one of `envelopes`, the line written by whichever came first)
+    const text = [
+      '&bar meter("4/4") step=120bpm',
+      '&tune step=4n 0 2 4 5',
+      '&lead s=saw loop=C4 env=&(map=adsr .005 .15 .5 .05)',
+      '&bass s=square loop=C2 env=&(map=adsr 0 .12 0 .05)',
+      '&out [&tune * &lead, &tune * &bass]',
+    ].join('\n');
+    const [strike, snap] = libraryCells(text, LIBRARY);
+    expect([strike!.after, snap!.after]).toEqual(['&strike', '&snap']);
+    const one = snap!.apply(strike!.apply(text));
+    expect(strike!.apply(snap!.apply(text))).toBe(one);
+    expect(one.split('\n').slice(2, 5)).toEqual(['&strike, &snap from envelopes', '&lead s=saw loop=C4 env=&strike', '&bass s=square loop=C2 env=&snap']);
+  });
+
   it('an argument that names a cell the library gives is left out, where the line plays the same', () => {
     // (Funk's drums, their kit taken from the library by name and passed by name: what Migrate wrote where the piece
     // had the kit's lines, once Normalise has made those lines the library's)

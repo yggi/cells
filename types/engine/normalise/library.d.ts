@@ -10,7 +10,9 @@ export declare function libraryLines(source: string, library: readonly LibraryFr
 /**
  * Each fragment cell the piece writes inline, word for word (`pitch=&(ramp loop=5 0 .1 0 -.1 0)`), as the fragment's
  * cell by name (`pitch=&vibrato`) and a `from` line of it (#196): every place it is written, once; the line joins one of
- * that fragment already written, or goes before the first line that reads the cell. Not where the piece defines the
+ * that fragment already written, or goes before the first line that reads the cell. A line that takes several names
+ * lists them in the order the piece first reads them, before the first of those reads, so it is one line whichever was
+ * named first (L15, #1129's patches). Not where the piece defines the
  * name itself, and not in a line that is a fragment's own, word for word (`libraryLines` takes that line whole, #729).
  */
 export declare function libraryCells(source: string, library: readonly LibraryFragment[] | undefined): Rewrite<'library'>[];

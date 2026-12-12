@@ -105,16 +105,31 @@ export function libraryCells(source, library) {
                 const [code, comment] = splitComment(l);
                 return inline.reduce((c, x) => c.split(x).join(`&${name}`), code) + comment;
             });
+            const firstRead = (n, skip = -1) => {
+                const reads = new RegExp(`${n}(?![A-Za-z0-9_])`);
+                const i = lines.findIndex((l, j) => j !== skip && reads.test(splitComment(l)[0]));
+                return i < 0 ? lines.length : i;
+            };
             const at = lines.findIndex((l) => taking(splitComment(l)[0])?.id === id);
             if (at >= 0) {
                 const prior = taking(splitComment(lines[at])[0]);
-                if (prior.names && !prior.names.includes(`&${name}`))
-                    lines[at] = writeTaking(id, [...prior.names, `&${name}`], [...prior.takes, `&${name}`]) + splitComment(lines[at])[1];
+                if (prior.names && !prior.names.includes(`&${name}`)) {
+                    const pairs = [...prior.names.map((n, i) => [n, prior.takes[i]]), [`&${name}`, `&${name}`]];
+                    const order = new Map(pairs.map(([n]) => [n, firstRead(n, at)]));
+                    pairs.sort(([a], [b]) => order.get(a) - order.get(b));
+                    const line = writeTaking(id, pairs.map(([n]) => n), pairs.map(([, t]) => t)) + splitComment(lines[at])[1];
+                    const first = Math.min(...order.values());
+                    if (first < at) {
+                        lines.splice(at, 1);
+                        lines.splice(first, 0, line);
+                    }
+                    else
+                        lines[at] = line;
+                }
                 return lines.join('\n');
             }
-            const reads = new RegExp(`&${name}(?![A-Za-z0-9_])`);
-            const first = lines.findIndex((l) => reads.test(splitComment(l)[0]));
-            lines.splice(Math.max(0, first), 0, writeTaking(id, [`&${name}`]));
+            const first = firstRead(`&${name}`);
+            lines.splice(first < lines.length ? first : 0, 0, writeTaking(id, [`&${name}`]));
             return lines.join('\n');
         },
     }));

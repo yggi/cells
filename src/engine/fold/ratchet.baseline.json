@@ -84,7 +84,7 @@
   "cellscape2": {"kept":false,"score":1430,"back":0,"of":2},
   "baustelle": {"kept":true,"score":1416,"back":1,"of":3},
   "focus": {"kept":true,"score":837,"back":0,"of":1},
-  "hypercell": {"kept":true,"score":1573,"back":2,"of":3},
+  "hypercell": {"kept":true,"score":1736,"back":2,"of":3},
   "onemore": {"kept":true,"score":925,"back":1,"of":3},
   "electroswing": {"kept":true,"score":2319,"back":0,"of":9},
   "spooky": {"kept":true,"score":894,"back":1,"of":2},
@@ -101,5 +101,6 @@
   "testtones": {"kept":true,"score":435,"back":0,"of":2},
   "forks": {"kept":true,"score":69,"back":0,"of":0},
   "resonanz": {"kept":true,"score":214,"back":1,"of":1},
-  "ensemble": {"kept":true,"score":347,"back":2,"of":2}
+  "ensemble": {"kept":true,"score":347,"back":2,"of":2},
+  "42wales": {"kept":false,"score":2248,"back":1,"of":5}
 }
