@@ -117,12 +117,15 @@ function tempoMoved(before: Plan, was: string, after: Plan, now: string, b: numb
 
 /**
  * A tempo moved waits for the next 64n of the bar as it plays (#1102): the line a tempo moved by cells is read at, so
- * a take of the sets is the performance. Null on a node itself, or where the beat clock is no meter.
+ * a take of the sets is the performance; a line that is the piece's beat clock, no meter, waits for its next step, where
+ * its own rate moved by cells is read (#1145). Null on a node itself, or where the beat clock is a tap or a lap.
  */
 function atNode(before: Plan, after: Plan, was: string, bar: number, seconds: number): KeptBar | null {
-  const m = before.result.cells.get(was)?.meter;
-  if (!m) return null;
-  const nodes = Math.max(1, Math.round((TEMPO_GRID * m.pulses) / m.unit));
+  const c = before.result.cells.get(was);
+  const m = c?.meter;
+  // (a line that is its own beat clock, no meter, waits for its next step: where its own rate moved by cells is read, #1145)
+  if (!m && !(c && !c.step?.whole && before.result.clocks.get(was) && !before.result.clocks.get(was)!.tap)) return null;
+  const nodes = m ? Math.max(1, Math.round((TEMPO_GRID * m.pulses) / m.unit)) : bar;
   const sigma = bar / nodes;
   const played = clocking(before.result, before.statics).played(was);
   const w = played.stepAt(seconds) / sigma;

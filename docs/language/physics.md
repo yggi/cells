@@ -70,7 +70,7 @@ A tape stop: a reel with `wind=` and `varispeed=1`, or a hand on it. A sound tap
 
 ## Resonators
 
-**body=** makes a persistent body of modes: `fork bell bar plate box tine pipe wire spring`. `loop=` is the fundamental; a note strikes it (its value is where). The braid lists **exciters**, semitones from the fundamental (none: the twelve); a note plucks the nearest, and a named cell brings its own `hard=`/`ring=`/`body=`.
+**body=** makes a persistent body of modes: `fork bell bar plate box tine pipe wire spring`. `loop=` is the fundamental; a note strikes it (its value is where). The fundamental may be a range moved by cells, `loop=434..446hz * &drift`, read as the body rings (#1145): a fork detuned while it sings, and the form a set's take is written in. Cells' own renderer doesn't ring bodies yet (stage R3); the compiled cell carries it as `tuneMoves` for the host that does. The braid lists **exciters**, semitones from the fundamental (none: the twelve); a note plucks the nearest, and a named cell brings its own `hard=`/`ring=`/`body=`.
 
 - **ring=s** how long it rings. **hard=h** the mallet, 0 felt to 1 steel. **board=body|none** the board exciters share (a `box` an octave down).
 - **coupling=c** how strongly they ring each other (up to .2). **couple=&other** another resonator it shares a table with. **excite=&mix** sound that drives it.

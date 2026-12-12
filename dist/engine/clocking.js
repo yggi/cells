@@ -384,14 +384,15 @@ export function clocking(result, statics, seconds = 0) {
         const mv = c?.tempoMoves;
         const m = c?.meter;
         const info = result.clocks.get(meter);
-        if (!mv || !m || !reader || !info)
+        const own = !m && !!c && ![...result.cells.values()].some((x) => x.meter && x.step?.driver === meter && !x.step.cycle);
+        if (!mv || !(m || own) || !reader || !info)
             return null;
-        const K = Math.max(1, m.levels.length);
-        const nodes = Math.max(1, Math.round((TEMPO_GRID * m.pulses) / m.unit));
+        const K = m ? Math.max(1, m.levels.length) : 1;
+        const nodes = m ? Math.max(1, Math.round((TEMPO_GRID * m.pulses) / m.unit)) : 1;
         const sigma = K / nodes;
         const r0 = info.perSecond;
         let sw;
-        const swung = () => (sw === undefined ? (sw = swungMeter(result, meter, ofBar(meter))) : sw);
+        const swung = () => (sw === undefined ? (sw = m ? swungMeter(result, meter, ofBar(meter)) : null) : sw);
         const bnd = (n) => (n % nodes === 0 ? n * sigma : (swung()?.S(n * sigma) ?? n * sigma));
         const nodeOf = (p) => {
             const b = Math.floor(p / K + EPS);

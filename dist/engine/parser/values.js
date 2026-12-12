@@ -49,18 +49,19 @@ function rateChain(s) {
     return { ratio, chain };
 }
 const MOVED_RATE = /(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))\.\.(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))([A-Za-z]*)(?=\s*\*\s*&)/y;
-function movedRate(s, start) {
+function movedRate(s, start, whole = false) {
     MOVED_RATE.lastIndex = s.i;
     const m = MOVED_RATE.exec(s.text);
     if (!m)
         return null;
     const unit = m[3];
+    const what = whole ? 'loop' : 'step';
     if (unit && !(unit in RATE_UNITS))
-        s.fail(`step=${m[0]}: ${unit} is no rate's unit (${Object.keys(RATE_UNITS).join(', ')})`, start, m[0].length);
+        s.fail(`${what}=${m[0]}: ${unit} is no rate's unit (${Object.keys(RATE_UNITS).join(', ')})`, start, m[0].length);
     const lo = parseFloat(m[1]);
     const hi = parseFloat(m[2]);
     if (!(lo > 0 && hi > 0))
-        s.fail(`step=${m[0]}: a rate moved by cells is positive at both ends — step=60..140bpm * &take`, start, m[0].length);
+        s.fail(`${what}=${m[0]}: a rate moved by cells is positive at both ends — ${what}=${whole ? '434..446hz' : '60..140bpm'} * &take`, start, m[0].length);
     s.i += m[0].length;
     const factors = [];
     for (;;) {
@@ -72,10 +73,10 @@ function movedRate(s, start) {
         }
         s.i++;
         s.skipSpace();
-        factors.push(s.cellRef(`a cell after *, like step=60..140bpm * &take`, 'in step='));
+        factors.push(s.cellRef(`a cell after *, like ${what}=${whole ? '434..446hz' : '60..140bpm'} * &take`, `in ${what}=`));
     }
     const span = s.span(start);
-    return { whole: false, kind: 'rate', perSecond: perSecond(lo, unit), span, moves: { range: [lo, hi], unit, factors, span } };
+    return { whole, kind: 'rate', perSecond: perSecond(lo, unit), span, moves: { range: [lo, hi], unit, factors, span } };
 }
 export function parseStep(s, whole) {
     const start = s.i;
@@ -83,7 +84,7 @@ export function parseStep(s, whole) {
     const tap = whole ? null : tapWord(s);
     if (tap)
         return { whole, kind: 'tap', meter: null, tap, ...rateChain(s), span: s.span(start) };
-    const moved = whole ? null : movedRate(s, start);
+    const moved = movedRate(s, start, whole);
     if (moved)
         return moved;
     const f = s.free(whole ? { ...NUMBER_PLACES.rate, key: 'loop' } : NUMBER_PLACES.rate);

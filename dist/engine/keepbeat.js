@@ -71,10 +71,11 @@ function tempoMoved(before, was, after, now, b, bar) {
     return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) > 1e-9 * Math.max(x, y);
 }
 function atNode(before, after, was, bar, seconds) {
-    const m = before.result.cells.get(was)?.meter;
-    if (!m)
+    const c = before.result.cells.get(was);
+    const m = c?.meter;
+    if (!m && !(c && !c.step?.whole && before.result.clocks.get(was) && !before.result.clocks.get(was).tap))
         return null;
-    const nodes = Math.max(1, Math.round((TEMPO_GRID * m.pulses) / m.unit));
+    const nodes = m ? Math.max(1, Math.round((TEMPO_GRID * m.pulses) / m.unit)) : bar;
     const sigma = bar / nodes;
     const played = clocking(before.result, before.statics).played(was);
     const w = played.stepAt(seconds) / sigma;

@@ -73,6 +73,8 @@ export function clockCells(ctx, decls, given) {
     const tempoCells = new Set([...decls.values()].flatMap((d) => (tempoOf(d) !== null && d.step?.kind === 'driven' ? [d.step.driver.name] : [])));
     for (const [name, d] of decls) {
         const c = cells.get(name);
+        if (c?.voice && d.step?.kind === 'rate' && d.step.moves && typeof d.params.body !== 'string')
+            error(`loop=${d.step.moves.range.join('..')}${d.step.moves.unit} * &…: a voice's pitch moves by pitch= (pitch=-1..1 * &k); a body's tuning moves so (body=fork loop=434..446hz * &k)`, d.step.moves.span);
         if (!c || c.voice || c.kit)
             continue;
         const tempo = tempoOf(d);
@@ -83,10 +85,10 @@ export function clockCells(ctx, decls, given) {
             continue;
         if (d.params.pulse !== undefined && (d.braid.kind !== 'scan' || typeof d.params.pulse !== 'string' || noteValue(d.params.pulse) === null))
             warn(`pulse= says the note value of a scan's entries (pulse=16n: sixteenths, its bpm counting quarters); ${d.braid.kind === 'scan' ? `${d.params.pulse} is not one (16n, 8t, 4n.)` : `on &${name}, not a scan, it does nothing`}`, d.paramSpans?.pulse ?? d.span);
-        if (d.step.kind === 'rate' && d.step.moves && ((!c.meter && !tempoCells.has(name)) || typeof d.params.motor === 'number'))
-            error(!c.meter
-                ? `step=${d.step.moves.range.join('..')}${d.step.moves.unit} * &…: a rate moved by cells is a meter's (or a tempo cell's a meter reads), read at each 64n of its bar — &bar meter("4/4") step=60..140bpm * &take`
-                : `step= moved by cells and motor= on &${name}: a motor places the meter's time itself — one or the other`, d.step.moves.span);
+        if (d.step.kind === 'rate' && d.step.moves && ((!c.meter && !tempoCells.has(name) && d.step.whole) || typeof d.params.motor === 'number'))
+            error(typeof d.params.motor !== 'number'
+                ? `loop=${d.step.moves.range.join('..')}${d.step.moves.unit} * &…: a lap's rate isn't moved by cells yet; a line's steps are (step=4..30 * &k, read at each of its steps), and a meter's (step=60..140bpm * &k, at each 64n of its bar)`
+                : `step= moved by cells and motor= on &${name}: a motor places the ${c.meter ? "meter's" : "line's"} time itself — one or the other`, d.step.moves.span);
         const driver = tempo !== null && d.step.kind === 'driven' ? decls.get(d.step.driver.name) : undefined;
         const moves = driver?.step?.kind === 'rate' ? driver.step.moves : undefined;
         if (moves?.range && d.step.kind === 'driven') {
