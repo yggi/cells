@@ -98,7 +98,9 @@ export function libraryLines(source: string, library: readonly LibraryFragment[]
 /**
  * Each fragment cell the piece writes inline, word for word (`pitch=&(ramp loop=5 0 .1 0 -.1 0)`), as the fragment's
  * cell by name (`pitch=&vibrato`) and a `from` line of it (#196): every place it is written, once; the line joins one of
- * that fragment already written, or goes before the first line that reads the cell. Not where the piece defines the
+ * that fragment already written, or goes before the first line that reads the cell. A line that takes several names
+ * lists them in the order the piece first reads them, before the first of those reads, so it is one line whichever was
+ * named first (L15, #1129's patches). Not where the piece defines the
  * name itself, and not in a line that is a fragment's own, word for word (`libraryLines` takes that line whole, #729).
  */
 export function libraryCells(source: string, library: readonly LibraryFragment[] | undefined): Rewrite<'library'>[] {
@@ -140,18 +142,39 @@ export function libraryCells(source: string, library: readonly LibraryFragment[]
         const [code, comment] = splitComment(l);
         return inline.reduce((c, x) => c.split(x).join(`&${name}`), code) + comment;
       });
+      // (the first line, but `skip`, that reads a name: none, the end)
+      const firstRead = (n: string, skip = -1) => {
+        const reads = new RegExp(`${n}(?![A-Za-z0-9_])`);
+        const i = lines.findIndex((l, j) => j !== skip && reads.test(splitComment(l)[0]));
+        return i < 0 ? lines.length : i;
+      };
       const at = lines.findIndex((l) => taking(splitComment(l)[0])?.id === id);
       if (at >= 0) {
         const prior = taking(splitComment(lines[at]!)[0])!;
-        if (prior.names && !prior.names.includes(`&${name}`))
-          lines[at] = writeTaking(id, [...prior.names, `&${name}`], [...prior.takes!, `&${name}`]) + splitComment(lines[at]!)[1];
+        if (prior.names && !prior.names.includes(`&${name}`)) {
+          // (its names in the order the piece first reads them, and the line before the first of those reads: a text
+          // that is one whichever of the fragment's cells was named first, L15)
+          const pairs = [...prior.names.map((n, i) => [n, prior.takes![i]!] as const), [`&${name}`, `&${name}`] as const];
+          const order = new Map(pairs.map(([n]) => [n, firstRead(n, at)]));
+          pairs.sort(([a], [b]) => order.get(a)! - order.get(b)!);
+          const line =
+            writeTaking(
+              id,
+              pairs.map(([n]) => n),
+              pairs.map(([, t]) => t),
+            ) + splitComment(lines[at]!)[1];
+          const first = Math.min(...order.values());
+          if (first < at) {
+            lines.splice(at, 1);
+            lines.splice(first, 0, line);
+          } else lines[at] = line;
+        }
         return lines.join('\n');
       }
       // (before the first line that reads it: a place no other rule's work moves, so the text is one whichever ran
       // first, #729; after the piece's `from` lines it was wherever they stood then)
-      const reads = new RegExp(`&${name}(?![A-Za-z0-9_])`);
-      const first = lines.findIndex((l) => reads.test(splitComment(l)[0]));
-      lines.splice(Math.max(0, first), 0, writeTaking(id, [`&${name}`]));
+      const first = firstRead(`&${name}`);
+      lines.splice(first < lines.length ? first : 0, 0, writeTaking(id, [`&${name}`]));
       return lines.join('\n');
     },
   }));
