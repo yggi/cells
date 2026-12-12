@@ -48,7 +48,9 @@ jobs:
   slow:
     if: github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (!github.event.repository.private || vars.CI == 'on'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # (the slow tests take 18 min on a fast runner and 29 to 33 on a slow one, 2,410 to 2,478 tests: 2026-12-10's nightly
+    # ran 29 min, and #1148's were cancelled at 30 twice, every test passed; 45 leaves room for the suite to grow)
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
