@@ -711,3 +711,20 @@ describe('a note under way, struck (#1140)', () => {
     ]);
   });
 });
+
+describe('a render from a second past 0 (#1141)', () => {
+  const text = '&v s=sine loop=A3\n&n step=.5 0\n&out map=sample postgain=1 [&n * &v]';
+  const peak = (c: Float32Array, n: number) => c.subarray(0, n).reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+
+  it('strikes the notes under way at its start: two-second notes rendered from 1 s are not silent in their first 50 ms', () => {
+    const a = audio(text, { from: 1, seconds: 2, tail: 0 });
+    expect(a.span.from).toBe(1);
+    expect(peak(a.mix[0], Math.round(0.05 * a.sampleRate))).toBeGreaterThan(0.01);
+  });
+
+  it('strikes nothing at an onset: from 2 s, what sounds is the note begun there alone', () => {
+    const a = audio(text, { from: 2, seconds: 1, tail: 0 });
+    const b = audio(text, { seconds: 1, tail: 0 });
+    expect(bits(a.mix)).toEqual(bits(b.mix));
+  });
+});

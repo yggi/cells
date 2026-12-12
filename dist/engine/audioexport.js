@@ -1,5 +1,6 @@
 import { eventsBetween, plan } from "./realize.js";
-import { createRenderer, loudness } from "./render.js";
+import { REACH_BACK } from "./player.js";
+import { createRenderer, loudness, struckAt } from "./render.js";
 import { retime, windowAt } from "./schedule.js";
 import { spanOf } from "./span.js";
 export function pieceAudio(result, shifts, options = {}) {
@@ -8,8 +9,11 @@ export function pieceAudio(result, shifts, options = {}) {
     const span = spanOf(result, p, options);
     const seconds = span.to - span.from;
     const r = createRenderer(result, shifts, { sampleRate: options.sampleRate, tracks: options.tracks, muted, sounds: options.sounds });
-    if (span.from > 0)
+    if (span.from > 0) {
+        const under = struckAt(eventsBetween(p, Math.max(0, span.from - REACH_BACK), span.from, true, { begins: span.from }), span.from);
+        r.add(retime({ from: span.from, to: span.from, events: under, tapes: [], clock: null }, 0, 1).events);
         r.add(retime(windowAt(p, span.from, seconds, { begins: span.from, until: span.to }), 0, 1).events);
+    }
     else
         r.add(eventsBetween(p, 0, seconds, true, { until: seconds }));
     const out = r.render(Math.round((seconds + span.tail) * r.sampleRate));
