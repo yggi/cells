@@ -1,0 +1,3 @@
+### Added
+
+- `withTake` writes the take of every note-start control a set moves that the text can hold, not only a tempo's and a swing's (law L27, decision 127): a style's axis as its range times a held line of shares (`harm=0..1 * &mineHarmTake`), and a gain in a mix as a held line of its levels by reference (`[&x * &outGainTake]`, `&outGainTake map=amp hold step=64n …`). A note-start move is held from the first note it moves, so the line never steps inside a note under way. Played back, each is the performance within −100 dB over every example. What it can't write is named in `problems` with its reason: a set that is a load (a bend's depth), and a place a cell can't move (`accents=`, a rate on a line no meter reads, a body's `loop=`; #1145).
