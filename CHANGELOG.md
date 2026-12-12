@@ -10,6 +10,103 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.36.0 — 2026-12-12
+
+### Added
+
+- A voice says what the device it is sent to recalls and how its knobs stand (#1042, decision 125). These parameters are sent on every channel its notes go out on, and never heard:
+  - `program=` (0–127) and `bank=` (0–16383, sent as bank select), once at the start, before the channel's first note;
+  - `cc0=` to `cc119=`, a controller's share from 0 to 1, sent as 0–127. A number is sent once. A moving one (`cc74=&sweep`, `cc74=free(.5, 0..1)`) is read on the sixteenths at the tempo, and sent where its value changes.
+- `midiControls(plan, table, from, to)` (`@yggi/cells/midi`) gives these messages for any window, in order, the same however the windows are cut: a live MIDI out sends them with the notes. `pieceMidi` writes them on their channel's track, and `SmfTrack.controls` holds a file's control changes.
+- The example `midi-knobs` (tier 9).
+
+- Held notes in (decision 128, #1053): `withHeldNotes(source, keys)` and `heldLine(keys)` (`@yggi/cells/edit`) write the keys a player holds now as `&held`, decision 119's line (a stack in the order struck, semitones from C4; `~` for none), replacing the text's `&held` line or adding one. A host loads it at each key struck or let go; the player swaps it in at the next window. The seed library's `held_arp` is an arpeggiator over it, a guide (`withGuides(score, [{ name: 'arp', id: 'held_arp', over: 'held' }])`): the keys held up, a sixteenth each, resting where none is held. The facet `guide` holds five fragments.
+
+- A take written (decision 126, #1078): `withTake(source, result, { frees, knobs }, { seconds })` (`@yggi/cells/edit`) keeps a control's moves in the text as the line law L27 names: a played `free()` becomes `lpf=200..5000 * &vLpfTake`, a knob is given it by reference (`from synth(cutoff=&bassCutoffTake)`), and the line holds each move on the piece's grid, `step=64n` (64 to a whole note; `step=32` with no meter), equal neighbours merged. Moves on the grid play back as they were played; a 4-bar sweep at 30 Hz is kept at 64 values a bar, within 1 % of its range. Only a control a renderer moves live (a filter's, a send) is written; the rest are named in `problems`. `withFromArgs` writes a `from` line's arguments, as `withKnobs` does.
+
+- The player moves a played `free()` read as notes start with no compile (#1081, decision 127). These are a tempo or a rate, a swing's share, a gain in a mix, a gate's level, a depth or a style's axis.
+  - A load finds what each one moves (`movesOf`, internal) by compiling the text at two more values.
+  - A `set` on one patches those numbers and lays the piece again. It is heard from the first window at or after its second, with its beat kept, or from the bar line for a swing's share or a depth.
+  - `Player.starts` lists these controls, the twin of `live`. `held()` gives their values with the live ones, so Keep writes both. A value held goes on through a load where its `free()` is written as it was.
+  - A control whose value moves the piece's shape is still a load's: `set` returns false, as before.
+- `createRenderer` takes `besides` with `ready`: a renderer built ahead next to the one it will take over from builds only what that one lacks, and keeps its echo and reverb returns.
+
+- An instrument of several voices (decision 123 item 4, #1085): a head that mixes voices, `&hook loop=D3 [&sawA * .5, &sawB * .5]`, moves every voice by the interval from its first voice's pitch to its `loop=`, so their intervals stay as written; `instrumentOf` reports each voice's reference. A mix head already played each voice at its gain; no piece wrote a `loop=` on one, so nothing moves.
+
+- The ensemble (decision 123 item 5, #1086): the example `ensemble`, four parts in D minor (drums, bass, chords, lead) on four new seed instruments taken by name, `ensemble_kit` (`tone`, `snap`), `ensemble_bass` (`cutoff`, `res`), `ensemble_keys` (two voices; `bright`, `bite`) and `ensemble_lead` (`cutoff`, `echo`), each with a range and two live knobs. They have no style point, so no query finds them and nothing a style plays moves (decision 090). Its test is the instrument interface's conformance case: every pitched part in tune within 1 cent on every pitched instrument, every knob 2 dB apart at its two ends.
+
+- The host shell hears a host's recordings (#1095): `serve(self, { resolve, sounds })` takes a map of what is inside `sound(…)` to a recording (`ShellSound`, `{ rate, channels }`), which the host fills in its own messages as its library changes; a voice reads it when a load builds it, so a recording handed in before the load that plays it is heard. Before, a piece's `s=sound(…)` voices were silent in the shell.
+
+- A meter's rate moved by cells (#1102, decision 130): `&bar meter("4/4") step=60..180bpm * &take`, a range in a rate's unit times cells, read at each 64n of the bar as it plays (through its swing) and held to the next. A hold line on `64n` is a tempo map. A note is placed whole at the tempo in force where it starts (its end, what it reads over its length, its noise's key). Only a meter's rate moves so, or a tempo cell's a meter reads (`step=&tempo`), and not under `motor=`; clocks the meter leads follow it, through a tap or the tempo cell too.
+- `withTake` writes a tempo's and a swing's `free()` (decision 126's note-start ones): `step=free(120bpm, 60..180)` → `step=60..180bpm * &barStepTake`, `swing=8n:free(.55, 1/2..2/3)` → `swing=8n:0.5..0.6666666666666666 * &barSwingTake`, the shares written exactly, on the grid the moves place, a swing cell a meter reads (`&bar swing=&swing`) as a meter's swing. Played back, the take is the performance (L27, −100 dB), in 40 of the 65 examples with a played tempo or swing; the rest are named (#1118, #1119, #1120). A set that moves a delay written in note values as well isn't written: `problems` names it.
+- `heldFrom(seconds, f)` and `TEMPO_GRID` in `clocking.ts`, and `Clocking.code(clock, seconds)`: a note's seconds at the tempo it starts in.
+
+- Keys pressed into an instrument on the live player and the host shell (#1104, decision 129): `press(voice, key?, velocity?, at?)` and `release(voice, key?, at?)`, with no load and no compile.
+  - `voice` is a voice of the loaded piece by name, a `from` line's copy or a kit's member (`hh` of `&bd, &sd, &hh from gm_kit`). It sounds as the first line that plays it, or as the voice alone where none does.
+  - `key` is in semitones from C4 in concert pitch (a MIDI key less 60); left out, the voice's own 0. `velocity` is 0 to 1, and the note's level is its square, so MIDI out sends the velocity back.
+  - A key held, then let go, sounds as the note of that length written in a score: its gate, its envelopes and its filter envelopes release where it is let go.
+  - 16 keys a voice (`KEYS`): a 17th lets the oldest go, and `press` says which (`stole`). A knob turned moves the keys held. A key goes on through a load where its voice sounds as it did.
+  - A run of presses renders the same in chunks of any size as whole, and the shell's blocks are the headless player's.
+  - `pressed()` on the player; `press`, `release` and `pressed` on the renderer; `pressedNote(plan, press)` in `realize`; `ShellPressed` in the shell.
+- A ring for hands: `HANDS_RING`, 1536 frames: `createLivePlayer({ ring: HANDS_RING })` played 60 s of 16 keys held with no late quantum in headless Chromium (decision 129). The default stays 3072 frames. `tools/shell-browser.ts --hands --ring … --chunk …` measures it.
+
+- The keys held now with their velocity (#1116, decision 128): `withHeldNotes(source, keys, velocities)` writes `&heldLevel map=amp` beside `&held`, the loudest velocity squared as the import writes it, so an arpeggiator over live keys plays at the level they were struck at (`[&a * &heldLevel * &v]`). `heldLevelLine(velocities)` writes the line alone.
+
+- `clocksBehind(result, statics, behind)` in `clocking.ts`: clocks that run this many seconds behind a piece's own.
+
+- Engine, patch, part (decision 131, #1129).
+  - The seed's engines, each with a parameter set: `drumkit`, `synthbass`, `acidbass`, `synthlead`, `synthstab`, `synthpad`, `synthfx`.
+  - Their patches, each a fragment that takes an engine with its settings and whose own signature is its panel: `zell_bass`, `zell_arp`, `zell_lead`, `hypercell_kit`, `hypercell_stab`, `hypercell_hook`, `brothers_kit`, `brothers_stab`, `brothers_sub`, `brothers_fx`, `wales_kit`, `wales_bleep`.
+  - `instrumentOf(…).engine` names the engine a patch takes.
+  - None has a style point, so no query moves.
+- The example `42wales`: drill'n'bass, an original in the manner of Aphex Twin's *54 Cymru Beats*, 2:40, on the engines and patches.
+
+### Changed
+
+- A piece that writes none of these sends exactly what it sent, and no event snapshot moves. A voice only on a MIDI card is no longer warned about its program or controllers, only about its sound.
+
+- A load compiles two or three more times for each played `free()` it reads as notes start; `stats().compiles` counts them. A set compiles nothing.
+- A takeover claims each voice and instrument by its own name before claiming a renamed one alike to it. A voice that changed no longer takes the place of an unchanged voice alike to it, which then had to be built while playing.
+- A renderer built ahead (`ready`) builds the FM modulators of the voices it hears too. Before, a load could build one while playing (`tines`).
+
+- A knob written 0 is live (decision 123, #1096): `from synth(cutoff=0)` turns up with `knob` from the next block, with no load, as any other knob does; `knobsOf` and `instrumentOf`'s panel say `live: true`. A note's moving parameter that such a knob multiplies carries, beside its track as it plays (at its range's bottom while the knob holds 0), the track with the knob at 1 (`ParamTrack.unit`), which the renderer scales; a host that builds its own voices reads the track as before. No piece sounds different. A host that wrote 0.001 for 0 (cell-universe's stand-in) can write 0.
+
+- A tempo moved, by a set or by a load, is heard from the next 64n of the bar, where it was heard at once (decision 130, amending 127 and #56): at most a sixteenth of a beat later, 31 ms at 120 bpm. `keepBar` returns that line for a tempo moved alone, where it returned null; a host loading with an anchor waits for it, as it waits for a bar line under a swing moved. The beat is kept as before.
+- The player anchors a piece waiting for a line (a bar's or a 64n's) at the line itself, not at the frame it falls in, and a set replaces a piece still waiting for its line instead of queueing behind it.
+- A note starts on a frame when its second falls within a millionth of a frame past it, where it was a billionth (the player's own slack at a takeover), and its envelope opens there and its parameters' points are read so too: a second's last bits no longer move a note a frame. No snapshot moves.
+- A swing's share moved by cells is read as it is, not to 1e-9, and a swing moved by a range holds, where nothing reads time, the share its cells give at the start (amending decision 081 §5), as a moved tempo does.
+- Its 'no take yet' problem now reads "only a free() a renderer moves live (a filter's, a send), a meter's tempo or its swing's share is (decisions 126, 130)".
+
+- A set on a note-start `free()` leaves alone the clocks it doesn't move (#1118, decision 130): a clock in seconds (a vibrato, an LFO, `loop=20`) runs on through a tempo set with its phase kept, where it restarted at the new piece's own origin. A load is as it was.
+- A glide's run is placed whole at the tempo its first note starts in, under a tempo moved by cells (#1118).
+- Under a tempo moved by cells, a line's laps end where the moving clocks put them, and a tempo or swing take is written for every example a set can be (#1119): `take.slow.test.ts` holds all 51 within −100 dB.
+
+- Zelluläre Aktivität, Hypercell and Cellular Brothers play on the seed's engines and patches, each part's head writing its `loop=` alone. A frontend that takes their voices by name finds them as before. Hypercell's hook is one head, `&hookV`, in place of `&sawA` and `&sawB`.
+  - Zelluläre Aktivität and Hypercell sound identical (S1).
+  - Cellular Brothers moves by three unifications the owner accepted (#1129), its loudness by 0.08 dB:
+    - its kick's pitch drop decays in 50 ms, not 60;
+    - its riser opens from 300 Hz, not 400;
+    - its sub passes the bass engine's low-pass at 6 kHz.
+- S1 also hears a Q of 1 and a send of 0 as not written (an echo sent nothing takes its time and feedback with it), a knob beside a moving cell as folded into its range, and an envelope by its four values (decision 070 §5).
+
+- A line that turns once a bar or slower writes its lap per lap of the bar, `loop=cycle(&bar)/n` (#27's F2, ruled; #1123): `loop=&bar/n` is a lap per n of the bar's beats, two bars of 4/4 at `/8` but 2⅔ of 3/4. The examples, the docs and the reference's examples are respelt so (`&bar/16` → `cycle(&bar)/4`, `&bar/4` → `cycle(&bar)`); a lap faster than a bar still counts beats (`loop=&bar*2`), and nothing they play moves; `loop=&bar/n` still reads as it did.
+
+- S1 (`soundsIdentical`, `soundResidual`) hears a voice's parameter that knobs alone hold as the number they hold it at (decision 070 §5, #1129): `lpf=0..6000 * &cutoff` with `&cutoff .1` sounds identical to `lpf=600`, so a copy of an instrument with knobs (`&bass loop=D2 from ensemble_bass(cutoff=.1)`) sounds identical to its voice written out. An instrument's `range=` and what no listener hears are no longer read in a voice's sound. Texts S1 called different can now be identical; none it called identical becomes different. No piece's sound or events change.
+
+### Fixed
+
+- A knob turned holds through a load that renames its copy (#1092): `&bass` written `&low` (its knob's cell `bass_cutoff` now `low_cutoff`) keeps the turn, carried by the voice it moves as a swap carries the voice itself (L1), while its number is written as it was; before, the turn was dropped.
+
+- The example `midi-knobs` opens and closes its filter over two bars, as its description says: its `&open` is `ramp loop=cycle(&bar)/2 .2 .9`, a lap per two laps of the bar, where `loop=&bar*2` turned it twice a beat (a lap per step of `&bar`, its beats), so cc74 went 25 and 70 by turns each sixteenth. The values it sends move; its notes don't. The modules' prose (`lfo`, `lowpass`, `osc`) writes a rate per bar as `loop=cycle(&bar)/n` too, which holds in any meter, and patchbay's note now says its `&sweep` comes round every four bars, not eight.
+
+- Normalise reaches one text in any order for a piece that names several cells of one fragment inline (#1129's patches, law L15): the line that takes them, `&strike, &snap from envelopes`, lists them in the order the piece first reads them and stands before the first of those reads. It was written in the order its rewrites happened to run, so Zelluläre Aktivität, Hypercell, Cellular Brothers and 42wales each reached four or five texts. No piece's sound changes.
+
+### Repository
+
+- **`docs/language/` may ship up to 350 KB** (the owner, 2026-12-09; 325 since 2026-11-15): an install can grow by up to 25 KB more of pages and reference. With #1106 (programs and controllers) and #1107 (held notes in) it stands at 326 KB, each of them under 325 alone.
+
+- `main`'s slow tests pass again after #1135: 42wales is in the fold ratchet's baseline and Hypercell's score is recorded at 1736 (from 1573, its move onto patches); the symmetry test sets a patch's head attributes before its `from`, and lists Hypercell, Cellular Brothers and 42wales out of expand × transposition's reach (a patch's heads several to a line).
+
 ## v0.35.2 — 2026-12-08
 
 ### Added
