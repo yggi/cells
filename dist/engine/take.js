@@ -55,7 +55,8 @@ export function withTake(source, result, takes, options = {}) {
         const swings = owner && meters.some((c) => c.swingFrom === owner.name);
         if (!f || live.has(i) || !owner)
             return null;
-        const clock = owner.meter || (reads && f.key === 'step') || (swings && f.param === 'swing');
+        const ownRate = f.key === 'step' && !owner.meter && !reads && !owner.step?.whole;
+        const clock = owner.meter || (reads && f.key === 'step') || (swings && f.param === 'swing') || ownRate;
         if (clock && f.key === 'step' && f.unit !== undefined && (f.unit === '' || f.unit in { bpm: 1, hz: 1, min: 1 })) {
             const m = movesOf(source, result, i, f, { ...(options.compile ? { compile: options.compile } : {}) });
             const more = 'paths' in m ? m.paths.filter((x) => !/^clocks\0[^\0]+\0perSecond$/.test(x) && !/^cells\0[^\0]+\0freq$/.test(x)) : [];
@@ -68,7 +69,7 @@ export function withTake(source, result, takes, options = {}) {
                 refused.set(i, `a set on it moves ${said.join(', ')} too, which a take holds as written (decision 130)`);
                 return null;
             }
-            return { kind: 'tempo', f, owner, patch: null };
+            return { kind: 'tempo', f, owner, patch: null, own: ownRate };
         }
         if (clock && f.key === 'param' && f.param === 'swing')
             return { kind: 'swing', f, owner, patch: null };
@@ -144,14 +145,19 @@ export function withTake(source, result, takes, options = {}) {
             const start = starts.find((x) => x.i === i);
             if (start?.kind === 'share') {
                 const name = fresh(`${start.owner.name}${cap(f.param ?? f.key)}Take`);
-                const onsets = movedOnsets(result, start.patch, f, until);
+                const body = f.key === 'loop' && typeof start.owner.params.body === 'string';
+                const onsets = body ? [] : movedOnsets(result, start.patch, f, until);
                 const heard = moves.map((m) => ({ ...m, at: onsets.find((t) => t >= m.at - 1e-9) ?? m.at }));
-                const forms = (f.key === 'gain' ? ['values'] : f.key === 'step' || f.key === 'loop' ? [] : ['range']).map((form) => {
+                const forms = (f.key === 'gain' ? ['values'] : (f.key === 'step' || f.key === 'loop') && !body ? [] : ['range']).map((form) => {
                     const values = valuesOf(heard, f.value).map((v) => Math.min(f.hi, Math.max(f.lo, v)));
                     return form === 'range' ? { values: values.map((v) => exactShare(v, f.lo, f.hi)), text: `${num(f.lo)}..${num(f.hi)}${f.unit} * &${name}` } : { values, text: `&${name}` };
                 });
                 const head = (form) => `&${name}${form.text.startsWith('&') ? ' map=amp' : ''} hold step=${step}`;
-                let why = forms.length ? '' : `${f.key}= is a rate here, and a cell there is a clock, another meaning; a rate moved by cells is a meter's (decision 130)`;
+                let why = forms.length
+                    ? ''
+                    : f.key === 'loop'
+                        ? "loop= is a lap's rate here, which cells don't move yet; a line's steps (step=4..30 * &k) and a body's tuning (loop=434..446hz * &k) do"
+                        : `${f.key}= is a rate here, and a cell there is a clock, another meaning`;
                 const form = forms.find((x) => {
                     const edit = { span: f.span, text: x.text };
                     const tried = compileSource(rewritten(source, [edit], [`${head(x)} ${braidOf(x.values, fine)}`]), undefined, options.compile);
@@ -170,7 +176,17 @@ export function withTake(source, result, takes, options = {}) {
             if (start) {
                 const name = fresh(`${start.owner.name}${start.kind === 'tempo' ? 'Step' : 'Swing'}Take`);
                 const [lo, hi] = endsOf(f, start.kind);
-                const values = valuesOf(moves, f.value).map((v) => (start.kind === 'swing' ? exactShare : plainShare)(Math.min(f.hi, Math.max(f.lo, v)), lo, hi));
+                let heard = moves;
+                if ('own' in start && start.own) {
+                    const lm = clocking(probed, statics).map(start.owner.name);
+                    heard = moves.map((m) => {
+                        const n = Math.ceil(lm.stepAt(m.at) - 1e-9);
+                        const on = lm.q(n);
+                        const k = Math.floor(stepAt(lm.q(n - 1)) + 1e-9) + 1;
+                        return { ...m, at: at(k) <= on + 1e-9 ? at(k) : on };
+                    });
+                }
+                const values = valuesOf(heard, f.value).map((v) => (start.kind === 'swing' ? exactShare : plainShare)(Math.min(f.hi, Math.max(f.lo, v)), lo, hi));
                 lines.set(name, { step, values });
                 edits.push({
                     line: f.span.line,
@@ -271,5 +287,8 @@ function movedOnsets(result, patch, f, until) {
     for (let i = 0; i < Math.min(a.length, b.length); i++)
         if (JSON.stringify(a[i]) !== JSON.stringify(b[i]))
             out.add(a[i].at);
+    if (!out.size)
+        for (const e of a)
+            out.add(e.at);
     return [...out].sort((x, y) => x - y);
 }

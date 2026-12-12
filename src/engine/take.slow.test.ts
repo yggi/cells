@@ -2,7 +2,8 @@
 // 30 s on the live player (at 5, 15 and 25 s, to .2, .9 and .5 of its range, the free()s in turn), and its take written,
 // played back: the take is the performance within −100 dB. A take a set can't be written for is named in `problems`
 // (a delay written in note values under the tempo, #1120). Every other played note-start `free()` (a gain in a mix, a
-// style's axis), one at a time, the same: its take the performance, or named where it can't be written (#1145).
+// style's axis, a gate's accents, a line's own rate, a body's tuning), one at a time, the same: its take the
+// performance, or named where it can't be written (#1145).
 // law L27
 import { describe, expect, it } from 'vitest';
 import { compileSource } from './compile';
@@ -80,9 +81,10 @@ describe('a take of note-start free()s over every example (decision 130)', () =>
     expect(refused).toBeLessThanOrEqual(15);
   });
 
-  it('every other note-start free()’s sets, a gain, an axis, written, are the performance; the rest are named', () => {
+  it('every other note-start free()’s sets (a gain, an axis, accents, a line’s rate, a tuning), written, are the performance; the rest are named', () => {
     // (each one alone, at 5, 15 and 25 s; a set the player makes a load, or one a cell can't move in the text, is named
-    // in `problems`: a bend's depth, a parameter that takes a number alone, a rate on a line no meter reads)
+    // in `problems`: a bend's depth, whose set is a load; a gate's accents, a line's own rate and a body's tuning are
+    // written since #1145)
     const far: string[] = [];
     const named: string[] = [];
     let held = 0;
@@ -123,6 +125,6 @@ describe('a take of note-start free()s over every example (decision 130)', () =>
     expect(held).toBeGreaterThanOrEqual(4);
     // (the sets moved what is heard in some of them: a take that holds over a set that moves nothing proves nothing)
     expect(heard).toBeGreaterThanOrEqual(2);
-    expect(named.sort()).toEqual(['advanced-meter depth', 'forks loop', 'gate accents', 'telegraph step', 'twelve depth']);
+    expect(named.sort()).toEqual(['advanced-meter depth', 'twelve depth']);
   });
 });

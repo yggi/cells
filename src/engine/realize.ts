@@ -604,11 +604,13 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
   // (and a bend's depth, at each line of its table's span)
   // (and a meter's rate, at each 64n: #1102)
   const amounts = { swing: new Map<string, VoiceParam>(), depth: new Map<string, VoiceParam>(), tempo: new Map<string, VoiceParam>() };
+  // (and a line's own rate, at each of its steps, #1145: a line no meter reads as its tempo)
+  const tempoCells = new Set([...result.cells.values()].flatMap((c) => (c.meter && c.step && !c.step.cycle ? [c.step.driver] : [])));
   for (const c of result.cells.values()) {
     const moving = [
       ['swing', c.meter ? c.swingMoves : undefined],
       ['depth', c.bend?.depth],
-      ['tempo', c.meter ? c.tempoMoves : undefined],
+      ['tempo', c.meter || !tempoCells.has(c.name) ? c.tempoMoves : undefined],
     ] as const;
     for (const [amount, mv] of moving) {
       if (!mv) continue;

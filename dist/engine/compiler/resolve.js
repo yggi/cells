@@ -299,5 +299,7 @@ function tempoMovesOf(d) {
     const mv = d.step?.kind === 'rate' ? d.step.moves : undefined;
     if (!mv?.range)
         return {};
+    if (d.step.whole)
+        return { tuneMoves: { range: [perSecond(mv.range[0], mv.unit), perSecond(mv.range[1], mv.unit)], factors: mv.factors.map((f) => f.name) } };
     return { tempoMoves: { range: [perSecond(mv.range[0], mv.unit), perSecond(mv.range[1], mv.unit)], factors: mv.factors.map((f) => f.name) } };
 }

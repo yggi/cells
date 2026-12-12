@@ -108,18 +108,20 @@ const MOVED_RATE = /(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))\.\.(-?(?:[0-9]+(?:\.[0-
 
 /**
  * A meter's rate moved by cells (#1102): `step=60..140bpm * &take`, a range in a rate's units scaled by cells, read at
- * each 64n of the meter (`clocking.ts`); the rate held, where there is no time, is the range's first end. Null where
- * no range scaled by a cell starts here.
+ * each 64n of the meter (`clocking.ts`); a line's own, read at each of its steps, and a body's tuning, `loop=434..446hz *
+ * &take` (#1145). The rate held, where there is no time, is the range's first end. Null where no range scaled by a cell
+ * starts here.
  */
-function movedRate(s: LineScanner, start: number): StepSpec | null {
+function movedRate(s: LineScanner, start: number, whole = false): StepSpec | null {
   MOVED_RATE.lastIndex = s.i;
   const m = MOVED_RATE.exec(s.text);
   if (!m) return null;
   const unit = m[3]!;
-  if (unit && !(unit in RATE_UNITS)) s.fail(`step=${m[0]}: ${unit} is no rate's unit (${Object.keys(RATE_UNITS).join(', ')})`, start, m[0].length);
+  const what = whole ? 'loop' : 'step';
+  if (unit && !(unit in RATE_UNITS)) s.fail(`${what}=${m[0]}: ${unit} is no rate's unit (${Object.keys(RATE_UNITS).join(', ')})`, start, m[0].length);
   const lo = parseFloat(m[1]!);
   const hi = parseFloat(m[2]!);
-  if (!(lo > 0 && hi > 0)) s.fail(`step=${m[0]}: a rate moved by cells is positive at both ends — step=60..140bpm * &take`, start, m[0].length);
+  if (!(lo > 0 && hi > 0)) s.fail(`${what}=${m[0]}: a rate moved by cells is positive at both ends — ${what}=${whole ? '434..446hz' : '60..140bpm'} * &take`, start, m[0].length);
   s.i += m[0].length;
   const factors: Ref[] = [];
   for (;;) {
@@ -131,10 +133,10 @@ function movedRate(s: LineScanner, start: number): StepSpec | null {
     }
     s.i++;
     s.skipSpace();
-    factors.push(s.cellRef(`a cell after *, like step=60..140bpm * &take`, 'in step='));
+    factors.push(s.cellRef(`a cell after *, like ${what}=${whole ? '434..446hz' : '60..140bpm'} * &take`, `in ${what}=`));
   }
   const span = s.span(start);
-  return { whole: false, kind: 'rate', perSecond: perSecond(lo, unit), span, moves: { range: [lo, hi], unit, factors, span } };
+  return { whole, kind: 'rate', perSecond: perSecond(lo, unit), span, moves: { range: [lo, hi], unit, factors, span } };
 }
 
 export function parseStep(s: LineScanner, whole: boolean): StepSpec {
@@ -142,7 +144,8 @@ export function parseStep(s: LineScanner, whole: boolean): StepSpec {
   const what = whole ? 'loop' : 'step';
   const tap = whole ? null : tapWord(s);
   if (tap) return { whole, kind: 'tap', meter: null, tap, ...rateChain(s), span: s.span(start) };
-  const moved = whole ? null : movedRate(s, start);
+  // (and a body's tuning, `loop=434..446hz * &k`, #1145: the compiler says where else a lap's rate can't move)
+  const moved = movedRate(s, start, whole);
   if (moved) return moved;
   const f = s.free(whole ? { ...NUMBER_PLACES.rate, key: 'loop' } : NUMBER_PLACES.rate);
   if (f !== null) {
