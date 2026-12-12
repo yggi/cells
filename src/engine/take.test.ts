@@ -9,6 +9,8 @@ import { eventsBetween, plan } from './realize';
 import { createRenderer } from './render';
 import { createPlayer } from './player';
 import { TAKE_GRID, withTake, type TakeMove } from './take';
+import { widthsOf } from './perform/perform';
+import { paramAt } from './series';
 
 const RATE = 48000;
 const SYNTH = ['&synth from (&cutoff, &res)', '&synth s=saw loop=C3 lpf=70..4800 * &cutoff lpq=1..12 * &res env=&(map=adsr .005 .15 .5 .05)', '&cutoff .5', '&res .3'].join('\n');
@@ -121,12 +123,12 @@ describe('a take written (decision 126)', () => {
     expect(worst).toBeLessThan(0.01);
   });
 
-  it("says what it can't write: a rate on a line no meter reads, a parameter a cell can't move", () => {
-    const text = '&bar meter("4/4") step=120bpm\n&v s=saw loop=A2\n&n step=free(4, 2..8) 0 3\n&out [&n * &v]';
-    const w = withTake(text, compiled(text), { frees: new Map([[0, [{ at: 0.5, value: 6 }]]]), knobs: new Map([['nothing', []]]) }, { compile: options });
+  it("says what it can't write: a lap's rate on a line, a knob the piece doesn't hold", () => {
+    const text = '&bar meter("4/4") step=120bpm\n&v s=saw loop=A2\n&n loop=free(1, .5..2) 0 3\n&out [&n * &v]';
+    const w = withTake(text, compiled(text), { frees: new Map([[0, [{ at: 0.5, value: 1.5 }]]]), knobs: new Map([['nothing', []]]) }, { compile: options });
     expect(w.text).toBe(text);
     expect(w.problems).toEqual([
-      "free() #0 (line 3): its take isn't written: a cell can't move it there (step= is a rate here, and a cell there is a clock, another meaning; a rate moved by cells is a meter's (decision 130)) (decisions 078, 127)",
+      "free() #0 (line 3): its take isn't written: a cell can't move it there (loop= is a lap's rate here, which cells don't move yet; a line's steps (step=4..30 * &k) and a body's tuning (loop=434..446hz * &k) do) (decisions 078, 127)",
       'nothing: no knob of the piece is held there',
     ]);
   });
@@ -202,5 +204,61 @@ describe('a take of note-start free()s (decision 130)', () => {
     const performed = perform(MIX, sets);
     expect(apart(perform(w.text, []), performed)).toBeLessThan(-100);
     expect(apart(perform(MIX, []), performed)).toBeGreaterThan(-20);
+  });
+
+  it("a gate's accents set as it plays are its range times a line of shares, read at each note's start (#1145)", () => {
+    // (the performer reads its widths at each note's start: a frontend's, which cells' renderer doesn't run)
+    const GATE = `&bar meter("4/4") step=120bpm\n&tune step=8n 0 2 4 5 4 2 0 ~\n&lead s=tri loop=C5\n&leadOut play=&tune licence=.5 accents=free(0, 0..1) &lead\n&out [&leadOut]`;
+    const moves = [
+      { at: window(0.71), value: 0.9 },
+      { at: window(2.37), value: 0.4 },
+    ];
+    const r = compiled(GATE);
+    const w = withTake(GATE, r, { frees: new Map([[0, moves]]) }, { seconds: SECONDS });
+    expect(w.problems).toEqual([]);
+    expect(w.text.split('\n')[3]).toBe('&leadOut play=&tune licence=.5 accents=0..1 * &leadOutAccentsTake &lead');
+    const taken = compiled(w.text);
+    const widths = widthsOf(taken);
+    const out = taken.outputs[0]!.id;
+    // (each note at the value set last before it starts, as the live player's piece has it)
+    for (const e of eventsBetween(plan(taken, codeShifts(taken)), 0, SECONDS)) {
+      const set = [...moves].reverse().find((m) => m.at <= e.at + 1e-9);
+      expect(widths(out, e.at)).toEqual({ licence: 0.5, accents: set ? set.value : 0 });
+    }
+  });
+
+  it("a line's own rate set as it plays is its range times a line, read at each of its steps (#1145)", () => {
+    // (no meter: the line is the piece's beat clock, and a set waits for its next step, where the take is read)
+    const LINE = `&n step=free(4, 2..8) 0 3 5 7\n&v s=saw loop=A2 lpf=900 env=&(map=adsr .005 .1 .5 .05)\n&out map=sample [&n * &v]`;
+    const sets: [number, number, number][] = [
+      [window(0.71), 0, 7],
+      [window(2.37), 0, 3],
+    ];
+    const w = withTake(LINE, compiled(LINE), { frees: new Map([[0, sets.map(([at, , value]) => ({ at, value }))]]) }, { seconds: SECONDS });
+    expect(w.problems).toEqual([]);
+    expect(w.text.split('\n')[0]).toBe('&n step=2..8 * &nStepTake 0 3 5 7');
+    const performed = perform(LINE, sets);
+    expect(apart(perform(w.text, []), performed)).toBeLessThan(-100);
+    expect(apart(perform(LINE, []), performed)).toBeGreaterThan(-20);
+  });
+
+  it("a body's tuning set as it plays is its range in hertz times a line, for the host that rings it (#1145)", () => {
+    const FORK = `&bar meter("4/4") step=60bpm\n&hits step=1m 4\n&fork body=fork loop=free(440hz, 434..446) ring=10 hard=.35 board=none 0\n&out [&hits * &fork]`;
+    const moves = [
+      { at: window(0.71), value: 436 },
+      { at: window(2.37), value: 445 },
+    ];
+    const w = withTake(FORK, compiled(FORK), { frees: new Map([[0, moves]]) }, { seconds: SECONDS });
+    expect(w.problems).toEqual([]);
+    expect(w.text.split('\n')[2]).toBe('&fork body=fork loop=434..446hz * &forkLoopTake ring=10 hard=.35 board=none 0');
+    const taken = compiled(w.text);
+    const tune = taken.cells.get('fork')!.tuneMoves!;
+    expect(tune.range).toEqual([434, 446]);
+    // (its value at each second, as the host reads it: the set last made by then, within a 64n)
+    const p = plan(taken, codeShifts(taken));
+    const hz = (t: number) => paramAt(p, { range: tune.range, series: tune.factors.map((f) => p.seriesOf(f)), env: null }, t);
+    expect(hz(0.5)).toBeCloseTo(440, 9);
+    expect(hz(1.5)).toBeCloseTo(436, 9);
+    expect(hz(3)).toBeCloseTo(445, 9);
   });
 });

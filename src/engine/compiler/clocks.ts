@@ -98,6 +98,12 @@ export function clockCells(
   // ---- clocks: non-voice cells moved at a rate
   for (const [name, d] of decls) {
     const c = cells.get(name);
+    // (a body's tuning moves by cells, #1145; another voice's pitch moves by pitch=)
+    if (c?.voice && d.step?.kind === 'rate' && d.step.moves && typeof d.params.body !== 'string')
+      error(
+        `loop=${d.step.moves.range!.join('..')}${d.step.moves.unit} * &…: a voice's pitch moves by pitch= (pitch=-1..1 * &k); a body's tuning moves so (body=fork loop=434..446hz * &k)`,
+        d.step.moves.span,
+      );
     if (!c || c.voice || c.kit) continue;
     const tempo = tempoOf(d);
     if (tempo === null && d.step?.kind !== 'rate' && d.step?.kind !== 'env') continue;
@@ -110,12 +116,13 @@ export function clockCells(
       );
     // the bpm counts beats (decision 040): a meter's steps a beat, from its pulses and beats (beat= on it, or meter(…)) —
     // so a meter can step in eighths and still read 96 for its quarter notes, and 7/8 at 90 is a bar of 2 s
-    // a rate moved by cells (#1102) is a meter's, read at each 64n of its bar; a motor places its time otherwise
-    if (d.step.kind === 'rate' && d.step.moves && ((!c.meter && !tempoCells.has(name)) || typeof d.params.motor === 'number'))
+    // a rate moved by cells (#1102) is a meter's, read at each 64n of its bar, or a line's own, read at each of its steps
+    // (#1145); a motor places its time otherwise, and a lap's rate (loop=) isn't moved yet
+    if (d.step.kind === 'rate' && d.step.moves && ((!c.meter && !tempoCells.has(name) && d.step.whole) || typeof d.params.motor === 'number'))
       error(
-        !c.meter
-          ? `step=${d.step.moves.range!.join('..')}${d.step.moves.unit} * &…: a rate moved by cells is a meter's (or a tempo cell's a meter reads), read at each 64n of its bar — &bar meter("4/4") step=60..140bpm * &take`
-          : `step= moved by cells and motor= on &${name}: a motor places the meter's time itself — one or the other`,
+        typeof d.params.motor !== 'number'
+          ? `loop=${d.step.moves.range!.join('..')}${d.step.moves.unit} * &…: a lap's rate isn't moved by cells yet; a line's steps are (step=4..30 * &k, read at each of its steps), and a meter's (step=60..140bpm * &k, at each 64n of its bar)`
+          : `step= moved by cells and motor= on &${name}: a motor places the ${c.meter ? "meter's" : "line's"} time itself — one or the other`,
         d.step.moves.span,
       );
     // (a meter that reads a tempo cell moved by cells moves with it, its range times the chain: #1102)

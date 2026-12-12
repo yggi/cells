@@ -336,9 +336,11 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
   return cells;
 }
 
-/** A meter's rate moved by cells (#1102): its range in beats a second, and its cells. */
-function tempoMovesOf(d: CellDecl): { tempoMoves?: { range: [number, number]; factors: string[] } } {
+/** A meter's rate moved by cells (#1102), or a line's own (#1145): its range in beats a second, and its cells; a body's tuning, in hertz. */
+function tempoMovesOf(d: CellDecl): { tempoMoves?: { range: [number, number]; factors: string[] }; tuneMoves?: { range: [number, number]; factors: string[] } } {
   const mv = d.step?.kind === 'rate' ? d.step.moves : undefined;
   if (!mv?.range) return {};
+  // (a body's tuning moved by cells, `loop=434..446hz * &k` (#1145): its range in hertz, for the host that rings it)
+  if (d.step!.whole) return { tuneMoves: { range: [perSecond(mv.range[0], mv.unit), perSecond(mv.range[1], mv.unit)], factors: mv.factors.map((f) => f.name) } };
   return { tempoMoves: { range: [perSecond(mv.range[0], mv.unit), perSecond(mv.range[1], mv.unit)], factors: mv.factors.map((f) => f.name) } };
 }

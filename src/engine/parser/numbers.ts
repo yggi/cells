@@ -54,7 +54,7 @@ export const NUMBER_PLACES = {
   param: place({
     form: 'lpf=n, and every sound parameter',
     name: 'param',
-    cell: `${MOVES}, on a parameter that moves (postgain= doesn't: the renderer's; pan= is read at each note's start)`,
+    cell: `${MOVES}, on a parameter that moves (postgain= doesn't: the renderer's; pan= is read at each note's start, and so are a gate's accents= and licence=)`,
     moves: true,
     example: '&lead s=saw loop=C4 lpf=free(1200, 200..5000)',
   }),
@@ -137,7 +137,7 @@ export const NUMBER_PLACES = {
     name: 'step',
     key: 'step',
     units: true,
-    cell: 'a clock (`step=&bar`): another meaning',
+    cell: 'a clock (`step=&bar`): another meaning; `lo..hi * &k`, a meter’s rate read at each 64n of its bar (decision 130), a line’s own read at each of its steps, a body’s tuning read as it rings (`loop=434..446hz * &k`, #1145)',
     moves: true,
     example: '&bar meter("4/4") step=free(90bpm, 60..240)',
   }),

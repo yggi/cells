@@ -15,8 +15,8 @@
  * and it ends where the host ends it, at its step plus the feel's length, through the swing.
  */
 import { type Routes } from '../midi';
-import type { CompileResult } from '../program';
-import type { Played } from '../realize';
+import { type CompileResult } from '../program';
+import { type Plan, type Played } from '../realize';
 import { type FeelFrame, type Reading, type Widths } from './feel';
 /** A bar in its text's own time: the song's bar, its frame, and where it starts and how long it lasts (seconds). */
 export interface TextBar {
@@ -39,12 +39,14 @@ export interface Performance {
  * One of cells' events in a bar as the performers play it, and what it is as played; the event as it is, and no
  * performance, where it is none of the feel's (no part or role it reads, a drone, sent on none of the host's channels).
  */
-export declare function perform(e: Played, route: (e: Played) => Routes, at: TextBar, read?: (output: string | undefined) => Reading | null, widths?: (output: string | undefined) => Widths): {
+export declare function perform(e: Played, route: (e: Played) => Routes, at: TextBar, read?: (output: string | undefined) => Reading | null, widths?: (output: string | undefined, at?: number) => Widths): {
     event: Played;
     performance: Performance | null;
 };
 /**
  * Each event's performer's widths, by its output (decision 063 §2): the `licence=` and `accents=` on the gate it is played
  * through (`Output.via`, or in a stack `through`), each 1 where unwritten, so a performer plays as the contract's does.
+ * A width moved by cells (`accents=0..1 * &k`, #1145) is read at the note's start, `at` (the code's seconds), through the
+ * piece's plan: `p`, or one made from `result` where it is a whole compiled piece.
  */
-export declare function widthsOf(result: Pick<CompileResult, 'outputs' | 'cells'>): (output: string | undefined) => Widths;
+export declare function widthsOf(result: Pick<CompileResult, 'outputs' | 'cells'>, p?: Plan): (output: string | undefined, at?: number) => Widths;

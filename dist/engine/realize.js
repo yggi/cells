@@ -400,11 +400,12 @@ export function plan(result, statics, muted = new Set()) {
         seriesOf: (cell) => (result.cells.has(cell) ? series(cell, null, 0, 1) : NO_SERIES),
     };
     const amounts = { swing: new Map(), depth: new Map(), tempo: new Map() };
+    const tempoCells = new Set([...result.cells.values()].flatMap((c) => (c.meter && c.step && !c.step.cycle ? [c.step.driver] : [])));
     for (const c of result.cells.values()) {
         const moving = [
             ['swing', c.meter ? c.swingMoves : undefined],
             ['depth', c.bend?.depth],
-            ['tempo', c.meter ? c.tempoMoves : undefined],
+            ['tempo', c.meter || !tempoCells.has(c.name) ? c.tempoMoves : undefined],
         ];
         for (const [amount, mv] of moving) {
             if (!mv)

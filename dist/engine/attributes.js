@@ -145,16 +145,18 @@ const WRITTEN_PARAMS = {
         on: ['gate'],
     },
     licence: {
-        help: 'on a gate: its performer’s licence, how far it loosens velocity and length, a share of the feel’s (1 as the contract plays; 0 exactly as written)',
+        help: 'on a gate: its performer’s licence, how far it loosens velocity and length, a share of the feel’s (1 as the contract plays; 0 exactly as written); a range moved by cells is read at each note’s start (licence=0..1 * &k)',
         doc: 'mix.md',
         value: 'number',
         on: ['gate'],
+        moves: true,
     },
     accents: {
-        help: 'on a gate: its performer’s own accents, a share of the feel’s (1 as the contract plays; 0 none)',
+        help: 'on a gate: its performer’s own accents, a share of the feel’s (1 as the contract plays; 0 none); a range moved by cells is read at each note’s start (accents=0..1 * &k)',
         doc: 'mix.md',
         value: 'number',
         on: ['gate'],
+        moves: true,
     },
     part: {
         help: 'the part the default performer plays a line as (feel v3, decision 075): on a role cell, its performer’s part (&low map=role part=bass &lowOut), or on a line (&low part=bass …): bass, pad, stab, lead or drums; a name gives none',

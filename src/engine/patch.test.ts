@@ -54,8 +54,8 @@ describe('a cell’s jacks', () => {
     expect(jacksOf(text, 'out')).toEqual([]);
   });
 
-  it('the moving parameters it offers are the attribute table’s, but a line’s legato= and a carrier’s index= (offered where fm= is), and what MIDI sends (ccN=, decision 125); pan= is a jack (#743)', () => {
-    expect(Object.keys(PARAMS).filter((k) => PARAMS[k]!.moves && !PARAMS[k]!.midi && !['legato', 'index'].includes(k))).toEqual([...MOVING]);
+  it('the moving parameters it offers are the attribute table’s, but a line’s legato= and a carrier’s index= (offered where fm= is), what MIDI sends (ccN=, decision 125) and a gate’s widths (accents=, licence=, #1145); pan= is a jack (#743)', () => {
+    expect(Object.keys(PARAMS).filter((k) => PARAMS[k]!.moves && !PARAMS[k]!.midi && !['legato', 'index', 'accents', 'licence'].includes(k))).toEqual([...MOVING]);
   });
 });
 

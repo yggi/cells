@@ -15,8 +15,9 @@
  * and it ends where the host ends it, at its step plus the feel's length, through the swing.
  */
 import { midiNote, routesOf, type Routes } from '../midi';
-import type { CompileResult } from '../program';
-import type { Played } from '../realize';
+import { codeShifts, type CompileResult } from '../program';
+import { plan, type Plan, type Played } from '../realize';
+import { paramAt } from '../series';
 import { CONTRACT_WIDTHS, played, type FeelFrame, type Reading, type Widths } from './feel';
 import { meterOfFrame, swungPlace, writtenPlace } from '../meter';
 
@@ -51,7 +52,7 @@ export function perform(
   route: (e: Played) => Routes,
   at: TextBar,
   read: (output: string | undefined) => Reading | null = () => null,
-  widths: (output: string | undefined) => Widths = () => CONTRACT_WIDTHS,
+  widths: (output: string | undefined, at?: number) => Widths = () => CONTRACT_WIDTHS,
 ): { event: Played; performance: Performance | null } {
   const reading = read(e.output);
   const r = routesOf(route(e)).find((x) => CHANNELS.has(x.channel));
@@ -66,7 +67,7 @@ export function perform(
   const onset = writtenStep(stepsOf(e.at));
   const step = Math.round(onset);
   const length = writtenStep(stepsOf(e.at + Math.max(0, e.dur))) - onset;
-  const p = played(frame, { ...reading, step, note: sent.note, velocity: sent.velocity, length }, undefined, widths(e.output));
+  const p = played(frame, { ...reading, step, note: sent.note, velocity: sent.velocity, length }, undefined, widths(e.output, e.code ?? e.at));
   // (MIDI's velocity is 127 √(level × gain): the level scaled so it is the feel's)
   const amp = (e.levels[0]?.level ?? 1) * Math.abs(r.gain ?? Math.max(Math.abs(e.gains[0]), Math.abs(e.gains[1])));
   const k = amp > 0 ? (p.velocity / 127) ** 2 / amp : 1;
@@ -79,18 +80,32 @@ export function perform(
 /**
  * Each event's performer's widths, by its output (decision 063 §2): the `licence=` and `accents=` on the gate it is played
  * through (`Output.via`, or in a stack `through`), each 1 where unwritten, so a performer plays as the contract's does.
+ * A width moved by cells (`accents=0..1 * &k`, #1145) is read at the note's start, `at` (the code's seconds), through the
+ * piece's plan: `p`, or one made from `result` where it is a whole compiled piece.
  */
-export function widthsOf(result: Pick<CompileResult, 'outputs' | 'cells'>): (output: string | undefined) => Widths {
-  const byOutput = new Map<string, Widths>();
+export function widthsOf(result: Pick<CompileResult, 'outputs' | 'cells'>, p?: Plan): (output: string | undefined, at?: number) => Widths {
+  type Width = number | { readonly range: readonly [number, number] | null; readonly factors: readonly string[] };
+  const byOutput = new Map<string, { licence: Width; accents: Width }>();
+  const widthOf = (c: NonNullable<ReturnType<typeof result.cells.get>>, key: 'licence' | 'accents'): Width | undefined =>
+    typeof c.params[key] === 'number' ? (c.params[key] as number) : c.paramCells?.[key];
   for (const o of result.outputs)
     for (const name of [...o.via, ...o.through]) {
-      const params = result.cells.get(name)?.params;
-      if (!params || (typeof params.licence !== 'number' && typeof params.accents !== 'number')) continue;
-      byOutput.set(o.id, {
-        licence: typeof params.licence === 'number' ? params.licence : CONTRACT_WIDTHS.licence,
-        accents: typeof params.accents === 'number' ? params.accents : CONTRACT_WIDTHS.accents,
-      });
+      const c = result.cells.get(name);
+      const licence = c && widthOf(c, 'licence');
+      const accents = c && widthOf(c, 'accents');
+      if (licence === undefined && accents === undefined) continue;
+      byOutput.set(o.id, { licence: licence ?? CONTRACT_WIDTHS.licence, accents: accents ?? CONTRACT_WIDTHS.accents });
       break;
     }
-  return (output) => (output !== undefined && byOutput.get(output)) || CONTRACT_WIDTHS;
+  let made: Plan | undefined = p;
+  const planOf = () => (made ??= 'clocks' in result ? plan(result as CompileResult, codeShifts(result as CompileResult)) : undefined);
+  const read = (w: Width, at: number) => {
+    if (typeof w === 'number') return w;
+    const q = planOf();
+    return q ? paramAt(q, { range: w.range, series: w.factors.map((f) => q.seriesOf(f)), env: null }, at) : (w.range?.[0] ?? 0);
+  };
+  return (output, at = 0) => {
+    const w = output !== undefined ? byOutput.get(output) : undefined;
+    return w ? { licence: read(w.licence, at), accents: read(w.accents, at) } : CONTRACT_WIDTHS;
+  };
 }

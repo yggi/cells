@@ -132,6 +132,11 @@ export interface ResolvedCell {
    * each 64n of the meter by the plan's reader (`clocking.ts`); the clock's `perSecond` is the first end's, the one held.
    */
   readonly tempoMoves?: { readonly range: readonly [number, number]; readonly factors: readonly string[] };
+  /**
+   * A body's tuning moved by cells (#1145), `loop=434..446hz * &k`: its range in hertz and its cells, read as it rings by
+   * the host that rings resonators (stage R3, which cells' renderer doesn't sound yet); `freq` is its value as built.
+   */
+  readonly tuneMoves?: { readonly range: readonly [number, number]; readonly factors: readonly string[] };
   /** A scan(…): its intervals, and its lap (their sum) — the cell climbs by that lap. */
   readonly scan: { readonly lap: number; readonly steps: readonly number[] } | null;
   /**
