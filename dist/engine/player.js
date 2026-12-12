@@ -1,14 +1,15 @@
 import { compileSource } from "./compile.js";
 import { codeShifts } from "./program.js";
-import { plan, pressedNote } from "./realize.js";
+import { eventsBetween, plan, pressedNote } from "./realize.js";
 import { retime, windowAt } from "./schedule.js";
 import { keepBar, keepBeat } from "./keepbeat.js";
 import { clocksBehind } from "./clocking.js";
-import { createRenderer, DEFAULT_RATE } from "./render.js";
+import { createRenderer, DEFAULT_RATE, struckAt } from "./render.js";
 import { controlsOf } from "./addresses.js";
 import { freeList } from "./held.js";
 import { movesOf } from "./moves.js";
 export const DEFAULT_WINDOW = 2048;
+export const REACH_BACK = 60;
 export const KEYS = 16;
 const patchable = (m) => !!m && 'patch' in m;
 export function createPlayer(options = {}) {
@@ -93,7 +94,10 @@ export function createPlayer(options = {}) {
         const built = result === text.base && asked.ready ? asked.ready : createRenderer(result, shifts, { ...made, ready: true, ...(besides ? { besides } : {}) });
         let offset = 0;
         let start = T;
-        if (heard) {
+        const seek = asked.from === undefined ? undefined : Number.isFinite(p.end) && p.end > 0 ? ((asked.from % p.end) + p.end) % p.end : Math.max(0, asked.from);
+        if (seek !== undefined)
+            offset = seek - T / rate;
+        else if (heard) {
             const anchor = T / rate;
             const bar = keepBar(heard.plan, p, anchor + heard.offset);
             if (bar) {
@@ -104,7 +108,7 @@ export function createPlayer(options = {}) {
                 offset = keepBeat(heard.plan, p, anchor + heard.offset) - anchor;
         }
         const behind = new Map();
-        if (heard && heard.text === text) {
+        if (seek === undefined && heard && heard.text === text) {
             const kept = keptClocks(heard.result, result);
             for (const c of kept) {
                 const by = offset - heard.offset + (heard.behind.get(c) ?? 0);
@@ -114,18 +118,27 @@ export function createPlayer(options = {}) {
             if (behind.size)
                 clocksBehind(result, shifts, behind);
         }
-        const piece = { ...asked, own, starts, result, plan: p, offset, start, built, behind };
+        let strike = [];
+        if (seek !== undefined && seek > 0) {
+            const under = struckAt(eventsBetween(p, Math.max(0, seek - REACH_BACK), seek, true, { begins: seek }), seek);
+            if (under.length)
+                strike = retime({ from: seek, to: seek, events: under, tapes: [], clock: null }, T / rate, 1).events;
+        }
+        const piece = { ...asked, own, starts, result, plan: p, offset, start, built, behind, strike, ...(seek !== undefined ? { heardFrom: seek } : {}) };
         pending.push(piece);
         return piece;
     };
-    const load = (code, at) => {
+    const load = (code, at, how = {}) => {
         const r = compileSource(code, options.env, options.compile);
         compiles++;
         if (!r.ok)
             return { ok: false, diagnostics: r.diagnostics, at: null };
+        if (how.from !== undefined && !Number.isFinite(how.from))
+            throw new RangeError(`a seek's from is a second of the piece, not ${how.from}`);
         const ready = createRenderer(r, codeShifts(r), { ...made, ready: true });
-        const piece = place({ text: textOf(code, r, ready.live), own: new Map(), want: windowFrom(at), sets: [], turns: [], ready });
-        return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate };
+        const seek = how.from !== undefined ? { from: how.from } : {};
+        const piece = place({ text: textOf(code, r, ready.live), own: new Map(), want: windowFrom(at), sets: [], turns: [], ready, ...seek });
+        return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate, ...(piece.heardFrom !== undefined ? { from: piece.heardFrom } : {}) };
     };
     const setStart = (free, value, when) => {
         const T = Math.max(windowFrom(when), laid);
@@ -140,11 +153,20 @@ export function createPlayer(options = {}) {
         pending = pending.filter((x) => x.start < T);
         const replaces = from !== current && from.start >= T;
         const own = new Map(replaces ? from.own : []).set(free, Math.min(spec.hi, Math.max(spec.lo, value)));
-        let last = place({ text: from.text, own, want: replaces ? from.want : T, sets: replaces ? from.sets : [], turns: replaces ? from.turns : [] });
+        const seek = replaces && from.from !== undefined ? { from: from.from } : {};
+        let last = place({ text: from.text, own, want: replaces ? from.want : T, sets: replaces ? from.sets : [], turns: replaces ? from.turns : [], ...seek });
         for (const x of later) {
             const after = (Math.floor(last.start / W) + 1) * W;
             const own = new Map([...x.own].filter(([i]) => x.text.addresses[i] !== from.text.addresses[free]));
-            last = place({ text: x.text, own, want: Math.max(x.want, after), sets: x.sets, turns: x.turns, ...(x.ready ? { ready: x.ready } : {}) });
+            last = place({
+                text: x.text,
+                own,
+                want: Math.max(x.want, after),
+                sets: x.sets,
+                turns: x.turns,
+                ...(x.ready ? { ready: x.ready } : {}),
+                ...(x.from !== undefined ? { from: x.from } : {}),
+            });
         }
         return true;
     };
@@ -153,7 +175,7 @@ export function createPlayer(options = {}) {
         const was = current?.renderer.pressed ?? [];
         const shifts = codeShifts(next.result);
         const renderer = current
-            ? createRenderer(next.result, shifts, { ...made, from: current.renderer, built: next.built, ready: true, onBuild })
+            ? createRenderer(next.result, shifts, { ...made, from: current.renderer, built: next.built, ready: true, onBuild, ...(next.from !== undefined ? { seek: true } : {}) })
             : (() => {
                 if (position === 0)
                     return next.built;
@@ -163,6 +185,8 @@ export function createPlayer(options = {}) {
             })();
         current = { ...next, renderer };
         begins = next.start / rate;
+        if (next.strike.length)
+            renderer.add(next.strike);
         for (const [free, value, at] of next.sets)
             renderer.set(free, value, at);
         for (const [cell, value, at] of next.turns)
@@ -306,7 +330,7 @@ export function createPlayer(options = {}) {
         get diagnostics() {
             return current?.renderer.diagnostics ?? [];
         },
-        load,
+        load: (code, at, how) => load(code, at, how),
         get starts() {
             return current ? [...current.text.moves.values()].filter(patchable).map((m) => m.free) : [];
         },

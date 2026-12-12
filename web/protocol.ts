@@ -16,6 +16,8 @@ export interface ShellLoaded {
   readonly ok: boolean;
   readonly diagnostics: readonly ShellDiagnostic[];
   readonly at: number | null;
+  /** A seek's: the piece's second it is heard from there (#1140). */
+  readonly from?: number;
 }
 
 /** A set or a knob turned: whether it took, and the player's frame it holds from. */
@@ -59,7 +61,7 @@ export type ToWorker =
       /** The worklet's end of their channel, a MessagePort: blocks go straight to it, the page out of the way. */
       readonly port: unknown;
     }
-  | { readonly type: 'load'; readonly id: number; readonly code: string; readonly at?: number }
+  | { readonly type: 'load'; readonly id: number; readonly code: string; readonly at?: number; readonly from?: number }
   | { readonly type: 'set'; readonly id: number; readonly free: number; readonly value: number; readonly at?: number }
   | { readonly type: 'knob'; readonly id: number; readonly cell: string; readonly value: number; readonly at?: number }
   | { readonly type: 'press'; readonly id: number; readonly voice: string; readonly key?: number; readonly velocity?: number; readonly at?: number }

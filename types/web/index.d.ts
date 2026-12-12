@@ -32,8 +32,13 @@ export interface LivePlayer {
     readonly fallback: string | null;
     /** The ring's depth, in seconds: how long after a set or a load it is heard. */
     readonly latency: number;
-    /** Compile a piece in the worker and swap it in at the first window at or after `at` seconds of the player, or now. */
-    load(code: string, at?: number): Promise<ShellLoaded>;
+    /**
+     * Compile a piece in the worker and swap it in at the first window at or after `at` seconds of the player, or now;
+     * with `from`, heard from that second of the piece (a seek, #1140: the player's `load`).
+     */
+    load(code: string, at?: number, options?: {
+        readonly from?: number;
+    }): Promise<ShellLoaded>;
     /** A played free() of the piece playing holds `value` from `at` seconds (now where left out). */
     set(free: number, value: number, at?: number): Promise<ShellMoved>;
     /** A knob of the piece playing holds `value` from `at` seconds (now where left out). */

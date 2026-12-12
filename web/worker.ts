@@ -89,11 +89,16 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
           return;
         }
         case 'load': {
-          const l = player!.load(m.code, m.at);
+          const l = player!.load(m.code, m.at, m.from === undefined ? {} : { from: m.from });
           reply({
             type: 'loaded',
             id: m.id,
-            loaded: { ok: l.ok, at: l.at, diagnostics: l.diagnostics.map((d) => ({ severity: d.severity, message: d.message, line: d.span.line })) },
+            loaded: {
+              ok: l.ok,
+              at: l.at,
+              ...(l.from === undefined ? {} : { from: l.from }),
+              diagnostics: l.diagnostics.map((d) => ({ severity: d.severity, message: d.message, line: d.span.line })),
+            },
           });
           if (l.ok && !loaded) ((loaded = true), fill(owed), (owed = 0));
           return;

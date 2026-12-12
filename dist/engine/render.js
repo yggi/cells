@@ -967,7 +967,7 @@ export function createRenderer(result, shifts, options = {}) {
         const now = position / rate;
         for (const v of [...voices.values(), ...retired])
             for (const ch of v.chains)
-                ch.notes = ch.notes.map((n) => (n.held && !n.press && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n));
+                ch.notes = ch.notes.map((n) => (n.held || options.seek) && !n.press && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n);
     }
     const opened = (open, auto, track, lay) => {
         if (!open)
@@ -1765,6 +1765,52 @@ function stageKey(result, name) {
     return JSON.stringify([c.params, Object.fromEntries(Object.entries(c.paramCells ?? {}).map(([k, m]) => [k, m.range ?? null]))]);
 }
 export { knobNumber } from "./series.js";
+export function struckAt(events, at) {
+    const out = [];
+    for (const e of events) {
+        const end = e.at + e.dur;
+        if (!(e.at < at && end > at))
+            continue;
+        const c0 = pointAt(e.bends.map((b) => ({ at: b.at, value: b.cents, ...(b.ramp ? { ramp: true } : {}) })), at, e.at, 0);
+        const l0 = pointAt(e.levels.map((l) => ({ at: l.at, value: l.level, ...(l.ramp ? { ramp: true } : {}) })), at, e.at, 1);
+        const params = (ps) => ps && Object.fromEntries(Object.entries(ps).map(([k, t]) => [k, t.kind === 'points' ? fromPoints(t, at) : t]));
+        out.push({
+            ...e,
+            at,
+            dur: end - at,
+            code: e.code ?? e.at,
+            freq: e.freq * Math.pow(2, c0 / 1200),
+            bends: e.bends.filter((b) => b.at > at).map((b) => ({ ...b, cents: b.cents - c0 })),
+            levels: [{ at, level: l0 }, ...e.levels.filter((l) => l.at > at)],
+            ...(e.params ? { params: params(e.params) } : {}),
+            ...(e.through ? { through: e.through.map((x) => (x.params ? { ...x, params: params(x.params) } : x)) } : {}),
+            ...(e.legato
+                ? {
+                    legato: {
+                        ...e.legato,
+                        notes: e.legato.notes.filter((n) => n.at + n.dur > at).map((n) => (n.at < at ? { ...n, at, dur: n.at + n.dur - at } : n)),
+                    },
+                }
+                : {}),
+        });
+    }
+    return out;
+}
+function fromPoints(t, at) {
+    const v = pointAt(t.points, at, t.points[0]?.at ?? at, t.points[0]?.value ?? 0);
+    return { ...t, points: [{ at, value: v }, ...t.points.filter((x) => x.at > at)], ...(t.unit?.kind === 'points' ? { unit: fromPoints(t.unit, at) } : {}) };
+}
+function pointAt(points, t, since, start) {
+    let a = { at: since, value: start };
+    for (const x of points) {
+        if (x.at <= t) {
+            a = x;
+            continue;
+        }
+        return x.ramp && x.at > a.at ? a.value + ((x.value - a.value) * (t - a.at)) / (x.at - a.at) : a.value;
+    }
+    return a.value;
+}
 export function loudness(channels) {
     let sum = 0;
     let top = 0;

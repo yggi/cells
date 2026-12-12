@@ -14,6 +14,8 @@ export interface ShellLoaded {
     readonly ok: boolean;
     readonly diagnostics: readonly ShellDiagnostic[];
     readonly at: number | null;
+    /** A seek's: the piece's second it is heard from there (#1140). */
+    readonly from?: number;
 }
 /** A set or a knob turned: whether it took, and the player's frame it holds from. */
 export interface ShellMoved {
@@ -59,6 +61,7 @@ export type ToWorker = {
     readonly id: number;
     readonly code: string;
     readonly at?: number;
+    readonly from?: number;
 } | {
     readonly type: 'set';
     readonly id: number;

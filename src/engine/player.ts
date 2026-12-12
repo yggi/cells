@@ -17,15 +17,18 @@
  *   moved is laid again and swapped in as a load is, at the first window at or after `at` (its beat kept, or at the bar
  *   line), so it is heard on the first note that starts there. The rest (a value that moves the piece's shape) are
  *   moved by loading the text with the value written.
+ * - **A seek** (#1140) is a load with `from`: the piece is heard from its second `from` (within it where it ends, `laps=`),
+ *   at the first window at or after `at`, its beat not kept. The notes under way there are struck for the rest of their
+ *   length (`struckAt`), and what the piece before sounded is let go there (`createRenderer`'s `seek`).
  */
 import { compileSource } from './compile';
 import { codeShifts, type CompileOptions, type CompileResult, type Env } from './program';
 import type { Diagnostic } from './ast';
-import { plan, pressedNote, type Plan, type Played } from './realize';
+import { eventsBetween, plan, pressedNote, type Plan, type Played } from './realize';
 import { retime, windowAt } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
 import { clocksBehind } from './clocking';
-import { createRenderer, DEFAULT_RATE, type RenderDiagnostic, type Rendered, type Renderer } from './render';
+import { createRenderer, DEFAULT_RATE, struckAt, type RenderDiagnostic, type Rendered, type Renderer } from './render';
 import type { Sound } from './sounds';
 import { controlsOf } from './addresses';
 import { freeList } from './held';
@@ -33,6 +36,12 @@ import { movesOf, type Moves } from './moves';
 
 /** A window's length when none is given (frames): 2048, 43 ms at 48 kHz, the longest a set at a note's start waits (#1081). */
 export const DEFAULT_WINDOW = 2048;
+
+/**
+ * How far before a seek's `from` it looks for notes under way there (s): a note begun longer ago than this isn't struck.
+ * A minute, the longest step a piece is likely to hold; a drone is struck from `from` whatever this is.
+ */
+export const REACH_BACK = 60;
 
 /** The keys one voice holds at once (decision 129): a key pressed past them takes the oldest one's place. */
 export const KEYS = 16;
@@ -60,12 +69,25 @@ export interface PlayerOptions {
   readonly compile?: CompileOptions;
 }
 
+/** How a load places its piece. */
+export interface LoadOptions {
+  /**
+   * A seek (#1140): the piece's second it is heard from, in its own time as written (within its length where it ends,
+   * `laps=`; one that loops comes round by itself). Its notes under way there are struck for the rest of their length,
+   * and it doesn't keep the beat of the piece heard before it, whose notes are let go where it takes over. Left out, a
+   * load keeps the beat (or waits for the bar line), and the first piece starts at its own 0.
+   */
+  readonly from?: number;
+}
+
 /** What a load did: compiled or not (a piece that doesn't compile changes nothing), and where it takes over (seconds). */
 export interface Loaded {
   readonly ok: boolean;
   readonly diagnostics: readonly Diagnostic[];
   /** The second it is heard from: a window's start, or the bar line where it waits for one; null if it didn't compile. */
   readonly at: number | null;
+  /** A seek's: the piece's second it is heard from there (`from`, within the piece where it ends). */
+  readonly from?: number;
 }
 
 /**
@@ -88,8 +110,11 @@ export interface Player {
   readonly live: readonly number[];
   /** Its renderer's diagnostics: what it couldn't sound as written. */
   readonly diagnostics: readonly RenderDiagnostic[];
-  /** Compile a piece and swap it in at the first window at or after `at` seconds (now where left out), or at the bar line. */
-  load(code: string, at?: number): Loaded;
+  /**
+   * Compile a piece and swap it in at the first window at or after `at` seconds (now where left out), or at the bar line;
+   * with `from`, heard from that second of it there (a seek).
+   */
+  load(code: string, at?: number, options?: LoadOptions): Loaded;
   /**
    * The played free()s of the piece playing now read as notes start that a set moves with no compile (decision 127):
    * from the first window at or after the set, its beat kept, or from the bar line for a swing's share or a depth.
@@ -148,6 +173,8 @@ interface Asked {
   readonly turns: [string, number, number][];
   /** Its text's renderer built ahead, where it has one: it plays that where it holds no value. */
   readonly ready?: Renderer;
+  /** A seek's: the piece's second it is heard from (`LoadOptions.from`). */
+  readonly from?: number;
 }
 
 /** A key pressed (its renderer id and its note) or let go (its id and second), at the frame it is laid. */
@@ -168,6 +195,10 @@ interface Piece extends Asked {
   readonly built: Renderer;
   /** Its clocks a set left alone, each its seconds behind the piece's own: they run on from the piece before (#1118). */
   readonly behind: ReadonlyMap<string, number>;
+  /** A seek's notes under way where it takes over, struck there (`struckAt`), on the player's seconds. */
+  readonly strike: readonly Played[];
+  /** A seek's `from`, within the piece. */
+  readonly heardFrom?: number;
 }
 
 const patchable = (m: Moves | undefined): m is Extract<Moves, { patch: unknown }> => !!m && 'patch' in m;
@@ -265,7 +296,10 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     const built = result === text.base && asked.ready ? asked.ready : createRenderer(result, shifts, { ...made, ready: true, ...(besides ? { besides } : {}) });
     let offset = 0;
     let start = T;
-    if (heard) {
+    // (a seek: its second `from` at the window, within the piece where it ends; no beat kept)
+    const seek = asked.from === undefined ? undefined : Number.isFinite(p.end) && p.end > 0 ? ((asked.from % p.end) + p.end) % p.end : Math.max(0, asked.from);
+    if (seek !== undefined) offset = seek - T / rate;
+    else if (heard) {
       const anchor = T / rate;
       const bar = keepBar(heard.plan, p, anchor + heard.offset);
       if (bar) {
@@ -277,7 +311,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     // (a set's piece, the text the piece heard plays with numbers moved: a clock whose rate the set leaves alone, and its
     // drivers', runs on in the time it ran in, its phase kept where the beat moved, a vibrato under a tempo set: #1118)
     const behind = new Map<string, number>();
-    if (heard && heard.text === text) {
+    if (seek === undefined && heard && heard.text === text) {
       const kept = keptClocks(heard.result, result);
       for (const c of kept) {
         const by = offset - heard.offset + (heard.behind.get(c) ?? 0);
@@ -285,19 +319,27 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       }
       if (behind.size) clocksBehind(result, shifts, behind);
     }
-    const piece: Piece = { ...asked, own, starts, result, plan: p, offset, start, built, behind };
+    // (a seek's notes under way at `from`, found now, not while playing)
+    let strike: Played[] = [];
+    if (seek !== undefined && seek > 0) {
+      const under = struckAt(eventsBetween(p, Math.max(0, seek - REACH_BACK), seek, true, { begins: seek }), seek);
+      if (under.length) strike = retime({ from: seek, to: seek, events: under, tapes: [], clock: null }, T / rate, 1).events;
+    }
+    const piece: Piece = { ...asked, own, starts, result, plan: p, offset, start, built, behind, strike, ...(seek !== undefined ? { heardFrom: seek } : {}) };
     pending.push(piece);
     return piece;
   };
 
-  const load = (code: string, at?: number): Loaded => {
+  const load = (code: string, at?: number, how: LoadOptions = {}): Loaded => {
     const r = compileSource(code, options.env, options.compile);
     compiles++;
     if (!r.ok) return { ok: false, diagnostics: r.diagnostics, at: null };
+    if (how.from !== undefined && !Number.isFinite(how.from)) throw new RangeError(`a seek's from is a second of the piece, not ${how.from}`);
     // (built now, not while playing: the takeover takes its voices)
     const ready = createRenderer(r, codeShifts(r), { ...made, ready: true });
-    const piece = place({ text: textOf(code, r, ready.live), own: new Map(), want: windowFrom(at), sets: [], turns: [], ready });
-    return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate };
+    const seek = how.from !== undefined ? { from: how.from } : {};
+    const piece = place({ text: textOf(code, r, ready.live), own: new Map(), want: windowFrom(at), sets: [], turns: [], ready, ...seek });
+    return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate, ...(piece.heardFrom !== undefined ? { from: piece.heardFrom } : {}) };
   };
 
   /**
@@ -318,13 +360,23 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     // before it goes on, and the piece made carries its values)
     const replaces = from !== current && from.start >= T;
     const own = new Map(replaces ? from.own : []).set(free, Math.min(spec.hi, Math.max(spec.lo, value)));
-    let last = place({ text: from.text, own, want: replaces ? from.want : T, sets: replaces ? from.sets : [], turns: replaces ? from.turns : [] });
+    // (a seek replaced is a seek still: it is heard from its second, a set's value in it)
+    const seek = replaces && from.from !== undefined ? { from: from.from } : {};
+    let last = place({ text: from.text, own, want: replaces ? from.want : T, sets: replaces ? from.sets : [], turns: replaces ? from.turns : [], ...seek });
     // (each after the one before it: no earlier than the next window, where one waiting for a bar line asked for less)
     for (const x of later) {
       const after = (Math.floor(last.start / W) + 1) * W;
       // (this set is the later: it holds there, not a value set before it on one still waiting)
       const own = new Map([...x.own].filter(([i]) => x.text.addresses[i] !== from.text.addresses[free]));
-      last = place({ text: x.text, own, want: Math.max(x.want, after), sets: x.sets, turns: x.turns, ...(x.ready ? { ready: x.ready } : {}) });
+      last = place({
+        text: x.text,
+        own,
+        want: Math.max(x.want, after),
+        sets: x.sets,
+        turns: x.turns,
+        ...(x.ready ? { ready: x.ready } : {}),
+        ...(x.from !== undefined ? { from: x.from } : {}),
+      });
     }
     return true;
   };
@@ -335,7 +387,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     const was = current?.renderer.pressed ?? [];
     const shifts = codeShifts(next.result);
     const renderer = current
-      ? createRenderer(next.result, shifts, { ...made, from: current.renderer, built: next.built, ready: true, onBuild })
+      ? createRenderer(next.result, shifts, { ...made, from: current.renderer, built: next.built, ready: true, onBuild, ...(next.from !== undefined ? { seek: true } : {}) })
       : (() => {
           // (the first piece: its renderer built ahead, moved to where play is)
           if (position === 0) return next.built;
@@ -345,6 +397,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
         })();
     current = { ...next, renderer };
     begins = next.start / rate;
+    if (next.strike.length) renderer.add(next.strike);
     for (const [free, value, at] of next.sets) renderer.set(free, value, at);
     for (const [cell, value, at] of next.turns) renderer.knob(cell, value, at);
     // (the keys its renderer let go, on voices that changed, are no longer held)
@@ -484,7 +537,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     get diagnostics() {
       return current?.renderer.diagnostics ?? [];
     },
-    load,
+    load: (code, at, how) => load(code, at, how),
     get starts() {
       return current ? [...current.text.moves.values()].filter(patchable).map((m) => m.free) : [];
     },

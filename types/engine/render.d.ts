@@ -29,6 +29,11 @@ export interface RenderOptions {
      * spent. Its rate and tracks are this one's; not by entry.
      */
     readonly from?: Renderer;
+    /**
+     * With `from`: a seek (#1140), the piece heard from elsewhere. Every note of the renderer taken over is let go where it
+     * takes over, as its drones are, not only those of voices that change; a key held goes on.
+     */
+    readonly seek?: boolean;
     /** Build every voice it hears and every instrument they play through now, not at their first note (a live player). */
     readonly ready?: boolean;
     /**
@@ -156,6 +161,13 @@ export declare class Compressor {
 /** A renderer for a compiled piece's voices (see the module's comment). */
 export declare function createRenderer(result: CompileResult, shifts: Shifts, options?: RenderOptions): Renderer;
 export { knobNumber } from './series';
+/**
+ * The notes under way at `at` (#1140): each begun before it and ending after it, struck there for the rest of its length,
+ * as a drone is struck where play starts. Its envelope opens again at `at`; its pitch, level and moving parameters start
+ * from what they hold there and go on as written; its `code` stays its onset, so what is drawn for it is drawn as it was.
+ * A live player's seek adds them to the renderer that takes over, with the piece's notes from `at` on.
+ */
+export declare function struckAt(events: readonly Played[], at: number): Played[];
 /** A render's loudness: the RMS of its channels and its peak, in dB below full scale, and how many samples reached it. */
 export declare function loudness(channels: readonly Float32Array[]): {
     rms: number;
