@@ -7,6 +7,7 @@ import { pieceTime } from "./duration.js";
 import { codeShifts } from "./program.js";
 import { createRenderer } from "./render.js";
 import { movesOf } from "./moves.js";
+import { eventsBetween, plan } from "./realize.js";
 export const TAKE_GRID = 64;
 export const TAKE_GRID_RATE = 32;
 const num = (x) => String(+x.toPrecision(6));
@@ -52,9 +53,10 @@ export function withTake(source, result, takes, options = {}) {
         const meters = owner ? [...result.cells.values()].filter((c) => c.meter) : [];
         const reads = owner && meters.some((c) => c.step?.driver === owner.name && !c.step.cycle && !c.step.whole);
         const swings = owner && meters.some((c) => c.swingFrom === owner.name);
-        if (!f || live.has(i) || !owner || !(owner.meter || (reads && f.key === 'step') || (swings && f.param === 'swing')))
+        if (!f || live.has(i) || !owner)
             return null;
-        if (f.key === 'step' && f.unit !== undefined && (f.unit === '' || f.unit in { bpm: 1, hz: 1, min: 1 })) {
+        const clock = owner.meter || (reads && f.key === 'step') || (swings && f.param === 'swing');
+        if (clock && f.key === 'step' && f.unit !== undefined && (f.unit === '' || f.unit in { bpm: 1, hz: 1, min: 1 })) {
             const m = movesOf(source, result, i, f, { ...(options.compile ? { compile: options.compile } : {}) });
             const more = 'paths' in m ? m.paths.filter((x) => !/^clocks\0[^\0]+\0perSecond$/.test(x) && !/^cells\0[^\0]+\0freq$/.test(x)) : [];
             if (more.length) {
@@ -63,14 +65,21 @@ export function withTake(source, result, takes, options = {}) {
                     .slice(1)
                     .join(' ')
                     .replace(/^(\S+) params (\S+)$/, '$2= on &$1'));
-                refused.set(i, `a set on it moves ${said.join(', ')} too, which a take holds as written`);
+                refused.set(i, `a set on it moves ${said.join(', ')} too, which a take holds as written (decision 130)`);
                 return null;
             }
-            return { kind: 'tempo', f, owner };
+            return { kind: 'tempo', f, owner, patch: null };
         }
-        if (f.key === 'param' && f.param === 'swing')
-            return { kind: 'swing', f, owner };
-        return null;
+        if (clock && f.key === 'param' && f.param === 'swing')
+            return { kind: 'swing', f, owner, patch: null };
+        if (!f.played)
+            return null;
+        const m = movesOf(source, result, i, f, { ...(options.compile ? { compile: options.compile } : {}) });
+        if ('why' in m) {
+            refused.set(i, `a set on it is a load: ${m.why.replace(/: a load moves it$/, '')} (decision 127)`);
+            return null;
+        }
+        return { kind: 'share', f, owner, patch: m.patch };
     };
     const starts = [...(takes.frees ?? [])].flatMap(([i, moves]) => {
         const s = startsOf(i);
@@ -81,7 +90,8 @@ export function withTake(source, result, takes, options = {}) {
         const [lo, hi] = endsOf(x.f, x.kind);
         return fine((x.kind === 'swing' ? exactShare : plainShare)(Math.min(x.f.hi, Math.max(x.f.lo, x.f.value)), lo, hi));
     };
-    const probeText = rewritten(`${source}\n&${probe} hold step=${TAKE_GRID}n 0`, starts.map((x) => ({ span: x.f.span, text: `${rangeOf(x.f, x.kind)} * &${probe}${x.i}` })), starts.map((x) => `&${probe}${x.i} hold step=${TAKE_GRID}n ${firstOf(x)}`));
+    const clocks = starts.filter((x) => x.kind !== 'share');
+    const probeText = rewritten(`${source}\n&${probe} hold step=${TAKE_GRID}n 0`, clocks.map((x) => ({ span: x.f.span, text: `${rangeOf(x.f, x.kind)} * &${probe}${x.i}` })), clocks.map((x) => `&${probe}${x.i} hold step=${TAKE_GRID}n ${firstOf(x)}`));
     const probed = compileSource(probeText, undefined, options.compile);
     const statics = codeShifts(probed);
     if (starts.length) {
@@ -132,6 +142,31 @@ export function withTake(source, result, takes, options = {}) {
                 continue;
             }
             const start = starts.find((x) => x.i === i);
+            if (start?.kind === 'share') {
+                const name = fresh(`${start.owner.name}${cap(f.param ?? f.key)}Take`);
+                const onsets = movedOnsets(result, start.patch, f, until);
+                const heard = moves.map((m) => ({ ...m, at: onsets.find((t) => t >= m.at - 1e-9) ?? m.at }));
+                const forms = (f.key === 'gain' ? ['values'] : f.key === 'step' || f.key === 'loop' ? [] : ['range']).map((form) => {
+                    const values = valuesOf(heard, f.value).map((v) => Math.min(f.hi, Math.max(f.lo, v)));
+                    return form === 'range' ? { values: values.map((v) => exactShare(v, f.lo, f.hi)), text: `${num(f.lo)}..${num(f.hi)}${f.unit} * &${name}` } : { values, text: `&${name}` };
+                });
+                const head = (form) => `&${name}${form.text.startsWith('&') ? ' map=amp' : ''} hold step=${step}`;
+                let why = forms.length ? '' : `${f.key}= is a rate here, and a cell there is a clock, another meaning; a rate moved by cells is a meter's (decision 130)`;
+                const form = forms.find((x) => {
+                    const edit = { span: f.span, text: x.text };
+                    const tried = compileSource(rewritten(source, [edit], [`${head(x)} ${braidOf(x.values, fine)}`]), undefined, options.compile);
+                    const error = tried.diagnostics.find((d) => d.severity === 'error');
+                    why ||= error?.message ?? '';
+                    return !error;
+                });
+                if (!form) {
+                    problems.push(`free() #${i} (line ${f.span.line}): its take isn't written: a cell can't move it there (${why.replace(/\s+/g, ' ').slice(0, 160)}) (decisions 078, 127)`);
+                    continue;
+                }
+                lines.set(name, { step, values: form.values });
+                edits.push({ line: f.span.line, col: f.span.col, len: f.span.len, text: form.text, after: `${head(form)} ${braidOf(form.values, fine)}` });
+                continue;
+            }
             if (start) {
                 const name = fresh(`${start.owner.name}${start.kind === 'tempo' ? 'Step' : 'Swing'}Take`);
                 const [lo, hi] = endsOf(f, start.kind);
@@ -147,7 +182,7 @@ export function withTake(source, result, takes, options = {}) {
                 continue;
             }
             if (refused.has(i)) {
-                problems.push(`free() #${i} (line ${f.span.line}): its take isn't written: ${refused.get(i)} (decision 130)`);
+                problems.push(`free() #${i} (line ${f.span.line}): its take isn't written: ${refused.get(i)}`);
                 continue;
             }
             if (!live.has(i) || f.key !== 'param' || !f.param) {
@@ -212,12 +247,12 @@ function exactShare(v, lo, hi) {
     return x;
 }
 function endsOf(f, kind) {
-    return kind === 'tempo' ? [+num(f.lo), +num(f.hi)] : [+fine(f.lo), +fine(f.hi)];
+    return kind !== 'swing' ? [+num(f.lo), +num(f.hi)] : [+fine(f.lo), +fine(f.hi)];
 }
 function rangeOf(f, kind) {
     const [lo, hi] = endsOf(f, kind);
-    const write = kind === 'tempo' ? num : fine;
-    return `${write(lo)}..${write(hi)}${kind === 'tempo' ? (f.unit ?? '') : ''}`;
+    const write = kind === 'swing' ? fine : num;
+    return `${write(lo)}..${write(hi)}${kind === 'swing' ? '' : (f.unit ?? '')}`;
 }
 function rewritten(text, edits, added) {
     const lines = text.split('\n');
@@ -226,4 +261,15 @@ function rewritten(text, edits, added) {
         lines[e.span.line - 1] = l.slice(0, e.span.col - 1) + e.text + l.slice(e.span.col - 1 + e.span.len);
     }
     return [...lines, ...added].join('\n');
+}
+function movedOnsets(result, patch, f, until) {
+    const other = f.value === f.lo + (f.hi - f.lo) * 0.31 ? f.lo + (f.hi - f.lo) * 0.77 : f.lo + (f.hi - f.lo) * 0.31;
+    const at = (r) => eventsBetween(plan(r, codeShifts(r)), 0, until + 1e-6);
+    const a = at(result);
+    const b = at(patch(other));
+    const out = new Set();
+    for (let i = 0; i < Math.min(a.length, b.length); i++)
+        if (JSON.stringify(a[i]) !== JSON.stringify(b[i]))
+            out.add(a[i].at);
+    return [...out].sort((x, y) => x - y);
 }

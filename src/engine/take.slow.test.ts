@@ -1,7 +1,8 @@
-// Law L27 over every example (decision 130, #1102): each one with a played tempo or swing `free()`, set three times over
+// Law L27 over every example (decisions 127, 130, #1102): each one with a played tempo or swing `free()`, set three times over
 // 30 s on the live player (at 5, 15 and 25 s, to .2, .9 and .5 of its range, the free()s in turn), and its take written,
 // played back: the take is the performance within −100 dB. A take a set can't be written for is named in `problems`
-// (a delay written in note values under the tempo, #1120).
+// (a delay written in note values under the tempo, #1120). Every other played note-start `free()` (a gain in a mix, a
+// style's axis), one at a time, the same: its take the performance, or named where it can't be written (#1145).
 // law L27
 import { describe, expect, it } from 'vitest';
 import { compileSource } from './compile';
@@ -77,5 +78,51 @@ describe('a take of note-start free()s over every example (decision 130)', () =>
     expect(far).toEqual([]);
     expect(held).toBeGreaterThanOrEqual(50);
     expect(refused).toBeLessThanOrEqual(15);
+  });
+
+  it('every other note-start free()’s sets, a gain, an axis, written, are the performance; the rest are named', () => {
+    // (each one alone, at 5, 15 and 25 s; a set the player makes a load, or one a cell can't move in the text, is named
+    // in `problems`: a bend's depth, a parameter that takes a number alone, a rate on a line no meter reads)
+    const far: string[] = [];
+    const named: string[] = [];
+    let held = 0;
+    let heard = 0;
+    for (const [key, ex] of Object.entries(EXAMPLES as Record<string, { source: string }>)) {
+      const r = compileSource(ex.source, undefined, compile);
+      if (!r.ok) continue;
+      freeList(r).forEach((f, i) => {
+        if (!f.played || (f.key === 'step' && f.unit === 'bpm') || f.param === 'swing') return;
+        const sets = [5, 15, 25].map((t, k) => [window(t), i, f.lo + (f.hi - f.lo) * [0.2, 0.9, 0.5][k]!] as const);
+        const take = withTake(ex.source, r, { frees: new Map([[i, sets.map(([at, , value]) => ({ at, value }))]]) }, { seconds: SECONDS, compile });
+        if (take.problems.length) {
+          expect(
+            take.problems.every((x) => /a set on it is a load|a cell can't move it there/.test(x)),
+            `${key}: ${take.problems.join('; ')}`,
+          ).toBe(true);
+          named.push(`${key} ${f.param ?? f.key}`);
+          return;
+        }
+        const a = perform(ex.source, sets)!;
+        const b = perform(take.text, [])!;
+        const still = perform(ex.source, [])!;
+        let worst = 0;
+        let peak = 0;
+        let moved = 0;
+        for (let j = 0; j < a.length; j++) {
+          worst = Math.max(worst, Math.abs(a[j]! - b[j]!));
+          moved = Math.max(moved, Math.abs(a[j]! - still[j]!));
+          peak = Math.max(peak, Math.abs(a[j]!), Math.abs(b[j]!));
+        }
+        const db = worst === 0 ? -Infinity : 20 * Math.log10(worst / (peak || 1));
+        if (db > -100) far.push(`${key} ${f.param ?? f.key}: ${db.toFixed(1)} dB`);
+        else held++;
+        if (moved > 1e-3 * (peak || 1)) heard++;
+      });
+    }
+    expect(far).toEqual([]);
+    expect(held).toBeGreaterThanOrEqual(4);
+    // (the sets moved what is heard in some of them: a take that holds over a set that moves nothing proves nothing)
+    expect(heard).toBeGreaterThanOrEqual(2);
+    expect(named.sort()).toEqual(['advanced-meter depth', 'forks loop', 'gate accents', 'telegraph step', 'twelve depth']);
   });
 });

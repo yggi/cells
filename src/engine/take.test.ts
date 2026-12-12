@@ -121,12 +121,12 @@ describe('a take written (decision 126)', () => {
     expect(worst).toBeLessThan(0.01);
   });
 
-  it("says what it can't write: a free() read as a note starts that is no tempo or swing", () => {
-    const text = '&bar meter("4/4") step=120bpm\n&v s=saw loop=A2\n&n step=8n 0 3\n&out [&n * &v * free(.8, 0..1)]';
-    const w = withTake(text, compiled(text), { frees: new Map([[0, [{ at: 0.5, value: 0.5 }]]]), knobs: new Map([['nothing', []]]) }, { compile: options });
+  it("says what it can't write: a rate on a line no meter reads, a parameter a cell can't move", () => {
+    const text = '&bar meter("4/4") step=120bpm\n&v s=saw loop=A2\n&n step=free(4, 2..8) 0 3\n&out [&n * &v]';
+    const w = withTake(text, compiled(text), { frees: new Map([[0, [{ at: 0.5, value: 6 }]]]), knobs: new Map([['nothing', []]]) }, { compile: options });
     expect(w.text).toBe(text);
     expect(w.problems).toEqual([
-      "free() #0 (line 4): its take isn't written yet: only a free() a renderer moves live (a filter's, a send), a meter's tempo or its swing's share is (decisions 126, 130)",
+      "free() #0 (line 3): its take isn't written: a cell can't move it there (step= is a rate here, and a cell there is a clock, another meaning; a rate moved by cells is a meter's (decision 130)) (decisions 078, 127)",
       'nothing: no knob of the piece is held there',
     ]);
   });
@@ -187,5 +187,20 @@ describe('a take of note-start free()s (decision 130)', () => {
     const w = withTake(TEXT, compiled(TEXT), { frees: new Map([[0, sets.map(([at, , value]) => ({ at, value }))]]) }, { seconds: SECONDS });
     expect(w.problems).toEqual([]);
     expect(apart(perform(w.text, []), perform(TEXT, sets))).toBeLessThan(-100);
+  });
+
+  it('a gain in a mix set as it plays is written as a line of levels that steps where the notes it moves start (decision 127)', () => {
+    // (the sets fall between the notes' starts: a line that stepped there would cut the note under way in two)
+    const MIX = `&bar meter("4/4") step=120bpm\n&v s=saw loop=A2 lpf=900\n&n step=8n 0 3 5 7 [5 3] 0\n&out map=sample [&n * &v * free(.8, 0..1)]`;
+    const sets: [number, number, number][] = [
+      [window(0.71), 0, 0.3],
+      [window(2.37), 0, 1],
+    ];
+    const w = withTake(MIX, compiled(MIX), { frees: new Map([[0, sets.map(([at, , value]) => ({ at, value }))]]) }, { seconds: SECONDS });
+    expect(w.problems).toEqual([]);
+    expect(w.text.split('\n').slice(3)).toEqual(['&out map=sample [&n * &v * &outGainTake]', '&outGainTake map=amp hold step=64n 0.8@24 0.3@56 1@176']);
+    const performed = perform(MIX, sets);
+    expect(apart(perform(w.text, []), performed)).toBeLessThan(-100);
+    expect(apart(perform(MIX, []), performed)).toBeGreaterThan(-20);
   });
 });

@@ -4,7 +4,9 @@
  * and a knob (decision 123) is given that line by reference, `from synth(cutoff=&bassCutoffTake)`. The line holds each
  * move's value on the piece's grid, `TAKE_GRID` steps to a whole note (`step=64n`), its equal neighbours merged (`.42@12`), so
  * a performance whose moves fall on the grid is, played back, the performance itself; off it, the error is at most one
- * grid step's motion.
+ * grid step's motion. A control read as notes start (decision 127) is written the same way, a tempo's and a swing's on
+ * the grid the moves place (decision 130), and a gain in a mix by reference to a line of its levels, each move held
+ * from the first note it moves; what the text can't hold is named in `problems` (#1145).
  */
 import { compileSource } from './compile';
 import { clocking, readAmountsBy } from './clocking';
@@ -14,7 +16,8 @@ import { knobsOf, withFromArgs } from './instrument';
 import { pieceTime } from './duration';
 import { codeShifts, type CompileOptions, type CompileResult } from './program';
 import { createRenderer } from './render';
-import { movesOf } from './moves';
+import { movesOf, type Moves } from './moves';
+import { eventsBetween, plan } from './realize';
 
 /** Steps of a take's line to a whole note: 64 to a bar of 4/4 (`step=64n`). */
 export const TAKE_GRID = 64;
@@ -104,8 +107,9 @@ export function withTake(source: string, result: CompileResult, takes: Takes, op
     const meters = owner ? [...result.cells.values()].filter((c) => c.meter) : [];
     const reads = owner && meters.some((c) => c.step?.driver === owner.name && !c.step.cycle && !c.step.whole);
     const swings = owner && meters.some((c) => c.swingFrom === owner.name);
-    if (!f || live.has(i) || !owner || !(owner.meter || (reads && f.key === 'step') || (swings && f.param === 'swing'))) return null;
-    if (f.key === 'step' && f.unit !== undefined && (f.unit === '' || f.unit in { bpm: 1, hz: 1, min: 1 })) {
+    if (!f || live.has(i) || !owner) return null;
+    const clock = owner.meter || (reads && f.key === 'step') || (swings && f.param === 'swing');
+    if (clock && f.key === 'step' && f.unit !== undefined && (f.unit === '' || f.unit in { bpm: 1, hz: 1, min: 1 })) {
       // (a set that moves more than the clocks, a delay written as a note value, moves what a take holds: not written)
       const m = movesOf(source, result, i, f, { ...(options.compile ? { compile: options.compile } : {}) });
       const more = 'paths' in m ? m.paths.filter((x) => !/^clocks\0[^\0]+\0perSecond$/.test(x) && !/^cells\0[^\0]+\0freq$/.test(x)) : [];
@@ -117,13 +121,20 @@ export function withTake(source: string, result: CompileResult, takes: Takes, op
             .join(' ')
             .replace(/^(\S+) params (\S+)$/, '$2= on &$1'),
         );
-        refused.set(i, `a set on it moves ${said.join(', ')} too, which a take holds as written`);
+        refused.set(i, `a set on it moves ${said.join(', ')} too, which a take holds as written (decision 130)`);
         return null;
       }
-      return { kind: 'tempo' as const, f, owner };
+      return { kind: 'tempo' as const, f, owner, patch: null };
     }
-    if (f.key === 'param' && f.param === 'swing') return { kind: 'swing' as const, f, owner };
-    return null;
+    if (clock && f.key === 'param' && f.param === 'swing') return { kind: 'swing' as const, f, owner, patch: null };
+    // (any other played free() read as notes start, a gain, a depth, an axis: a share of its range, as a set moves it)
+    if (!f.played) return null;
+    const m = movesOf(source, result, i, f, { ...(options.compile ? { compile: options.compile } : {}) });
+    if ('why' in m) {
+      refused.set(i, `a set on it is a load: ${m.why.replace(/: a load moves it$/, '')} (decision 127)`);
+      return null;
+    }
+    return { kind: 'share' as const, f, owner, patch: m.patch };
   };
   const starts = [...(takes.frees ?? [])].flatMap(([i, moves]) => {
     const s = startsOf(i);
@@ -136,10 +147,11 @@ export function withTake(source: string, result: CompileResult, takes: Takes, op
     const [lo, hi] = endsOf(x.f, x.kind);
     return fine((x.kind === 'swing' ? exactShare : plainShare)(Math.min(x.f.hi, Math.max(x.f.lo, x.f.value)), lo, hi));
   };
+  const clocks = starts.filter((x) => x.kind !== 'share');
   const probeText = rewritten(
     `${source}\n&${probe} hold step=${TAKE_GRID}n 0`,
-    starts.map((x) => ({ span: x.f.span, text: `${rangeOf(x.f, x.kind)} * &${probe}${x.i}` })),
-    starts.map((x) => `&${probe}${x.i} hold step=${TAKE_GRID}n ${firstOf(x)}`),
+    clocks.map((x) => ({ span: x.f.span, text: `${rangeOf(x.f, x.kind)} * &${probe}${x.i}` })),
+    clocks.map((x) => `&${probe}${x.i} hold step=${TAKE_GRID}n ${firstOf(x)}`),
   );
   const probed = compileSource(probeText, undefined, options.compile);
   const statics = codeShifts(probed);
@@ -194,6 +206,37 @@ export function withTake(source: string, result: CompileResult, takes: Takes, op
         continue;
       }
       const start = starts.find((x) => x.i === i);
+      if (start?.kind === 'share') {
+        // (an axis, a parameter: its range moved by the line of its shares, `sync=0..1 * &take`; a gain in a mix, which
+        // reads a cell and no range, by the line of its values as levels, `[&x * &take]`; where neither compiles, why)
+        const name = fresh(`${start.owner.name}${cap(f.param ?? f.key)}Take`);
+        // (a set at a note's start is heard on the notes that start from it on: each move held from the first note it moves
+        // that starts at or after it, so the line steps where a note starts, never inside one under way)
+        const onsets = movedOnsets(result, start.patch!, f, until);
+        const heard = moves.map((m) => ({ ...m, at: onsets.find((t) => t >= m.at - 1e-9) ?? m.at }));
+        const forms = (f.key === 'gain' ? ['values'] : f.key === 'step' || f.key === 'loop' ? [] : ['range']).map((form) => {
+          const values = valuesOf(heard, f.value).map((v) => Math.min(f.hi, Math.max(f.lo, v)));
+          return form === 'range' ? { values: values.map((v) => exactShare(v, f.lo, f.hi)), text: `${num(f.lo)}..${num(f.hi)}${f.unit} * &${name}` } : { values, text: `&${name}` };
+        });
+        // (a line of values read as levels, `map=amp`, as `&heldLevel` is: unmapped, its numbers would be pitches)
+        const head = (form: { text: string }) => `&${name}${form.text.startsWith('&') ? ' map=amp' : ''} hold step=${step}`;
+        // (a rate on a cell no meter reads: a cell there is a clock, `step=&bar`, another meaning)
+        let why = forms.length ? '' : `${f.key}= is a rate here, and a cell there is a clock, another meaning; a rate moved by cells is a meter's (decision 130)`;
+        const form = forms.find((x) => {
+          const edit = { span: f.span, text: x.text };
+          const tried = compileSource(rewritten(source, [edit], [`${head(x)} ${braidOf(x.values, fine)}`]), undefined, options.compile);
+          const error = tried.diagnostics.find((d) => d.severity === 'error');
+          why ||= error?.message ?? '';
+          return !error;
+        });
+        if (!form) {
+          problems.push(`free() #${i} (line ${f.span.line}): its take isn't written: a cell can't move it there (${why.replace(/\s+/g, ' ').slice(0, 160)}) (decisions 078, 127)`);
+          continue;
+        }
+        lines.set(name, { step, values: form.values });
+        edits.push({ line: f.span.line, col: f.span.col, len: f.span.len, text: form.text, after: `${head(form)} ${braidOf(form.values, fine)}` });
+        continue;
+      }
       if (start) {
         const name = fresh(`${start.owner.name}${start.kind === 'tempo' ? 'Step' : 'Swing'}Take`);
         const [lo, hi] = endsOf(f, start.kind);
@@ -209,7 +252,7 @@ export function withTake(source: string, result: CompileResult, takes: Takes, op
         continue;
       }
       if (refused.has(i)) {
-        problems.push(`free() #${i} (line ${f.span.line}): its take isn't written: ${refused.get(i)} (decision 130)`);
+        problems.push(`free() #${i} (line ${f.span.line}): its take isn't written: ${refused.get(i)}`);
         continue;
       }
       if (!live.has(i) || f.key !== 'param' || !f.param) {
@@ -285,15 +328,15 @@ function exactShare(v: number, lo: number, hi: number): number {
 }
 
 /** A note-start free()'s range's ends as written (#1102): a tempo's in its unit, a share's as the number it is. */
-function endsOf(f: { readonly lo: number; readonly hi: number }, kind: 'tempo' | 'swing'): [number, number] {
-  return kind === 'tempo' ? [+num(f.lo), +num(f.hi)] : [+fine(f.lo), +fine(f.hi)];
+function endsOf(f: { readonly lo: number; readonly hi: number }, kind: 'tempo' | 'swing' | 'share'): [number, number] {
+  return kind !== 'swing' ? [+num(f.lo), +num(f.hi)] : [+fine(f.lo), +fine(f.hi)];
 }
 
 /** The range a note-start free() is written as: `60..180bpm`, `0.5..0.6666666666666666`. */
-function rangeOf(f: { readonly lo: number; readonly hi: number; readonly unit?: string }, kind: 'tempo' | 'swing'): string {
+function rangeOf(f: { readonly lo: number; readonly hi: number; readonly unit?: string }, kind: 'tempo' | 'swing' | 'share'): string {
   const [lo, hi] = endsOf(f, kind);
-  const write = kind === 'tempo' ? num : fine;
-  return `${write(lo)}..${write(hi)}${kind === 'tempo' ? (f.unit ?? '') : ''}`;
+  const write = kind === 'swing' ? fine : num;
+  return `${write(lo)}..${write(hi)}${kind === 'swing' ? '' : (f.unit ?? '')}`;
 }
 
 /** A text with spans replaced and lines added at its end. */
@@ -304,4 +347,23 @@ function rewritten(text: string, edits: readonly { span: { line: number; col: nu
     lines[e.span.line - 1] = l.slice(0, e.span.col - 1) + e.text + l.slice(e.span.col - 1 + e.span.len);
   }
   return [...lines, ...added].join('\n');
+}
+
+/**
+ * The starts of the notes a note-start control moves, to `until` seconds: the notes the piece plays with it at another
+ * value of its range that differ from those it plays as written, sorted.
+ */
+function movedOnsets(
+  result: CompileResult,
+  patch: Extract<Moves, { patch: unknown }>['patch'],
+  f: { readonly value: number; readonly lo: number; readonly hi: number },
+  until: number,
+): number[] {
+  const other = f.value === f.lo + (f.hi - f.lo) * 0.31 ? f.lo + (f.hi - f.lo) * 0.77 : f.lo + (f.hi - f.lo) * 0.31;
+  const at = (r: CompileResult) => eventsBetween(plan(r, codeShifts(r)), 0, until + 1e-6);
+  const a = at(result);
+  const b = at(patch(other));
+  const out = new Set<number>();
+  for (let i = 0; i < Math.min(a.length, b.length); i++) if (JSON.stringify(a[i]) !== JSON.stringify(b[i])) out.add(a[i]!.at);
+  return [...out].sort((x, y) => x - y);
 }
