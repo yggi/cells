@@ -10,6 +10,35 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.37.0 — 2026-12-13
+
+### Added
+
+- A query may have an area of its own: `query(point, k, weights, { area })`, its reach on each axis, a genre's `STYLES[i].reach` (decision 132). A fragment whose point or area overlaps it is at 0, the one nearest the query's point first; one that doesn't is as far as from its point; with `reach: 0` only what lies in the genre is returned. A query with no `area` ranks as before. At Pop's and Synth-pop's areas no first pick changes; 37 and 29 fragments lie in them over the 18 facets.
+
+- The live player seeks (#1140): `load(code, at, { from })` hears the piece from its second `from` (taken within it where it ends, `laps=`), at the first window at or after `at`, its beat not kept. On a player with nothing playing, the piece starts at `from` in place of 0. The notes under way at `from` are struck there for the rest of their length (`struckAt`, the renderer's: begun up to `REACH_BACK`, a minute, before it), a drone is struck from `from`, and the notes the piece before sounded are let go where the seek takes over (`createRenderer`'s `seek`). Values set and knobs turned go on through a seek as through a load. `Loaded.from` says where it is heard from. A load without `from` is as it was.
+
+- Three places the live player sets now take a range moved by cells, so their take is written and law L27 holds for them (#1145, decisions 127 and 130 amended):
+  - **A gate's performer widths, `accents=0..1 * &k` and `licence=0..1 * &k`**, read at each note's start. `widthsOf(result, plan?)` returns `(output, at?) => Widths`, and `perform` passes each note's start.
+  - **A line's own rate, `&key step=4..30 * &k`**, on a line no meter reads: read at each of its own steps and held to the next. A set on such a line, where it is the piece's beat clock, waits for its next step, as a meter's tempo waits for the next 64n.
+  - **A body's fundamental, `body=fork loop=434..446hz * &k`**, read as it rings. The compiled cell carries it as `tuneMoves` (its range in hertz and its cells) for the host that rings resonators; cells' renderer doesn't sound stage R3 yet.
+- `withTake` writes all three. Over every example, only a bend's depth is left in `problems`, because a set on it is a load.
+
+- `withTake` writes the take of every note-start control a set moves that the text can hold, not only a tempo's and a swing's (law L27, decision 127): a style's axis as its range times a held line of shares (`harm=0..1 * &mineHarmTake`), and a gain in a mix as a held line of its levels by reference (`[&x * &outGainTake]`, `&outGainTake map=amp hold step=64n …`). A note-start move is held from the first note it moves, so the line never steps inside a note under way. Played back, each is the performance within −100 dB over every example. What it can't write is named in `problems` with its reason: a set that is a load (a bend's depth), and a place a cell can't move (`accents=`, a rate on a line no meter reads, a body's `loop=`; #1145).
+
+### Changed
+
+- A style's breadth on an axis is written by its ends, `sync=0.15..0.45` with no cell: its centre the point, half its width the reach; `sync=.3 ± .15` still reads, as its sugar, and the core's normal form writes its ends (decision 132). Pop and Synth-pop are respelt so; their points and reaches are the same, and no event moves.
+- A query inside a fragment's area (`style=&(map=style bite=0.45..0.65)`), on every axis both name, finds it at 0, and outside it as far as from its point, as before; at one score the narrower area ranks first (#644). `pointDistance` takes the area's reach as a fourth argument.
+
+- A style's name carries its area: `style=&pop` in a fragment's association gives the point Pop's reach, so what is placed at Pop or Synth-pop is found anywhere in their areas, and outside them as far as from their points (decision 132, the owner's ruling on #1136). `styleAreasIn(files)` reads the areas beside `styleNamesIn`, and `readFragment`'s options take them as `areas`. Over style space, 1.1% of a query's first picks change, and none at the 24 presets; inside Pop's area a fragment placed at Pop ties a preset's own at 0, ranked after it (the narrower first).
+
+- `loop=lo..hi * &k` on a line (a lap's rate) and on a voice that isn't a body are errors that say what moves instead (`step=`, `pitch=`). Before, the parser refused them, saying "is no rate".
+
+### Fixed
+
+- `pieceAudio` from a second past 0 (`from` > 0) strikes the notes under way there for the rest of their length, as the live player's seek does (`struckAt`, begun up to `REACH_BACK` before it): they were silent until the next onset (#1141). A render from 0 is unchanged, to the bit.
+
 ## v0.36.0 — 2026-12-12
 
 ### Added

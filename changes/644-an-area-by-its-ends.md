@@ -1,3 +1,0 @@
-### Changed
-- A style's breadth on an axis is written by its ends, `sync=0.15..0.45` with no cell: its centre the point, half its width the reach; `sync=.3 ± .15` still reads, as its sugar, and the core's normal form writes its ends (decision 132). Pop and Synth-pop are respelt so; their points and reaches are the same, and no event moves.
-- A query inside a fragment's area (`style=&(map=style bite=0.45..0.65)`), on every axis both name, finds it at 0, and outside it as far as from its point, as before; at one score the narrower area ranks first (#644). `pointDistance` takes the area's reach as a fourth argument.
