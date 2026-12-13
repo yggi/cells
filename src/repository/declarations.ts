@@ -9,8 +9,9 @@
  *
  * - `style=` is a point, `&funk` (a style of `styles`, followed wherever it is placed, on the axes its facet speaks to:
  *   a meter's `&funk` is Funk's sync, harm and bite, decision 099) or inline,
- *   `&(map=style sync=.3 bite=.55 ± .1)`: its axes by name, any of them (a point may leave an axis out, decision 041),
- *   or all four in order; `± r` is the point's reach on that axis, kept and read by no query yet (§6); or a sum of them,
+ *   `&(map=style sync=.3 bite=0.45..0.65)`: its axes by name, any of them (a point may leave an axis out, decision 041),
+ *   or all four in order; `lo..hi` is an area on that axis, its centre the point and half its width the reach, which a
+ *   query reads (decision 132; `c ± r` its sugar, 089 §6); or a sum of them,
  *   `[&acid + &(map=style bite=.1)]`, a style moved by an offset (decision 100). `* w` is its
  *   weight, 1 where left out; `( a | b )` is a set, found at each.
  * - `facet=` where it differs from the folder's (§3); a fragment with no folder writes it, and a declaration with
@@ -23,7 +24,7 @@
  */
 import { splitComment } from '../engine/edit';
 import { topTokens } from '../engine/parser/use';
-import { AXIS_NAMES } from '../engine/style';
+import { AXIS_NAMES, breadthOf } from '../engine/style';
 import type { StylePoint, WeightedPoint } from './fragments';
 
 /** The styles a declaration names, by name: `&funk` is Funk's point. */
@@ -139,18 +140,23 @@ function readPoint(text: string, styles: StyleNames, facet?: string): { point: S
   if (ordered.length === AXIS_NAMES.length && ordered.every((v) => NUMBER.test(v))) return { point: Object.fromEntries(AXIS_NAMES.map((a, i) => [a, parseFloat(ordered[i]!)])) };
   const point: Record<string, number> = {};
   const reach: Record<string, number> = {};
-  const AXIS = /([A-Za-z_]+)=(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))(?:\s*(?:±|\+-)\s*([0-9]+(?:\.[0-9]+)?|\.[0-9]+))?/y;
+  const AXIS = /([A-Za-z_]+)=(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))(?:\s*(?:±|\+-)\s*([0-9]+(?:\.[0-9]+)?|\.[0-9]+)|\s*\.\.\s*(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)))?/y;
   let at = 0;
   while (at < body.length) {
     while (body[at] === ' ') at++;
     if (at >= body.length) break;
     AXIS.lastIndex = at;
     const m = AXIS.exec(body);
-    if (!m) return `style=${text}: an axis by name, sync=.3, or one ± a reach, bite=.55 ± .1`;
-    const [, axis, value, r] = m;
+    if (!m) return `style=${text}: an axis by name, sync=.3, or an area on it, bite=0.45..0.65 (or bite=.55 ± .1)`;
+    const [, axis, value, r, hi] = m;
     if (!AXIS_NAMES.includes(axis!)) return `style=${text}: ${axis} is no axis (the axes: ${AXIS_NAMES.join(' ')})`;
     if (axis! in point) return `style=${text}: ${axis}= twice`;
-    point[axis!] = parseFloat(value!);
+    if (hi !== undefined) {
+      // (an area by its ends, lo..hi: its centre the point, half its width the reach, decision 132)
+      const [lo, top] = [parseFloat(value!), parseFloat(hi)];
+      if (!(lo <= top)) return `style=${text}: ${axis}=${value}..${hi}: an area's ends run low to high`;
+      [point[axis!], reach[axis!]] = breadthOf(lo, top);
+    } else point[axis!] = parseFloat(value!);
     if (r !== undefined) reach[axis!] = parseFloat(r);
     at = AXIS.lastIndex;
   }

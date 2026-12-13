@@ -38,7 +38,10 @@ export interface WeightedPoint {
    * own, `diatonic(mode=aeolian)`, the template with them bound (`seed.ts`, #387). A fragment as a repository holds it has none.
    */
   readonly args?: Readonly<Record<string, string>>;
-  /** How sure the point is on each axis it names, written `bite=.55 ± .1` (decision 089 §6): kept, read by no query yet (#644). */
+  /**
+   * Its area on each axis it names one on, half its width: written `bite=0.45..0.65`, or `bite=.55 ± .1` (decision 089 §6, 132). A
+   * query measures the point from the area's edge, 0 inside it (`pointDistance`).
+   */
   readonly reach?: StylePoint;
 }
 
@@ -289,17 +292,38 @@ export function layerProblems(layer: LearnedLayer): string[] {
  * How far apart two points are, over the axes both have: the root of the weighted mean of the squared differences, so
  * that sharing more axes doesn't make a point farther. Infinite when they share none. It is *the* distance between two
  * styles: a query's, `nearestStyle`'s, and a frontend's (a glow, a name for where a style is), so none keeps its own.
+ *
+ * With `reach`, `a` is an area (decision 132, #644): on each axis it names a reach on, the difference is measured from
+ * the area's edge, 0 inside it, so a point anywhere in `sync=0.15..0.45` is at 0 on sync, and one at .5 is .05 from it. With
+ * none, a point, as before.
  */
-export function pointDistance(a: StylePoint, b: StylePoint, axisWeights: StylePoint = {}): number {
+export function pointDistance(a: StylePoint, b: StylePoint, axisWeights: StylePoint = {}, reach?: StylePoint): number {
   let sum = 0;
   let weights = 0;
   for (const axis of Object.keys(a)) {
     if (!Object.hasOwn(b, axis)) continue;
     const w = axisWeights[axis] ?? 1;
-    sum += w * (a[axis]! - b[axis]!) ** 2;
+    sum += w * Math.max(0, Math.abs(a[axis]! - b[axis]!) - (reach?.[axis] ?? 0)) ** 2;
     weights += w;
   }
   return weights > 0 ? Math.sqrt(sum / weights) : Infinity;
+}
+
+/**
+ * How wide a point's area is where a query measures it: the weighted mean of its reach over the axes both name, 0 for a
+ * point with none. A query ranks the narrower first of two at one score (decision 132): inside both, the more specific.
+ */
+export function breadthAt(wp: WeightedPoint, point: StylePoint, axisWeights: StylePoint = {}): number {
+  if (!wp.reach) return 0;
+  let sum = 0;
+  let weights = 0;
+  for (const axis of Object.keys(wp.point)) {
+    if (!Object.hasOwn(point, axis)) continue;
+    const w = axisWeights[axis] ?? 1;
+    sum += w * (wp.reach[axis] ?? 0);
+    weights += w;
+  }
+  return weights > 0 ? sum / weights : 0;
 }
 
 /** A fragment's association points a query of this facet measures: those of the facet and those that name none; all, for no facet. */
@@ -319,10 +343,22 @@ export const styledPointsOf = (fragment: Fragment, facet?: string): readonly Wei
 
 /**
  * How far a fragment is from a point: the nearest of its styled points (of the facet, where one is named), each
- * distance divided by that point's weight. Infinite when it has no styled point of that facet.
+ * distance divided by that point's weight, and measured from the edge of its area where it has a reach (decision 132).
+ * Infinite when it has no styled point of that facet.
  */
 export function fragmentDistance(fragment: Fragment, point: StylePoint, axisWeights: StylePoint = {}, facet?: string): number {
-  return Math.min(...styledPointsOf(fragment, facet).map((wp) => pointDistance(wp.point, point, axisWeights) / wp.weight));
+  return nearestOf(fragment, point, axisWeights, facet).distance;
+}
+
+/** A fragment's distance from a point (`fragmentDistance`), and the breadth there of the point it is nearest by (`breadthAt`; the narrowest of those at that distance). */
+function nearestOf(fragment: Fragment, point: StylePoint, axisWeights: StylePoint, facet?: string): { distance: number; breadth: number } {
+  let best = { distance: Infinity, breadth: 0 };
+  for (const wp of styledPointsOf(fragment, facet)) {
+    const distance = pointDistance(wp.point, point, axisWeights, wp.reach) / wp.weight;
+    const breadth = breadthAt(wp, point, axisWeights);
+    if (distance < best.distance || (distance === best.distance && breadth < best.breadth)) best = { distance, breadth };
+  }
+  return best;
 }
 
 /** The order of two ids, by code unit: how a layer writes a pair, and a query breaks a tie. */
@@ -457,10 +493,12 @@ export function createRepository(given: readonly Fragment[], { known = () => fal
         // (a fragment of no style is found by no query: it is taken by its name, decision 090)
         .filter((fragment) => styledPointsOf(fragment, facet).length > 0)
         .map((fragment) => {
-          const distance = fragmentDistance(fragment, point, axisWeights, facet);
-          return { fragment, distance, score: coUseScore(distance, usesWith(fragment.id), pull) };
+          const { distance, breadth } = nearestOf(fragment, point, axisWeights, facet);
+          return { fragment, distance, score: coUseScore(distance, usesWith(fragment.id), pull), breadth };
         })
-        .sort((a, b) => a.score - b.score || Number(filed.has(b.fragment.id)) - Number(filed.has(a.fragment.id)) || byId(a.fragment.id, b.fragment.id));
+        // (at one score, the narrower area first, decision 132: inside both, the more specific; a point is 0 wide)
+        .sort((a, b) => a.score - b.score || a.breadth - b.breadth || Number(filed.has(b.fragment.id)) - Number(filed.has(a.fragment.id)) || byId(a.fragment.id, b.fragment.id))
+        .map(({ fragment, distance, score }) => ({ fragment, distance, score }));
       if (workbench === undefined && reach === undefined && !exclude && !accept && within === undefined && !playing) return ranked.slice(0, k);
       // (a layer's filed fragments are the from lines' to take too: a fit of its own, for this query)
       const fit = workbench !== undefined && layer && fragments !== seed ? cachedFit(resolverOf([...fragments, ...layer.filed.map((f) => f.fragment)])) : fits;

@@ -13,6 +13,7 @@ The owner, on #947, asked for Pop as a style, and for genres and sub-genres as s
 ## Decision
 
 1. **A style of the library may have a breadth:** its reach on each axis it writes one on, `sync=.3 ± .15`, the area a genre spreads over around its centre.
+   - *Amended by [132](132-an-area-by-its-ends.md) (2026-12-13):* a breadth is written by its ends, `sync=0.15..0.45`, its centre the point and half its width the reach; `sync=.3 ± .15` is its sugar. Pop and Synth-pop are respelt so.
    - `STYLES` carries it as `reach`, beside `point`; a style that writes none is a point, as before.
    - The point is the centre, and it is what `style=`, a pick and a query read.
 2. **A sub-genre lies within its genre:** on every axis, its area (its point ± its reach, a point where it has none) is inside its genre's.

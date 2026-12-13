@@ -223,7 +223,7 @@ function movedAt(repository: Repository, layer: LearnedLayer, id: string, point:
   let best = Infinity;
   // (the last of equals: a layer's point at a seed point's place, which it raised, before that seed point)
   for (const place of places) {
-    const d = ofFacet.has(place.wp) ? pointDistance(place.wp.point, point) / place.wp.weight : Infinity;
+    const d = ofFacet.has(place.wp) ? pointDistance(place.wp.point, point, {}, place.wp.reach) / place.wp.weight : Infinity;
     if (d <= best && d < Infinity) [found, best] = [place, d];
   }
   if (!found) return addedAt(layer, id, file, { point: { ...point }, weight: FILING_WEIGHT, ...(facet === undefined ? {} : { facet }), ...(args ? { args } : {}) });

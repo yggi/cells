@@ -75,6 +75,50 @@ describe('the distance', () => {
   });
 });
 
+describe('an area, a point with a reach (decision 132, #644)', () => {
+  const area = (id: string, x: number, reach?: number): Fragment => ({
+    id,
+    text: '&bar meter("4/4")',
+    association: [{ point: { x }, weight: 1, ...(reach === undefined ? {} : { reach: { x: reach } }) }],
+  });
+
+  it('is measured from its edge, 0 inside it, and as a point with no reach', () => {
+    expect(pointDistance({ x: 0.3, y: 0 }, { x: 0.4, y: 0 }, {}, { x: 0.15 })).toBe(0);
+    expect(pointDistance({ x: 0.3 }, { x: 0.5 }, {}, { x: 0.15 })).toBeCloseTo(0.05, 12);
+    expect(pointDistance({ x: 0.3 }, { x: 0.5 }, {}, {})).toBe(pointDistance({ x: 0.3 }, { x: 0.5 }));
+  });
+
+  it('a narrow area beats a wide one inside both, and the wide one catches a query between narrow ones with no cliff', () => {
+    // (a wide fragment, a general one, across the axis; two narrow ones, idioms, at .2 and .8; a point at .5)
+    const repo = createRepository([area('wide', 0.5, 0.5), area('low', 0.2, 0.05), area('high', 0.8, 0.05), area('mid', 0.5)]);
+    const ids = (x: number) => repo.query({ x }, 4).map((f) => [f.fragment.id, Math.round(f.distance * 1e9) / 1e9]);
+    // (at .2, inside low and wide: low first, the narrower; the point at .5 is .3 away)
+    expect(ids(0.2)).toEqual([
+      ['low', 0],
+      ['wide', 0],
+      ['mid', 0.3],
+      ['high', 0.55],
+    ]);
+    // (at .5: the point and the wide area both 0, the point narrower; the idioms .25 from their edges)
+    expect(ids(0.5).slice(0, 2)).toEqual([
+      ['mid', 0],
+      ['wide', 0],
+    ]);
+    // (at .35, between the idioms: the wide one at 0, the nearer idiom .1 past its edge, the point .15)
+    expect(ids(0.35)).toEqual([
+      ['wide', 0],
+      ['low', 0.1],
+      ['mid', 0.15],
+      ['high', 0.4],
+    ]);
+  });
+
+  it('a nearer point still beats an area it lies outside', () => {
+    const repo = createRepository([area('wide', 0.2, 0.1), area('near', 0.35)]);
+    expect(repo.query({ x: 0.36 }, 2).map((f) => f.fragment.id)).toEqual(['near', 'wide']);
+  });
+});
+
 describe('a query', () => {
   const at = (id: string, x: number, more: Record<string, number> = {}): Fragment => ({ id, text: '&bar meter("4/4")', association: [{ point: { x, ...more }, weight: 1 }] });
   const repository = createRepository([at('c', 0.5), at('a', 0), at('b', 1), at('d', 0.5)]);

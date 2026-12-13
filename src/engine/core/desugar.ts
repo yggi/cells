@@ -5,6 +5,7 @@
  * rewritten yet: `toCore` reports where they are still written. Pure.
  */
 import { parse } from '../parser';
+import { AXES, AXIS_NAMES } from '../style';
 import { TEMPI } from '../parser/free';
 import { isNote, type Token } from '../ast';
 import { compileSource } from '../compile';
@@ -18,6 +19,9 @@ import { declLine, declWords, deleteCell, splitComment } from '../edit';
 
 /** A number as a text writes it: every digit of the double, one spelling for one number (S1 would hear a few as the same, decision 070). */
 const num = (x: number) => String(x);
+
+/** A style's area written as its centre and reach on an axis, numbers alone with no cell moving it (decision 132). */
+const AREA = new RegExp(`\\b(${AXIS_NAMES.join('|')})=(-?[0-9]*\\.?[0-9]+)\\s*(?:±|\\+-)\\s*([0-9]*\\.?[0-9]+)(?![0-9.])(?!\\s*\\*)`, 'g');
 
 /** One family: its rows of decision 068's table (418's note), and its rewrite of a whole text (the text itself when it finds nothing). */
 export interface Family {
@@ -139,7 +143,14 @@ export const FAMILIES: readonly Family[] = [
     // (c ± r, or c +- r, written in numbers: the window it is, (c − r)..(c + r), held at 0 below; a slider in it stays)
     rewrite: (text) =>
       codeWise(text, (c) =>
-        c.replace(/(?<=[=\s])(-?[0-9]*\.?[0-9]+)\s*(?:±|\+-)\s*([0-9]*\.?[0-9]+)(?=\s*\*)/g, (_, cs: string, rs: string) => `${num(Math.max(0, +cs - +rs))}..${num(+cs + +rs)}`),
+        c
+          .replace(/(?<=[=\s])(-?[0-9]*\.?[0-9]+)\s*(?:±|\+-)\s*([0-9]*\.?[0-9]+)(?=\s*\*)/g, (_, cs: string, rs: string) => `${num(Math.max(0, +cs - +rs))}..${num(+cs + +rs)}`)
+          // (a style's area, c ± r on an axis with no cell: its ends, lo..hi, where they lie within the axis; decision 132)
+          .replace(AREA, (written, axis: string, cs: string, rs: string) => {
+            const [lo, hi] = [+cs - +rs, +cs + +rs].map((x) => Math.round(x * 1e9) / 1e9) as [number, number];
+            const [alo, ahi] = AXES.find((a) => a.name === axis)!.range;
+            return lo >= alo && hi <= ahi ? `${axis}=${num(lo)}..${num(hi)}` : written;
+          }),
       ),
   },
   {

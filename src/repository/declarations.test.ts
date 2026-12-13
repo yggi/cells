@@ -72,6 +72,13 @@ describe('a declaration line (decision 089)', () => {
     expect(read('* from style=&(map=style bite=.55 +- .1)', false)!.points[0]!.reach).toEqual({ bite: 0.1 });
   });
 
+  it('reads an area by its ends, its centre the point and half its width the reach, as its sugar reads (decision 132)', () => {
+    const sugar = read('* from style=&(map=style sync=.3 bite=.55 ± .1)', false)!.points;
+    expect(read('* from style=&(map=style sync=.3 bite=0.45..0.65)', false)!.points).toEqual(sugar);
+    expect(read('* from style=&(map=style sync=.3 bite=.45...65)', false)!.points).toEqual(sugar);
+    expect(read('* from style=&(map=style bite=0.65..0.45)', false)!.problems).toHaveLength(1);
+  });
+
   it('takes the folder’s facet, or facet= where it differs, and a template’s arguments', () => {
     expect(read('&key from (&mode) &tonic style=&funk mode=dorian', true, 'mode')!.points).toEqual([{ point: FUNK, weight: 1, facet: 'mode', args: { mode: 'dorian' } }]);
     expect(read('&key from &tonic style=&funk facet=rhythm', true, 'mode')!.points).toEqual([{ point: { sync: 1, harm: 0.12, bite: 0.85 }, weight: 1, facet: 'rhythm' }]);

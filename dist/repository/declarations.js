@@ -1,6 +1,6 @@
 import { splitComment } from "../engine/edit.js";
 import { topTokens } from "../engine/parser/use.js";
-import { AXIS_NAMES } from "../engine/style.js";
+import { AXIS_NAMES, breadthOf } from "../engine/style.js";
 export const FOLDER_FACETS = {
     bands: 'band',
     bass: 'bass',
@@ -92,7 +92,7 @@ function readPoint(text, styles, facet) {
         return { point: Object.fromEntries(AXIS_NAMES.map((a, i) => [a, parseFloat(ordered[i])])) };
     const point = {};
     const reach = {};
-    const AXIS = /([A-Za-z_]+)=(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))(?:\s*(?:±|\+-)\s*([0-9]+(?:\.[0-9]+)?|\.[0-9]+))?/y;
+    const AXIS = /([A-Za-z_]+)=(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))(?:\s*(?:±|\+-)\s*([0-9]+(?:\.[0-9]+)?|\.[0-9]+)|\s*\.\.\s*(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)))?/y;
     let at = 0;
     while (at < body.length) {
         while (body[at] === ' ')
@@ -102,13 +102,20 @@ function readPoint(text, styles, facet) {
         AXIS.lastIndex = at;
         const m = AXIS.exec(body);
         if (!m)
-            return `style=${text}: an axis by name, sync=.3, or one ± a reach, bite=.55 ± .1`;
-        const [, axis, value, r] = m;
+            return `style=${text}: an axis by name, sync=.3, or an area on it, bite=0.45..0.65 (or bite=.55 ± .1)`;
+        const [, axis, value, r, hi] = m;
         if (!AXIS_NAMES.includes(axis))
             return `style=${text}: ${axis} is no axis (the axes: ${AXIS_NAMES.join(' ')})`;
         if (axis in point)
             return `style=${text}: ${axis}= twice`;
-        point[axis] = parseFloat(value);
+        if (hi !== undefined) {
+            const [lo, top] = [parseFloat(value), parseFloat(hi)];
+            if (!(lo <= top))
+                return `style=${text}: ${axis}=${value}..${hi}: an area's ends run low to high`;
+            [point[axis], reach[axis]] = breadthOf(lo, top);
+        }
+        else
+            point[axis] = parseFloat(value);
         if (r !== undefined)
             reach[axis] = parseFloat(r);
         at = AXIS.lastIndex;

@@ -51,3 +51,8 @@ export declare const STYLE = "style";
  * it (a fragment heard alone, a text that names no style): the language's default, so no fragment defines `&style`.
  */
 export declare const CENTRE: readonly number[];
+/**
+ * A breadth written as its ends, `sync=0.15..0.45`: its centre, the point, and its reach, half its width, each rounded to
+ * 1e-9 so that the sugar `c ± r` and the ends it stands for read as one area (decision 132: c = (lo + hi) / 2, r = (hi − lo) / 2).
+ */
+export declare const breadthOf: (lo: number, hi: number) => readonly [number, number];

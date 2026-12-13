@@ -14,7 +14,7 @@ import { isGenerator, parseFifths, parseGeneratorCall, parseScale } from './gene
 import { MODE_WORDS } from '../../theory/modes';
 import { atTap, parseMap, parseStep } from './values';
 import { syntax, type Syntax } from './syntax';
-import { AXES, AXIS_NAMES, SLOTS } from '../style';
+import { AXES, AXIS_NAMES, breadthOf, SLOTS } from '../style';
 
 /** An envelope's slots, by name (`map=adsr`'s, `SLOTS`). */
 const ADSR_SLOTS = SLOTS.adsr!;
@@ -1020,6 +1020,21 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
           axes.set(word, { value: reachOnly[1]!, at });
           b.reach = { ...(b.reach ?? {}), [word]: parseFloat(reachOnly[2]!) };
           s.i += reachOnly[0].length;
+          if (!s.atBoundary()) s.fail(`Unexpected '${s.peek()}'`);
+          continue;
+        }
+        // (a point's breadth, lo..hi with no cell moving it: the area within its ends, its centre the point, half its width the
+        // reach, decision 132; c ± r is its sugar)
+        const breadth = /^(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))\s*\.\.\s*(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))(?![0-9.])(?!\s*\*)/.exec(s.text.slice(s.i));
+        if (breadth) {
+          const [lo, hi] = [parseFloat(breadth[1]!), parseFloat(breadth[2]!)];
+          const [alo, ahi] = AXES.find((a) => a.name === word)!.range;
+          if (!(lo <= hi)) s.fail(`${word}=${breadth[1]}..${breadth[2]}: a breadth's ends run low to high, ${word}=${breadth[2]}..${breadth[1]}`, vat, breadth[0].length);
+          if (lo < alo || hi > ahi) s.fail(`${word}= is an area within the axis, ${alo} to ${ahi}: ${word}=${Math.max(alo, lo)}..${Math.min(ahi, hi)}`, vat, breadth[0].length);
+          const [centre, reach] = breadthOf(lo, hi);
+          axes.set(word, { value: String(centre), at });
+          b.reach = { ...(b.reach ?? {}), [word]: reach };
+          s.i += breadth[0].length;
           if (!s.atBoundary()) s.fail(`Unexpected '${s.peek()}'`);
           continue;
         }
