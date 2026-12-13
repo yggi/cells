@@ -92,7 +92,7 @@ function movedAt(repository, layer, id, point, facet) {
     let found;
     let best = Infinity;
     for (const place of places) {
-        const d = ofFacet.has(place.wp) ? pointDistance(place.wp.point, point) / place.wp.weight : Infinity;
+        const d = ofFacet.has(place.wp) ? pointDistance(place.wp.point, point, {}, place.wp.reach) / place.wp.weight : Infinity;
         if (d <= best && d < Infinity)
             [found, best] = [place, d];
     }

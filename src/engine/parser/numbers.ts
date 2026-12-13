@@ -69,7 +69,7 @@ export const NUMBER_PLACES = {
   axis: place({
     form: 'sync=n (a style by name)',
     name: 'axis',
-    cell: `${MOVES}, within the axis (#576)`,
+    cell: `${MOVES}, within the axis (#576); \`lo..hi\` alone is the style's area there, its centre the value (decision 132)`,
     moves: true,
     example: '&mine map=style sync=free(.3, 0..1) harm=.45 bite=.55 mood=.5',
   }),

@@ -30,3 +30,4 @@ export const SLOTS = {
 };
 export const STYLE = 'style';
 export const CENTRE = AXES.map((a) => (a.range[0] + a.range[1]) / 2);
+export const breadthOf = (lo, hi) => [Math.round(((lo + hi) / 2) * 1e9) / 1e9, Math.round(((hi - lo) / 2) * 1e9) / 1e9];

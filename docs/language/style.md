@@ -111,7 +111,7 @@ Any cell may carry `style=`, its association or wish: a style cell, an unnamed o
 | `style=(&funk \| &bossa * .5)` | a set, found at each (decision 089): it has no one value, so a pick of it (`&x[bite]`) and `&style` set to one are errors |
 
 Each end lies within the axes' ranges: a mix whose weights take it outside is an error.
-In a style cell, `bite=.55 ± .1` with nothing moving it is a reach, its value the centre (a pick reads .55), read by no query yet; `bite=.55 ± .1 * &walk` is decision 079's window.
+In a style cell, `bite=0.45..0.65` with nothing moving it is an area, its value the centre (a pick reads .55) and half its width its reach; `bite=.55 ± .1` is its sugar, the centre and the reach. The same range times a cell, `bite=0.45..0.65 * &walk`, is decision 079's window, the area moved through ([decision 132](https://github.com/yggi/cells/blob/main/docs/decisions/132-an-area-by-its-ends.md)).
 
 **The note `&style` is the section's style** ([decision 063](https://github.com/yggi/cells/blob/main/docs/decisions/063-the-score-and-the-band.md)).
 `&style` is the score's name for it by convention, as `&bar` and `&key` are, and only a name ([decision 075](https://github.com/yggi/cells/blob/main/docs/decisions/075-a-name-is-only-a-name.md)): the band declares the style and the score passes its own (`* from band(…, style=&style)`), so a band written once reads it in every section.
@@ -152,7 +152,7 @@ A fragment's place is on its declaration line, a template's signature or a colle
 * from style=(&synthPop | &(map=style sync=.35 bite=.75) * .5)
 ```
 
-`style=` names a style of `styles` or an inline point (any axes, `± r` a reach); `* w` a weight; `( a | b )` a set. `facet=` where it isn't the folder's; other attributes are a template's arguments. No `style=`, no style.
+`style=` names a style of `styles` or an inline point (any axes, `lo..hi` an area on one, `c ± r` its sugar: a query measures the point from the area's edge, 0 inside it, and ranks the narrower area first at a tie, decision 132); `* w` a weight; `( a | b )` a set. `facet=` where it isn't the folder's; other attributes are a template's arguments. No `style=`, no style.
 
 ## The library of styles: styles
 
@@ -174,13 +174,13 @@ A score takes one by name where its section sits exactly on it, and writes its n
 
 The collection is associated at each of the twenty-four points as the facet `style`, so the style nearest a point is a query too.
 
-A style may have a breadth: a reach on each axis, how far a genre spreads around its centre ([decision 108](https://github.com/yggi/cells/blob/main/docs/decisions/108-a-style-is-a-point-and-a-breadth.md)).
+A style may have a breadth: an area on each axis, written by its ends, how far a genre spreads ([decision 108](https://github.com/yggi/cells/blob/main/docs/decisions/108-a-style-is-a-point-and-a-breadth.md), [132](https://github.com/yggi/cells/blob/main/docs/decisions/132-an-area-by-its-ends.md)). Its centre is the point and half its width the reach; `sync=.3 ± .15` is the sugar for `sync=0.15..0.45`.
 Pop is wide, and Synth-pop, its sub-genre, is narrower and lies within it: `within(synthPop, pop)`, its area inside Pop's on every axis.
-The point is the centre, and a query reads only the point (#644).
+The point is the centre, and a query at a style reads only the point; a fragment's own area is what a query reads (decision 132).
 
 ```cells
-&pop map=style label="Pop" step=116bpm sync=.3 ± .15 harm=.4 ± .2 bite=.5 ± .25 mood=.7 ± .3
-&synthPop map=style label="Synth-pop" step=108bpm sync=.3 ± .1 harm=.45 ± .1 bite=.55 ± .1 mood=.5 ± .1
+&pop map=style label="Pop" step=116bpm sync=0.15..0.45 harm=0.2..0.6 bite=0.25..0.75 mood=0.4..1
+&synthPop map=style label="Synth-pop" step=108bpm sync=0.2..0.4 harm=0.35..0.55 bite=0.45..0.65 mood=0.4..0.6
 ```
 `nearestStyle(point)` ranks the styles themselves by it, nearest first: by `pointDistance`, the one distance between two styles, over the axes both have, with `axisWeights` to weigh an axis down and `styles` for a frontend that ranks on an axis of its own as well, such as a tempo (#538).
 

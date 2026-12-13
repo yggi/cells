@@ -647,7 +647,7 @@ export interface CellDecl {
     readonly about?: readonly Ref[];
     /** style= (decision 063): its style, or a range over its scope; on the note `&style`, the section's, which a pick reads by axis. */
     readonly style?: StyleSpec;
-    /** A style cell's reach on an axis, `bite=.55 ± .1` (decision 089 §6): how sure the point is there; its value is the centre. Read by no query yet. */
+    /** A style cell's reach on an axis, half its area's width: `bite=0.45..0.65`, or its sugar `bite=.55 ± .1` (decisions 089 §6, 132); its value is the centre. */
     readonly reach?: Readonly<Record<string, number>>;
     /**
      * Sound parameters that move: lpf=&sweep (the cell's values are the parameter's),

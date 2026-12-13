@@ -12,7 +12,10 @@ export interface WeightedPoint {
      * own, `diatonic(mode=aeolian)`, the template with them bound (`seed.ts`, #387). A fragment as a repository holds it has none.
      */
     readonly args?: Readonly<Record<string, string>>;
-    /** How sure the point is on each axis it names, written `bite=.55 ± .1` (decision 089 §6): kept, read by no query yet (#644). */
+    /**
+     * Its area on each axis it names one on, half its width: written `bite=0.45..0.65`, or `bite=.55 ± .1` (decision 089 §6, 132). A
+     * query measures the point from the area's edge, 0 inside it (`pointDistance`).
+     */
     readonly reach?: StylePoint;
 }
 /** A fragment: cells text and its index entry. */
@@ -182,8 +185,17 @@ export declare function layerProblems(layer: LearnedLayer): string[];
  * How far apart two points are, over the axes both have: the root of the weighted mean of the squared differences, so
  * that sharing more axes doesn't make a point farther. Infinite when they share none. It is *the* distance between two
  * styles: a query's, `nearestStyle`'s, and a frontend's (a glow, a name for where a style is), so none keeps its own.
+ *
+ * With `reach`, `a` is an area (decision 132, #644): on each axis it names a reach on, the difference is measured from
+ * the area's edge, 0 inside it, so a point anywhere in `sync=0.15..0.45` is at 0 on sync, and one at .5 is .05 from it. With
+ * none, a point, as before.
  */
-export declare function pointDistance(a: StylePoint, b: StylePoint, axisWeights?: StylePoint): number;
+export declare function pointDistance(a: StylePoint, b: StylePoint, axisWeights?: StylePoint, reach?: StylePoint): number;
+/**
+ * How wide a point's area is where a query measures it: the weighted mean of its reach over the axes both name, 0 for a
+ * point with none. A query ranks the narrower first of two at one score (decision 132): inside both, the more specific.
+ */
+export declare function breadthAt(wp: WeightedPoint, point: StylePoint, axisWeights?: StylePoint): number;
 /** A fragment's association points a query of this facet measures: those of the facet and those that name none; all, for no facet. */
 export declare const pointsOf: (fragment: Fragment, facet?: string) => readonly WeightedPoint[];
 /** Whether a point is no style: it names no axis (`- facet: module`: a kind and no style, decision 090). */
@@ -197,7 +209,8 @@ export declare const isAnyStyle: (point: StylePoint) => boolean;
 export declare const styledPointsOf: (fragment: Fragment, facet?: string) => readonly WeightedPoint[];
 /**
  * How far a fragment is from a point: the nearest of its styled points (of the facet, where one is named), each
- * distance divided by that point's weight. Infinite when it has no styled point of that facet.
+ * distance divided by that point's weight, and measured from the edge of its area where it has a reach (decision 132).
+ * Infinite when it has no styled point of that facet.
  */
 export declare function fragmentDistance(fragment: Fragment, point: StylePoint, axisWeights?: StylePoint, facet?: string): number;
 export declare const byId: (a: string, b: string) => number;

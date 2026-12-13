@@ -86,3 +86,9 @@ export const STYLE = 'style';
  * it (a fragment heard alone, a text that names no style): the language's default, so no fragment defines `&style`.
  */
 export const CENTRE: readonly number[] = AXES.map((a) => (a.range[0] + a.range[1]) / 2);
+
+/**
+ * A breadth written as its ends, `sync=0.15..0.45`: its centre, the point, and its reach, half its width, each rounded to
+ * 1e-9 so that the sugar `c ± r` and the ends it stands for read as one area (decision 132: c = (lo + hi) / 2, r = (hi − lo) / 2).
+ */
+export const breadthOf = (lo: number, hi: number): readonly [number, number] => [Math.round(((lo + hi) / 2) * 1e9) / 1e9, Math.round(((hi - lo) / 2) * 1e9) / 1e9];

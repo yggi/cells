@@ -88,23 +88,47 @@ export function layerProblems(layer) {
     }
     return problems;
 }
-export function pointDistance(a, b, axisWeights = {}) {
+export function pointDistance(a, b, axisWeights = {}, reach) {
     let sum = 0;
     let weights = 0;
     for (const axis of Object.keys(a)) {
         if (!Object.hasOwn(b, axis))
             continue;
         const w = axisWeights[axis] ?? 1;
-        sum += w * (a[axis] - b[axis]) ** 2;
+        sum += w * Math.max(0, Math.abs(a[axis] - b[axis]) - (reach?.[axis] ?? 0)) ** 2;
         weights += w;
     }
     return weights > 0 ? Math.sqrt(sum / weights) : Infinity;
+}
+export function breadthAt(wp, point, axisWeights = {}) {
+    if (!wp.reach)
+        return 0;
+    let sum = 0;
+    let weights = 0;
+    for (const axis of Object.keys(wp.point)) {
+        if (!Object.hasOwn(point, axis))
+            continue;
+        const w = axisWeights[axis] ?? 1;
+        sum += w * (wp.reach[axis] ?? 0);
+        weights += w;
+    }
+    return weights > 0 ? sum / weights : 0;
 }
 export const pointsOf = (fragment, facet) => facet === undefined ? fragment.association : fragment.association.filter((wp) => wp.facet === undefined || wp.facet === facet);
 export const isAnyStyle = (point) => Object.keys(point).length === 0;
 export const styledPointsOf = (fragment, facet) => pointsOf(fragment, facet).filter((wp) => !isAnyStyle(wp.point));
 export function fragmentDistance(fragment, point, axisWeights = {}, facet) {
-    return Math.min(...styledPointsOf(fragment, facet).map((wp) => pointDistance(wp.point, point, axisWeights) / wp.weight));
+    return nearestOf(fragment, point, axisWeights, facet).distance;
+}
+function nearestOf(fragment, point, axisWeights, facet) {
+    let best = { distance: Infinity, breadth: 0 };
+    for (const wp of styledPointsOf(fragment, facet)) {
+        const distance = pointDistance(wp.point, point, axisWeights, wp.reach) / wp.weight;
+        const breadth = breadthAt(wp, point, axisWeights);
+        if (distance < best.distance || (distance === best.distance && breadth < best.breadth))
+            best = { distance, breadth };
+    }
+    return best;
 }
 const WAS = new Map([...RENAMED_IDS].reverse().map(([old, word]) => [word, old]));
 const tieKey = (id) => WAS.get(id) ?? id;
@@ -238,10 +262,11 @@ export function createRepository(given, { known = () => false } = {}) {
             const ranked = fragments
                 .filter((fragment) => styledPointsOf(fragment, facet).length > 0)
                 .map((fragment) => {
-                const distance = fragmentDistance(fragment, point, axisWeights, facet);
-                return { fragment, distance, score: coUseScore(distance, usesWith(fragment.id), pull) };
+                const { distance, breadth } = nearestOf(fragment, point, axisWeights, facet);
+                return { fragment, distance, score: coUseScore(distance, usesWith(fragment.id), pull), breadth };
             })
-                .sort((a, b) => a.score - b.score || Number(filed.has(b.fragment.id)) - Number(filed.has(a.fragment.id)) || byId(a.fragment.id, b.fragment.id));
+                .sort((a, b) => a.score - b.score || a.breadth - b.breadth || Number(filed.has(b.fragment.id)) - Number(filed.has(a.fragment.id)) || byId(a.fragment.id, b.fragment.id))
+                .map(({ fragment, distance, score }) => ({ fragment, distance, score }));
             if (workbench === undefined && reach === undefined && !exclude && !accept && within === undefined && !playing)
                 return ranked.slice(0, k);
             const fit = workbench !== undefined && layer && fragments !== seed ? cachedFit(resolverOf([...fragments, ...layer.filed.map((f) => f.fragment)])) : fits;

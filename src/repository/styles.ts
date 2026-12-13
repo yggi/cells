@@ -19,8 +19,8 @@ export const STYLE_FRAGMENTS: readonly Fragment[] = seedFragments('styles');
 
 /**
  * One preset style: its id (its cell's name), its display name, its point on the axes, its default tempo in bpm, and its
- * breadth where it has one: its reach on each axis it is written with (`sync=.3 ± .2`, decision 089 §6, 108), how far a
- * genre spreads around its centre. A style written with none is a point. No query reads the breadth yet (#644).
+ * breadth where it has one: its reach on each axis it is written with (`sync=0.1..0.5`, or `sync=.3 ± .2`, decisions 089 §6, 108, 132), how far a
+ * genre spreads around its centre. A style written with none is a point. A query reads a fragment's area (decision 132), not yet a style's breadth as its own or as a name carries it.
  */
 export interface Style {
   readonly id: string;

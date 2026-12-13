@@ -1,4 +1,5 @@
 import { parse } from "../parser/index.js";
+import { AXES, AXIS_NAMES } from "../style.js";
 import { TEMPI } from "../parser/free.js";
 import { isNote } from "../ast.js";
 import { compileSource } from "../compile.js";
@@ -9,6 +10,7 @@ import { expansion } from "../use.js";
 import { readFrom } from "../parser/use.js";
 import { declLine, declWords, deleteCell, splitComment } from "../edit.js";
 const num = (x) => String(x);
+const AREA = new RegExp(`\\b(${AXIS_NAMES.join('|')})=(-?[0-9]*\\.?[0-9]+)\\s*(?:±|\\+-)\\s*([0-9]*\\.?[0-9]+)(?![0-9.])(?!\\s*\\*)`, 'g');
 function textArguments(text, keep) {
     const texts = new Map();
     for (const raw of text.split('\n')) {
@@ -87,7 +89,13 @@ export const FAMILIES = [
     {
         key: 'reach',
         rows: 'centre ± reach (decision 079)',
-        rewrite: (text) => codeWise(text, (c) => c.replace(/(?<=[=\s])(-?[0-9]*\.?[0-9]+)\s*(?:±|\+-)\s*([0-9]*\.?[0-9]+)(?=\s*\*)/g, (_, cs, rs) => `${num(Math.max(0, +cs - +rs))}..${num(+cs + +rs)}`)),
+        rewrite: (text) => codeWise(text, (c) => c
+            .replace(/(?<=[=\s])(-?[0-9]*\.?[0-9]+)\s*(?:±|\+-)\s*([0-9]*\.?[0-9]+)(?=\s*\*)/g, (_, cs, rs) => `${num(Math.max(0, +cs - +rs))}..${num(+cs + +rs)}`)
+            .replace(AREA, (written, axis, cs, rs) => {
+            const [lo, hi] = [+cs - +rs, +cs + +rs].map((x) => Math.round(x * 1e9) / 1e9);
+            const [alo, ahi] = AXES.find((a) => a.name === axis).range;
+            return lo >= alo && hi <= ahi ? `${axis}=${num(lo)}..${num(hi)}` : written;
+        })),
     },
     {
         key: 'note names',

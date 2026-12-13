@@ -233,6 +233,19 @@ describe('style= and the note &style, read by a voice (#390, step 2)', () => {
     ]);
   });
 
+  it('an area by its ends with no cell: its centre the point, half its width the reach, and c ± r its sugar (decision 132)', () => {
+    const cell = (axes: string) => parse(`&mine map=style ${axes}`).cells.find((c) => c.name === 'mine')!;
+    const ends = cell('sync=0.15..0.45 harm=.2...6 bite=.5 mood=0.4..1');
+    const sugar = cell('sync=.3 ± .15 harm=.4 ± .2 bite=.5 mood=.7 ± .3');
+    expect(ends.reach).toEqual({ sync: 0.15, harm: 0.2, mood: 0.3 });
+    expect(ends.reach).toEqual(sugar.reach);
+    const values = (c: typeof ends) => JSON.stringify(c.braid, (k, v) => (k === 'span' ? undefined : v));
+    expect(values(ends)).toEqual(values(sugar));
+    const fails = (axes: string) => parse(`&mine map=style ${axes} harm=.4 bite=.5 mood=.5`).diagnostics.map((d) => d.message);
+    expect(fails('sync=.6...4')).toEqual(["sync=.6...4: a breadth's ends run low to high, sync=.4...6"]);
+    expect(fails('sync=.5..2')).toEqual(['sync= is an area within the axis, 0 to 1: sync=0.5..1']);
+  });
+
   it('a moving range’s ends may be sliders, and centre ± reach is its sugar: the window a hand sets, the cell wandering inside it (decision 079, #576)', () => {
     const moving = (axis: string) => piece('style=&mine', '4/4', undefined, ['&walk step=1m 0 1', `&mine map=style sync=.3 harm=.45 bite=${axis} mood=.55`]);
     expect(cutoffs(moving('free(.4, 0..1)..free(.8, 0..1) * &walk'), 8)).toEqual([400, 800, 400, 800]);
