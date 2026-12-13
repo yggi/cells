@@ -31,7 +31,7 @@
  * file with a newline, so a file written that way reads and writes back byte for byte.
  */
 import type { Layout } from '../engine/literate';
-import { type StyleNames } from './declarations';
+import { type StyleAreas, type StyleNames } from './declarations';
 import { type Fragment } from './fragments';
 import { type YamlProblem, type YamlValue } from './yaml';
 /** A fragment's metadata: every frontmatter key but `id` and `association`, in the order the file gives them. */
@@ -58,6 +58,8 @@ export interface ReadOptions {
     readonly facet?: string;
     /** The styles `&funk` names; none where the library has no `styles`. */
     readonly styles?: StyleNames;
+    /** The areas of those that have one (`styleAreasIn`), which a name carries (decision 132); none, each name a point. */
+    readonly areas?: StyleAreas;
 }
 export declare function readFragment(markdown: string, options?: ReadOptions): FragmentFile | FragmentFileProblems;
 /** A fragment file's text: frontmatter (the entry, then the metadata), the cells block, the prose. */
@@ -81,3 +83,9 @@ export declare function readFragments(files: Readonly<Record<string, string>>): 
  * points by its cells' names.
  */
 export declare function styleNamesIn(files: Readonly<Record<string, string>>): StyleNames;
+/**
+ * The areas of a library's styles that have one, by name (decisions 108, 132): each style's reach, half its area's width,
+ * on the axes it writes one on, `sync=0.15..0.45`. A name in `style=` carries it, so `style=&pop` is found anywhere in
+ * Pop's area (the owner, 2026-12-13).
+ */
+export declare function styleAreasIn(files: Readonly<Record<string, string>>): StyleAreas;

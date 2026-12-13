@@ -168,7 +168,11 @@ describe('the motifs', () => {
     expect(MOTIF_FRAGMENTS.map((f) => f.id)).toEqual(Object.keys(MOTIFS));
     for (const f of MOTIF_FRAGMENTS) {
       expect(bodyOf(f.text), f.id).toMatch(new RegExp(`^&${headOf(f.id)} over=&key step=8n `));
-      expect(f.association, f.id).toEqual([MOTIFS[f.id]!.point, ...(MOTIFS[f.id]!.also ?? [])].map((point) => ({ point, weight: 1, facet: 'motif' })));
+      // (its points, each without the area a style's name carries where it is Pop's or Synth-pop's, decision 132)
+      expect(
+        f.association.map(({ reach: _, ...wp }) => wp),
+        f.id,
+      ).toEqual([MOTIFS[f.id]!.point, ...(MOTIFS[f.id]!.also ?? [])].map((point) => ({ point, weight: 1, facet: 'motif' })));
       expect(holesOf(f.text, compileSource).uses, f.id).toEqual(['&key']);
     }
   });
@@ -182,7 +186,8 @@ describe('the motifs', () => {
     firsts.forEach((id, i) => {
       const found = motifs.query(MOTIFS[id]!.point, 36, {}, { facet: 'motif' });
       expect(found[0]!.fragment.id, id).toBe(id);
-      expect(found.filter((f) => f.distance === 0).length, id).toBe(1);
+      // (alone at 0 but for a motif placed with an area the point lies in, Pop's hook: decision 132)
+      expect(found.filter((f) => f.distance === 0 && (f.fragment.id === id || !f.fragment.association.some((wp) => wp.reach !== undefined))).length, id).toBe(1);
       expect(found.find((f) => f.fragment.id === seconds[i])!.distance, seconds[i]).toBeCloseTo(0.05, 9);
     });
   });

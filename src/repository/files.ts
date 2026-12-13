@@ -34,8 +34,8 @@ import type { Layout } from '../engine/literate';
 import { readPiece, writePiece } from '../engine/piecefile';
 import { parse } from '../engine/parser';
 import { AXIS_NAMES } from '../engine/style';
-import { associationOf, FOLDER_FACETS, type StyleNames } from './declarations';
-import { fragmentProblems, type Fragment, type WeightedPoint } from './fragments';
+import { associationOf, FOLDER_FACETS, type StyleAreas, type StyleNames } from './declarations';
+import { fragmentProblems, type Fragment, type StylePoint, type WeightedPoint } from './fragments';
 import { readYaml, yamlValue, type YamlNode, type YamlProblem, type YamlValue } from './yaml';
 
 /** A fragment's metadata: every frontmatter key but `id` and `association`, in the order the file gives them. */
@@ -116,6 +116,8 @@ export interface ReadOptions {
   readonly facet?: string;
   /** The styles `&funk` names; none where the library has no `styles`. */
   readonly styles?: StyleNames;
+  /** The areas of those that have one (`styleAreasIn`), which a name carries (decision 132); none, each name a point. */
+  readonly areas?: StyleAreas;
 }
 
 export function readFragment(markdown: string, options: ReadOptions = {}): FragmentFile | FragmentFileProblems {
@@ -136,7 +138,11 @@ export function readFragment(markdown: string, options: ReadOptions = {}): Fragm
   else if (typeof idValue !== 'string') problems.push({ line: id.line, message: `the id is ${JSON.stringify(yamlValue(id.value))}, not a string: quote it` });
   const assoc = entry(root, 'association');
   // (the association is the text's declarations, decision 089; a frontmatter's `association:` reads for a release, as `use` did)
-  const declared = associationOf(piece.text, { ...(options.facet === undefined ? {} : { facet: options.facet }), styles: options.styles ?? new Map() });
+  const declared = associationOf(piece.text, {
+    ...(options.facet === undefined ? {} : { facet: options.facet }),
+    styles: options.styles ?? new Map(),
+    ...(options.areas ? { areas: options.areas } : {}),
+  });
   const firstLine = (piece.map?.[0]?.line ?? close + 2) - 1;
   if (assoc && declared?.explicit)
     problems.push({ line: assoc.line, message: 'the association is written twice: in the frontmatter and in the text’s declarations (decision 089): keep the declarations' });
@@ -178,7 +184,11 @@ export function writeFragment({ fragment, meta, prose, layout }: FragmentFile, o
   }));
   // (where the text declares its association, decision 089, the frontmatter doesn't repeat it: an explicit declaration,
   // or a text whose declarations, read as `options` read them, give the association it has)
-  const derived = associationOf(fragment.text, { ...(options.facet === undefined ? {} : { facet: options.facet }), styles: options.styles ?? new Map() });
+  const derived = associationOf(fragment.text, {
+    ...(options.facet === undefined ? {} : { facet: options.facet }),
+    styles: options.styles ?? new Map(),
+    ...(options.areas ? { areas: options.areas } : {}),
+  });
   const declares = derived !== null && (derived.explicit || sameAssociation(derived.association, fragment.association));
   return writePiece({ frontmatter: { id: fragment.id, ...(declares ? {} : { association }), ...meta }, text: fragment.text, prose, layout });
 }
@@ -197,9 +207,10 @@ export function readFragments(files: Readonly<Record<string, string>>): { files:
   const problems: string[] = [];
   const firstPath = new Map<string, string>();
   const styles = styleNamesIn(files);
+  const areas = styleAreasIn(files);
   for (const [path, markdown] of Object.entries(files)) {
     const facet = FOLDER_FACETS[path.split('/')[0]!];
-    const file = readFragment(markdown, { ...(facet === undefined || !path.includes('/') ? {} : { facet }), styles });
+    const file = readFragment(markdown, { ...(facet === undefined || !path.includes('/') ? {} : { facet }), styles, areas });
     if ('problems' in file) {
       problems.push(...file.problems.map((p) => `${path}:${p.line}: ${p.message}`));
       continue;
@@ -219,20 +230,32 @@ export function readFragments(files: Readonly<Record<string, string>>): { files:
  * points by its cells' names.
  */
 export function styleNamesIn(files: Readonly<Record<string, string>>): StyleNames {
+  return new Map(styleCellsIn(files).map((cell) => [cell.name, cell.point] as const));
+}
+
+/**
+ * The areas of a library's styles that have one, by name (decisions 108, 132): each style's reach, half its area's width,
+ * on the axes it writes one on, `sync=0.15..0.45`. A name in `style=` carries it, so `style=&pop` is found anywhere in
+ * Pop's area (the owner, 2026-12-13).
+ */
+export function styleAreasIn(files: Readonly<Record<string, string>>): StyleAreas {
+  return new Map(styleCellsIn(files).flatMap((cell) => (cell.reach ? [[cell.name, cell.reach] as const] : [])));
+}
+
+/** The cells of a library's `styles`: each a `map=style` cell with a value on each axis, its reach where it writes one. */
+function styleCellsIn(files: Readonly<Record<string, string>>): { name: string; point: StylePoint; reach?: StylePoint }[] {
   for (const markdown of Object.values(files)) {
     if (!/^id: styles$/m.test(markdown.slice(0, markdown.indexOf('\n---', 3) + 1))) continue;
     const piece = readPiece(markdown);
-    if ('problems' in piece) return new Map();
-    return new Map(
-      parse(piece.text).cells.flatMap((cell) => {
-        const values = cell.braid.kind === 'list' ? cell.braid.tokens.map((t) => (t.atom.kind === 'note' ? t.atom.value : NaN)) : [];
-        return cell.map?.kind === 'style' && values.length === AXIS_NAMES.length && values.every(Number.isFinite)
-          ? [[cell.name, Object.fromEntries(AXIS_NAMES.map((a, i) => [a, values[i]!]))] as const]
-          : [];
-      }),
-    );
+    if ('problems' in piece) return [];
+    return parse(piece.text).cells.flatMap((cell) => {
+      const values = cell.braid.kind === 'list' ? cell.braid.tokens.map((t) => (t.atom.kind === 'note' ? t.atom.value : NaN)) : [];
+      return cell.map?.kind === 'style' && values.length === AXIS_NAMES.length && values.every(Number.isFinite)
+        ? [{ name: cell.name, point: Object.fromEntries(AXIS_NAMES.map((a, i) => [a, values[i]!])), ...(cell.reach ? { reach: { ...cell.reach } } : {}) }]
+        : [];
+    });
   }
-  return new Map();
+  return [];
 }
 
 /** Whether two associations are one: the same points, weights, facets and arguments, in the same order. */

@@ -1,6 +1,11 @@
 import type { StylePoint, WeightedPoint } from './fragments';
 /** The styles a declaration names, by name: `&funk` is Funk's point. */
 export type StyleNames = ReadonlyMap<string, StylePoint>;
+/**
+ * The areas of the styles that have one, by name: each style's reach on the axes it writes one on (decisions 108, 132).
+ * A name in `style=` carries its style's area, so `style=&pop` is found anywhere in Pop's area (the owner, 2026-12-13).
+ */
+export type StyleAreas = ReadonlyMap<string, StylePoint>;
 /** The facet a seed folder's fragments are found as (§3): `fragments/modes/` is `mode`. */
 export declare const FOLDER_FACETS: Readonly<Record<string, string>>;
 /**
@@ -21,6 +26,7 @@ export interface Declared {
 export declare function readDeclaration(code: string, options: {
     readonly facet?: string;
     readonly styles: StyleNames;
+    readonly areas?: StyleAreas;
     readonly template: boolean;
 }): Declared | null;
 /**
@@ -31,6 +37,7 @@ export declare function readDeclaration(code: string, options: {
 export declare function associationOf(text: string, options: {
     readonly facet?: string;
     readonly styles: StyleNames;
+    readonly areas?: StyleAreas;
 }): {
     association: WeightedPoint[];
     problems: string[];
@@ -43,6 +50,7 @@ export declare function associationOf(text: string, options: {
  */
 export declare function placeOf(text: string, options: {
     readonly styles: StyleNames;
+    readonly areas?: StyleAreas;
 }): {
     association: WeightedPoint[];
     problems: string[];

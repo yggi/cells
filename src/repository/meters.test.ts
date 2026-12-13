@@ -156,6 +156,8 @@ describe('the presets find their meters', () => {
     'Funk|Bossa nova': 'bar',
     'Synth-pop|Ambient': 'bar(meter="6/8")',
     'Deep house|Swing jazz': 'odd_meter',
+    // (inside Synth-pop's area on a meter's axes, where the plain 4/4 placed at Synth-pop is found at 0: decision 132)
+    'Techno|Swing jazz': 'bar',
   };
   it.each(pairs.map(([a, b]) => [a.name, b.name, a, b] as const))('halfway between %s and %s: the meter of the preset nearest there', (_, __, a, b) => {
     const halfway = halfwayOf(a, b);

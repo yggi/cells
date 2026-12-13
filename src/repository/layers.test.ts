@@ -40,7 +40,13 @@ describe('found by style', () => {
     for (const s of STYLES) {
       const [a, b] = ranked(s.id, facet);
       expect(a!.distance, s.id).toBe(0);
-      expect(b!.distance, s.id).toBeGreaterThan(0.05);
+      // (inside an area a style's name carries, Pop's, its fragment ties at 0 and the first is narrower: decision 132)
+      if (b!.distance === 0)
+        expect(
+          b!.fragment.association.some((wp) => wp.reach !== undefined),
+          `${s.id}: ${b!.fragment.id}`,
+        ).toBe(true);
+      else expect(b!.distance, s.id).toBeGreaterThan(0.05);
     }
   });
 

@@ -16,7 +16,8 @@
  *   the facet each names (or of every facet, where a point names none): `{ "AABA": [{ "point": { "harm": 0.75 },
  *   "weight": 1, "facet": "form", "reach": { "harm": 0.1 } }] }`. A point's weight is 1 where it says none.
  * - `--distance` is how a fragment's point is measured from a style (`distanceOf`):
- *   - `today`, the repository's (`pointDistance`): over the axes both name, a missing axis dropped from the mean;
+ *   - `today`, the repository's (`pointDistance`): over the axes both name, a missing axis dropped from the mean, and 0
+ *     inside a point's area (decision 132);
  *   - `window`, #644 as filed: each axis's distance measured from the edge of the point's reach (0 inside it), a missing
  *     axis still dropped, so with no reach written every query returns what it does today;
  *   - `hinge`, a softer window: inside the reach the distance grows at a quarter of its slope outside (`HINGE`), so two
@@ -29,7 +30,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { byId, createRepository, isAnyStyle, pointDistance, type Fragment, type StylePoint } from '../src/repository/fragments';
+import { breadthAt, byId, createRepository, isAnyStyle, pointDistance, type Fragment, type StylePoint } from '../src/repository/fragments';
 import { LIBRARY } from '../src/repository/library';
 import { STYLES, type Style } from '../src/repository/styles';
 
@@ -64,7 +65,7 @@ export const HINGE = 0.25;
 export function distanceOf(at: Placed, style: StylePoint, mode: DistanceMode): number {
   // (a point of no style is found by no query, in any mode: decision 090; rank leaves it out)
   if (isAnyStyle(at.point)) return Infinity;
-  if (mode === 'today') return pointDistance(at.point, style);
+  if (mode === 'today') return pointDistance(at.point, style, {}, Object.keys(at.reach ?? {}).length ? at.reach : undefined);
   let sum = 0;
   let axes = 0;
   for (const axis of Object.keys(style)) {
@@ -87,7 +88,7 @@ export function probed(placement: Readonly<Record<string, readonly Placed[]>> = 
   if (unknown.length) throw new Error(`--place names no fragment of the library: ${unknown.join(', ')}`);
   return held.map((f) => {
     const placed = placement[f.id];
-    const own = f.association.map((wp) => ({ point: wp.point, weight: wp.weight, reach: {}, ...(wp.facet === undefined ? {} : { facet: wp.facet }) }));
+    const own = f.association.map((wp) => ({ point: wp.point, weight: wp.weight, reach: wp.reach ?? {}, ...(wp.facet === undefined ? {} : { facet: wp.facet }) }));
     if (!placed) return { id: f.id, points: own };
     const facets = new Set(placed.map((p) => p.facet));
     const kept = own.filter((p) => !facets.has(undefined) && !facets.has(p.facet));
@@ -109,8 +110,18 @@ export function rank(library: readonly Probed[], at: StylePoint, facet: string, 
       // (a point of no style is found by no query, as the repository's: decision 090)
       .map((f) => ({ id: f.id, points: f.points.filter((p) => (p.facet === undefined || p.facet === facet) && !isAnyStyle(p.point)) }))
       .filter((f) => f.points.length > 0)
-      .map((f) => ({ id: f.id, distance: Math.min(...f.points.map((p) => distanceOf(p, at, mode) / p.weight)) }))
-      .sort((a, b) => a.distance - b.distance || byId(a.id, b.id))
+      .map((f) => {
+        // (the nearest point, and of those at that distance the narrowest: a query's tie-break by breadth, decision 132)
+        let best = { distance: Infinity, breadth: 0 };
+        for (const p of f.points) {
+          const distance = distanceOf(p, at, mode) / p.weight;
+          const breadth = breadthAt({ point: p.point, weight: p.weight, reach: p.reach ?? {} }, at);
+          if (distance < best.distance || (distance === best.distance && breadth < best.breadth)) best = { distance, breadth };
+        }
+        return { id: f.id, ...best };
+      })
+      .sort((a, b) => a.distance - b.distance || a.breadth - b.breadth || byId(a.id, b.id))
+      .map(({ id, distance }) => ({ id, distance }))
   );
 }
 

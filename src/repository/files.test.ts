@@ -3,7 +3,7 @@
 // built from the files is the meters and the rhythms.
 import { newPoint } from './oldaxes.testutil';
 import { describe, expect, it } from 'vitest';
-import { readFragment, readFragments, styleNamesIn, writeFragment, type FragmentFile, type ReadOptions } from './files';
+import { readFragment, readFragments, styleAreasIn, styleNamesIn, writeFragment, type FragmentFile, type ReadOptions } from './files';
 import { FOLDER_FACETS } from './declarations';
 import { LIBRARY, ofFacet, PARTS } from './library';
 import { AMBIENT, BOSSA_NOVA, DEEP_HOUSE, ELECTRO_SWING, FUNK, KINDERLIED, LO_FI, SPOOKY, stylePoint, SWING_JAZZ, SYNTH_POP, TECHNO } from './styles';
@@ -39,7 +39,7 @@ import { fragmentsOf, SEED, seedFragments } from './seed';
 import { SEED_FILES } from './seed.generated';
 
 /** How a seed file at a path reads its association from its text (decision 089): its folder's facet, the seed's styles. */
-const optionsAt = (path: string): ReadOptions => ({ facet: FOLDER_FACETS[path.split('/')[0]!]!, styles: styleNamesIn(SEED_FILES) });
+const optionsAt = (path: string): ReadOptions => ({ facet: FOLDER_FACETS[path.split('/')[0]!]!, styles: styleNamesIn(SEED_FILES), areas: styleAreasIn(SEED_FILES) });
 const read = (markdown: string, options: ReadOptions = {}): FragmentFile => {
   const r = readFragment(markdown, options);
   if ('problems' in r) throw new Error(JSON.stringify(r.problems));

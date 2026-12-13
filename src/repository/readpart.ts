@@ -23,7 +23,7 @@ import type { PointReading } from '../engine/reading/point';
 import type { Part } from '../engine/reading/style';
 import { givenOf, partOf } from '../engine/use';
 import { associationOf } from './declarations';
-import { styleNamesIn } from './files';
+import { styleAreasIn, styleNamesIn } from './files';
 import { PART_OF, readAudition } from './firstguess';
 import type { WeightedPoint } from './fragments';
 import { SEED_FILES } from './seed.generated';
@@ -93,7 +93,7 @@ export function placeOfPart(document: string, head: string, options: ReadPartOpt
       .split('\n')
       .filter((line) => !line.trim().startsWith('*'))
       .join('\n'),
-    { styles: styleNamesIn(SEED_FILES) },
+    { styles: styleNamesIn(SEED_FILES), areas: styleAreasIn(SEED_FILES) },
   );
   if (declared?.explicit) return declared.association;
   const reading = readPart(document, head, options);

@@ -39,8 +39,8 @@ export interface WeightedPoint {
    */
   readonly args?: Readonly<Record<string, string>>;
   /**
-   * Its area on each axis it names one on, half its width: written `bite=0.45..0.65`, or `bite=.55 ± .1` (decision 089 §6, 132). A
-   * query measures the point from the area's edge, 0 inside it (`pointDistance`).
+   * Its area on each axis it names one on, half its width: written `bite=0.45..0.65`, or `bite=.55 ± .1`, or carried by a
+   * style's name, `style=&pop` (decisions 089 §6, 132). A query inside it is at 0, outside it as far as from the point (`pointDistance`).
    */
   readonly reach?: StylePoint;
 }
@@ -293,20 +293,23 @@ export function layerProblems(layer: LearnedLayer): string[] {
  * that sharing more axes doesn't make a point farther. Infinite when they share none. It is *the* distance between two
  * styles: a query's, `nearestStyle`'s, and a frontend's (a glow, a name for where a style is), so none keeps its own.
  *
- * With `reach`, `a` is an area (decision 132, #644): on each axis it names a reach on, the difference is measured from
- * the area's edge, 0 inside it, so a point anywhere in `sync=0.15..0.45` is at 0 on sync, and one at .5 is .05 from it. With
- * none, a point, as before.
+ * With `reach`, `a` is an area (decision 132, #644, the owner 2026-12-13): `b` inside it on every axis both name is at
+ * 0, and outside it is as far as from its centre, the point, as before. So a style anywhere in Pop's area finds what is
+ * placed at Pop at 0, and Pop pulls nothing from outside its area. An axis with no reach is a point's: inside only at it.
  */
 export function pointDistance(a: StylePoint, b: StylePoint, axisWeights: StylePoint = {}, reach?: StylePoint): number {
   let sum = 0;
   let weights = 0;
+  let inside = reach !== undefined;
   for (const axis of Object.keys(a)) {
     if (!Object.hasOwn(b, axis)) continue;
     const w = axisWeights[axis] ?? 1;
-    sum += w * Math.max(0, Math.abs(a[axis]! - b[axis]!) - (reach?.[axis] ?? 0)) ** 2;
+    const off = Math.abs(a[axis]! - b[axis]!);
+    if (!(off <= (reach?.[axis] ?? 0) + 1e-12)) inside = false;
+    sum += w * off ** 2;
     weights += w;
   }
-  return weights > 0 ? Math.sqrt(sum / weights) : Infinity;
+  return weights > 0 ? (inside ? 0 : Math.sqrt(sum / weights)) : Infinity;
 }
 
 /**
@@ -343,7 +346,7 @@ export const styledPointsOf = (fragment: Fragment, facet?: string): readonly Wei
 
 /**
  * How far a fragment is from a point: the nearest of its styled points (of the facet, where one is named), each
- * distance divided by that point's weight, and measured from the edge of its area where it has a reach (decision 132).
+ * distance divided by that point's weight, and 0 inside its area where it has a reach (decision 132).
  * Infinite when it has no styled point of that facet.
  */
 export function fragmentDistance(fragment: Fragment, point: StylePoint, axisWeights: StylePoint = {}, facet?: string): number {

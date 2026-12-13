@@ -136,7 +136,13 @@ describe('the motifs', () => {
       for (const { point } of f.association.filter((p) => p.facet === 'motif')) {
         const [first, second] = repository.query(point, 2, {}, { facet: 'motif' });
         expect([first!.fragment.id, first!.distance], f.id).toEqual([f.id, 0]);
-        expect(second!.distance, `${f.id}: ${second!.fragment.id} as near`).toBeGreaterThan(0);
+        // (as near only where the point lies in an area a style's name carries, Pop's: decision 132)
+        if (second!.distance === 0)
+          expect(
+            second!.fragment.association.some((wp) => wp.reach !== undefined),
+            `${f.id}: ${second!.fragment.id} as near`,
+          ).toBe(true);
+        else expect(second!.distance, `${f.id}: ${second!.fragment.id} as near`).toBeGreaterThan(0);
       }
   });
 });

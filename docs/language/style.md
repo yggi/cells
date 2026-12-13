@@ -152,7 +152,7 @@ A fragment's place is on its declaration line, a template's signature or a colle
 * from style=(&synthPop | &(map=style sync=.35 bite=.75) * .5)
 ```
 
-`style=` names a style of `styles` or an inline point (any axes, `lo..hi` an area on one, `c ± r` its sugar: a query measures the point from the area's edge, 0 inside it, and ranks the narrower area first at a tie, decision 132); `* w` a weight; `( a | b )` a set. `facet=` where it isn't the folder's; other attributes are a template's arguments. No `style=`, no style.
+`style=` names a style of `styles` or an inline point (any axes, `lo..hi` an area on one, `c ± r` its sugar: a query inside the area is at 0 and outside it as far as from the point, the narrower area first at a tie, and a style's name carries its area, decision 132); `* w` a weight; `( a | b )` a set. `facet=` where it isn't the folder's; other attributes are a template's arguments. No `style=`, no style.
 
 ## The library of styles: styles
 
@@ -176,7 +176,7 @@ The collection is associated at each of the twenty-four points as the facet `sty
 
 A style may have a breadth: an area on each axis, written by its ends, how far a genre spreads ([decision 108](https://github.com/yggi/cells/blob/main/docs/decisions/108-a-style-is-a-point-and-a-breadth.md), [132](https://github.com/yggi/cells/blob/main/docs/decisions/132-an-area-by-its-ends.md)). Its centre is the point and half its width the reach; `sync=.3 ± .15` is the sugar for `sync=0.15..0.45`.
 Pop is wide, and Synth-pop, its sub-genre, is narrower and lies within it: `within(synthPop, pop)`, its area inside Pop's on every axis.
-The point is the centre, and a query at a style reads only the point; a fragment's own area is what a query reads (decision 132).
+The point is the centre. A name carries its area: what is placed at `&pop` is found at 0 anywhere in Pop's area, and outside it as far as from Pop's centre (decision 132). A query at a style reads its point alone.
 
 ```cells
 &pop map=style label="Pop" step=116bpm sync=0.15..0.45 harm=0.2..0.6 bite=0.25..0.75 mood=0.4..1

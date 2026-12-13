@@ -76,7 +76,11 @@ export function readFragment(markdown, options = {}) {
     else if (typeof idValue !== 'string')
         problems.push({ line: id.line, message: `the id is ${JSON.stringify(yamlValue(id.value))}, not a string: quote it` });
     const assoc = entry(root, 'association');
-    const declared = associationOf(piece.text, { ...(options.facet === undefined ? {} : { facet: options.facet }), styles: options.styles ?? new Map() });
+    const declared = associationOf(piece.text, {
+        ...(options.facet === undefined ? {} : { facet: options.facet }),
+        styles: options.styles ?? new Map(),
+        ...(options.areas ? { areas: options.areas } : {}),
+    });
     const firstLine = (piece.map?.[0]?.line ?? close + 2) - 1;
     if (assoc && declared?.explicit)
         problems.push({ line: assoc.line, message: 'the association is written twice: in the frontmatter and in the text’s declarations (decision 089): keep the declarations' });
@@ -113,7 +117,11 @@ export function writeFragment({ fragment, meta, prose, layout }, options = {}) {
         ...(facet === undefined ? {} : { facet }),
         ...(args === undefined ? {} : { args }),
     }));
-    const derived = associationOf(fragment.text, { ...(options.facet === undefined ? {} : { facet: options.facet }), styles: options.styles ?? new Map() });
+    const derived = associationOf(fragment.text, {
+        ...(options.facet === undefined ? {} : { facet: options.facet }),
+        styles: options.styles ?? new Map(),
+        ...(options.areas ? { areas: options.areas } : {}),
+    });
     const declares = derived !== null && (derived.explicit || sameAssociation(derived.association, fragment.association));
     return writePiece({ frontmatter: { id: fragment.id, ...(declares ? {} : { association }), ...meta }, text: fragment.text, prose, layout });
 }
@@ -122,9 +130,10 @@ export function readFragments(files) {
     const problems = [];
     const firstPath = new Map();
     const styles = styleNamesIn(files);
+    const areas = styleAreasIn(files);
     for (const [path, markdown] of Object.entries(files)) {
         const facet = FOLDER_FACETS[path.split('/')[0]];
-        const file = readFragment(markdown, { ...(facet === undefined || !path.includes('/') ? {} : { facet }), styles });
+        const file = readFragment(markdown, { ...(facet === undefined || !path.includes('/') ? {} : { facet }), styles, areas });
         if ('problems' in file) {
             problems.push(...file.problems.map((p) => `${path}:${p.line}: ${p.message}`));
             continue;
@@ -140,19 +149,25 @@ export function readFragments(files) {
     return problems.length ? { problems } : { files: read };
 }
 export function styleNamesIn(files) {
+    return new Map(styleCellsIn(files).map((cell) => [cell.name, cell.point]));
+}
+export function styleAreasIn(files) {
+    return new Map(styleCellsIn(files).flatMap((cell) => (cell.reach ? [[cell.name, cell.reach]] : [])));
+}
+function styleCellsIn(files) {
     for (const markdown of Object.values(files)) {
         if (!/^id: styles$/m.test(markdown.slice(0, markdown.indexOf('\n---', 3) + 1)))
             continue;
         const piece = readPiece(markdown);
         if ('problems' in piece)
-            return new Map();
-        return new Map(parse(piece.text).cells.flatMap((cell) => {
+            return [];
+        return parse(piece.text).cells.flatMap((cell) => {
             const values = cell.braid.kind === 'list' ? cell.braid.tokens.map((t) => (t.atom.kind === 'note' ? t.atom.value : NaN)) : [];
             return cell.map?.kind === 'style' && values.length === AXIS_NAMES.length && values.every(Number.isFinite)
-                ? [[cell.name, Object.fromEntries(AXIS_NAMES.map((a, i) => [a, values[i]]))]]
+                ? [{ name: cell.name, point: Object.fromEntries(AXIS_NAMES.map((a, i) => [a, values[i]])), ...(cell.reach ? { reach: { ...cell.reach } } : {}) }]
                 : [];
-        }));
+        });
     }
-    return new Map();
+    return [];
 }
 const sameAssociation = (a, b) => JSON.stringify(a) === JSON.stringify(b);

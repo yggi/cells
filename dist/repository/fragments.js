@@ -91,14 +91,18 @@ export function layerProblems(layer) {
 export function pointDistance(a, b, axisWeights = {}, reach) {
     let sum = 0;
     let weights = 0;
+    let inside = reach !== undefined;
     for (const axis of Object.keys(a)) {
         if (!Object.hasOwn(b, axis))
             continue;
         const w = axisWeights[axis] ?? 1;
-        sum += w * Math.max(0, Math.abs(a[axis] - b[axis]) - (reach?.[axis] ?? 0)) ** 2;
+        const off = Math.abs(a[axis] - b[axis]);
+        if (!(off <= (reach?.[axis] ?? 0) + 1e-12))
+            inside = false;
+        sum += w * off ** 2;
         weights += w;
     }
-    return weights > 0 ? Math.sqrt(sum / weights) : Infinity;
+    return weights > 0 ? (inside ? 0 : Math.sqrt(sum / weights)) : Infinity;
 }
 export function breadthAt(wp, point, axisWeights = {}) {
     if (!wp.reach)

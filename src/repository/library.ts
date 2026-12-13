@@ -11,12 +11,15 @@ import { SEED, seedFragments } from './seed';
 import { EMPTY_LAYER, fragmentProblems, type Fragment, type LearnedLayer } from './fragments';
 import { partOf, signatureHeads, usesIn } from '../engine/use';
 import { associationOf } from './declarations';
-import { styleNamesIn } from './files';
+import { styleAreasIn, styleNamesIn } from './files';
 import { SEED_FILES } from './seed.generated';
 import { variantsOf } from './variants';
 
 /** The styles the library's declarations name, by name (decision 089 §2). */
 const STYLE_NAMES = styleNamesIn(SEED_FILES);
+
+/** The areas those styles carry where they have one (decision 132). */
+const STYLE_AREAS = styleAreasIn(SEED_FILES);
 
 /** The seed library's folders, in the order the library lists them: each folder its facet's fragments (decision 047). */
 const FOLDERS = [
@@ -63,7 +66,7 @@ export const PARTS: readonly Fragment[] = Object.entries(EXAMPLES).flatMap(([key
         .split('\n')
         .filter((line) => !line.trim().startsWith('*'))
         .join('\n'),
-      { styles: STYLE_NAMES },
+      { styles: STYLE_NAMES, areas: STYLE_AREAS },
     );
     if (!declared?.explicit) return [];
     const fragment = { id: `${key}/${head}`, text, association: declared.association };

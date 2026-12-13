@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { compileSource } from '../engine/compile';
 import { parse } from '../engine/parser';
 import { bandAt, CENTRE, resolveBand, scoreStyle } from './band';
-import { createRepository, pointDistance } from './fragments';
-import { resolveSeed } from './library';
+import { createRepository, fragmentDistance, pointDistance } from './fragments';
+import { LIBRARY, resolveSeed } from './library';
 import {
   AMBIENT,
   at,
@@ -78,7 +78,9 @@ describe('the styles', () => {
     expect(cells.map((c) => c.name)).toEqual(Object.keys(PRESETS));
     expect(cells.every((c) => c.map?.kind === 'style')).toBe(true);
     for (const [name, point] of Object.entries(PRESETS)) expect(scoreStyle(named(name)), name).toEqual(point);
-    expect(styles.association).toEqual(Object.values(PRESETS).map((point) => ({ point, weight: 1, facet: 'style' })));
+    // (each with its style's area where it has one: a name carries it, decision 132)
+    const areaOf = (name: string) => STYLES.find((st) => st.id === name)?.reach;
+    expect(styles.association).toEqual(Object.entries(PRESETS).map(([name, point]) => ({ point, weight: 1, facet: 'style', ...(areaOf(name) ? { reach: areaOf(name) } : {}) })));
     // (a collection of styles plays nothing alone, and says only that)
     expect(compileSource(styles.text).diagnostics.map((d) => d.message)).toEqual([expect.stringMatching(/^Nothing plays yet/)]);
   });
@@ -194,7 +196,18 @@ describe('a style’s breadth (decision 108, #947)', () => {
     expect(STYLES.filter((s) => s.id !== 'pop' && within(s, style('pop'))).map((s) => s.id)).toEqual(['synthPop', 'deepHouse']);
   });
 
-  it('moves no query: the styles are found at their centres, a breadth read by none (#644)', () => {
+  it('is carried by its name: what is placed at Pop is found anywhere in Pop’s area, and from Pop’s centre outside it (decision 132)', () => {
+    const cadence = LIBRARY.find((f) => f.id === 'authentic_cadence')!;
+    expect(cadence.association.find((wp) => wp.facet === 'harmony')!.reach).toBeDefined();
+    // (Deep house lies within Pop: the cadence is found there at 0; Techno lies outside, as far as from Pop's centre)
+    expect(fragmentDistance(cadence, style('deepHouse').point, {}, 'harmony')).toBe(0);
+    expect(fragmentDistance(cadence, style('techno').point, {}, 'harmony')).toBeCloseTo(
+      pointDistance(cadence.association.find((wp) => wp.facet === 'harmony')!.point, style('techno').point),
+      12,
+    );
+  });
+
+  it('the styles are found at their centres: a query at Pop finds Pop first, as the styles nearest it do', () => {
     const repo = createRepository(STYLE_FRAGMENTS);
     expect(repo.query(POP, 1, {}, { facet: 'style' }).map((f) => f.distance)).toEqual([0]);
     expect(nearestStyle(POP, { k: 2 }).map((n) => n.style.id)).toEqual(['pop', 'synthPop']);

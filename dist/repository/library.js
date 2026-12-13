@@ -3,10 +3,11 @@ import { SEED, seedFragments } from "./seed.js";
 import { EMPTY_LAYER, fragmentProblems } from "./fragments.js";
 import { partOf, signatureHeads, usesIn } from "../engine/use.js";
 import { associationOf } from "./declarations.js";
-import { styleNamesIn } from "./files.js";
+import { styleAreasIn, styleNamesIn } from "./files.js";
 import { SEED_FILES } from "./seed.generated.js";
 import { variantsOf } from "./variants.js";
 const STYLE_NAMES = styleNamesIn(SEED_FILES);
+const STYLE_AREAS = styleAreasIn(SEED_FILES);
 const FOLDERS = [
     'meters',
     'rhythms',
@@ -40,7 +41,7 @@ export const PARTS = Object.entries(EXAMPLES).flatMap(([key, e]) => signatureHea
     const declared = associationOf(text
         .split('\n')
         .filter((line) => !line.trim().startsWith('*'))
-        .join('\n'), { styles: STYLE_NAMES });
+        .join('\n'), { styles: STYLE_NAMES, areas: STYLE_AREAS });
     if (!declared?.explicit)
         return [];
     const fragment = { id: `${key}/${head}`, text, association: declared.association };
