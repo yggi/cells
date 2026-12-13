@@ -114,6 +114,29 @@ describe('an area, a point with a reach (decision 132, #644)', () => {
     ]);
   });
 
+  it('a query with an area finds what overlaps it at 0, the nearest its point first, and reach 0 keeps only those (decision 132)', () => {
+    const repo = createRepository([area('wide', 0.7, 0.15), area('in', 0.6), area('edge', 0.45), area('out', 0.25), area('far', 0.95, 0.01)]);
+    const found = (opts: object) => repo.query({ x: 0.5 }, 5, {}, opts).map((f) => [f.fragment.id, Math.round(f.distance * 1e9) / 1e9]);
+    // (as a point: each as far as from its point, the wide one's area .55 to .85 not reaching .5)
+    expect(found({})).toEqual([
+      ['edge', 0.05],
+      ['in', 0.1],
+      ['wide', 0.2],
+      ['out', 0.25],
+      ['far', 0.45],
+    ]);
+    // (with an area of .1 around .5, .4 to .6: edge and in lie in it, wide's area overlaps it; out and far don't)
+    expect(found({ area: { x: 0.1 } })).toEqual([
+      ['edge', 0],
+      ['in', 0],
+      ['wide', 0],
+      ['out', 0.25],
+      ['far', 0.45],
+    ]);
+    expect(found({ area: { x: 0.1 }, reach: 0 }).map(([id]) => id)).toEqual(['edge', 'in', 'wide']);
+    expect(() => repo.query({ x: 0.5 }, 1, {}, { area: { x: -1 } })).toThrow(/area's x/);
+  });
+
   it('a nearer point still beats an area it lies outside', () => {
     const repo = createRepository([area('wide', 0.2, 0.1), area('near', 0.35)]);
     expect(repo.query({ x: 0.36 }, 2).map((f) => f.fragment.id)).toEqual(['near', 'wide']);

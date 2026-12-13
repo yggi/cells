@@ -176,7 +176,7 @@ The collection is associated at each of the twenty-four points as the facet `sty
 
 A style may have a breadth: an area on each axis, written by its ends, how far a genre spreads ([decision 108](https://github.com/yggi/cells/blob/main/docs/decisions/108-a-style-is-a-point-and-a-breadth.md), [132](https://github.com/yggi/cells/blob/main/docs/decisions/132-an-area-by-its-ends.md)). Its centre is the point and half its width the reach; `sync=.3 ± .15` is the sugar for `sync=0.15..0.45`.
 Pop is wide, and Synth-pop, its sub-genre, is narrower and lies within it: `within(synthPop, pop)`, its area inside Pop's on every axis.
-The point is the centre. A name carries its area: what is placed at `&pop` is found at 0 anywhere in Pop's area, and outside it as far as from Pop's centre (decision 132). A query at a style reads its point alone.
+The point is the centre. A name carries its area: what is placed at `&pop` is found at 0 anywhere in Pop's area, and outside it as far as from Pop's centre (decision 132). A query may be an area too: `query(point, k, weights, { area: style.reach })` finds what overlaps the genre's area at 0, the nearest its point first, and with `reach: 0` only that.
 
 ```cells
 &pop map=style label="Pop" step=116bpm sync=0.15..0.45 harm=0.2..0.6 bite=0.25..0.75 mood=0.4..1

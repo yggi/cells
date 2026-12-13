@@ -1,6 +1,6 @@
 # 132 · An area by its ends: `lo..hi` is a style's breadth, `c ± r` its sugar, and a query reads a fragment's area
 
-**Date:** 2026-12-13 · **Status:** accepted (the owner, 2026-12-13, on #1136: "dropping the existing ± spelling and going for the proposed foo=a..b or foo=a..b * &bar spelling. one operator less and a more powerful form to express it. optionally we can keep c±d as sugar, for a 'the center with a range' spelling, while a..b is the 'within a and b' spelling"; and on #644 after the proposal to build it as #1136's first rung; amended the same day on the impact measured: "pop should match anywhere in its area", reading an area as inside 0, outside as now) · Issues: #644, #1136, #1145
+**Date:** 2026-12-13 · **Status:** accepted (item 9: the owner, 2026-12-13, picking "a query at a genre's area"; the owner, 2026-12-13, on #1136: "dropping the existing ± spelling and going for the proposed foo=a..b or foo=a..b * &bar spelling. one operator less and a more powerful form to express it. optionally we can keep c±d as sugar, for a 'the center with a range' spelling, while a..b is the 'within a and b' spelling"; and on #644 after the proposal to build it as #1136's first rung; amended the same day on the impact measured: "pop should match anywhere in its area", reading an area as inside 0, outside as now) · Issues: #644, #1136, #1145
 
 *Amends [089](089-the-association-in-the-text.md) §6 (a point's reach, and what `..` means inside `map=style`) and [108](108-a-style-is-a-point-and-a-breadth.md) item 1 (how a breadth is written). Read with [079](079-a-sum-of-cells-and-a-window.md) (centre ± reach, a window's sugar) and [127](127-a-set-read-as-notes-start.md) (a take written as `lo..hi * &take`).*
 
@@ -26,6 +26,7 @@ So `± r` with a cell was sugar for `..`, and without one was a different thing,
 5. **At one score, the narrower area ranks first:** a tie between two points is broken by their breadth where the query measures them (the weighted mean of their reach over the axes both name), then as before (a layer's filed fragment, then the id). A point has breadth 0, so it is the narrowest of all.
 6. **A learned filing raises the place nearest by the same measure.**
 8. **A style's name carries its area** (the owner, 2026-12-13: "pop should match anywhere in its area"): `style=&pop` gives the point Pop's reach, on the axes its facet speaks to (099), so what is placed at Pop is found anywhere in Pop's area. A sum leaves it behind: it moves the point. `styleAreasIn(files)` reads the areas beside `styleNamesIn`, and a reader's options take them as `areas`.
+9. **A query may have an area of its own** (the owner, 2026-12-13, #1136's next rung: "a query at a genre's area"): `query(point, k, weights, { area })`, the reach on each axis around the point, a genre's `STYLES[i].reach`. A fragment whose point or area overlaps it, on every axis both name (their centres within the sum of their reaches), is at 0; of those, the one whose point is nearest the query's comes first, then the narrower; one that doesn't overlap is as far as from its point. With `reach: 0` a query returns only what lies in the genre. With no `area` a query is a point, as before.
 7. **Pop and Synth-pop are respelt** by their ends. Their points and reaches stay the same.
 
 ## Why
@@ -43,4 +44,4 @@ So `± r` with a cell was sugar for `..`, and without one was a different thing,
 - No event moves: a style's area sounds nothing, and its point is the centre it was. What moves is what a query finds inside Pop's and Synth-pop's areas: a frontend that composes by query (Jambot's composer, its radio) picks what is placed at Pop there, 1.1% of first picks over style space.
 - The normal form of a style written `c ± r` is its ends; a hash over the normal form of Pop's or Synth-pop's cell changes with the respelling, and a text that wrote `± r` normalises to the same text as one that writes the ends.
 - A frontend that writes a fragment's association with a reach (yggi/cell-studio#621's fragment map) may write `lo..hi`; `± r` still reads.
-- Open (#1136): a query whose own point has a breadth; whether `lo..hi * &k` on an axis carries its area into the association; Gaussians, multiscale narrowing and logit offsets.
+- Open (#1136): whether `lo..hi * &k` on an axis carries its area into the association; Gaussians, multiscale narrowing and logit offsets.

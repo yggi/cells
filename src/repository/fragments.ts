@@ -139,6 +139,13 @@ export interface QueryOptions {
    * returned. A frontend's miss: where nothing lies within it, the answer is empty. With none, every fragment is a candidate.
    */
   readonly reach?: number;
+  /**
+   * The query's own area: its reach on each axis it names one on, half the area's width, around the point (a genre's,
+   * `STYLES[i].reach`, decision 132). A fragment whose point or area overlaps it on every axis both name is at 0, and of
+   * those the one whose point is nearest the query's comes first; one that doesn't is as far as from its point. With none,
+   * the query is a point.
+   */
+  readonly area?: StylePoint;
   /** Ids not to return (a frontend's rejected, those it has tired of): the next nearest is found in their place. */
   readonly exclude?: readonly string[];
   /**
@@ -354,12 +361,16 @@ export function fragmentDistance(fragment: Fragment, point: StylePoint, axisWeig
 }
 
 /** A fragment's distance from a point (`fragmentDistance`), and the breadth there of the point it is nearest by (`breadthAt`; the narrowest of those at that distance). */
-function nearestOf(fragment: Fragment, point: StylePoint, axisWeights: StylePoint, facet?: string): { distance: number; breadth: number } {
-  let best = { distance: Infinity, breadth: 0 };
+function nearestOf(fragment: Fragment, point: StylePoint, axisWeights: StylePoint, facet?: string, area?: StylePoint): { distance: number; centre: number; breadth: number } {
+  let best = { distance: Infinity, centre: Infinity, breadth: 0 };
   for (const wp of styledPointsOf(fragment, facet)) {
-    const distance = pointDistance(wp.point, point, axisWeights, wp.reach) / wp.weight;
+    // (two areas overlap where, on each axis, their centres lie within the sum of their reaches: decision 132)
+    const reach = area ? Object.fromEntries(Object.keys(wp.point).map((a) => [a, (wp.reach?.[a] ?? 0) + (area[a] ?? 0)])) : wp.reach;
+    const distance = pointDistance(wp.point, point, axisWeights, reach) / wp.weight;
+    const centre = area ? pointDistance(wp.point, point, axisWeights) / wp.weight : distance;
     const breadth = breadthAt(wp, point, axisWeights);
-    if (distance < best.distance || (distance === best.distance && breadth < best.breadth)) best = { distance, breadth };
+    if (distance < best.distance || (distance === best.distance && (centre < best.centre || (centre === best.centre && breadth < best.breadth))))
+      best = { distance, centre, breadth };
   }
   return best;
 }
@@ -469,7 +480,7 @@ export function createRepository(given: readonly Fragment[], { known = () => fal
     fragments: seed,
     merge,
     knows: (id) => seen.has(id) || known(id),
-    query(point, k, axisWeights = {}, { facet, chosen = [], workbench, layer, pull = CO_USE_PULL, arguments: mains = {}, reach, exclude, accept, within, playing } = {}) {
+    query(point, k, axisWeights = {}, { facet, chosen = [], workbench, layer, pull = CO_USE_PULL, arguments: mains = {}, reach, area, exclude, accept, within, playing } = {}) {
       if (!(Number.isInteger(k) && k >= 0)) throw new Error(`query: k is ${k}, not a whole number ≥ 0`);
       if (!(isFiniteNumber(pull) && pull >= 0)) throw new Error(`query: pull is ${String(pull)}, not a number ≥ 0`);
       const wrong = [
@@ -481,6 +492,7 @@ export function createRepository(given: readonly Fragment[], { known = () => fal
         if (x !== undefined && !(isFiniteNumber(x) && x >= least)) throw new Error(`query: ${name} is ${String(x)}, not a number ≥ ${least}`);
       };
       number('reach', reach, 0);
+      for (const [axis, r] of Object.entries(area ?? {})) number(`area's ${axis}`, r, 0);
       number('within', within, 1);
       number('playing.hold', playing?.hold, 0);
       number('playing.slack', playing?.slack, 0);
@@ -496,11 +508,19 @@ export function createRepository(given: readonly Fragment[], { known = () => fal
         // (a fragment of no style is found by no query: it is taken by its name, decision 090)
         .filter((fragment) => styledPointsOf(fragment, facet).length > 0)
         .map((fragment) => {
-          const { distance, breadth } = nearestOf(fragment, point, axisWeights, facet);
-          return { fragment, distance, score: coUseScore(distance, usesWith(fragment.id), pull), breadth };
+          const { distance, centre, breadth } = nearestOf(fragment, point, axisWeights, facet, area);
+          return { fragment, distance, score: coUseScore(distance, usesWith(fragment.id), pull), centre: area ? centre : 0, breadth };
         })
-        // (at one score, the narrower area first, decision 132: inside both, the more specific; a point is 0 wide)
-        .sort((a, b) => a.score - b.score || a.breadth - b.breadth || Number(filed.has(b.fragment.id)) - Number(filed.has(a.fragment.id)) || byId(a.fragment.id, b.fragment.id))
+        // (at one score, for a query with an area the nearest to its point, then the narrower area, decision 132: inside
+        // both, the more specific; a point is 0 wide)
+        .sort(
+          (a, b) =>
+            a.score - b.score ||
+            a.centre - b.centre ||
+            a.breadth - b.breadth ||
+            Number(filed.has(b.fragment.id)) - Number(filed.has(a.fragment.id)) ||
+            byId(a.fragment.id, b.fragment.id),
+        )
         .map(({ fragment, distance, score }) => ({ fragment, distance, score }));
       if (workbench === undefined && reach === undefined && !exclude && !accept && within === undefined && !playing) return ranked.slice(0, k);
       // (a layer's filed fragments are the from lines' to take too: a fit of its own, for this query)

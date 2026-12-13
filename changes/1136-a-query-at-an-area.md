@@ -1,0 +1,2 @@
+### Added
+- A query may have an area of its own: `query(point, k, weights, { area })`, its reach on each axis, a genre's `STYLES[i].reach` (decision 132). A fragment whose point or area overlaps it is at 0, the one nearest the query's point first; one that doesn't is as far as from its point; with `reach: 0` only what lies in the genre is returned. A query with no `area` ranks as before. At Pop's and Synth-pop's areas no first pick changes; 37 and 29 fragments lie in them over the 18 facets.
