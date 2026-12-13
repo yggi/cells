@@ -124,13 +124,15 @@ export const styledPointsOf = (fragment, facet) => pointsOf(fragment, facet).fil
 export function fragmentDistance(fragment, point, axisWeights = {}, facet) {
     return nearestOf(fragment, point, axisWeights, facet).distance;
 }
-function nearestOf(fragment, point, axisWeights, facet) {
-    let best = { distance: Infinity, breadth: 0 };
+function nearestOf(fragment, point, axisWeights, facet, area) {
+    let best = { distance: Infinity, centre: Infinity, breadth: 0 };
     for (const wp of styledPointsOf(fragment, facet)) {
-        const distance = pointDistance(wp.point, point, axisWeights, wp.reach) / wp.weight;
+        const reach = area ? Object.fromEntries(Object.keys(wp.point).map((a) => [a, (wp.reach?.[a] ?? 0) + (area[a] ?? 0)])) : wp.reach;
+        const distance = pointDistance(wp.point, point, axisWeights, reach) / wp.weight;
+        const centre = area ? pointDistance(wp.point, point, axisWeights) / wp.weight : distance;
         const breadth = breadthAt(wp, point, axisWeights);
-        if (distance < best.distance || (distance === best.distance && breadth < best.breadth))
-            best = { distance, breadth };
+        if (distance < best.distance || (distance === best.distance && (centre < best.centre || (centre === best.centre && breadth < best.breadth))))
+            best = { distance, centre, breadth };
     }
     return best;
 }
@@ -234,7 +236,7 @@ export function createRepository(given, { known = () => false } = {}) {
         fragments: seed,
         merge,
         knows: (id) => seen.has(id) || known(id),
-        query(point, k, axisWeights = {}, { facet, chosen = [], workbench, layer, pull = CO_USE_PULL, arguments: mains = {}, reach, exclude, accept, within, playing } = {}) {
+        query(point, k, axisWeights = {}, { facet, chosen = [], workbench, layer, pull = CO_USE_PULL, arguments: mains = {}, reach, area, exclude, accept, within, playing } = {}) {
             if (!(Number.isInteger(k) && k >= 0))
                 throw new Error(`query: k is ${k}, not a whole number ≥ 0`);
             if (!(isFiniteNumber(pull) && pull >= 0))
@@ -250,6 +252,8 @@ export function createRepository(given, { known = () => false } = {}) {
                     throw new Error(`query: ${name} is ${String(x)}, not a number ≥ ${least}`);
             };
             number('reach', reach, 0);
+            for (const [axis, r] of Object.entries(area ?? {}))
+                number(`area's ${axis}`, r, 0);
             number('within', within, 1);
             number('playing.hold', playing?.hold, 0);
             number('playing.slack', playing?.slack, 0);
@@ -266,10 +270,14 @@ export function createRepository(given, { known = () => false } = {}) {
             const ranked = fragments
                 .filter((fragment) => styledPointsOf(fragment, facet).length > 0)
                 .map((fragment) => {
-                const { distance, breadth } = nearestOf(fragment, point, axisWeights, facet);
-                return { fragment, distance, score: coUseScore(distance, usesWith(fragment.id), pull), breadth };
+                const { distance, centre, breadth } = nearestOf(fragment, point, axisWeights, facet, area);
+                return { fragment, distance, score: coUseScore(distance, usesWith(fragment.id), pull), centre: area ? centre : 0, breadth };
             })
-                .sort((a, b) => a.score - b.score || a.breadth - b.breadth || Number(filed.has(b.fragment.id)) - Number(filed.has(a.fragment.id)) || byId(a.fragment.id, b.fragment.id))
+                .sort((a, b) => a.score - b.score ||
+                a.centre - b.centre ||
+                a.breadth - b.breadth ||
+                Number(filed.has(b.fragment.id)) - Number(filed.has(a.fragment.id)) ||
+                byId(a.fragment.id, b.fragment.id))
                 .map(({ fragment, distance, score }) => ({ fragment, distance, score }));
             if (workbench === undefined && reach === undefined && !exclude && !accept && within === undefined && !playing)
                 return ranked.slice(0, k);

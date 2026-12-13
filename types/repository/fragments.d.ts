@@ -105,6 +105,13 @@ export interface QueryOptions {
      * returned. A frontend's miss: where nothing lies within it, the answer is empty. With none, every fragment is a candidate.
      */
     readonly reach?: number;
+    /**
+     * The query's own area: its reach on each axis it names one on, half the area's width, around the point (a genre's,
+     * `STYLES[i].reach`, decision 132). A fragment whose point or area overlaps it on every axis both name is at 0, and of
+     * those the one whose point is nearest the query's comes first; one that doesn't is as far as from its point. With none,
+     * the query is a point.
+     */
+    readonly area?: StylePoint;
     /** Ids not to return (a frontend's rejected, those it has tired of): the next nearest is found in their place. */
     readonly exclude?: readonly string[];
     /**
