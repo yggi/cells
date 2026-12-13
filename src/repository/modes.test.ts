@@ -122,13 +122,18 @@ describe('the mode fragments', () => {
   });
 });
 
+/** Whether a fragment is placed with an area (decision 132): a query inside it finds it at 0 beside a preset's own. */
+const inArea = (f: { fragment: { association: readonly { reach?: unknown }[] } }) => f.fragment.association.some((wp) => wp.reach !== undefined);
+
 describe('the presets find their modes', () => {
   const repository = createRepository(LIBRARY);
   it.each(PRESETS.map((p) => [p.name, p.mode, p.point] as const))('%s: %s, first and at distance 0', (_, mode, point) => {
     const [first, second] = repository.query(point, 2, {}, { facet: 'mode' });
     expect(first!.fragment.id).toBe(`diatonic(mode=${mode})`);
     expect(first!.distance).toBe(0);
-    expect(second!.distance).toBeGreaterThan(0);
+    // (a second at 0 only where the point lies in an area a style's name carries, Pop's: the first is narrower, decision 132)
+    if (second!.distance === 0) expect(inArea(second!), second!.fragment.id).toBe(true);
+    else expect(second!.distance).toBeGreaterThan(0);
   });
 
   it('the point proposed for a Kinderlied preset finds ionian first, at distance 0, as Twinkle is major (yggi/jambot#547)', () => {

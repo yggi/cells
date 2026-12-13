@@ -1,0 +1,2 @@
+### Changed
+- A style's name carries its area: `style=&pop` in a fragment's association gives the point Pop's reach, so what is placed at Pop or Synth-pop is found anywhere in their areas, and outside them as far as from their points (decision 132, the owner's ruling on #1136). `styleAreasIn(files)` reads the areas beside `styleNamesIn`, and `readFragment`'s options take them as `areas`. Over style space, 1.1% of a query's first picks change, and none at the 24 presets; inside Pop's area a fragment placed at Pop ties a preset's own at 0, ranked after it (the narrower first).

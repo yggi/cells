@@ -1,6 +1,6 @@
 import { givenOf, partOf } from "../engine/use.js";
 import { associationOf } from "./declarations.js";
-import { styleNamesIn } from "./files.js";
+import { styleAreasIn, styleNamesIn } from "./files.js";
 import { PART_OF, readAudition } from "./firstguess.js";
 import { SEED_FILES } from "./seed.generated.js";
 export function readPart(document, head, options) {
@@ -33,7 +33,7 @@ export function placeOfPart(document, head, options) {
     const declared = associationOf(text
         .split('\n')
         .filter((line) => !line.trim().startsWith('*'))
-        .join('\n'), { styles: styleNamesIn(SEED_FILES) });
+        .join('\n'), { styles: styleNamesIn(SEED_FILES), areas: styleAreasIn(SEED_FILES) });
     if (declared?.explicit)
         return declared.association;
     const reading = readPart(document, head, options);

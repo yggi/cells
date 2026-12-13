@@ -4,7 +4,7 @@ export declare const STYLE_FRAGMENTS: readonly Fragment[];
 /**
  * One preset style: its id (its cell's name), its display name, its point on the axes, its default tempo in bpm, and its
  * breadth where it has one: its reach on each axis it is written with (`sync=0.1..0.5`, or `sync=.3 ± .2`, decisions 089 §6, 108, 132), how far a
- * genre spreads around its centre. A style written with none is a point. A query reads a fragment's area (decision 132), not yet a style's breadth as its own or as a name carries it.
+ * genre spreads around its centre. A style written with none is a point. A name in `style=` carries it, so what is placed at a style is found anywhere in its area (decision 132); a query at a style reads its point alone.
  */
 export interface Style {
     readonly id: string;

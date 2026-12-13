@@ -163,7 +163,13 @@ describe('the song forms (#810 rung 3)', () => {
     for (const { name, point } of STYLES) {
       const [first, second] = repository.query(point, 2, {}, { facet: 'song' });
       expect(first!.distance, name).toBeLessThanOrEqual(0.3);
-      expect(second!.distance, name).toBeGreaterThan(first!.distance);
+      // (tied only inside an area a style's name carries, Pop's, the first narrower: decision 132)
+      if (second!.distance === first!.distance)
+        expect(
+          second!.fragment.association.some((wp) => wp.reach !== undefined),
+          `${name}: ${second!.fragment.id}`,
+        ).toBe(true);
+      else expect(second!.distance, name).toBeGreaterThan(first!.distance);
     }
     // (each style's form, as the fragments place them)
     const at = Object.fromEntries(STYLES.map((s) => [s.id, repository.query(s.point, 1, {}, { facet: 'song' })[0]!.fragment.id]));

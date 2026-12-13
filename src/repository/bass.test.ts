@@ -260,9 +260,11 @@ describe('the bass lines', () => {
     ]);
     for (const p of PATTERNS) {
       const presets = Object.keys(PRESETS).filter((name) => MOST[name] === p && PRESETS[name]!.point !== POINT[p]);
-      expect(byId(ID[p]).association, p).toEqual(
-        [POINT[p], ...presets.map((name) => PRESETS[name]!.point), ...(PROPOSED[ID[p]] ?? [])].map((point) => ({ point, weight: 1, facet: 'bass' })),
-      );
+      // (each point without the area a style's name carries where it is Pop's or Synth-pop's, decision 132)
+      expect(
+        byId(ID[p]).association.map(({ reach: _, ...wp }) => wp),
+        p,
+      ).toEqual([POINT[p], ...presets.map((name) => PRESETS[name]!.point), ...(PROPOSED[ID[p]] ?? [])].map((point) => ({ point, weight: 1, facet: 'bass' })));
     }
     expect(byId('creeping_bass').association).toEqual([{ point: SPOOKY, weight: 1, facet: 'bass' }]);
     expect(byId('tiptoe_bass').association).toEqual([{ point: held({ ...OLD.Spooky!, artic: 0.25, energy: 0.3 }), weight: 1, facet: 'bass' }]);

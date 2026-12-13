@@ -30,6 +30,12 @@ import type { StylePoint, WeightedPoint } from './fragments';
 /** The styles a declaration names, by name: `&funk` is Funk's point. */
 export type StyleNames = ReadonlyMap<string, StylePoint>;
 
+/**
+ * The areas of the styles that have one, by name: each style's reach on the axes it writes one on (decisions 108, 132).
+ * A name in `style=` carries its style's area, so `style=&pop` is found anywhere in Pop's area (the owner, 2026-12-13).
+ */
+export type StyleAreas = ReadonlyMap<string, StylePoint>;
+
 /** The facet a seed folder's fragments are found as (§3): `fragments/modes/` is `mode`. */
 export const FOLDER_FACETS: Readonly<Record<string, string>> = {
   bands: 'band',
@@ -113,6 +119,7 @@ export interface Declared {
  * name alone is (decision 099), so a meter's `[&acid + …]` leaves Acid's mood out.
  */
 function readSum(text: string, styles: StyleNames, facet?: string): { point: StylePoint } | string {
+  // (a sum moves a point, so it has no area: a named term's is left behind, read with no areas; an inline reach is an error)
   const terms = splitTop(text.slice(1, -1), '+').map((t) => t.trim());
   if (terms.length < 2 || terms.some((t) => !t)) return `style=${text}: a sum of points, [&acid + &(map=style bite=.1)]`;
   const point: Record<string, number> = {};
@@ -127,11 +134,15 @@ function readSum(text: string, styles: StyleNames, facet?: string): { point: Sty
 }
 
 /** One point of a `style=`: a name, an inline style (its axes by name or in order), or a sum of them. */
-function readPoint(text: string, styles: StyleNames, facet?: string): { point: StylePoint; reach?: StylePoint } | string {
+function readPoint(text: string, styles: StyleNames, facet?: string, areas?: StyleAreas): { point: StylePoint; reach?: StylePoint } | string {
   if (/^\[[\s\S]*\]$/.test(text)) return readSum(text, styles, facet);
   if (/^&[A-Za-z_][A-Za-z0-9_]*$/.test(text)) {
     const point = styles.get(text.slice(1));
-    return point ? { point: onAxes(point, facet) } : `style=${text}: no style of that name in styles`;
+    if (!point) return `style=${text}: no style of that name in styles`;
+    // (a name carries its style's area, on the axes its facet speaks to: decision 132, the owner, 2026-12-13)
+    const area = areas?.get(text.slice(1));
+    const reach = area ? onAxes(area, facet) : undefined;
+    return reach && Object.keys(reach).length ? { point: onAxes(point, facet), reach } : { point: onAxes(point, facet) };
   }
   const inline = /^&\(\s*map=style\s+([\s\S]*)\)$/.exec(text);
   if (!inline) return `style=${text}: a style, &funk, an inline one, &(map=style sync=.3 bite=.55), or a sum, [&acid + &(map=style bite=.1)]`;
@@ -165,13 +176,13 @@ function readPoint(text: string, styles: StyleNames, facet?: string): { point: S
 }
 
 /** A `style=`'s points, each with its weight: a point, a point * w, or a set ( a | b * w ). */
-function readStyle(text: string, styles: StyleNames, facet?: string): { point: StylePoint; weight: number; reach?: StylePoint }[] | string {
+function readStyle(text: string, styles: StyleNames, facet?: string, areas?: StyleAreas): { point: StylePoint; weight: number; reach?: StylePoint }[] | string {
   const set = /^\(([\s\S]*)\)$/.exec(text);
   const members = set ? splitTop(set[1]!, '|') : [text];
   const out: { point: StylePoint; weight: number; reach?: StylePoint }[] = [];
   for (const raw of members) {
     const m = /^([\s\S]*?)(?:\s*\*\s*(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)))?$/.exec(raw.trim())!;
-    const read = readPoint(m[1]!.trim(), styles, facet);
+    const read = readPoint(m[1]!.trim(), styles, facet, areas);
     if (typeof read === 'string') return read;
     const weight = m[2] === undefined ? 1 : parseFloat(m[2]);
     if (!(weight > 0)) return `style=${text}: a weight is a number above 0`;
@@ -199,7 +210,10 @@ function splitTop(text: string, sep: string): string[] {
 }
 
 /** One declaration line's points (§1–§6), or what is wrong with it. */
-export function readDeclaration(code: string, options: { readonly facet?: string; readonly styles: StyleNames; readonly template: boolean }): Declared | null {
+export function readDeclaration(
+  code: string,
+  options: { readonly facet?: string; readonly styles: StyleNames; readonly areas?: StyleAreas; readonly template: boolean },
+): Declared | null {
   const attrs = declarationAttributes(code);
   if (attrs === null) return null;
   const problems: string[] = [];
@@ -228,7 +242,7 @@ export function readDeclaration(code: string, options: { readonly facet?: string
   }
   const extra = { ...(facet === undefined ? {} : { facet }), ...(Object.keys(args).length ? { args } : {}) };
   if (style === null) return { points: [{ point: {}, weight: 1, ...extra }], problems };
-  const read = readStyle(style, options.styles, facet);
+  const read = readStyle(style, options.styles, facet, options.areas);
   if (typeof read === 'string') return { points: [], problems: [...problems, read] };
   return { points: read.map(({ point, weight, reach }) => ({ point, weight, ...extra, ...(reach ? { reach } : {}) })), problems };
 }
@@ -240,7 +254,7 @@ export function readDeclaration(code: string, options: { readonly facet?: string
  */
 export function associationOf(
   text: string,
-  options: { readonly facet?: string; readonly styles: StyleNames },
+  options: { readonly facet?: string; readonly styles: StyleNames; readonly areas?: StyleAreas },
 ): { association: WeightedPoint[]; problems: string[]; explicit: boolean } | null {
   const lines = text.split('\n').map((raw) => splitComment(raw)[0].trim());
   const template = lines.some((code) => {
@@ -268,7 +282,7 @@ export function associationOf(
  * declaration is (§1). Only those lines count: a piece's other signatures declare its parts, which are taken apart.
  * Null for a piece that declares none (a piece may have no style, decision 090).
  */
-export function placeOf(text: string, options: { readonly styles: StyleNames }): { association: WeightedPoint[]; problems: string[] } | null {
+export function placeOf(text: string, options: { readonly styles: StyleNames; readonly areas?: StyleAreas }): { association: WeightedPoint[]; problems: string[] } | null {
   const own = text
     .split('\n')
     .filter((raw) => splitComment(raw)[0].trim().startsWith('*'))

@@ -72,6 +72,17 @@ describe('a declaration line (decision 089)', () => {
     expect(read('* from style=&(map=style bite=.55 +- .1)', false)!.points[0]!.reach).toEqual({ bite: 0.1 });
   });
 
+  it('a name carries its style’s area, on the axes its facet speaks to, and a sum leaves it behind (decision 132)', () => {
+    const areas = new Map([['funk', { sync: 0.1, mood: 0.2 }]]);
+    const withAreas = (code: string, facet?: string) => readDeclaration(code, { styles, areas, template: true, ...(facet ? { facet } : {}) });
+    expect(withAreas('&x from &key style=&funk')!.points).toEqual([{ point: FUNK, weight: 1, reach: { sync: 0.1, mood: 0.2 } }]);
+    // (a meter speaks to sync, harm and bite: Funk's mood and its reach are left out)
+    expect(withAreas('&bar from &tempo style=&funk', 'meter')!.points[0]!.reach).toEqual({ sync: 0.1 });
+    expect(withAreas('&x from &key style=&techno')!.points[0]!.reach).toBeUndefined();
+    expect(withAreas('&x from &key style=[&funk + &(map=style bite=.1)]')!.points[0]!.reach).toBeUndefined();
+    expect(read('&x from &key style=&funk')!.points[0]!.reach).toBeUndefined();
+  });
+
   it('reads an area by its ends, its centre the point and half its width the reach, as its sugar reads (decision 132)', () => {
     const sugar = read('* from style=&(map=style sync=.3 bite=.55 ± .1)', false)!.points;
     expect(read('* from style=&(map=style sync=.3 bite=0.45..0.65)', false)!.points).toEqual(sugar);

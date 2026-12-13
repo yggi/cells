@@ -76,12 +76,16 @@ function readSum(text, styles, facet) {
         point[axis] = Math.round(Math.min(1, Math.max(0, point[axis])) * 1e9) / 1e9;
     return { point };
 }
-function readPoint(text, styles, facet) {
+function readPoint(text, styles, facet, areas) {
     if (/^\[[\s\S]*\]$/.test(text))
         return readSum(text, styles, facet);
     if (/^&[A-Za-z_][A-Za-z0-9_]*$/.test(text)) {
         const point = styles.get(text.slice(1));
-        return point ? { point: onAxes(point, facet) } : `style=${text}: no style of that name in styles`;
+        if (!point)
+            return `style=${text}: no style of that name in styles`;
+        const area = areas?.get(text.slice(1));
+        const reach = area ? onAxes(area, facet) : undefined;
+        return reach && Object.keys(reach).length ? { point: onAxes(point, facet), reach } : { point: onAxes(point, facet) };
     }
     const inline = /^&\(\s*map=style\s+([\s\S]*)\)$/.exec(text);
     if (!inline)
@@ -124,13 +128,13 @@ function readPoint(text, styles, facet) {
         return `style=${text}: a point names an axis at least`;
     return Object.keys(reach).length ? { point, reach } : { point };
 }
-function readStyle(text, styles, facet) {
+function readStyle(text, styles, facet, areas) {
     const set = /^\(([\s\S]*)\)$/.exec(text);
     const members = set ? splitTop(set[1], '|') : [text];
     const out = [];
     for (const raw of members) {
         const m = /^([\s\S]*?)(?:\s*\*\s*(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)))?$/.exec(raw.trim());
-        const read = readPoint(m[1].trim(), styles, facet);
+        const read = readPoint(m[1].trim(), styles, facet, areas);
         if (typeof read === 'string')
             return read;
         const weight = m[2] === undefined ? 1 : parseFloat(m[2]);
@@ -193,7 +197,7 @@ export function readDeclaration(code, options) {
     const extra = { ...(facet === undefined ? {} : { facet }), ...(Object.keys(args).length ? { args } : {}) };
     if (style === null)
         return { points: [{ point: {}, weight: 1, ...extra }], problems };
-    const read = readStyle(style, options.styles, facet);
+    const read = readStyle(style, options.styles, facet, options.areas);
     if (typeof read === 'string')
         return { points: [], problems: [...problems, read] };
     return { points: read.map(({ point, weight, reach }) => ({ point, weight, ...extra, ...(reach ? { reach } : {}) })), problems };
