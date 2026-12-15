@@ -2,7 +2,7 @@
 // not a dependency). Not in verify: a measurement, run by hand and quoted on the pull request.
 //
 //   node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/shell-browser.ts \
-//     [--piece <example>] [--seconds 5] [--live 300] [--live-piece musicbox] [--ring 3072] [--chunk 512] [--hands] [--fallback]
+//     [--piece <example>] [--seconds 5] [--live 300] [--live-piece musicbox] [--ring 3072] [--chunk 512] [--hands] [--fallback] [--taps]
 //
 // 1. Offline: an OfflineAudioContext plays `--piece` through the shell (worker, ring, worklet) for `--seconds`; what it
 //    renders is compared with the player's own render (expected: the same, to the bit) and with `pieceAudio` (the
@@ -12,6 +12,9 @@
 //    worklet's clock) are reported, for a ring `--ring` frames deep; `--fallback` plays it through the fallback instead.
 //    With `--hands` (decision 129, #1104) it plays an instrument with 16 keys held for the whole run instead, one let go
 //    and another pressed every 50 ms, and measures how long after a press it is heard, as a set's is.
+//    With `--taps` (decision 133, #1157) the shell renders voices and taps the mix (a waveform of 2048 frames and a
+//    spectrum of 8192, as Cell studio's wheels read them) and every voice (levels), and a page's animation frame asks
+//    `heard()`: the readings a second it got, and how far behind what is heard the reading it got ended.
 //
 // It serves dist/ (the shell as a host receives it) from localhost, which a browser counts as secure (a worklet needs it).
 import { createServer } from 'node:http';
@@ -37,6 +40,7 @@ const RING = Number(arg('ring', '3072'));
 const CHUNK = Number(arg('chunk', '512'));
 const WORKLET = !process.argv.includes('--fallback');
 const HANDS = process.argv.includes('--hands');
+const TAPS = process.argv.includes('--taps');
 /** An instrument for hands: a saw through a filter and a level that move by envelopes, into the room, under a quiet beat. */
 const KEYS_PIECE = `&v s=saw loop=C4 lpf=300..3000 * &(map=adsr .01 .2 .5 .3) lpq=3 room=.2 env=&(map=adsr .01 .1 .7 .2)
 &hat s=white hpf=8000 env=&(map=adsr 0 .03 0 .02)
@@ -136,8 +140,15 @@ const dB = (a: Float32Array, b: Float32Array, n: number) => {
 // 2. live
 {
   const code = HANDS ? KEYS_PIECE : EXAMPLES[LIVE_PIECE].source;
+  // (the voices to tap: a stem each, as the player renders them)
+  const voices = (() => {
+    if (!TAPS) return [];
+    const p = createPlayer({ sampleRate: RATE, tracks: 'voices', compile: { resolve: resolveSeed } });
+    p.load(code);
+    return [...p.render(RATE).stems.keys()];
+  })();
   const got = await page.evaluate(
-    async ({ code, seconds, ring, chunk, worklet, hands }) => {
+    async ({ code, seconds, ring, chunk, worklet, hands, voices, taps }) => {
       type Stats = { rendered: number; played: number; late: number; clock: { frame: number; context: number } | null; worstMs: number; meanMs: number };
       type Shell = {
         context: AudioContext;
@@ -148,12 +159,31 @@ const dB = (a: Float32Array, b: Float32Array, n: number) => {
         press(voice: string, key?: number, velocity?: number): Promise<{ ok: boolean; frame: number | null }>;
         release(voice: string, key?: number): Promise<{ ok: boolean; frame: number }>;
         stats(): Promise<Stats>;
+        tap(source: string, ask?: object): Promise<{ ok: boolean; why?: string }>;
+        heard(): { frame: number; readings: unknown[] } | null;
         close(): Promise<void>;
       };
       const w = window as unknown as { shell: { createLivePlayer: (o: unknown) => Promise<Shell> } };
-      const shell = await w.shell.createLivePlayer({ worker: new Worker('/worker.js', { type: 'module' }), ring, chunk, worklet });
+      const shell = await w.shell.createLivePlayer({ worker: new Worker('/worker.js', { type: 'module' }), ring, chunk, worklet, ...(taps ? { voices: true } : {}) });
       await shell.context.resume();
+      const tapped = taps ? await Promise.all([shell.tap('mix', { wave: 2048, spectrum: 8192, smoothing: 0.5 }), ...voices.map((v) => shell.tap(`voice:${v}`))]) : [];
       const loaded = await shell.load(code);
+      // (a page's animation frame asking what is heard: each new reading, and how far behind what is heard it ended)
+      const readings: { t: number; behind: number; sources: number }[] = [];
+      let last = -1;
+      let drawing = taps;
+      const draw = async () => {
+        if (!drawing) return;
+        const h = shell.heard();
+        if (h && h.frame !== last) {
+          last = h.frame;
+          const s = await shell.stats();
+          const now = s.clock ? s.clock.frame + (shell.context.currentTime - shell.context.outputLatency) * shell.context.sampleRate - s.clock.context : 0;
+          readings.push({ t: performance.now(), behind: (now - h.frame) / shell.context.sampleRate, sources: h.readings.length });
+        }
+        requestAnimationFrame(() => void draw());
+      };
+      void draw();
       // (hands: 16 keys held, one let go and another pressed every 50 ms, a texture over two octaves)
       const held: number[] = [];
       let k = 0;
@@ -183,7 +213,10 @@ const dB = (a: Float32Array, b: Float32Array, n: number) => {
       await new Promise((r) => setTimeout(r, seconds * 1000 - 4000));
       const end = await shell.stats();
       if (keys) clearInterval(keys);
+      drawing = false;
       const out = {
+        tapped: tapped.every((t) => t.ok),
+        readings,
         ok: loaded.ok,
         fallback: shell.fallback,
         rate: shell.context.sampleRate,
@@ -198,7 +231,7 @@ const dB = (a: Float32Array, b: Float32Array, n: number) => {
       await shell.close();
       return out;
     },
-    { code, seconds: LIVE, ring: RING, chunk: CHUNK, worklet: WORKLET, hands: HANDS },
+    { code, seconds: LIVE, ring: RING, chunk: CHUNK, worklet: WORKLET, hands: HANDS, voices, taps: TAPS },
   );
   const ms = (s: number) => (s * 1000).toFixed(1);
   const ahead = [...got.ahead].sort((a, b) => a - b);
@@ -213,6 +246,16 @@ const dB = (a: Float32Array, b: Float32Array, n: number) => {
     `  late quanta: ${got.end.late} (of ${Math.round(got.end.played / 128)} played); worker's block: worst ${got.end.worstMs.toFixed(2)} ms, mean ${got.end.meanMs.toFixed(3)} ms`,
   );
   console.log(`  rendered ahead of played at the end: ${ms((got.end.rendered - got.end.played) / got.rate)} ms`);
+  if (TAPS) {
+    const r = got.readings;
+    const span = r.length > 1 ? (r.at(-1)!.t - r[0]!.t) / 1000 : 0;
+    const behind = r.map((x) => x.behind).sort((a, b) => a - b);
+    console.log(`  taps: the mix and ${voices.length} voices, opened ${got.tapped}; ${r.length} readings heard, ${(r.length / Math.max(span, 1e-9)).toFixed(1)} a second`);
+    if (behind.length)
+      console.log(
+        `  a reading heard ended behind what is heard by: least ${ms(behind[0]!)} ms, median ${ms(behind[behind.length >> 1]!)} ms, most ${ms(behind.at(-1)!)} ms (a period is ${ms(Math.ceil(got.rate / 30) / got.rate)} ms)`,
+      );
+  }
 }
 
 await browser.close();

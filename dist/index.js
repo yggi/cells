@@ -19,6 +19,7 @@ export { readMidi, writeMidi, isMidi } from "./engine/midifile.js";
 export { pieceAudio } from "./engine/audioexport.js";
 export { createRenderer, loudness, struckAt, DEFAULT_RATE } from "./engine/render.js";
 export { createPlayer, DEFAULT_WINDOW, REACH_BACK } from "./engine/player.js";
+export { createTaps, MIX, TAP_HZ, voiceTap } from "./engine/taps.js";
 export { writeWav } from "./engine/wavfile.js";
 export { readWav, readSoundRef, soundOf, inlineSounds, inlineSoundFence, fromBase64, toBase64, INLINE_LIMIT } from "./engine/sounds.js";
 export { EXAMPLES } from "./engine/examples.js";

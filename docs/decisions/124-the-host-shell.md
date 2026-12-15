@@ -31,7 +31,7 @@ On desktop Chromium, headless through Playwright (`tools/shell-browser.ts`, 2026
 - **Offline**, through worker, ring and worklet in an OfflineAudioContext: `musicbox` over 5 s and `electroswing` over 10 s are the player's render to the bit (0 frames unlike), and `pieceAudio`'s (−∞ dB; the issue's bar was −100 dB).
 - **A set heard after**, measured against the worklet's clock at the default ring: median 67.0 ms, worst 71.1 ms over 20 sets (the bound was 80 ms), plus the device's output latency.
 - **Five minutes of `musicbox`** at the default ring: 0 late quanta of 103 364 played; the worker's block took 0.60 ms on average, 8.9 ms at worst, against a ring of 69.7 ms.
-- **The fallback**, a minute of `musicbox`: 0 late quanta of 20 672. Its sets read as heard sooner (median 37.8 ms), because a ScriptProcessorNode takes its 1024 frames ahead of what the device plays, so its clock runs ahead of what is heard.
+- **The fallback**, a minute of `musicbox`: 0 late quanta of 20 672. Its sets read as heard sooner (median 37.8 ms), because a ScriptProcessorNode takes its 1024 frames ahead of what the device plays, so its clock runs ahead of what is heard. Since decision 133 its clock is the context's (each buffer's `playbackTime`), and its sets read as heard after 108 ms (median, 30 s).
 - **Android Chrome is not measured here.** No device can be reached from where this was built; the count is left for cell-universe's first run on a phone, with the same harness's numbers (`stats()`).
 
 ## Consequences

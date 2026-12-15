@@ -1,5 +1,5 @@
-import type { ShellLoaded, ShellMoved, ShellPressed, ShellStats } from './protocol';
-export type { ShellDiagnostic, ShellLoaded, ShellMoved, ShellPressed, ShellStats } from './protocol';
+import type { ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped } from './protocol';
+export type { ShellDiagnostic, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped, ShellTapReading } from './protocol';
 /** The frames of a block the worker renders at a time: four render quanta. */
 export declare const DEFAULT_CHUNK = 512;
 /** The ring's depth in frames: 3072 at 48 kHz is 64 ms, what a set waits to be heard. */
@@ -22,6 +22,10 @@ export interface LivePlayerOptions {
     readonly window?: number;
     /** False plays through the fallback even where a worklet would load (to try it). */
     readonly worklet?: boolean;
+    /** Render a stem a voice, so a voice can be tapped (`tap('voice:<name>')`): more work in the worker for each voice. */
+    readonly voices?: boolean;
+    /** Tap readings a second: more than 0, at most 30 (where left out). */
+    readonly hz?: number;
 }
 export interface LivePlayer {
     readonly context: BaseAudioContext;
@@ -51,6 +55,17 @@ export interface LivePlayer {
     press(voice: string, key?: number, velocity?: number, at?: number): Promise<ShellPressed>;
     /** A key let go, at `at` seconds of the player (now where left out). */
     release(voice: string, key?: number, at?: number): Promise<ShellMoved>;
+    /**
+     * Read a source as it plays (decision 133): `mix`, or `voice:<name>` where the shell renders voices; its peak and RMS on
+     * each channel each period, and its waveform and spectrum where asked. Asked again, it reads what is asked anew.
+     */
+    tap(source: string, ask?: ShellTapAsk): Promise<ShellTapped>;
+    untap(source: string): Promise<ShellTapped>;
+    /**
+     * The readings heard now: the newest period that ends at or before the frame the listener hears (the worklet's clock,
+     * and the context's output latency where it says one), or null before any is. Older ones are dropped as it is asked.
+     */
+    heard(): ShellTapFrame | null;
     stats(): Promise<ShellStats>;
     /** Stops the sound and the worker; the context is closed if the shell made it. */
     close(): Promise<void>;

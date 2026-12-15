@@ -4,9 +4,10 @@
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { createPlayer } from '../src/engine/player';
+import { createTaps, type TapFrame } from '../src/engine/taps';
 import { resolveSeed } from '../src/repository/library';
 import { PROCESSOR, PROCESSOR_NAME } from './processor';
-import type { FromWorker, ToWorklet } from './protocol';
+import type { FromWorker, ShellTapFrame, ToWorklet } from './protocol';
 import { serve } from './worker';
 
 const RATE = 48000;
@@ -25,7 +26,9 @@ function scope() {
     },
     send: (data: unknown) => listeners.forEach((l) => l({ data })),
     /** The answer to `id`. */
-    answer: (id: number) => answers.find((a) => a.id === id),
+    answer: (id: number) => answers.find((a) => 'id' in a && a.id === id),
+    /** The tap readings it sent, in order. */
+    taps: () => answers.flatMap((a) => (a.type === 'taps' ? [a.taps] : [])),
   };
 }
 
@@ -162,6 +165,50 @@ describe('the worker', () => {
     silent.load(piece);
     silent.render(CHUNK);
     expect(silent.diagnostics.some((d) => d.message.includes("hasn't handed in"))).toBe(true);
+    port1.close();
+  });
+
+  it("sends a tap's readings as it renders, as the pure taps read the player's render; a voice tapped where it renders voices (decision 133)", async () => {
+    const w = scope();
+    serve(w.scope, { resolve: resolveSeed });
+    const { port1, port2 } = new MessageChannel();
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1, voices: true, hz: 20 });
+    w.send({ type: 'tap', id: 1, source: 'mix', ask: { wave: 256, spectrum: 1024 } });
+    w.send({ type: 'tap', id: 2, source: 'voice:a' });
+    w.send({ type: 'tap', id: 3, source: 'mix', ask: { spectrum: 1000 } });
+    expect([1, 2].map((id) => w.answer(id))).toEqual([1, 2].map((id) => ({ type: 'tapped', id, tapped: { ok: true } })));
+    expect(w.answer(3)).toMatchObject({ type: 'tapped', tapped: { ok: false, why: expect.stringMatching(/power of two/) } });
+    w.send({ type: 'tap', id: 3, source: 'mix', ask: { wave: 256, spectrum: 1024 } });
+    w.send({ type: 'load', id: 4, code: PIECE });
+    await blocks(port2, 30);
+    const sent = w.taps();
+    // (30 blocks of 512 at 48 kHz, a reading every 2400 frames)
+    expect(sent.map((f) => f.frame)).toEqual([1, 2, 3, 4, 5, 6].map((i) => i * 2400));
+
+    const reference = createPlayer({ sampleRate: RATE, tracks: 'voices', compile: { resolve: resolveSeed } });
+    reference.load(PIECE);
+    const taps = createTaps({ sampleRate: RATE, hz: 20 });
+    taps.open('mix', { wave: 256, spectrum: 1024 });
+    taps.open('voice:a');
+    const want: TapFrame[] = [];
+    for (let i = 0; i < 30; i++) want.push(...taps.feed(reference.render(CHUNK), i * CHUNK));
+    expect(sent).toEqual(want as ShellTapFrame[]);
+    expect(sent[0]!.readings[1]!.rms[0]).toBeGreaterThan(0);
+
+    w.send({ type: 'untap', id: 5, source: 'voice:a' });
+    expect(w.answer(5)).toMatchObject({ tapped: { ok: true } });
+    port1.close();
+  });
+
+  it('a voice is not tapped where the shell renders the mix alone', () => {
+    const w = scope();
+    serve(w.scope);
+    const { port1 } = new MessageChannel();
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1 });
+    w.send({ type: 'tap', id: 1, source: 'voice:a' });
+    expect(w.answer(1)).toMatchObject({ tapped: { ok: false, why: expect.stringMatching(/voices: true/) } });
+    w.send({ type: 'tap', id: 2, source: 'mix' });
+    expect(w.answer(2)).toMatchObject({ tapped: { ok: true } });
     port1.close();
   });
 

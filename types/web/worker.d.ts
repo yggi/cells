@@ -1,6 +1,6 @@
 /** What a worker needs of its global scope: its messages, both ways. */
 export interface WorkerScope {
-    postMessage(message: unknown): void;
+    postMessage(message: unknown, transfer?: ArrayBuffer[]): void;
     addEventListener(type: 'message', listener: (event: {
         readonly data: unknown;
     }) => void): void;
