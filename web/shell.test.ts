@@ -200,6 +200,43 @@ describe('the worker', () => {
     port1.close();
   });
 
+  it('sends the onsets the player lays while it probes, with the worklet’s clock; a worker not probing sends none (#1161)', async () => {
+    const reference = createPlayer({ sampleRate: RATE, probe: true, compile: { resolve: resolveSeed } });
+    reference.load(PIECE);
+    const want = [];
+    for (let i = 0; i < 200; i++) (reference.render(CHUNK), want.push(...reference.onsets()));
+    expect(want.length).toBeGreaterThan(2);
+
+    const w = scope();
+    serve(w.scope, { resolve: resolveSeed });
+    const { port1, port2 } = new MessageChannel();
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1, probe: true });
+    w.send({ type: 'load', id: 1, code: PIECE });
+    await blocks(port2, 200);
+    const sent = w.answers.flatMap((a) => (a.type === 'onsets' ? [a] : []));
+    expect(sent.flatMap((a) => a.onsets)).toEqual(want);
+    // (one more block asked for at the end of one played: the clock then comes with what it lays)
+    await new Promise<void>((resolve) => {
+      port2.once('message', () => resolve());
+      port2.postMessage({ type: 'need', count: 1, frame: 3 * CHUNK, context: 9000, late: 0 });
+    });
+    expect(w.answers.at(-1)).toMatchObject({ type: 'onsets', clock: { frame: 3 * CHUNK, context: 9000 } });
+    port1.close();
+
+    const quiet = scope();
+    serve(quiet.scope, { resolve: resolveSeed });
+    const two = new MessageChannel();
+    quiet.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: two.port1 });
+    quiet.send({ type: 'load', id: 1, code: PIECE });
+    await blocks(two.port2, 10);
+    expect(quiet.answers.some((a) => a.type === 'onsets')).toBe(false);
+    quiet.send({ type: 'probe', id: 2, on: true });
+    expect(quiet.answer(2)).toEqual({ type: 'probed', id: 2, on: true });
+    await blocks(two.port2, 10);
+    expect(quiet.answers.filter((a) => a.type === 'onsets').length).toBe(1);
+    two.port1.close();
+  });
+
   it('a voice is not tapped where the shell renders the mix alone', () => {
     const w = scope();
     serve(w.scope);

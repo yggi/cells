@@ -71,8 +71,21 @@ export async function createLivePlayer(options) {
     let tapped = [];
     let clock = null;
     const KEPT = 64;
+    let laid = [];
+    let played = [];
     worker.addEventListener('message', (e) => {
         const m = e.data;
+        if (m.type === 'onsets') {
+            laid.push(...m.onsets);
+            const c = m.clock;
+            if (c && laid.some((o) => o.frame <= c.frame)) {
+                for (const o of laid)
+                    if (o.frame <= c.frame)
+                        played.push({ ...o, time: (c.context - (c.frame - o.frame)) / context.sampleRate });
+                laid = laid.filter((o) => o.frame > c.frame);
+            }
+            return;
+        }
         if (m.type === 'taps') {
             if (m.clock)
                 clock = m.clock;
@@ -87,6 +100,8 @@ export async function createLivePlayer(options) {
         waiting.delete(m.id);
         if (m.type === 'error')
             w.reject(new Error(m.message));
+        else if (m.type === 'probed')
+            w.resolve(undefined);
         else
             w.resolve((m.type === 'loaded' ? m.loaded : m.type === 'moved' ? m.moved : m.type === 'pressed' ? m.pressed : m.type === 'tapped' ? m.tapped : m.stats));
     });
@@ -103,6 +118,7 @@ export async function createLivePlayer(options) {
         ...(options.window ? { window: options.window } : {}),
         ...(options.voices ? { voices: true } : {}),
         ...(options.hz ? { hz: options.hz } : {}),
+        ...(options.probe ? { probe: true } : {}),
     };
     worker.postMessage(init, [channel.port1]);
     toProcessor({ type: 'port', port: channel.port2 }, [channel.port2]);
@@ -131,6 +147,16 @@ export async function createLivePlayer(options) {
                 return null;
             tapped = tapped.slice(i);
             return tapped[0];
+        },
+        async probe(on) {
+            await ask({ type: 'probe', id: next++, on });
+            if (!on)
+                ((laid = []), (played = []));
+        },
+        onsets() {
+            const got = played;
+            played = [];
+            return got;
         },
         stats: () => ask({ type: 'stats', id: next++ }),
         async close() {

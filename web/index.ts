@@ -7,12 +7,27 @@
  * Taps (decision 133) come back as the worker renders, a ring ahead of what is heard: the page keeps them, and `heard()`
  * gives the one heard now, for a host to draw on its own animation frame.
  *
+ * A probe (#1161) says each note the player lays: the page keeps each onset until the worklet has played its frame, then
+ * gives it with the context's second it was played at (`onsets()`), for a host's checks to count and time what it hears.
+ *
  * Not pure: this folder is the one in cells with browser types (AGENTS.md), and `src/` never imports it.
  */
 import { PROCESSOR, PROCESSOR_NAME } from './processor';
-import type { FromWorker, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped, ToWorker } from './protocol';
+import type { FromWorker, ShellHeardOnset, ShellLoaded, ShellMoved, ShellOnset, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped, ToWorker } from './protocol';
 
-export type { ShellDiagnostic, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped, ShellTapReading } from './protocol';
+export type {
+  ShellDiagnostic,
+  ShellHeardOnset,
+  ShellOnset,
+  ShellLoaded,
+  ShellMoved,
+  ShellPressed,
+  ShellStats,
+  ShellTapAsk,
+  ShellTapFrame,
+  ShellTapped,
+  ShellTapReading,
+} from './protocol';
 
 /** The frames of a block the worker renders at a time: four render quanta. */
 export const DEFAULT_CHUNK = 512;
@@ -41,6 +56,8 @@ export interface LivePlayerOptions {
   readonly voices?: boolean;
   /** Tap readings a second: more than 0, at most 30 (where left out). */
   readonly hz?: number;
+  /** Probe from the start (`probe(true)`): each note's onset kept for `onsets()`. */
+  readonly probe?: boolean;
 }
 
 export interface LivePlayer {
@@ -80,6 +97,17 @@ export interface LivePlayer {
    * and the context's output latency where it says one), or null before any is. Older ones are dropped as it is asked.
    */
   heard(): ShellTapFrame | null;
+  /**
+   * Probe or stop (#1161): while on, each note the player lays is kept until it is played, for `onsets()`. Off drops
+   * those not yet taken.
+   */
+  probe(on: boolean): Promise<void>;
+  /**
+   * The onsets played since the last call, in the order laid: each with `time`, the context's second its first frame was
+   * played at (exact to the frame where the worklet plays: a late quantum falls between blocks, and the clock that maps
+   * an onset is the end of the block it is in). Those laid but not yet played wait for the next call.
+   */
+  onsets(): ShellHeardOnset[];
   stats(): Promise<ShellStats>;
   /** Stops the sound and the worker; the context is closed if the shell made it. */
   close(): Promise<void>;
@@ -170,8 +198,22 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
   let clock: ShellStats['clock'] = null;
   /** The most periods kept: 64, two seconds at 30 a second, far more than a ring holds. */
   const KEPT = 64;
+  /** Onsets laid and not yet played, and those played and not yet taken. */
+  let laid: ShellOnset[] = [];
+  let played: ShellHeardOnset[] = [];
   worker.addEventListener('message', (e: MessageEvent<FromWorker>) => {
     const m = e.data;
+    if (m.type === 'onsets') {
+      laid.push(...m.onsets);
+      const c = m.clock;
+      // (the first block's end at or after an onset's frame maps it: within a block the frames are played one after
+      // another, and a late quantum only falls between blocks)
+      if (c && laid.some((o) => o.frame <= c.frame)) {
+        for (const o of laid) if (o.frame <= c.frame) played.push({ ...o, time: (c.context - (c.frame - o.frame)) / context.sampleRate });
+        laid = laid.filter((o) => o.frame > c.frame);
+      }
+      return;
+    }
     if (m.type === 'taps') {
       if (m.clock) clock = m.clock;
       tapped.push(m.taps);
@@ -182,6 +224,7 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     if (!w) return;
     waiting.delete(m.id);
     if (m.type === 'error') w.reject(new Error(m.message));
+    else if (m.type === 'probed') w.resolve(undefined as never);
     else w.resolve((m.type === 'loaded' ? m.loaded : m.type === 'moved' ? m.moved : m.type === 'pressed' ? m.pressed : m.type === 'tapped' ? m.tapped : m.stats) as never);
   });
   const ask = <T>(m: Exclude<ToWorker, { type: 'init' }>): Promise<T> =>
@@ -199,6 +242,7 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     ...(options.window ? { window: options.window } : {}),
     ...(options.voices ? { voices: true } : {}),
     ...(options.hz ? { hz: options.hz } : {}),
+    ...(options.probe ? { probe: true } : {}),
   };
   worker.postMessage(init, [channel.port1]);
   toProcessor({ type: 'port', port: channel.port2 }, [channel.port2]);
@@ -226,6 +270,15 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
       if (i < 0) return null;
       tapped = tapped.slice(i);
       return tapped[0]!;
+    },
+    async probe(on) {
+      await ask<void>({ type: 'probe', id: next++, on });
+      if (!on) ((laid = []), (played = []));
+    },
+    onsets() {
+      const got = played;
+      played = [];
+      return got;
     },
     stats: () => ask({ type: 'stats', id: next++ }),
     async close() {

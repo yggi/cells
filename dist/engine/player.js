@@ -18,7 +18,13 @@ export function createPlayer(options = {}) {
     const W = options.window ?? DEFAULT_WINDOW;
     if (!Number.isInteger(W) || W < 32 || W > 16384 || W % 32)
         throw new RangeError(`a window is a whole number of 32-frame blocks, 32 to 16384 frames, not ${W}`);
-    const made = { sampleRate: rate, tracks, ...(options.sounds ? { sounds: options.sounds } : {}) };
+    let probing = !!options.probe;
+    let laidOnsets = [];
+    const onOnset = (o) => {
+        if (probing)
+            laidOnsets.push(o);
+    };
+    const made = { sampleRate: rate, tracks, onOnset, ...(options.sounds ? { sounds: options.sounds } : {}) };
     let compiles = 0;
     let builtWhilePlaying = 0;
     let playing = false;
@@ -366,6 +372,16 @@ export function createPlayer(options = {}) {
         release: (voice, key, at) => release(voice, key, at),
         pressed: () => new Map([...hands].map(([v, ks]) => [v, ks.map((k) => k.key)])),
         render,
+        probe: (on) => {
+            probing = on;
+            if (!on)
+                laidOnsets = [];
+        },
+        onsets: () => {
+            const got = laidOnsets;
+            laidOnsets = [];
+            return got;
+        },
         stats: () => ({ compiles, builtWhilePlaying }),
     };
 }

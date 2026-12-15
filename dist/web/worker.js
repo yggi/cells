@@ -4,6 +4,7 @@ export function serve(scope, options = {}) {
     let player = null;
     let taps = null;
     let voices = false;
+    let probing = false;
     let chunk = 0;
     let late = 0;
     let clock = null;
@@ -17,6 +18,7 @@ export function serve(scope, options = {}) {
     const fill = (count) => {
         if (!loaded)
             return void (owed += count);
+        const onsets = [];
         for (let i = 0; i < count && player && port; i++) {
             const at = player.position;
             const t0 = performance.now();
@@ -31,9 +33,13 @@ export function serve(scope, options = {}) {
                 const transfer = f.readings.flatMap((r) => [r.wave?.buffer, r.spectrum?.buffer]).filter((b) => b !== undefined);
                 scope.postMessage({ type: 'taps', taps: f, clock }, transfer);
             }
+            if (probing)
+                onsets.push(...player.onsets());
             const block = { type: 'block', at, left: got.mix[0], right: got.mix[1] };
             port.postMessage(block, [block.left.buffer, block.right.buffer]);
         }
+        if (probing)
+            reply({ type: 'onsets', onsets, clock });
     };
     scope.addEventListener('message', ({ data }) => {
         const m = data;
@@ -42,11 +48,13 @@ export function serve(scope, options = {}) {
                 case 'init': {
                     chunk = m.chunk;
                     voices = !!m.voices;
+                    probing = !!m.probe;
                     taps = createTaps({ sampleRate: m.sampleRate, ...(m.hz ? { hz: m.hz } : {}) });
                     player = createPlayer({
                         sampleRate: m.sampleRate,
                         ...(voices ? { tracks: 'voices' } : {}),
                         ...(m.window ? { window: m.window } : {}),
+                        ...(probing ? { probe: true } : {}),
                         ...(options.sounds ? { sounds: options.sounds } : {}),
                         compile: options.resolve ? { resolve: options.resolve } : {},
                     });
@@ -114,6 +122,10 @@ export function serve(scope, options = {}) {
                 }
                 case 'untap':
                     return reply({ type: 'tapped', id: m.id, tapped: { ok: taps.close(m.source) } });
+                case 'probe':
+                    probing = m.on;
+                    player.probe(m.on);
+                    return reply({ type: 'probed', id: m.id, on: m.on });
                 case 'stats': {
                     const s = player.stats();
                     return reply({

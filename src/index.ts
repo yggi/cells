@@ -62,7 +62,18 @@ export { pieceMidi } from './engine/midiexport';
 export { spanOf, LONGEST, TAIL, UNBOUNDED, type Span, type SpanOptions } from './engine/span';
 export { readMidi, writeMidi, isMidi } from './engine/midifile';
 export { pieceAudio, type AudioOptions, type PieceAudio } from './engine/audioexport';
-export { createRenderer, loudness, struckAt, DEFAULT_RATE, type Renderer, type RenderOptions, type RenderDiagnostic, type Rendered, type Tracks } from './engine/render';
+export {
+  createRenderer,
+  loudness,
+  struckAt,
+  DEFAULT_RATE,
+  type Renderer,
+  type RenderOptions,
+  type RenderDiagnostic,
+  type Rendered,
+  type Tracks,
+  type NoteOnset,
+} from './engine/render';
 export { createPlayer, DEFAULT_WINDOW, REACH_BACK, type Player, type PlayerOptions, type LoadOptions, type Loaded, type PlayerStats } from './engine/player';
 export { createTaps, MIX, TAP_HZ, voiceTap, type Taps, type TapsOptions, type TapAsk, type TapReading, type TapFrame } from './engine/taps';
 export { writeWav, type WavFormat } from './engine/wavfile';
