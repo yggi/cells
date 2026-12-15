@@ -1,6 +1,6 @@
 # 133 · Taps: the mix and each voice, read a period at a time, at most 30 a second, heard when they sound
 
-**Date:** 2026-12-15 · **Status:** proposed, built · Issues: #1157, #1074 (rung 5)
+**Date:** 2026-12-15 · **Status:** accepted (the owner, 2026-12-15: "133 accepted"), built · Issues: #1157, #1074 (rung 5)
 
 *Read with [124](124-the-host-shell.md) (the shell, its ring and its clock) and the live player of #1079 (`createPlayer`: a render in chunks is the render whole).*
 
