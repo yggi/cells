@@ -8,6 +8,7 @@ import { DEFAULT_FREQ, noteFrequency } from "./program.js";
 import { HELD, liveGains, outputSounds, returnGains } from "./realize.js";
 import { flows } from "./flows.js";
 import { COUPLING, DRIVE, isBody, Resonator } from "./resonator.js";
+import { SoundTape } from "./tape.js";
 import { knobNumber } from "./series.js";
 import { harmonics, waveform } from "./wave.js";
 export const DEFAULT_RATE = 48000;
@@ -586,8 +587,9 @@ function resonatorWiring(result, muted) {
     const bodies = [...result.cells.values()].filter((c) => isBody(c)).map((c) => c.name);
     const levels = new Map();
     const parts = new Map();
-    if (!bodies.length)
-        return { bodies, levels, parts, couples: [], excites: new Map() };
+    const none = { tapes: [], records: new Map(), returns: [], heads: [] };
+    if (!bodies.length && !result.tapes.length)
+        return { bodies, levels, parts, couples: [], excites: new Map(), ...none };
     const fl = flows(result);
     const on = (fs) => fs.every((f) => !off(f.from) && !off(f.to));
     const into = (name, kind) => (fl.to.get(name) ?? []).filter((f) => f.kind === kind);
@@ -634,7 +636,39 @@ function resonatorWiring(result, muted) {
                 list.push({ to: name, gain: m.gain ?? 1 });
             }
     }
-    return { bodies, levels, parts, couples, excites };
+    const tapes = result.tapes.filter((t) => !off(t.name));
+    const threaded = new Set(tapes.map((t) => t.name));
+    const headOf = (name) => {
+        const play = result.cells.get(name)?.params.play;
+        return typeof play === 'string' && threaded.has(play) ? fl.from.get(play)?.find((f) => f.kind === 'play' && f.to === name) : undefined;
+    };
+    const records = new Map();
+    for (const t of tapes) {
+        const w = into(t.name, 'write').find((f) => f.from === t.source);
+        if (w)
+            for (const m of into(t.source, 'mix'))
+                if (result.cells.get(m.from)?.voice && on([m, w]))
+                    (records.get(m.from) ?? records.set(m.from, []).get(m.from)).push({ tape: t.name, gain: m.gain ?? 1 });
+    }
+    const returns = [];
+    for (const r of result.returns) {
+        const p = headOf(r.head);
+        const gains = returnGains(r, muted);
+        if (p && p.from === r.tape && !off(r.head) && on([p]) && (gains[0] !== 0 || gains[1] !== 0))
+            returns.push({ head: r.head, tape: r.tape, gains, parts: r.through.some(off) ? [] : r.parts });
+    }
+    const heads = [];
+    for (const name of bodies) {
+        if (off(name))
+            continue;
+        for (const e of into(name, 'excite'))
+            for (const m of into(e.from, 'mix')) {
+                const p = headOf(m.from);
+                if (p && !off(m.from) && on([m, e, p]))
+                    heads.push({ head: m.from, tape: p.from, to: name, gain: m.gain ?? 1 });
+            }
+    }
+    return { bodies, levels, parts, couples, excites, tapes, records, returns, heads };
 }
 export function createRenderer(result, shifts, options = {}) {
     const rate = options.sampleRate ?? DEFAULT_RATE;
@@ -671,9 +705,10 @@ export function createRenderer(result, shifts, options = {}) {
         said.add(key);
         diagnostics.push({ voice, param, message });
     };
-    if (result.tapes.length)
-        for (const t of result.tapes)
-            say(t.name, 'write', `&${t.name} is a tape, which a render sounds from stage R3: left out`);
+    for (const t of wired.tapes)
+        for (const h of t.heads)
+            for (const k of Object.keys(h.processors))
+                say(h.head, k, `&${h.head}'s ${k}= colours a head's read, which a render doesn't sound yet: read without it`);
     for (const name of wired.bodies)
         if (result.cells.get(name).tuneMoves)
             say(name, 'loop', `&${name}'s tuning moved by cells isn't rung yet: it rings at its value as built`);
@@ -903,8 +938,10 @@ export function createRenderer(result, shifts, options = {}) {
         const x = ((pan + 1) / 2) * (Math.PI / 2);
         return [name, [((l + r) / 2) * Math.cos(x), ((l + r) / 2) * Math.sin(x)]];
     }));
+    const tapes = new Map();
+    const recordsOf = new Map();
     const stems = tracks === 'voices'
-        ? [...result.cells.values()].filter((c) => c.voice && (heard.has(c.name) || ringing(c.name))).map((c) => c.name)
+        ? [...[...result.cells.values()].filter((c) => c.voice && (heard.has(c.name) || ringing(c.name))).map((c) => c.name), ...new Set(wired.returns.map((r) => r.head))]
         : tracks === 'entries'
             ? entryKeys.map((k) => entryName.get(k))
             : [];
@@ -1005,6 +1042,18 @@ export function createRenderer(result, shifts, options = {}) {
             resonators.set(name, got);
             driven.set(name, new Float64Array(BLOCK));
         }
+        const tapesWere = prior?.tapes() ?? [];
+        const tapesMade = ahead?.tapes() ?? [];
+        const pink = wired.tapes.some((t) => t.hiss > 0) ? noise('pink', rate) : new Float32Array(1);
+        for (const t of wired.tapes) {
+            const key = JSON.stringify(t);
+            const got = tapesWere.find((x) => x.name === t.name && x.key === key) ??
+                tapesMade.find((x) => x.name === t.name && x.key === key) ??
+                (options.onBuild?.(t.name), new SoundTape(t, rate, BLOCK, pink));
+            tapes.set(t.name, got);
+        }
+        for (const [voice, list] of wired.records)
+            recordsOf.set(voice, list.map((r) => ({ tape: tapes.get(r.tape), gain: r.gain })));
         const kept = new Set(resonators.values());
         if (prior)
             retiredRes = [...prior.retiredRes(), ...was.filter(([, x]) => !kept.has(x)).map(([n, x]) => ({ res: x.res, gains: prior.resGains(n) ?? [0, 0] }))];
@@ -1026,7 +1075,7 @@ export function createRenderer(result, shifts, options = {}) {
     const add = (events, open, pressing = false) => {
         const sorted = [...events].sort((a, b) => a.at - b.at || (a.voice < b.voice ? -1 : a.voice > b.voice ? 1 : 0) || a.freq - b.freq || a.dur - b.dur);
         for (const e of sorted) {
-            if (e.unheard || (!pressing && !heard.has(e.voice) && !wired.excites.has(e.voice)))
+            if (e.unheard || (!pressing && !heard.has(e.voice) && !wired.excites.has(e.voice) && !wired.records.has(e.voice)))
                 continue;
             if (pressing)
                 heard.add(e.voice);
@@ -1299,15 +1348,52 @@ export function createRenderer(result, shifts, options = {}) {
         const ext = new Float64Array(list.length);
         const gains = list.map(([n]) => resGains.get(n));
         const ins = list.map(([n]) => driven.get(n));
+        const recording = list.map(([n]) => recordsOf.get(n) ?? []);
         const voiceStems = list.map(([n]) => (tracks === 'voices' ? stemOut.get(n) : undefined));
-        const entryStems = tracks === 'entries' ? list.map(([n]) => sharesOfParts(wired.parts.get(n) ?? []).map((sh) => ({ ...sh, stem: stemOut.get(entryName.get(sh.key) ?? '') }))) : null;
+        const entryStems = (parts) => sharesOfParts(parts).map((sh) => ({ ...sh, stem: stemOut.get(entryName.get(sh.key) ?? '') }));
+        const resEntries = tracks === 'entries' ? list.map(([n]) => entryStems(wired.parts.get(n) ?? [])) : null;
         const links = wired.couples.map((c) => ({ a: index.get(c.a), b: index.get(c.b), k: c.k }));
+        const allTapes = [...tapes.values()];
+        const headOut = (tape, head) => tapes.get(tape)?.heads.find((h) => h.name === head)?.out;
+        const returns = wired.returns.flatMap((r) => {
+            const out = headOut(r.tape, r.head);
+            return out ? [{ out, gains: r.gains, stem: tracks === 'voices' ? stemOut.get(r.head) : undefined, entries: tracks === 'entries' ? entryStems(r.parts) : null }] : [];
+        });
+        const heads = wired.heads.flatMap((h) => {
+            const out = headOut(h.tape, h.head);
+            const j = index.get(h.to);
+            return out && j !== undefined ? [{ out, j, gain: h.gain * DRIVE }] : [];
+        });
         const loud = retiredRes.map(() => 0);
+        const into = (k, l, r, stem, entries) => {
+            if (entries) {
+                for (const sh of entries)
+                    if (sh.stem) {
+                        sh.stem[0][k] += l * sh.left;
+                        sh.stem[1][k] += r * sh.right;
+                    }
+                return;
+            }
+            if (stem) {
+                stem[0][k] += l;
+                stem[1][k] += r;
+            }
+            mix[0][k] += Math.fround(l);
+            mix[1][k] += Math.fround(r);
+        };
         for (let f = from; f < to; f++) {
             const i = f - blockStart;
             const k = f - position;
+            for (const t of allTapes)
+                t.read(f);
+            for (const r of returns) {
+                const m = ((r.out[0] + r.out[1]) / 2) * master;
+                into(k, m * r.gains[0], m * r.gains[1], r.stem, r.entries);
+            }
             for (let j = 0; j < list.length; j++)
                 ext[j] = ins[j][i];
+            for (const h of heads)
+                ext[h.j] += ((h.out[0] + h.out[1]) / 2) * h.gain;
             for (const c of links) {
                 const a = list[c.a][1].res.coupled.read();
                 const b = list[c.b][1].res.coupled.read();
@@ -1316,34 +1402,24 @@ export function createRenderer(result, shifts, options = {}) {
             }
             for (let j = 0; j < list.length; j++) {
                 const y = list[j][1].res.step(f, ext[j]);
-                const l = y * gains[j][0] * VOICE_GAIN * master;
-                const r = y * gains[j][1] * VOICE_GAIN * master;
-                if (entryStems) {
-                    for (const sh of entryStems[j])
-                        if (sh.stem) {
-                            sh.stem[0][k] += l * sh.left;
-                            sh.stem[1][k] += r * sh.right;
-                        }
-                    continue;
+                const l = y * gains[j][0] * VOICE_GAIN;
+                const r = y * gains[j][1] * VOICE_GAIN;
+                for (const rec of recording[j]) {
+                    rec.tape.input[0][i] += l * rec.gain;
+                    rec.tape.input[1][i] += r * rec.gain;
                 }
-                const stem = voiceStems[j];
-                if (stem) {
-                    stem[0][k] = l;
-                    stem[1][k] = r;
-                    mix[0][k] += stem[0][k];
-                    mix[1][k] += stem[1][k];
-                }
-                else {
-                    mix[0][k] += Math.fround(l);
-                    mix[1][k] += Math.fround(r);
-                }
+                into(k, l * master, r * master, voiceStems[j], resEntries ? resEntries[j] : null);
             }
             retiredRes.forEach((x, j) => {
                 const y = x.res.step(f, 0);
                 loud[j] = Math.max(loud[j], Math.abs(y));
+                if (tracks === 'entries')
+                    return;
                 mix[0][k] += Math.fround(y * x.gains[0] * VOICE_GAIN * master);
                 mix[1][k] += Math.fround(y * x.gains[1] * VOICE_GAIN * master);
             });
+            for (const t of allTapes)
+                t.write(f, i);
         }
         if (from === blockStart && to === blockStart + BLOCK)
             retiredRes = retiredRes.filter((x, j) => loud[j] >= QUIET || !x.res.idle);
@@ -1354,7 +1430,7 @@ export function createRenderer(result, shifts, options = {}) {
         const mix = [new Float32Array(n), new Float32Array(n)];
         const stemOut = new Map(stems.map((s) => [s, [new Float32Array(n), new Float32Array(n)]]));
         const stemOf = (ch, voice) => tracks === 'voices' ? stemOut.get(voice) : tracks === 'entries' ? stemOut.get(stemKey(ch) === UNROUTED ? UNROUTED : (entryName.get(stemKey(ch)) ?? '')) : undefined;
-        const order = [...result.cells.values()].filter((c) => c.voice && (heard.has(c.name) || wired.excites.has(c.name))).map((c) => c.name);
+        const order = [...result.cells.values()].filter((c) => c.voice && (heard.has(c.name) || wired.excites.has(c.name) || wired.records.has(c.name))).map((c) => c.name);
         const end = position + n;
         const wet = [new Float64Array(BLOCK), new Float64Array(BLOCK)];
         const levels = (send, from, to, blockStart) => {
@@ -1386,6 +1462,7 @@ export function createRenderer(result, shifts, options = {}) {
                 filter(v, ch, from, to, blockStart);
                 const stem = own ? stemOf(ch, name) : undefined;
                 const drives = own ? wired.excites.get(name) : undefined;
+                const records = own ? recordsOf.get(name) : undefined;
                 const sounds = !own || heard.has(name);
                 for (let f = from; f < to; f++) {
                     const i = f - blockStart;
@@ -1394,6 +1471,11 @@ export function createRenderer(result, shifts, options = {}) {
                         for (const d of drives)
                             driven.get(d.to)[i] += m * d.gain;
                     }
+                    if (records)
+                        for (const r of records) {
+                            r.tape.input[0][i] += ch.dry[0][i] * VOICE_GAIN * r.gain;
+                            r.tape.input[1][i] += ch.dry[1][i] * VOICE_GAIN * r.gain;
+                        }
                     if (!sounds)
                         continue;
                     const l = ch.dry[0][i] * VOICE_GAIN * master;
@@ -1457,7 +1539,7 @@ export function createRenderer(result, shifts, options = {}) {
             }
             for (const v of retired)
                 voiceBlock(v, '', false, from, to, blockStart);
-            if (resonators.size || retiredRes.length)
+            if (resonators.size || retiredRes.length || tapes.size)
                 resonatorBlock(from, to, blockStart, mix, stemOut);
             for (const b of buses.values()) {
                 const t = blockStart / rate;
@@ -1826,6 +1908,11 @@ export function createRenderer(result, shifts, options = {}) {
         get pressed() {
             return [...keys.keys()];
         },
+        speed: (speeds) => {
+            live('move the tapes of');
+            for (const t of speeds)
+                tapes.get(t.tape)?.speed(t.points);
+        },
         get position() {
             return position;
         },
@@ -1858,6 +1945,7 @@ export function createRenderer(result, shifts, options = {}) {
         spare: (r) => spare.has(r),
         buses: () => [...buses],
         resonators: () => [...resonators],
+        tapes: () => [...tapes.values()],
         resGains: (name) => resGains.get(name),
         retiredRes: () => retiredRes,
         sendLevels: () => [...sendLevels],

@@ -7,7 +7,6 @@ import { codeShifts, type CompileResult } from './program';
 import { eventsBetween, plan } from './realize';
 import { createRenderer } from './render';
 import { createPlayer } from './player';
-import { pieceAudio } from './audioexport';
 import { EXAMPLES } from './examples';
 import { resolveSeed } from '../repository/library';
 import { Delay, loopDelay } from './resonator';
@@ -130,17 +129,6 @@ describe('resonators (stage R3, #494)', () => {
     const { names, stems } = render(compiled(text), 2);
     expect(names).toEqual(['wire']);
     expect(rms(stems.get('wire')!, 0, 2 * RATE)).toBeGreaterThan(1e-4);
-  });
-
-  it('every example renders with no resonator diagnostic', () => {
-    for (const key of Object.keys(EXAMPLES)) {
-      const r = example(key);
-      const a = pieceAudio(r, codeShifts(r), { seconds: 1, tail: 0 });
-      expect(
-        a.diagnostics.filter((d) => d.param !== 'write'),
-        key,
-      ).toEqual([]);
-    }
   });
 
   it("the live player's swap keeps a resonator built alike ringing, to the bit, and lets one that changed ring out", () => {

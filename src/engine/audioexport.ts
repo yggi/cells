@@ -7,7 +7,7 @@
 import { eventsBetween, plan } from './realize';
 import { REACH_BACK } from './player';
 import { createRenderer, loudness, struckAt, type RenderDiagnostic, type RenderOptions, type Tracks } from './render';
-import { retime, windowAt } from './schedule';
+import { retime, tapeSpeeds, windowAt } from './schedule';
 import { spanOf, type Span, type SpanOptions } from './span';
 import type { CompileResult, Shifts } from './program';
 
@@ -46,8 +46,14 @@ export function pieceAudio(result: CompileResult, shifts: Shifts, options: Audio
   if (span.from > 0) {
     const under = struckAt(eventsBetween(p, Math.max(0, span.from - REACH_BACK), span.from, true, { begins: span.from }), span.from);
     r.add(retime({ from: span.from, to: span.from, events: under, tapes: [], clock: null }, 0, 1).events);
-    r.add(retime(windowAt(p, span.from, seconds, { begins: span.from, until: span.to }), 0, 1).events);
-  } else r.add(eventsBetween(p, 0, seconds, true, { until: seconds }));
+    const w = retime(windowAt(p, span.from, seconds, { begins: span.from, until: span.to }), 0, 1);
+    r.add(w.events);
+    r.speed(w.tapes);
+  } else {
+    r.add(eventsBetween(p, 0, seconds, true, { until: seconds }));
+    // (sound tapes on a moving clock: their speed over the whole render)
+    r.speed(tapeSpeeds(p, 0, seconds));
+  }
   const out = r.render(Math.round((seconds + span.tail) * r.sampleRate));
   return {
     sampleRate: r.sampleRate,

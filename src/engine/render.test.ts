@@ -176,15 +176,13 @@ describe('the renderer', () => {
     expect(pieceAudio(r, codeShifts(r), { seconds: 1, tail: 0, sampleRate: 44100 }).mix[0].length).toBe(44100);
   });
 
-  it('every example renders with no sample that isn’t a number, and with no diagnostic but a tape’s (101 of 106)', () => {
-    let clean = 0;
+  it('every example renders with no sample that isn’t a number, and with no diagnostic', () => {
     for (const key of Object.keys(EXAMPLES)) {
       const r = example(key);
       const a = pieceAudio(r, codeShifts(r), { seconds: 1, tail: 0 });
       for (const c of a.mix) expect(c.every(Number.isFinite), key).toBe(true);
-      if (!a.diagnostics.length) clean++;
+      expect(a.diagnostics, key).toEqual([]);
     }
-    expect(clean).toBeGreaterThanOrEqual(101);
   });
 
   it('loudness is the RMS of both channels and the peak, in dB below full scale', () => {

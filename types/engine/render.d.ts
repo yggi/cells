@@ -1,6 +1,7 @@
 import { type Sound } from './sounds';
 import { type CompileResult, type Shifts } from './program';
 import { type Played } from './realize';
+import type { TapeSpeed } from './schedule';
 /** A render's sample rate when none is given (Hz): cells' `SAMPLE_RATE`. */
 export declare const DEFAULT_RATE = 48000;
 /** The rates a render takes (Hz). */
@@ -139,6 +140,11 @@ export interface Renderer {
     release(id: string, at: number): boolean;
     /** The ids of the keys held now (a hit's until its length is over). */
     readonly pressed: readonly string[];
+    /**
+     * Sound tapes' speeds (`tapeSpeeds`, a window's `tapes`), at seconds of the render: each tape's distances divided by
+     * its speed, ramped from point to point; a tape given none runs at 1. Given with the notes of the same window.
+     */
+    speed(tapes: readonly TapeSpeed[]): void;
 }
 /** A compressor's settings (#1055): Web Audio's DynamicsCompressorNode's, superdough's compressor, its defaults theirs. */
 export interface CompressorSettings {
