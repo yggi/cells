@@ -1,6 +1,9 @@
 import { createPlayer } from "../engine/player.js";
+import { createTaps, MIX } from "../engine/taps.js";
 export function serve(scope, options = {}) {
     let player = null;
+    let taps = null;
+    let voices = false;
     let chunk = 0;
     let late = 0;
     let clock = null;
@@ -22,6 +25,12 @@ export function serve(scope, options = {}) {
             worst = Math.max(worst, ms);
             total += ms;
             blocks++;
+            for (const f of taps?.feed(got, at) ?? []) {
+                if (!f.readings.length)
+                    continue;
+                const transfer = f.readings.flatMap((r) => [r.wave?.buffer, r.spectrum?.buffer]).filter((b) => b !== undefined);
+                scope.postMessage({ type: 'taps', taps: f, clock }, transfer);
+            }
             const block = { type: 'block', at, left: got.mix[0], right: got.mix[1] };
             port.postMessage(block, [block.left.buffer, block.right.buffer]);
         }
@@ -32,8 +41,11 @@ export function serve(scope, options = {}) {
             switch (m.type) {
                 case 'init': {
                     chunk = m.chunk;
+                    voices = !!m.voices;
+                    taps = createTaps({ sampleRate: m.sampleRate, ...(m.hz ? { hz: m.hz } : {}) });
                     player = createPlayer({
                         sampleRate: m.sampleRate,
+                        ...(voices ? { tracks: 'voices' } : {}),
                         ...(m.window ? { window: m.window } : {}),
                         ...(options.sounds ? { sounds: options.sounds } : {}),
                         compile: options.resolve ? { resolve: options.resolve } : {},
@@ -87,6 +99,21 @@ export function serve(scope, options = {}) {
                     const ok = player.release(m.voice, m.key, m.at);
                     return reply({ type: 'moved', id: m.id, moved: { ok, frame: Math.max(frame, player.position) } });
                 }
+                case 'tap': {
+                    if (m.source !== MIX && !voices)
+                        return reply({ type: 'tapped', id: m.id, tapped: { ok: false, why: "the shell renders the mix alone: a voice is tapped where it renders voices ('voices: true')" } });
+                    try {
+                        taps.open(m.source, m.ask ?? {});
+                    }
+                    catch (e) {
+                        if (!(e instanceof RangeError))
+                            throw e;
+                        return reply({ type: 'tapped', id: m.id, tapped: { ok: false, why: e.message } });
+                    }
+                    return reply({ type: 'tapped', id: m.id, tapped: { ok: true } });
+                }
+                case 'untap':
+                    return reply({ type: 'tapped', id: m.id, tapped: { ok: taps.close(m.source) } });
                 case 'stats': {
                     const s = player.stats();
                     return reply({

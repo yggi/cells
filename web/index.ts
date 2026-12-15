@@ -4,12 +4,15 @@
  * worker; its blocks go straight to the worklet, which plays them from a ring `ring` frames deep, so the page's own work
  * (an editor, a redraw) never delays a block. What a set or a load waits to be heard is the ring's depth, nothing else.
  *
+ * Taps (decision 133) come back as the worker renders, a ring ahead of what is heard: the page keeps them, and `heard()`
+ * gives the one heard now, for a host to draw on its own animation frame.
+ *
  * Not pure: this folder is the one in cells with browser types (AGENTS.md), and `src/` never imports it.
  */
 import { PROCESSOR, PROCESSOR_NAME } from './processor';
-import type { FromWorker, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ToWorker } from './protocol';
+import type { FromWorker, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped, ToWorker } from './protocol';
 
-export type { ShellDiagnostic, ShellLoaded, ShellMoved, ShellPressed, ShellStats } from './protocol';
+export type { ShellDiagnostic, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped, ShellTapReading } from './protocol';
 
 /** The frames of a block the worker renders at a time: four render quanta. */
 export const DEFAULT_CHUNK = 512;
@@ -34,6 +37,10 @@ export interface LivePlayerOptions {
   readonly window?: number;
   /** False plays through the fallback even where a worklet would load (to try it). */
   readonly worklet?: boolean;
+  /** Render a stem a voice, so a voice can be tapped (`tap('voice:<name>')`): more work in the worker for each voice. */
+  readonly voices?: boolean;
+  /** Tap readings a second: more than 0, at most 30 (where left out). */
+  readonly hz?: number;
 }
 
 export interface LivePlayer {
@@ -62,6 +69,17 @@ export interface LivePlayer {
   press(voice: string, key?: number, velocity?: number, at?: number): Promise<ShellPressed>;
   /** A key let go, at `at` seconds of the player (now where left out). */
   release(voice: string, key?: number, at?: number): Promise<ShellMoved>;
+  /**
+   * Read a source as it plays (decision 133): `mix`, or `voice:<name>` where the shell renders voices; its peak and RMS on
+   * each channel each period, and its waveform and spectrum where asked. Asked again, it reads what is asked anew.
+   */
+  tap(source: string, ask?: ShellTapAsk): Promise<ShellTapped>;
+  untap(source: string): Promise<ShellTapped>;
+  /**
+   * The readings heard now: the newest period that ends at or before the frame the listener hears (the worklet's clock,
+   * and the context's output latency where it says one), or null before any is. Older ones are dropped as it is asked.
+   */
+  heard(): ShellTapFrame | null;
   stats(): Promise<ShellStats>;
   /** Stops the sound and the worker; the context is closed if the shell made it. */
   close(): Promise<void>;
@@ -90,6 +108,7 @@ function fallbackNode(context: BaseAudioContext, chunk: number, ring: number): {
   new Function('AudioWorkletProcessor', 'registerProcessor', 'currentFrame', PROCESSOR)(AudioWorkletProcessor, (_: string, c: new (o: unknown) => Processor) => (made = c), 0);
   const Made = made as unknown as new (o: unknown) => Processor & { now(): number };
   let frame = 0;
+  const rate = context.sampleRate;
   const p = new (class extends Made {
     override now() {
       return frame;
@@ -99,6 +118,8 @@ function fallbackNode(context: BaseAudioContext, chunk: number, ring: number): {
   node.onaudioprocess = (e) => {
     const left = e.outputBuffer.getChannelData(0);
     const right = e.outputBuffer.getChannelData(1);
+    // (its clock the context's, at the frame this buffer is heard from, as a worklet's currentFrame is)
+    frame = Math.round(e.playbackTime * rate);
     for (let at = 0; at < left.length; at += 128, frame += 128) p.process([], [[left.subarray(at, at + 128), right.subarray(at, at + 128)]]);
   };
   return { node, port: p.port };
@@ -144,13 +165,24 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
   const worker = options.worker;
   const waiting = new Map<number, { resolve: (v: never) => void; reject: (e: Error) => void }>();
   let next = 1;
+  /** Tap readings not yet heard, in the order rendered, and where the worklet last stood. */
+  let tapped: ShellTapFrame[] = [];
+  let clock: ShellStats['clock'] = null;
+  /** The most periods kept: 64, two seconds at 30 a second, far more than a ring holds. */
+  const KEPT = 64;
   worker.addEventListener('message', (e: MessageEvent<FromWorker>) => {
     const m = e.data;
+    if (m.type === 'taps') {
+      if (m.clock) clock = m.clock;
+      tapped.push(m.taps);
+      if (tapped.length > KEPT) tapped = tapped.slice(-KEPT);
+      return;
+    }
     const w = waiting.get(m.id);
     if (!w) return;
     waiting.delete(m.id);
     if (m.type === 'error') w.reject(new Error(m.message));
-    else w.resolve((m.type === 'loaded' ? m.loaded : m.type === 'moved' ? m.moved : m.type === 'pressed' ? m.pressed : m.stats) as never);
+    else w.resolve((m.type === 'loaded' ? m.loaded : m.type === 'moved' ? m.moved : m.type === 'pressed' ? m.pressed : m.type === 'tapped' ? m.tapped : m.stats) as never);
   });
   const ask = <T>(m: Exclude<ToWorker, { type: 'init' }>): Promise<T> =>
     new Promise<T>((resolve, reject) => {
@@ -159,7 +191,15 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     });
 
   const channel = new MessageChannel();
-  const init: ToWorker = { type: 'init', sampleRate: context.sampleRate, chunk, port: channel.port1, ...(options.window ? { window: options.window } : {}) };
+  const init: ToWorker = {
+    type: 'init',
+    sampleRate: context.sampleRate,
+    chunk,
+    port: channel.port1,
+    ...(options.window ? { window: options.window } : {}),
+    ...(options.voices ? { voices: true } : {}),
+    ...(options.hz ? { hz: options.hz } : {}),
+  };
   worker.postMessage(init, [channel.port1]);
   toProcessor({ type: 'port', port: channel.port2 }, [channel.port2]);
 
@@ -175,6 +215,18 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     press: (voice, key, velocity, at) =>
       ask({ type: 'press', id: next++, voice, ...(key === undefined ? {} : { key }), ...(velocity === undefined ? {} : { velocity }), ...(at === undefined ? {} : { at }) }),
     release: (voice, key, at) => ask({ type: 'release', id: next++, voice, ...(key === undefined ? {} : { key }), ...(at === undefined ? {} : { at }) }),
+    tap: (source, ask_) => ask({ type: 'tap', id: next++, source, ...(ask_ ? { ask: ask_ } : {}) }),
+    untap: (source) => ask({ type: 'untap', id: next++, source }),
+    heard() {
+      if (!clock) return null;
+      const late = 'outputLatency' in context && typeof context.outputLatency === 'number' ? context.outputLatency : 0;
+      const now = clock.frame + (context.currentTime - late) * context.sampleRate - clock.context;
+      let i = -1;
+      while (i + 1 < tapped.length && tapped[i + 1]!.frame <= now) i++;
+      if (i < 0) return null;
+      tapped = tapped.slice(i);
+      return tapped[0]!;
+    },
     stats: () => ask({ type: 'stats', id: next++ }),
     async close() {
       node.disconnect();

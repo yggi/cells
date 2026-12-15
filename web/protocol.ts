@@ -51,6 +51,38 @@ export interface ShellStats {
   readonly builtWhilePlaying: number;
 }
 
+/** What a tap reads besides its levels (decision 133): the player's `TapAsk`, by the shell's own name. */
+export interface ShellTapAsk {
+  /** Its last frames as they sound (the channels' mean), 32 to 8192. */
+  readonly wave?: number;
+  /** Its spectrum, in dB, over its last frames: a power of two from 32 to 32768, half as many bins. */
+  readonly spectrum?: number;
+  /** How much of a spectrum's last reading each holds, 0 to 1 (an `AnalyserNode`'s `smoothingTimeConstant`). */
+  readonly smoothing?: number;
+}
+
+/** Whether a tap was opened (or closed), and why not. */
+export interface ShellTapped {
+  readonly ok: boolean;
+  readonly why?: string;
+}
+
+/** A source read over a period: the mix (`mix`) or a voice (`voice:<name>`). */
+export interface ShellTapReading {
+  readonly source: string;
+  readonly peak: readonly [number, number];
+  readonly rms: readonly [number, number];
+  readonly wave?: Float32Array;
+  /** dB, bin `k` at `k · sampleRate / spectrum` Hz. */
+  readonly spectrum?: Float32Array;
+}
+
+/** A period's readings, at the player's frame it ends on. */
+export interface ShellTapFrame {
+  readonly frame: number;
+  readonly readings: readonly ShellTapReading[];
+}
+
 /** The page to the worker. */
 export type ToWorker =
   | {
@@ -58,6 +90,10 @@ export type ToWorker =
       readonly sampleRate: number;
       readonly chunk: number;
       readonly window?: number;
+      /** A stem a voice rendered, so a voice can be tapped (decision 133). */
+      readonly voices?: boolean;
+      /** Tap readings a second, at most 30 (where left out). */
+      readonly hz?: number;
       /** The worklet's end of their channel, a MessagePort: blocks go straight to it, the page out of the way. */
       readonly port: unknown;
     }
@@ -66,6 +102,8 @@ export type ToWorker =
   | { readonly type: 'knob'; readonly id: number; readonly cell: string; readonly value: number; readonly at?: number }
   | { readonly type: 'press'; readonly id: number; readonly voice: string; readonly key?: number; readonly velocity?: number; readonly at?: number }
   | { readonly type: 'release'; readonly id: number; readonly voice: string; readonly key?: number; readonly at?: number }
+  | { readonly type: 'tap'; readonly id: number; readonly source: string; readonly ask?: ShellTapAsk }
+  | { readonly type: 'untap'; readonly id: number; readonly source: string }
   | { readonly type: 'stats'; readonly id: number };
 
 /** The worker to the page: each answer carries the id it answers. */
@@ -74,6 +112,9 @@ export type FromWorker =
   | { readonly type: 'moved'; readonly id: number; readonly moved: ShellMoved }
   | { readonly type: 'pressed'; readonly id: number; readonly pressed: ShellPressed }
   | { readonly type: 'stats'; readonly id: number; readonly stats: ShellStats }
+  | { readonly type: 'tapped'; readonly id: number; readonly tapped: ShellTapped }
+  /** A period's readings, as it is rendered (unasked: no id), with where the worklet stood when it last said so. */
+  | { readonly type: 'taps'; readonly taps: ShellTapFrame; readonly clock: ShellStats['clock'] }
   | { readonly type: 'error'; readonly id: number; readonly message: string };
 
 /** The worklet to the worker: a block played out (its buffers back), and how many more it wants. */

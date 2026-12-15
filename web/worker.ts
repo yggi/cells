@@ -1,15 +1,18 @@
 /**
  * The worker (decision 124): the pure player (`createPlayer`, #1079) behind messages. A host's worker file is one line,
  * `serve(self, { resolve, sounds })`, so its bundler builds the worker as it builds any; the worker answers the page (loads, sets,
- * knobs, keys pressed and let go, stats) and fills the worklet's ring through their own channel, the page out of the way. It keeps no timer: the
+ * knobs, keys pressed and let go, taps opened, stats) and fills the worklet's ring through their own channel, the page out of the way. It keeps no timer: the
  * worklet's asking drives it, so a page throttled in the background (a phone's screen off) doesn't starve the ring.
+ * A tap's readings (decision 133) go to the page as the blocks are rendered, one message a period: the page keeps them
+ * until they are heard.
  */
 import { createPlayer, type Player } from '../src/engine/player';
+import { createTaps, MIX, type Taps } from '../src/engine/taps';
 import type { FromWorker, FromWorklet, ShellStats, ToWorker, ToWorklet } from './protocol';
 
 /** What a worker needs of its global scope: its messages, both ways. */
 export interface WorkerScope {
-  postMessage(message: unknown): void;
+  postMessage(message: unknown, transfer?: ArrayBuffer[]): void;
   addEventListener(type: 'message', listener: (event: { readonly data: unknown }) => void): void;
 }
 
@@ -39,6 +42,8 @@ interface BlockPort {
 /** Serve the player on a worker's scope. */
 export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
   let player: Player | null = null;
+  let taps: Taps | null = null;
+  let voices = false;
   let chunk = 0;
   let late = 0;
   let clock: ShellStats['clock'] = null;
@@ -61,6 +66,11 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
       worst = Math.max(worst, ms);
       total += ms;
       blocks++;
+      for (const f of taps?.feed(got, at) ?? []) {
+        if (!f.readings.length) continue;
+        const transfer = f.readings.flatMap((r) => [r.wave?.buffer, r.spectrum?.buffer]).filter((b) => b !== undefined) as ArrayBuffer[];
+        scope.postMessage({ type: 'taps', taps: f, clock } satisfies FromWorker, transfer);
+      }
       const block: ToWorklet = { type: 'block', at, left: got.mix[0], right: got.mix[1] };
       port.postMessage(block, [block.left.buffer as ArrayBuffer, block.right.buffer as ArrayBuffer]);
     }
@@ -72,8 +82,11 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
       switch (m.type) {
         case 'init': {
           chunk = m.chunk;
+          voices = !!m.voices;
+          taps = createTaps({ sampleRate: m.sampleRate, ...(m.hz ? { hz: m.hz } : {}) });
           player = createPlayer({
             sampleRate: m.sampleRate,
+            ...(voices ? { tracks: 'voices' as const } : {}),
             ...(m.window ? { window: m.window } : {}),
             ...(options.sounds ? { sounds: options.sounds } : {}),
             compile: options.resolve ? { resolve: options.resolve } : {},
@@ -124,6 +137,19 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
           const ok = player!.release(m.voice, m.key, m.at);
           return reply({ type: 'moved', id: m.id, moved: { ok, frame: Math.max(frame, player!.position) } });
         }
+        case 'tap': {
+          if (m.source !== MIX && !voices)
+            return reply({ type: 'tapped', id: m.id, tapped: { ok: false, why: "the shell renders the mix alone: a voice is tapped where it renders voices ('voices: true')" } });
+          try {
+            taps!.open(m.source, m.ask ?? {});
+          } catch (e) {
+            if (!(e instanceof RangeError)) throw e;
+            return reply({ type: 'tapped', id: m.id, tapped: { ok: false, why: e.message } });
+          }
+          return reply({ type: 'tapped', id: m.id, tapped: { ok: true } });
+        }
+        case 'untap':
+          return reply({ type: 'tapped', id: m.id, tapped: { ok: taps!.close(m.source) } });
         case 'stats': {
           const s = player!.stats();
           return reply({

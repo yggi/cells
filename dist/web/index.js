@@ -14,6 +14,7 @@ function fallbackNode(context, chunk, ring) {
     new Function('AudioWorkletProcessor', 'registerProcessor', 'currentFrame', PROCESSOR)(AudioWorkletProcessor, (_, c) => (made = c), 0);
     const Made = made;
     let frame = 0;
+    const rate = context.sampleRate;
     const p = new (class extends Made {
         now() {
             return frame;
@@ -23,6 +24,7 @@ function fallbackNode(context, chunk, ring) {
     node.onaudioprocess = (e) => {
         const left = e.outputBuffer.getChannelData(0);
         const right = e.outputBuffer.getChannelData(1);
+        frame = Math.round(e.playbackTime * rate);
         for (let at = 0; at < left.length; at += 128, frame += 128)
             p.process([], [[left.subarray(at, at + 128), right.subarray(at, at + 128)]]);
     };
@@ -66,8 +68,19 @@ export async function createLivePlayer(options) {
     const worker = options.worker;
     const waiting = new Map();
     let next = 1;
+    let tapped = [];
+    let clock = null;
+    const KEPT = 64;
     worker.addEventListener('message', (e) => {
         const m = e.data;
+        if (m.type === 'taps') {
+            if (m.clock)
+                clock = m.clock;
+            tapped.push(m.taps);
+            if (tapped.length > KEPT)
+                tapped = tapped.slice(-KEPT);
+            return;
+        }
         const w = waiting.get(m.id);
         if (!w)
             return;
@@ -75,14 +88,22 @@ export async function createLivePlayer(options) {
         if (m.type === 'error')
             w.reject(new Error(m.message));
         else
-            w.resolve((m.type === 'loaded' ? m.loaded : m.type === 'moved' ? m.moved : m.type === 'pressed' ? m.pressed : m.stats));
+            w.resolve((m.type === 'loaded' ? m.loaded : m.type === 'moved' ? m.moved : m.type === 'pressed' ? m.pressed : m.type === 'tapped' ? m.tapped : m.stats));
     });
     const ask = (m) => new Promise((resolve, reject) => {
         waiting.set(m.id, { resolve: resolve, reject });
         worker.postMessage(m);
     });
     const channel = new MessageChannel();
-    const init = { type: 'init', sampleRate: context.sampleRate, chunk, port: channel.port1, ...(options.window ? { window: options.window } : {}) };
+    const init = {
+        type: 'init',
+        sampleRate: context.sampleRate,
+        chunk,
+        port: channel.port1,
+        ...(options.window ? { window: options.window } : {}),
+        ...(options.voices ? { voices: true } : {}),
+        ...(options.hz ? { hz: options.hz } : {}),
+    };
     worker.postMessage(init, [channel.port1]);
     toProcessor({ type: 'port', port: channel.port2 }, [channel.port2]);
     return {
@@ -96,6 +117,21 @@ export async function createLivePlayer(options) {
         knob: (cell, value, at) => ask({ type: 'knob', id: next++, cell, value, ...(at === undefined ? {} : { at }) }),
         press: (voice, key, velocity, at) => ask({ type: 'press', id: next++, voice, ...(key === undefined ? {} : { key }), ...(velocity === undefined ? {} : { velocity }), ...(at === undefined ? {} : { at }) }),
         release: (voice, key, at) => ask({ type: 'release', id: next++, voice, ...(key === undefined ? {} : { key }), ...(at === undefined ? {} : { at }) }),
+        tap: (source, ask_) => ask({ type: 'tap', id: next++, source, ...(ask_ ? { ask: ask_ } : {}) }),
+        untap: (source) => ask({ type: 'untap', id: next++, source }),
+        heard() {
+            if (!clock)
+                return null;
+            const late = 'outputLatency' in context && typeof context.outputLatency === 'number' ? context.outputLatency : 0;
+            const now = clock.frame + (context.currentTime - late) * context.sampleRate - clock.context;
+            let i = -1;
+            while (i + 1 < tapped.length && tapped[i + 1].frame <= now)
+                i++;
+            if (i < 0)
+                return null;
+            tapped = tapped.slice(i);
+            return tapped[0];
+        },
         stats: () => ask({ type: 'stats', id: next++ }),
         async close() {
             node.disconnect();
