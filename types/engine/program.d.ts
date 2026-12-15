@@ -135,7 +135,7 @@ export interface ResolvedCell {
     };
     /**
      * A body's tuning moved by cells (#1145), `loop=434..446hz * &k`: its range in hertz and its cells, read as it rings by
-     * the host that rings resonators (stage R3, which cells' renderer doesn't sound yet); `freq` is its value as built.
+     * a host that rings resonators by it; `freq` is its value as built, which cells' renderer rings (stage R3, #494, and says so).
      */
     readonly tuneMoves?: {
         readonly range: readonly [number, number];

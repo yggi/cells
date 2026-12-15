@@ -1,0 +1,175 @@
+import { Biquad } from "./biquad.js";
+import { BODIES } from "./program.js";
+const QUANTUM = 128;
+const BOARD_DELAY = 0.002;
+const COUPLE_DELAY = 0.003;
+export const DRIVE = 0.1;
+export const COUPLING = 0.02;
+export class Delay {
+    frames;
+    buf;
+    w = 0;
+    constructor(frames) {
+        this.frames = frames;
+        this.buf = new Float64Array(frames + 1);
+    }
+    read() {
+        const i = this.w - this.frames;
+        return this.buf[i < 0 ? i + this.buf.length : i];
+    }
+    write(x) {
+        this.buf[this.w] = x;
+        this.w = this.w + 1 === this.buf.length ? 0 : this.w + 1;
+    }
+}
+export const loopDelay = (seconds, rate) => new Delay(Math.max(QUANTUM, Math.round(seconds * rate)));
+const MALLET_TAIL = 2048;
+const num = (p, k) => (typeof p[k] === 'number' ? p[k] : undefined);
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+export const isBody = (c) => !!c?.voice && typeof c.params.body === 'string' && !!BODIES[c.params.body];
+export class Resonator {
+    rate;
+    f0;
+    parts;
+    board;
+    k;
+    spread;
+    burst;
+    toBoard;
+    fromBoard;
+    waiting = [];
+    strikes = [];
+    motion = 0;
+    coupled;
+    constructor(c, rate) {
+        this.rate = rate;
+        const params = c.params;
+        this.f0 = c.freq > 0 ? c.freq : 440;
+        const type = params.body;
+        const ring = num(params, 'ring') ?? 4;
+        const hard = clamp01(num(params, 'hard') ?? 0.5);
+        this.parts = (c.exciters ?? [{ shift: 0, params: {} }]).map((x) => {
+            const t = typeof x.params.body === 'string' && BODIES[x.params.body] ? x.params.body : type;
+            const own = (k) => num(x.params, k) ?? num(params, k);
+            return this.body(t, this.f0 * Math.pow(2, x.shift / 12), own('ring') ?? ring, clamp01(own('hard') ?? hard), x.shift);
+        });
+        const boardType = typeof params.board === 'string' ? params.board : 'box';
+        this.board = boardType !== 'none' && BODIES[boardType] ? this.body(boardType, this.f0 / 2, Math.max(0.3, ring * 0.15), hard, 0) : null;
+        this.k = Math.min(0.2, Math.max(0, num(params, 'coupling') ?? 0.08));
+        this.spread = this.board ? 1 : 1 / Math.sqrt(this.parts.length);
+        this.toBoard = this.board ? loopDelay(BOARD_DELAY, rate) : null;
+        this.fromBoard = this.board ? loopDelay(BOARD_DELAY, rate) : null;
+        this.coupled = loopDelay(COUPLE_DELAY, rate);
+        const n = Math.max(4, Math.round(rate * 0.0003));
+        this.burst = Float64Array.from({ length: n }, (_, i) => Math.sin((Math.PI * (i + 0.5)) / n));
+    }
+    body(type, f, ring, hard, shift) {
+        if (type === 'spring') {
+            const chirp = Array.from({ length: 10 }, (_, i) => {
+                const ap = new Biquad('allpass');
+                ap.set(900 + i * 260, 0.7, this.rate);
+                return ap;
+            });
+            const T = 0.045;
+            const dark = new Biquad('lowpass');
+            dark.set(3500 + hard * 3000, -6, this.rate);
+            const spring = { chirp, loop: new Delay(Math.round(T * this.rate)), dark, feedback: Math.min(0.92, Math.pow(10, (-3 * T) / Math.max(0.2, ring))) };
+            return { modes: [], spring, hard, shift, exc: 0, own: 0 };
+        }
+        const modes = [];
+        for (const [r, t, a] of BODIES[type]) {
+            const fm = f * r;
+            if (fm > 18000)
+                continue;
+            const q = Math.max(1, (Math.PI * fm * Math.max(0.05, ring * t)) / 6.908);
+            const bp = new Biquad('bandpass');
+            bp.set(fm, q, this.rate);
+            modes.push({ bp, sound: a * q * 12, motion: a, take: 1 });
+        }
+        return { modes, spring: null, hard, shift, exc: 0, own: 0 };
+    }
+    nearest(freq) {
+        const semis = 12 * Math.log2(Math.max(1e-6, freq) / this.f0);
+        let best = 0;
+        this.parts.forEach((p, i) => {
+            if (Math.abs(p.shift - semis) < Math.abs(this.parts[best].shift - semis))
+                best = i;
+        });
+        return best;
+    }
+    strike(frame, part, x) {
+        if (!this.parts[part])
+            return;
+        let i = this.waiting.length;
+        while (i > 0 && this.waiting[i - 1].frame > frame)
+            i--;
+        this.waiting.splice(i, 0, { frame, part, x: clamp01(x) });
+    }
+    get idle() {
+        return !this.waiting.length && !this.strikes.length;
+    }
+    step(frame, ext) {
+        while (this.waiting[0] && this.waiting[0].frame <= frame) {
+            const w = this.waiting.shift();
+            const body = this.parts[w.part];
+            body.modes.forEach((m, k) => (m.take = 0.15 + 0.85 * Math.abs(Math.sin(Math.PI * w.x * (k + 1)))));
+            const mallet = new Biquad('lowpass');
+            mallet.set(300 + body.hard * body.hard * 12000, 1, this.rate);
+            this.strikes.push({ body, mallet, at: 0 });
+        }
+        const outside = ext * this.spread;
+        const board = this.board;
+        if (board) {
+            board.exc = outside + this.k * this.toBoard.read();
+            const back = this.k * this.fromBoard.read();
+            for (const p of this.parts)
+                p.exc = back;
+        }
+        else
+            for (const p of this.parts)
+                p.exc = outside;
+        if (this.strikes.length) {
+            for (const s of this.strikes)
+                s.body.exc += s.mallet.run(s.at < this.burst.length ? this.burst[s.at] : 0, 0);
+            for (const s of this.strikes)
+                s.at++;
+            this.strikes = this.strikes.filter((s) => s.at < this.burst.length + MALLET_TAIL);
+        }
+        let out = 0;
+        let parts = 0;
+        for (const p of this.parts) {
+            out += this.run(p);
+            parts += p.own;
+        }
+        let motion = parts;
+        if (board) {
+            out += this.run(board);
+            motion += board.own;
+            this.toBoard.write(parts);
+            this.fromBoard.write(board.own);
+        }
+        this.motion = motion;
+        this.coupled.write(motion);
+        return out;
+    }
+    run(b) {
+        if (b.spring) {
+            const s = b.spring;
+            let x = b.exc + s.feedback * s.dark.run(s.loop.read(), 0);
+            for (const ap of s.chirp)
+                x = ap.run(x, 0);
+            s.loop.write(x);
+            b.own = 1.2 * x;
+            return 1.2 * x;
+        }
+        let out = 0;
+        let own = 0;
+        for (const m of b.modes) {
+            const y = m.bp.run(m.take * b.exc, 0);
+            out += m.sound * y;
+            own += m.motion * y;
+        }
+        b.own = own;
+        return out;
+    }
+}
