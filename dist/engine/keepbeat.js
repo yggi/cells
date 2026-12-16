@@ -57,9 +57,19 @@ export function keepBar(before, after, seconds) {
     if (Math.abs(steps - b * bar) < 1e-9)
         return null;
     if (!warped(before, was, after, now, b, bar))
-        return tempoMoved(before, was, after, now, b, bar) ? atNode(before, after, was, bar, seconds) : null;
+        return tempoMoved(before, was, after, now, b, bar) || tuneMoved(before, after) ? atNode(before, after, was, bar, seconds) : null;
     const line = old.q(next);
     return Number.isFinite(line) && line > seconds ? { line, at: keepBeat(before, after, line) } : null;
+}
+function tuneMoved(before, after) {
+    for (const c of after.result.cells.values()) {
+        if (typeof c.params.body !== 'string')
+            continue;
+        const was = before.result.cells.get(c.name);
+        if (was && typeof was.params.body === 'string' && was.freq !== c.freq)
+            return true;
+    }
+    return false;
 }
 function tempoMoved(before, was, after, now, b, bar) {
     const length = (p, clock) => {

@@ -1,5 +1,6 @@
 import { clocking, tapeMotion } from "./clocking.js";
 import { eventsBetween } from "./realize.js";
+import { levelSeries, paramAt } from "./series.js";
 import { ticksBetween } from "./midiclock.js";
 const SPEED_STEP = 0.05;
 export function tapeSpeeds(p, from, to) {
@@ -12,18 +13,39 @@ export function tapeSpeeds(p, from, to) {
         if (!motion.moving && !tp.dropout && !tp.heads.some((h) => h.wander > 0))
             continue;
         const points = [];
-        for (let x = from; x <= to; x += SPEED_STEP)
+        for (let k = Math.floor(from / SPEED_STEP + 1e-6); k <= Math.ceil(to / SPEED_STEP - 1e-6); k++) {
+            const x = k * SPEED_STEP;
             points.push({ at: x, speed: motion.speed(x) });
+        }
         out.push({ tape: tp.name, points });
     }
     return out;
 }
+export function bodyTunings(p, from, to) {
+    const out = [];
+    for (const c of p.result.cells.values()) {
+        const mv = c.tuneMoves;
+        if (!mv || typeof c.params.body !== 'string')
+            continue;
+        const series = mv.factors.map((f) => p.seriesOf(f));
+        const prm = { range: mv.range, series, env: null };
+        const times = new Set([from]);
+        for (const m of series)
+            for (const x of levelSeries(p, m, from, to))
+                if (x.at > from && x.at < to)
+                    times.add(x.at);
+        out.push({ body: c.name, points: [...times].sort((a, b) => a - b).map((at) => ({ at, freq: paramAt(p, prm, at) })) });
+    }
+    return out;
+}
+const tuningsOf = (tunings) => (tunings.length ? { tunings } : {});
 export function windowAt(p, from, length, held = {}) {
     return {
         from,
         to: from + length,
         events: eventsBetween(p, from, from + length, true, held),
         tapes: tapeSpeeds(p, from, from + length + 1e-9),
+        ...tuningsOf(bodyTunings(p, from, from + length)),
         clock: ticksBetween(p, from, from + length),
     };
 }
@@ -52,6 +74,7 @@ export function retime(w, time, scale) {
             }),
         })),
         tapes: w.tapes.map((t) => ({ tape: t.tape, points: t.points.map((p) => ({ at: at(p.at), speed: p.speed })) })),
+        ...(w.tunings ? { tunings: w.tunings.map((b) => ({ body: b.body, points: b.points.map((p) => ({ at: at(p.at), freq: p.freq })) })) } : {}),
         clock: w.clock ? { first: w.clock.first, at: w.clock.at.map(at), before: at(w.clock.before) } : null,
     };
 }

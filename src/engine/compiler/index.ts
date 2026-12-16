@@ -6,6 +6,7 @@
  */
 import { HEAD_PROCESSORS } from '../attributes';
 import type { ParseResult, Span } from '../ast';
+import { soundOf } from '../sounds';
 import type { AudioTape, CompileResult, Env, ResolvedCell } from '../program';
 import type { ShowPlugin } from '../plugins';
 import { context } from './context';
@@ -91,11 +92,13 @@ export function compile(written: ParseResult, env: Env, used: ReadonlySet<string
       print: num(c, 'print', 0),
       printgap: num(c, 'printgap', 0.6),
       dropout: num(c, 'dropout', 0),
+      ...(c.strip ? { strip: c.strip.map((x) => soundOf(x)!) } : {}),
       heads: [...cells.values()]
         .filter((h) => h.params.play === c.name)
         .map((h) => ({
           head: h.name,
           at: num(h, 'at', 0),
+          ...(soundOf(h.params.at) !== null ? { start: soundOf(h.params.at)! } : {}),
           wander: num(h, 'wander', 0),
           wanderhz: num(h, 'wanderhz', 0.2),
           processors: Object.fromEntries(Object.entries(h.params).filter(([k]) => HEAD_PROCESSORS.has(k))),

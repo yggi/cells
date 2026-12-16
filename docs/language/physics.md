@@ -41,6 +41,7 @@ A tape is three things ([decision 116](https://github.com/yggi/cells/blob/main/d
 
 - The medium: **length=s** the loop (none: an open reel, once). **erase=e** wipes `e` of what was there each pass (default 1; `.3` leaves ghosts). **belt=** on the tape makes the strip elastic.
 - A sound tape's wear, each pass through the loop a generation more: **tone=** loss in Hz (7000; 1500 worn), **drive=** saturation (.15), **hiss=** noise recorded onto it, **print=** pre-echo at **printgap=** tape-seconds before each head (.6), **dropout=** gaps a second. A tape of notes has no wear: written there, each says it does nothing.
+- A sound tape's strip may start full ([decision 117](https://github.com/yggi/cells/blob/main/docs/decisions/117-a-strip-of-recordings.md)): its braid is recordings, `&tape write=&mix length=8 sound(breakbeat) sound(take2)`, laid end to end just behind the write head when play begins (180 s at most). A head at **at=sound(take2)** starts at that recording and reads it from its first frame.
 - A sound head's **wander=** (tape-seconds) and **wanderhz=** (.2) fly it. A sound head also takes a voice's processors, colouring its own read and leaving the tape alone: filters (**lpf=** **hpf=** **bpf=**, their Qs, **ftype=**), grit (**distort=** **crush=**), the compressor (**compressor=**), sends (**room=** **delay=**). A number each, for now. It stays a head: they don't make it a voice.
 
 ```cells
@@ -70,7 +71,7 @@ A tape stop: a reel with `wind=` and `varispeed=1`, or a hand on it. A sound tap
 
 ## Resonators
 
-**body=** makes a persistent body of modes: `fork bell bar plate box tine pipe wire spring`. `loop=` is the fundamental; a note strikes it (its value is where). The fundamental may be a range moved by cells, `loop=434..446hz * &drift`, read as the body rings (#1145): a fork detuned while it sings, and the form a set's take is written in. Cells' own renderer doesn't ring bodies yet (stage R3); the compiled cell carries it as `tuneMoves` for the host that does. The braid lists **exciters**, semitones from the fundamental (none: the twelve); a note plucks the nearest, and a named cell brings its own `hard=`/`ring=`/`body=`.
+**body=** makes a persistent body of modes: `fork bell bar plate box tine pipe wire spring`. `loop=` is the fundamental; a note strikes it (its value is where). The fundamental may be a range moved by cells, `loop=434..446hz * &drift`, read as the body rings (#1145): a fork detuned while it sings, and the form a set's take is written in. The compiled cell carries it as `tuneMoves`; cells' own renderer retunes such a body in place as it rings, what it rings kept, and a set on its `loop=` does the same from the next 64n ([decision 130](https://github.com/yggi/cells/blob/main/docs/decisions/130-a-tempo-moved-by-cells.md)). The braid lists **exciters**, semitones from the fundamental (none: the twelve); a note plucks the nearest, and a named cell brings its own `hard=`/`ring=`/`body=`.
 
 - **ring=s** how long it rings. **hard=h** the mallet, 0 felt to 1 steel. **board=body|none** the board exciters share (a `box` an octave down).
 - **coupling=c** how strongly they ring each other (up to .2). **couple=&other** another resonator it shares a table with. **excite=&mix** sound that drives it.

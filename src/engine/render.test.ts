@@ -1,6 +1,6 @@
 // The renderer (decision 062): a note's level and pitch, a render in chunks the render whole, a stream of windows the
-// render whole, the stems summing to the mix, the same sound every time, a later stage's parameter said and rendered dry,
-// and every example of stage R1 rendered with no diagnostic.
+// render whole, the stems summing to the mix, the same sound every time, and every example rendered with no diagnostic but
+// a tape's.
 import { describe, expect, it } from 'vitest';
 import { compileSource } from './compile';
 import { codeShifts, DEFAULT_ENV, type CompileResult } from './program';
@@ -145,9 +145,9 @@ describe('the renderer', () => {
     expect(bits(pieceAudio(r, codeShifts(r), { seconds: 4 }).mix)).toEqual(bits(once.mix));
   });
 
-  it("a parameter of a later stage is said, once a cell, and the sound rendered without it: a resonator's board (R3)", () => {
+  it("a resonator's parameter on a voice that isn't one changes nothing: board= with no body=", () => {
     const wet = audio('&v s=saw loop=A3 board=fork\n&n step=4 0 2 4 5\n&out map=sample [&n * &v]', { seconds: 1 });
-    expect(wet.diagnostics.map((d) => `${d.voice} ${d.param}`)).toEqual(['v board']);
+    expect(wet.diagnostics).toEqual([]);
     const dry = audio('&v s=saw loop=A3\n&n step=4 0 2 4 5\n&out map=sample [&n * &v]', { seconds: 1 });
     expect(bits(wet.mix)).toEqual(bits(dry.mix));
   });
@@ -176,15 +176,13 @@ describe('the renderer', () => {
     expect(pieceAudio(r, codeShifts(r), { seconds: 1, tail: 0, sampleRate: 44100 }).mix[0].length).toBe(44100);
   });
 
-  it('every example whose voices stage R1 sounds renders with no diagnostic and no sample that isn’t a number (47 of 81)', () => {
-    let clean = 0;
+  it('every example renders with no sample that isn’t a number, and with no diagnostic', () => {
     for (const key of Object.keys(EXAMPLES)) {
       const r = example(key);
       const a = pieceAudio(r, codeShifts(r), { seconds: 1, tail: 0 });
       for (const c of a.mix) expect(c.every(Number.isFinite), key).toBe(true);
-      if (!a.diagnostics.length) clean++;
+      expect(a.diagnostics, key).toEqual([]);
     }
-    expect(clean).toBeGreaterThanOrEqual(47);
   });
 
   it('loudness is the RMS of both channels and the peak, in dB below full scale', () => {

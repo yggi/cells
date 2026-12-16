@@ -12,7 +12,7 @@ Two things were wrong: `lpf=` on a head made it a voice, silently; and the wear 
 
 1. **Transport** is the clock's and the motor's, as it was: `step=&reel`, `varispeed=`, a motor's `wow=`, `belt=`.
 2. **The medium keeps its wear**: `tone=`, `drive=`, `hiss=`, `print=`, `printgap=` and `dropout=` stay on the tape, each pass a generation more. No piece changes.
-3. **A sound head takes a voice's processors** (`HEAD_PROCESSORS`): filters (`lpf=` `lpq=` `hpf=` `hpq=` `bpf=` `bpq=` `ftype=`), grit (`distort=` `crush=`), the compressor (114) and sends (`room=` `delay=` `delaytime=` `delayfeedback=`). They colour that head's read after the tape and leave the tape alone. They don't make the head a voice (`makesVoice`). They are carried, as written, on the program's `AudioTape` heads (`processors`), for a frontend to play, and in cells' renderer once #1059 sounds tapes. A number each, for now: moved by cells, an error.
+3. **A sound head takes a voice's processors** (`HEAD_PROCESSORS`): filters (`lpf=` `lpq=` `hpf=` `hpq=` `bpf=` `bpq=` `ftype=`), grit (`distort=` `crush=`), the compressor (114) and sends (`room=` `delay=` `delaytime=` `delayfeedback=`). They colour that head's read after the tape and leave the tape alone. They don't make the head a voice (`makesVoice`). They are carried, as written, on the program's `AudioTape` heads (`processors`), for a frontend to play, and are said and left out by cells' renderer, which sounds the tapes (#1059). A number each, for now: moved by cells, an error.
 4. **A tape of notes says what it ignores**: the wear on the tape, and `wander=`, `wanderhz=` or a processor on its heads, each a warning.
 
 ## Why

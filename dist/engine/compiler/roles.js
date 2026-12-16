@@ -1,3 +1,4 @@
+import { soundOf } from "../sounds.js";
 import { ATTRIBUTES, rolesText, VOICE_PARAMS } from "../attributes.js";
 import { isMidiCard } from "../program.js";
 import { kindsOf } from "../kinds.js";
@@ -72,7 +73,7 @@ export function checkRoles(ctx, { decls, implicit, sections }, cells, clocks, pl
                 warn(`${k}= acts on ${rolesText(a.on)}: on &${d.name} it does nothing`, span);
             else if (k === 'restart' && !RESTARTS.includes(d.params.restart))
                 warn(`restart=${d.params.restart}: what switching a part on does to its time is restart, resume or free — this plays as restart`, span);
-            else if (a?.value === 'number' && !c.voice && typeof d.params[k] === 'string')
+            else if (a?.value === 'number' && !c.voice && typeof d.params[k] === 'string' && !(k === 'at' && soundOf(d.params[k]) !== null))
                 warn(`${k}= takes a number: '${d.params[k]}' does nothing`, span);
         }
         if (d.gate) {

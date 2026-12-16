@@ -1,4 +1,5 @@
 import { HEAD_PROCESSORS } from "../attributes.js";
+import { soundOf } from "../sounds.js";
 import { context } from "./context.js";
 import { declare } from "./declare.js";
 import { builtinCard } from "./builtin.js";
@@ -65,11 +66,13 @@ export function compile(written, env, used = new Set()) {
         print: num(c, 'print', 0),
         printgap: num(c, 'printgap', 0.6),
         dropout: num(c, 'dropout', 0),
+        ...(c.strip ? { strip: c.strip.map((x) => soundOf(x)) } : {}),
         heads: [...cells.values()]
             .filter((h) => h.params.play === c.name)
             .map((h) => ({
             head: h.name,
             at: num(h, 'at', 0),
+            ...(soundOf(h.params.at) !== null ? { start: soundOf(h.params.at) } : {}),
             wander: num(h, 'wander', 0),
             wanderhz: num(h, 'wanderhz', 0.2),
             processors: Object.fromEntries(Object.entries(h.params).filter(([k]) => HEAD_PROCESSORS.has(k))),

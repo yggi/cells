@@ -6,6 +6,7 @@ import { codeShifts } from './program';
 import { eventsBetween, plan } from './realize';
 import { createRenderer } from './render';
 import { createPlayer } from './player';
+import { tapeSpeeds } from './schedule';
 import { EXAMPLES } from './examples';
 import { resolveSeed } from '../repository/library';
 
@@ -21,7 +22,10 @@ describe('the live player over every example (#1079)', () => {
       const r = compileSource(ex.source, undefined, { resolve: resolveSeed });
       if (!r.ok) continue;
       const rr = createRenderer(r, codeShifts(r));
-      rr.add(eventsBetween(plan(r, codeShifts(r), r.off), 0, SECONDS, true, {}));
+      const p = plan(r, codeShifts(r), r.off);
+      rr.add(eventsBetween(p, 0, SECONDS, true, {}));
+      // (its tapes at their speeds, as the player lays them window by window)
+      rr.speed(tapeSpeeds(p, 0, SECONDS));
       const whole = rr.render(SECONDS * RATE).mix;
       const player = createPlayer({ compile: { resolve: resolveSeed } });
       expect(player.load(ex.source, 0).ok, key).toBe(true);

@@ -579,6 +579,11 @@ export interface CellDecl {
      * piece is built (`meter(&meter)`), as a cell that is one number is (093). It plays nothing.
      */
     readonly text?: string;
+    /**
+     * A tape's strip (decision 117): its braid recordings laid end to end, `&tape write=&mix length=8 sound(a) sound(b)`,
+     * each as written (`sound(a)`). It plays nothing of itself: the tape holds it when play begins.
+     */
+    readonly strip?: readonly string[];
     /** An unnamed cell, written where it's used (`&( … )`): its body as written. */
     readonly lambda?: string;
     readonly over: Ref | null;

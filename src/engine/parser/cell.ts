@@ -8,6 +8,9 @@ import { CELL_PARAMS, CORE, filterModel, PARAMS, PARAM_ALIASES, nearestAttribute
 import { IDENT, LineScanner } from './scanner';
 import { OPERATIONS, parseToken, pushStep } from './braid';
 import { FREE_BRAID_WHOLE } from './free';
+
+/** A tape's strip is its whole braid (decision 117). */
+const STRIP_WHOLE = "A tape's strip is its whole braid: recordings alone, &tape write=&mix sound(a) sound(b)";
 import { NUMBER_PLACES } from './numbers';
 import { readSoundRef } from '../sounds';
 import { isGenerator, parseFifths, parseGeneratorCall, parseScale } from './generators';
@@ -637,6 +640,21 @@ const readLevels: Reader = (s, b, word) => {
 };
 
 /** A parameter's value: a number or a word, free(…), a clock (a time), or cells it moves with. */
+/** `sound(…)` at the scanner, its reference checked (decision 115): as written, `sound(breakbeat)`. */
+function readSound(s: LineScanner, what: string): string {
+  const vs = s.i;
+  const close = s.text.indexOf(')', s.i);
+  const inner = close < 0 ? '' : s.text.slice(s.i + 6, close);
+  if (close < 0 || !readSoundRef(inner))
+    s.fail(
+      `${what} names a recording: by its hash, sound(sha256:<64 hex digits>); by a name, sound(breakbeat); or by a URI, sound(https://…)`,
+      vs,
+      (close < 0 ? s.text.length : close + 1) - vs,
+    );
+  s.i = close + 1;
+  return `sound(${inner})`;
+}
+
 function readParam(s: LineScanner, b: Body, key: string): void {
   const vs = s.i;
   // a gate's level: a product of level cells and numbers, level=&accent*&duck*.4 (a number alone, level=.4, is read below)
@@ -672,19 +690,11 @@ function readParam(s: LineScanner, b: Body, key: string): void {
     b.paramSpans[key] = s.span(vs);
     return;
   }
-  // a recording the host hands in (decision 115): s=sound(sha256:…), s=sound(breakbeat), s=sound(https://…)
-  if (key === 's' && s.text.startsWith('sound(', s.i)) {
-    const close = s.text.indexOf(')', s.i);
-    const inner = close < 0 ? '' : s.text.slice(s.i + 6, close);
-    if (close < 0 || !readSoundRef(inner))
-      s.fail(
-        's=sound(…) names a recording: by its hash, sound(sha256:<64 hex digits>); by a name, sound(breakbeat); or by a URI, sound(https://…)',
-        vs,
-        (close < 0 ? s.text.length : close + 1) - vs,
-      );
-    s.i = close + 1;
-    b.params.s = `sound(${inner})`;
-    b.paramSpans.s = s.span(vs);
+  // a recording the host hands in (decision 115): s=sound(sha256:…), s=sound(breakbeat), s=sound(https://…); a read head
+  // at the start of one laid on its tape (decision 117): at=sound(breakbeat)
+  if ((key === 's' || key === 'at') && s.text.startsWith('sound(', s.i)) {
+    b.params[key] = readSound(s, `${key}=sound(…)`);
+    b.paramSpans[key] = s.span(vs);
     return;
   }
   // a blend of two waves: s=tri..square * &style[bite], the share of the second each note starts on (#411)
@@ -985,6 +995,8 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
 
   // a text cell (decision 101): its braid one text in quotes, `&meter "3/4"`
   let text: string | null = null;
+  // a tape's strip (decision 117): its braid recordings laid end to end, `&tape write=&mix length=8 sound(a) sound(b)`
+  const strip: string[] = [];
   while (!s.done()) {
     const at = s.i;
     if (s.peek() === '"') {
@@ -1132,6 +1144,14 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       freeSteps = s.text.slice(at + 'free('.length, s.i - 1).trim();
       continue;
     }
+    if (word === 'sound' && s.peek() === '(') {
+      // a recording laid on a tape's strip (decision 117): the whole braid is recordings
+      if (generator || tokens.length || text !== null) s.fail(STRIP_WHOLE, at, word.length);
+      s.i = at;
+      strip.push(readSound(s, 'sound(…) in a braid'));
+      if (!s.atBoundary()) s.fail(`Unexpected '${s.peek()}'`);
+      continue;
+    }
     if (word === 'fill' && s.peek() === '(') {
       // fill() as a fragment writes it; fill(id, name) or fill(id, name, &clock) as a from line's copy has it (use.ts)
       if (generator || tokens.length) s.fail('A cell has one braid: fill() is all of it', at, word.length);
@@ -1154,6 +1174,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       continue;
     }
     if (word !== null && isGenerator(word) && s.peek() === '(') {
+      if (strip.length) s.fail(STRIP_WHOLE, at, word.length);
       if (generator || tokens.length || text !== null) s.fail(freeBraid ? FREE_BRAID_WHOLE : 'A cell has one braid: a generator or a list of steps', at, word.length);
       if (word === 'fifths') {
         // fifths(n): the circle, turned n fifths round (the cell's shift)
@@ -1226,6 +1247,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     }
     if (generator) s.fail(freeBraid ? FREE_BRAID_WHOLE : 'A cell has one braid: a generator or a list of steps', at, 1);
     if (text !== null) s.fail('A text cell is one text alone, &meter "3/4": a cell has one braid', at, 1);
+    if (strip.length) s.fail(STRIP_WHOLE, at, 1);
     pushStep(s, tokens, parseToken(s));
   }
 
@@ -1442,6 +1464,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     braid,
     ...(fill ? { fill } : {}),
     ...(text !== null ? { text } : {}),
+    ...(strip.length ? { strip } : {}),
     frees: [...s.frees],
   };
 }

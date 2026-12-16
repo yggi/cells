@@ -277,7 +277,12 @@ export function createPlayer(options = {}) {
         const from = laid / rate;
         const length = (to - laid) / rate;
         const w = windowAt(current.plan, from + current.offset, length, { begins: begins + current.offset });
-        current.renderer.add(current.offset === 0 ? w.events : retime(w, from, 1).events);
+        const laidWindow = current.offset === 0 ? w : retime(w, from, 1);
+        current.renderer.add(laidWindow.events);
+        if (laidWindow.tapes.length)
+            current.renderer.speed(laidWindow.tapes);
+        if (laidWindow.tunings?.length)
+            current.renderer.tune(laidWindow.tunings);
         laid = to;
     };
     const render = (frames) => {

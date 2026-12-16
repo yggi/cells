@@ -99,9 +99,22 @@ export function keepBar(before: Plan, after: Plan, seconds: number): KeptBar | n
   const b = Math.floor(steps / bar + 1e-9);
   const next = (b + 1) * bar;
   if (Math.abs(steps - b * bar) < 1e-9) return null;
-  if (!warped(before, was, after, now, b, bar)) return tempoMoved(before, was, after, now, b, bar) ? atNode(before, after, was, bar, seconds) : null;
+  if (!warped(before, was, after, now, b, bar)) return tempoMoved(before, was, after, now, b, bar) || tuneMoved(before, after) ? atNode(before, after, was, bar, seconds) : null;
   const line = old.q(next);
   return Number.isFinite(line) && line > seconds ? { line, at: keepBeat(before, after, line) } : null;
+}
+
+/**
+ * Whether a resonator's fundamental moved (a body's `loop=` set): it waits for the next 64n as a tempo does, the line a
+ * tuning moved by cells is read at in a take (decision 130), so the take of the sets is the performance.
+ */
+function tuneMoved(before: Plan, after: Plan): boolean {
+  for (const c of after.result.cells.values()) {
+    if (typeof c.params.body !== 'string') continue;
+    const was = before.result.cells.get(c.name);
+    if (was && typeof was.params.body === 'string' && was.freq !== c.freq) return true;
+  }
+  return false;
 }
 
 /** Whether `after` plays bar `b` at another tempo than `before` does: its length otherwise. */
