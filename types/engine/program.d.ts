@@ -295,6 +295,8 @@ export interface ResolvedCell {
     readonly fill?: CellDecl['fill'];
     /** A text cell's text (decision 101): `&meter "3/4"`, read by a generator's argument; it plays nothing. */
     readonly text?: string;
+    /** A tape's strip (decision 117): the recordings laid on it, end to end, as written (`sound(a)`). */
+    readonly strip?: readonly string[];
     /** Used as the voice of an out(…), or has sound parameters. */
     readonly voice: boolean;
     /** Voice: turns of its braid per second at pitch 0 (loop=f, or step=r over its k steps). */
@@ -481,12 +483,19 @@ export interface AudioTape {
     /** Dropouts: brief gaps in the playback, about this many a second. */
     readonly dropout: number;
     /**
+     * Its strip (decision 117): the recordings it holds when play begins, laid end to end just behind the write head, each
+     * by its reference (`breakbeat`, as inside `sound(…)`); the host hands their bytes in (`sounds`). Absent: a blank tape.
+     */
+    readonly strip?: readonly string[];
+    /**
      * Each head: where it sits, how far and fast it wanders (a flying head), and the voice's processors it takes, colouring its
      * read after the tape (decision 116): filters, grit, the compressor, sends, as written (`lpf`: 900), in reading order.
      */
     readonly heads: readonly {
         readonly head: string;
         readonly at: number;
+        /** Where it starts instead of `at`: at the start of this recording on the strip (`at=sound(breakbeat)`, decision 117). */
+        readonly start?: string;
         readonly wander: number;
         readonly wanderhz: number;
         readonly processors: Readonly<Record<string, number | string>>;

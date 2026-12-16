@@ -106,7 +106,19 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
             for (const k of NOTE_TAPE_IGNORES)
                 if (c.params[k] !== undefined)
                     warn(`${k}= does nothing on &${c.name}: it records notes (write=&${c.params.write}), and ${k}= is a sound tape's wear, on a tape that records a mix`, span(k));
+        if (c.strip) {
+            const w = typeof c.params.write === 'string' ? cells.get(c.params.write) : undefined;
+            if (!w?.mix)
+                error(`sound(…) in &${c.name}'s braid lays a recording on a tape's strip: a sound tape, one that records a mix (write=&mix)`, decls.get(c.name).span);
+        }
         const d = decls.get(c.name);
+        if (typeof c.params.at === 'string' && c.params.at.startsWith('sound(')) {
+            const t = typeof c.params.play === 'string' ? cells.get(c.params.play) : undefined;
+            if (t && !t.strip?.includes(c.params.at))
+                error(`at=${c.params.at}: a head starts at a recording on its tape's strip, and &${t.name}'s braid has no ${c.params.at}`, span('at'));
+            else if (!t)
+                error(`at=${c.params.at} starts a read head at a recording on its tape's strip: it reads a tape (read=&tape)`, span('at'));
+        }
         if (typeof c.params.play === 'string' && d && isHeadDecl(d)) {
             const t = cells.get(c.params.play);
             if (!t)

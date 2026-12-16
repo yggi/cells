@@ -22,7 +22,7 @@ import { DEFAULT_FREQ, noteFrequency, type AudioTape, type CompileResult, type O
 import { HELD, liveGains, outputSounds, returnGains, type Played } from './realize';
 import { flows, type Flow } from './flows';
 import { COUPLING, DRIVE, isBody, Resonator } from './resonator';
-import { SoundTape } from './tape';
+import { SoundTape, STRIP_REACH } from './tape';
 import type { TapeSpeed } from './schedule';
 import { knobNumber, type ParamTrack } from './series';
 import { harmonics, waveform } from './wave';
@@ -1602,6 +1602,23 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       resonators.set(name, got);
       driven.set(name, new Float64Array(BLOCK));
     }
+    // a tape's strip (decision 117): its recordings as the host hands them in, each one missing said, one too long said
+    const stripOf = (t: AudioTape) => {
+      const got = (t.strip ?? []).map((ref) => {
+        const x = options.sounds?.get(ref);
+        if (!x || !x.channels.length) say(t.name, 'strip', `&${t.name}'s strip holds sound(${ref}), which the host hasn't handed in: blank there`);
+        return x && x.channels.length ? x : undefined;
+      });
+      const seconds = got.reduce((a, x) => a + (x ? x.channels[0]!.length / x.rate : 0), 0);
+      if (seconds > STRIP_REACH) say(t.name, 'strip', `&${t.name}'s strip is ${seconds.toFixed(1)} s: a tape holds ${STRIP_REACH} s at most, so none of it is laid`);
+      else if (t.length > 0 && seconds > t.length)
+        say(
+          t.name,
+          'strip',
+          `&${t.name}'s strip is ${seconds.toFixed(1)} s, longer than its loop (length=${t.length}): the heads read it once, and only its last ${t.length} s come round`,
+        );
+      return got;
+    };
     const tapesWere = prior?.tapes() ?? [];
     const tapesMade = ahead?.tapes() ?? [];
     const pink = wired.tapes.some((t) => t.hiss > 0) ? noise('pink', rate) : new Float32Array(1);
@@ -1610,7 +1627,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       const got =
         tapesWere.find((x) => x.name === t.name && x.key === key) ??
         tapesMade.find((x) => x.name === t.name && x.key === key) ??
-        (options.onBuild?.(t.name), new SoundTape(t, rate, BLOCK, pink));
+        (options.onBuild?.(t.name), new SoundTape(t, rate, BLOCK, pink, stripOf(t)));
       tapes.set(t.name, got);
     }
     for (const [voice, list] of wired.records)

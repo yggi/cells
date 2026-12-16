@@ -8,7 +8,7 @@ import { DEFAULT_FREQ, noteFrequency } from "./program.js";
 import { HELD, liveGains, outputSounds, returnGains } from "./realize.js";
 import { flows } from "./flows.js";
 import { COUPLING, DRIVE, isBody, Resonator } from "./resonator.js";
-import { SoundTape } from "./tape.js";
+import { SoundTape, STRIP_REACH } from "./tape.js";
 import { knobNumber } from "./series.js";
 import { harmonics, waveform } from "./wave.js";
 export const DEFAULT_RATE = 48000;
@@ -1042,6 +1042,20 @@ export function createRenderer(result, shifts, options = {}) {
             resonators.set(name, got);
             driven.set(name, new Float64Array(BLOCK));
         }
+        const stripOf = (t) => {
+            const got = (t.strip ?? []).map((ref) => {
+                const x = options.sounds?.get(ref);
+                if (!x || !x.channels.length)
+                    say(t.name, 'strip', `&${t.name}'s strip holds sound(${ref}), which the host hasn't handed in: blank there`);
+                return x && x.channels.length ? x : undefined;
+            });
+            const seconds = got.reduce((a, x) => a + (x ? x.channels[0].length / x.rate : 0), 0);
+            if (seconds > STRIP_REACH)
+                say(t.name, 'strip', `&${t.name}'s strip is ${seconds.toFixed(1)} s: a tape holds ${STRIP_REACH} s at most, so none of it is laid`);
+            else if (t.length > 0 && seconds > t.length)
+                say(t.name, 'strip', `&${t.name}'s strip is ${seconds.toFixed(1)} s, longer than its loop (length=${t.length}): the heads read it once, and only its last ${t.length} s come round`);
+            return got;
+        };
         const tapesWere = prior?.tapes() ?? [];
         const tapesMade = ahead?.tapes() ?? [];
         const pink = wired.tapes.some((t) => t.hiss > 0) ? noise('pink', rate) : new Float32Array(1);
@@ -1049,7 +1063,7 @@ export function createRenderer(result, shifts, options = {}) {
             const key = JSON.stringify(t);
             const got = tapesWere.find((x) => x.name === t.name && x.key === key) ??
                 tapesMade.find((x) => x.name === t.name && x.key === key) ??
-                (options.onBuild?.(t.name), new SoundTape(t, rate, BLOCK, pink));
+                (options.onBuild?.(t.name), new SoundTape(t, rate, BLOCK, pink, stripOf(t)));
             tapes.set(t.name, got);
         }
         for (const [voice, list] of wired.records)

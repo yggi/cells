@@ -11,7 +11,8 @@ import { pieceAudio } from './audioexport';
 import { tapeSpeeds } from './schedule';
 import { EXAMPLES } from './examples';
 import { resolveSeed } from '../repository/library';
-import { TAPE_REACH } from './tape';
+import { SoundTape, STRIP_REACH, TAPE_REACH } from './tape';
+import type { Sound } from './sounds';
 
 const RATE = 48000;
 const compiled = (text: string) => {
@@ -28,8 +29,8 @@ const peak = (a: Float32Array, from: number, to: number) => {
 };
 
 /** A piece rendered by voice, its notes and its tapes' speeds added first, in chunks of the given sizes (cycling). */
-function render(r: CompileResult, seconds: number, sizes: readonly number[] = [seconds * RATE]) {
-  const rr = createRenderer(r, codeShifts(r), { tracks: 'voices' });
+function render(r: CompileResult, seconds: number, sizes: readonly number[] = [seconds * RATE], sounds?: ReadonlyMap<string, Sound>) {
+  const rr = createRenderer(r, codeShifts(r), { tracks: 'voices', ...(sounds ? { sounds } : {}) });
   const p = plan(r, codeShifts(r));
   rr.add(eventsBetween(p, 0, seconds, true, { until: seconds }));
   rr.speed(tapeSpeeds(p, 0, seconds));
@@ -161,5 +162,88 @@ describe('sound tapes (stage R3, #1059)', () => {
       return p.render(2 * RATE).stems.get('h')![0];
     };
     expect(bits(run(piece('0 4')))).toBe(bits(run(piece('0 2'))));
+  });
+});
+
+/** Seeded noise, `seconds` of it at `rate`: a recording no two frames of which are alike. */
+const noiseOf = (seconds: number, seed: number, rate = RATE): Float32Array => {
+  let x = seed;
+  return Float32Array.from({ length: Math.round(seconds * rate) }, () => {
+    x = (x * 1103515245 + 12345) % 2147483648;
+    return (x / 2147483648) * 1.6 - 0.8;
+  });
+};
+/** A tape with a strip of `strip` and a head at each of `starts`, its other settings at rest. */
+const STRIPPED = (strip: string, starts: readonly string[], tape = 'length=0') =>
+  `&reel step=60bpm 0\n&v s=sine loop=A3\n&n step=1 0\n&dry [&n * &v * .3]\n&tape step=&reel write=&dry ${tape} hiss=0 ${strip}\n` +
+  starts.map((at, i) => `&h${i} read=&tape at=${at}\n`).join('') +
+  `&out map=sample postgain=1 [${starts.map((_, i) => `&h${i}`).join(', ')}]`;
+
+describe('a strip pre-filled with recordings (decision 117)', () => {
+  const a = noiseOf(1.5, 1);
+  const b = noiseOf(1.25, 2);
+  const sounds = new Map<string, Sound>([
+    ['a', { rate: RATE, channels: [a] }],
+    ['b', { rate: RATE, channels: [b, b.map((x) => -x)] }],
+  ]);
+
+  it("a head at a recording's name reads it from its start: each head's first second its recording, bit for bit at speed 1", () => {
+    const r = compiled(STRIPPED('sound(a) sound(b)', ['sound(a)', 'sound(b)']));
+    expect(r.tapes[0]!.strip).toEqual(['a', 'b']);
+    expect(r.tapes[0]!.heads.map((h) => h.start)).toEqual(['a', 'b']);
+    const tape = new SoundTape(r.tapes[0]!, RATE, 1, new Float32Array(1), [sounds.get('a'), sounds.get('b')]);
+    expect(tape.stripFrames).toBe(a.length + b.length);
+    const [ha, hb] = tape.heads;
+    for (let f = 0; f < RATE; f++) {
+      tape.read(f);
+      expect(ha!.out[0], `a at ${f}`).toBe(a[f]);
+      expect(ha!.out[1], `a at ${f}`).toBe(a[f]);
+      expect(hb!.out[0], `b at ${f}`).toBe(b[f]);
+      expect(hb!.out[1], `b at ${f}`).toBe(-b[f]!);
+      tape.write(f, 0);
+    }
+  });
+
+  it('a strip is heard through the render, and in chunks of 1, 31, 128, 777 and 5000 frames is the render whole', () => {
+    const r = compiled(STRIPPED('sound(a) sound(b)', ['sound(a)', 'sound(b)', '.3'], 'length=3 erase=.4 tone=2000 drive=.2'));
+    const whole = render(r, 1, [RATE], sounds);
+    expect(whole.diagnostics).toEqual([]);
+    expect(whole.names).toEqual(['h0', 'h1', 'h2']);
+    // (the first head heard as its recording, at one gain throughout)
+    const h0 = whole.stems.get('h0')!;
+    const k = h0[100]! / a[100]!;
+    for (let f = 0; f < RATE; f += 97) expect(h0[f]!).toBeCloseTo(a[f]! * k, 6);
+    expect(Math.abs(k)).toBeGreaterThan(0.1);
+    const chunked = render(r, 1, [1, 31, 128, 777, 5000], sounds);
+    expect(bits(chunked.mix)).toBe(bits(whole.mix));
+  });
+
+  it("a recording at another rate is laid at the render's, its length kept within a frame", () => {
+    const slow = noiseOf(1, 3, 24000);
+    const r = compiled(STRIPPED('sound(s) sound(a)', ['sound(a)']));
+    const tape = new SoundTape(r.tapes[0]!, RATE, 1, new Float32Array(1), [{ rate: 24000, channels: [slow] }, sounds.get('a')]);
+    expect(tape.stripFrames).toBe(RATE + a.length);
+    tape.read(0);
+    expect(tape.heads[0]!.out[0]).toBe(a[0]);
+  });
+
+  it('what the host has not handed in is said and laid blank; a strip past 180 s is said and not laid; one past its loop is said', () => {
+    expect(STRIP_REACH).toBe(180);
+    const missing = render(compiled(STRIPPED('sound(gone) sound(a)', ['sound(a)'])), 0.1, [RATE / 10], sounds);
+    expect(missing.diagnostics.map((d) => `${d.voice} ${d.param}`)).toEqual(['tape strip']);
+    expect(missing.diagnostics[0]!.message).toMatch(/sound\(gone\).*hasn't handed in/);
+    const long = new Map<string, Sound>([['big', { rate: 8000, channels: [new Float32Array(181 * 8000)] }]]);
+    const tooLong = render(compiled(STRIPPED('sound(big)', ['sound(big)'])), 0.01, [RATE / 100], long);
+    expect(tooLong.diagnostics[0]!.message).toMatch(/180 s at most, so none of it is laid/);
+    const pastLoop = render(compiled(STRIPPED('sound(a)', ['sound(a)'], 'length=1')), 0.01, [RATE / 100], sounds);
+    expect(pastLoop.diagnostics[0]!.message).toMatch(/longer than its loop/);
+  });
+
+  it("a strip is a sound tape's whole braid, and a head starts only at a recording on its own tape", () => {
+    const errors = (text: string) => compileSource(text, undefined, { resolve: resolveSeed }).diagnostics.map((d) => d.message);
+    expect(errors(STRIPPED('sound(a) 0', ['.5']))[0]).toMatch(/strip is its whole braid/);
+    expect(errors(STRIPPED('sound(a)', ['sound(b)']))).toEqual([expect.stringMatching(/braid has no sound\(b\)/)]);
+    expect(errors('&v s=sine loop=A3 sound(a)\n&out map=sample [&v]')).toEqual([expect.stringMatching(/lays a recording on a tape's strip/)]);
+    expect(errors(STRIPPED('sound(a)', ['sound(a)']))).toEqual([]);
   });
 });

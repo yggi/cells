@@ -1,5 +1,6 @@
 import { Biquad } from "./biquad.js";
 export const TAPE_REACH = 179;
+export const STRIP_REACH = 180;
 const QUANTUM = 128;
 const NEAREST = 0.001;
 const CURVE = 2048;
@@ -67,15 +68,38 @@ export class SoundTape {
     maxDelay;
     hiss;
     hissing = true;
-    constructor(tp, rate, block, pink) {
+    stripFrames;
+    constructor(tp, rate, block, pink, strip = []) {
         this.tp = tp;
         this.rate = rate;
         this.key = JSON.stringify(tp);
         this.name = tp.name;
         this.input = [new Float64Array(block), new Float64Array(block)];
-        this.maxDelay = Math.min(TAPE_REACH, Math.max(tp.length, ...tp.heads.map((h) => h.at), 0.05) * 4 + 1);
+        const laid = strip.map((x) => (x && x.channels.length ? framesAt(x, rate) : null));
+        const starts = [];
+        let whole = 0;
+        for (const l of laid) {
+            starts.push(whole);
+            whole += l ? l[0].length : 0;
+        }
+        if (whole > STRIP_REACH * rate) {
+            laid.fill(null);
+            starts.fill(0);
+            whole = 0;
+        }
+        this.stripFrames = whole;
+        const ats = tp.heads.map((h) => {
+            const i = h.start === undefined ? -1 : (tp.strip ?? []).indexOf(h.start);
+            return i < 0 ? h.at : (whole - starts[i]) / rate;
+        });
+        this.maxDelay = Math.max(Math.min(TAPE_REACH, Math.max(tp.length, ...ats, 0.05) * 4 + 1), whole / rate + 1);
         this.size = Math.ceil(this.maxDelay * rate) + 2;
         this.bus = [new Float32Array(this.size), new Float32Array(this.size)];
+        laid.forEach((l, i) => {
+            if (l)
+                for (const ch of [0, 1])
+                    this.bus[ch].set(l[ch], this.size - whole + starts[i]);
+        });
         this.hiss = tp.hiss > 0 ? { level: tp.hiss, noise: pink } : null;
         if (tp.length > 0) {
             const k = 1 + 4 * Math.max(0, tp.drive);
@@ -86,13 +110,13 @@ export class SoundTape {
         }
         else
             this.loop = null;
-        this.heads = tp.heads.map((h) => ({
+        this.heads = tp.heads.map((h, i) => ({
             name: h.head,
-            at: Math.max(NEAREST, h.at),
+            at: Math.max(NEAREST, ats[i]),
             wander: h.wander,
             wanderhz: h.wanderhz,
-            delay: new Ramp(Math.max(NEAREST, h.at)),
-            print: tp.print > 0 && h.at > tp.printgap ? new Ramp(h.at - tp.printgap) : null,
+            delay: new Ramp(Math.max(NEAREST, ats[i])),
+            print: tp.print > 0 && ats[i] > tp.printgap ? new Ramp(ats[i] - tp.printgap) : null,
             gain: new Target(),
             out: [0, 0],
         }));
@@ -127,7 +151,8 @@ export class SoundTape {
         }
     }
     at(ch, seconds, least) {
-        const d = Math.max(least, seconds * this.rate);
+        const exact = seconds * this.rate;
+        const d = Math.max(least, Math.abs(exact - Math.round(exact)) < 1e-6 ? Math.round(exact) : exact);
         const whole = Math.floor(d);
         const frac = d - whole;
         const z = this.bus[ch];
@@ -169,4 +194,23 @@ function shape(curve, x) {
     const k = Math.floor(v);
     const f = v - k;
     return (1 - f) * curve[k] + f * curve[k + 1];
+}
+function framesAt(sound, rate) {
+    const chans = sound.channels;
+    const one = (c) => {
+        if (sound.rate === rate)
+            return c;
+        const n = Math.round((c.length * rate) / sound.rate);
+        const ratio = sound.rate / rate;
+        const at = (k) => c[Math.min(c.length - 1, Math.max(0, k))];
+        return Float32Array.from({ length: n }, (_, i) => {
+            const x = i * ratio;
+            const k = Math.floor(x);
+            const f = x - k;
+            const [a, b, cc, d] = [at(k - 1), at(k), at(k + 1), at(k + 2)];
+            return b + 0.5 * f * (cc - a + f * (2 * a - 5 * b + 4 * cc - d + f * (3 * (b - cc) + d - a)));
+        });
+    };
+    const left = one(chans[0]);
+    return [left, chans[1] ? one(chans[1]) : left];
 }

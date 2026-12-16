@@ -1,4 +1,5 @@
 /** Phase 8: attributes where they do nothing — each acts on some roles only (attributes.ts): warnings. */
+import { soundOf } from '../sounds';
 import type { Span } from '../ast';
 import { ATTRIBUTES, rolesText, VOICE_PARAMS, type Role } from '../attributes';
 import type { ShowPlugin } from '../plugins';
@@ -107,7 +108,9 @@ export function checkRoles(
       // restart= (decision 032): restart, resume or free
       else if (k === 'restart' && !RESTARTS.includes(d.params.restart as string))
         warn(`restart=${d.params.restart}: what switching a part on does to its time is restart, resume or free — this plays as restart`, span);
-      else if (a?.value === 'number' && !c.voice && typeof d.params[k] === 'string') warn(`${k}= takes a number: '${d.params[k]}' does nothing`, span);
+      // (at=sound(…): a head at a recording on its strip, decision 117, checked with the tapes)
+      else if (a?.value === 'number' && !c.voice && typeof d.params[k] === 'string' && !(k === 'at' && soundOf(d.params[k]) !== null))
+        warn(`${k}= takes a number: '${d.params[k]}' does nothing`, span);
     }
     // a gate is its notes (play=), its level and what it plays: its timing and tables are its notes', so these are ignored
     if (d.gate) {

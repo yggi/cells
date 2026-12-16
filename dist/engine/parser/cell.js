@@ -6,6 +6,7 @@ import { CELL_PARAMS, CORE, filterModel, PARAMS, PARAM_ALIASES, nearestAttribute
 import { IDENT, LineScanner } from "./scanner.js";
 import { OPERATIONS, parseToken, pushStep } from "./braid.js";
 import { FREE_BRAID_WHOLE } from "./free.js";
+const STRIP_WHOLE = "A tape's strip is its whole braid: recordings alone, &tape write=&mix sound(a) sound(b)";
 import { NUMBER_PLACES } from "./numbers.js";
 import { readSoundRef } from "../sounds.js";
 import { isGenerator, parseFifths, parseGeneratorCall, parseScale } from "./generators.js";
@@ -546,6 +547,15 @@ const readLevels = (s, b, word) => {
     }
     b.paramSpans[word] = s.span(vs);
 };
+function readSound(s, what) {
+    const vs = s.i;
+    const close = s.text.indexOf(')', s.i);
+    const inner = close < 0 ? '' : s.text.slice(s.i + 6, close);
+    if (close < 0 || !readSoundRef(inner))
+        s.fail(`${what} names a recording: by its hash, sound(sha256:<64 hex digits>); by a name, sound(breakbeat); or by a URI, sound(https://…)`, vs, (close < 0 ? s.text.length : close + 1) - vs);
+    s.i = close + 1;
+    return `sound(${inner})`;
+}
 function readParam(s, b, key) {
     const vs = s.i;
     if (key === 'level' && (s.peek() === '&' || /^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+|free\([^()]*\))\s*\*/.test(s.text.slice(s.i)))) {
@@ -583,14 +593,9 @@ function readParam(s, b, key) {
         b.paramSpans[key] = s.span(vs);
         return;
     }
-    if (key === 's' && s.text.startsWith('sound(', s.i)) {
-        const close = s.text.indexOf(')', s.i);
-        const inner = close < 0 ? '' : s.text.slice(s.i + 6, close);
-        if (close < 0 || !readSoundRef(inner))
-            s.fail('s=sound(…) names a recording: by its hash, sound(sha256:<64 hex digits>); by a name, sound(breakbeat); or by a URI, sound(https://…)', vs, (close < 0 ? s.text.length : close + 1) - vs);
-        s.i = close + 1;
-        b.params.s = `sound(${inner})`;
-        b.paramSpans.s = s.span(vs);
+    if ((key === 's' || key === 'at') && s.text.startsWith('sound(', s.i)) {
+        b.params[key] = readSound(s, `${key}=sound(…)`);
+        b.paramSpans[key] = s.span(vs);
         return;
     }
     const blend = key === 's' ? s.text.slice(s.i).match(/^([A-Za-z]+)\.\.([A-Za-z]+)/) : null;
@@ -788,6 +793,7 @@ export function parseBody(s, head) {
     const axes = new Map();
     const adsr = new Map();
     let text = null;
+    const strip = [];
     while (!s.done()) {
         const at = s.i;
         if (s.peek() === '"') {
@@ -933,6 +939,15 @@ export function parseBody(s, head) {
             freeSteps = s.text.slice(at + 'free('.length, s.i - 1).trim();
             continue;
         }
+        if (word === 'sound' && s.peek() === '(') {
+            if (generator || tokens.length || text !== null)
+                s.fail(STRIP_WHOLE, at, word.length);
+            s.i = at;
+            strip.push(readSound(s, 'sound(…) in a braid'));
+            if (!s.atBoundary())
+                s.fail(`Unexpected '${s.peek()}'`);
+            continue;
+        }
         if (word === 'fill' && s.peek() === '(') {
             if (generator || tokens.length)
                 s.fail('A cell has one braid: fill() is all of it', at, word.length);
@@ -959,6 +974,8 @@ export function parseBody(s, head) {
             continue;
         }
         if (word !== null && isGenerator(word) && s.peek() === '(') {
+            if (strip.length)
+                s.fail(STRIP_WHOLE, at, word.length);
             if (generator || tokens.length || text !== null)
                 s.fail(freeBraid ? FREE_BRAID_WHOLE : 'A cell has one braid: a generator or a list of steps', at, word.length);
             if (word === 'fifths') {
@@ -1036,6 +1053,8 @@ export function parseBody(s, head) {
             s.fail(freeBraid ? FREE_BRAID_WHOLE : 'A cell has one braid: a generator or a list of steps', at, 1);
         if (text !== null)
             s.fail('A text cell is one text alone, &meter "3/4": a cell has one braid', at, 1);
+        if (strip.length)
+            s.fail(STRIP_WHOLE, at, 1);
         pushStep(s, tokens, parseToken(s));
     }
     if (axes.size) {
@@ -1214,6 +1233,7 @@ export function parseBody(s, head) {
         braid,
         ...(fill ? { fill } : {}),
         ...(text !== null ? { text } : {}),
+        ...(strip.length ? { strip } : {}),
         frees: [...s.frees],
     };
 }

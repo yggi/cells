@@ -1,6 +1,9 @@
 import type { AudioTape } from './program';
+import type { Sound } from './sounds';
 /** The longest a head reaches back (s): Cell studio's delays' bound. */
 export declare const TAPE_REACH = 179;
+/** The longest strip a tape holds when play begins (s, decision 117): 180 s of stereo; a longer one is not laid. */
+export declare const STRIP_REACH = 180;
 /** A delay's time over time: ramped linearly from one point to the next, held before the first and after the last. */
 declare class Ramp {
     private readonly value0;
@@ -46,7 +49,13 @@ export declare class SoundTape {
     private readonly hiss;
     /** Hiss stops on a tape let go, so it can ring out and go quiet. */
     hissing: boolean;
-    constructor(tp: AudioTape, rate: number, block: number, pink: Float32Array);
+    /** How long its strip is, laid (frames; decision 117): 0 for a blank tape. */
+    readonly stripFrames: number;
+    /**
+     * `strip`: the recordings its strip holds (`tp.strip`, decision 117), each the host's or undefined where none was handed
+     * in (laid as nothing); at most `STRIP_REACH` seconds of them, or none is laid.
+     */
+    constructor(tp: AudioTape, rate: number, block: number, pink: Float32Array, strip?: readonly (Sound | undefined)[]);
     private clamp;
     /** Its speed at these points (player seconds): every distance divided by it, ramped to there; dropouts where they fall. */
     speed(points: readonly {

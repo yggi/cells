@@ -41,6 +41,7 @@ A tape is three things ([decision 116](https://github.com/yggi/cells/blob/main/d
 
 - The medium: **length=s** the loop (none: an open reel, once). **erase=e** wipes `e` of what was there each pass (default 1; `.3` leaves ghosts). **belt=** on the tape makes the strip elastic.
 - A sound tape's wear, each pass through the loop a generation more: **tone=** loss in Hz (7000; 1500 worn), **drive=** saturation (.15), **hiss=** noise recorded onto it, **print=** pre-echo at **printgap=** tape-seconds before each head (.6), **dropout=** gaps a second. A tape of notes has no wear: written there, each says it does nothing.
+- A sound tape's strip may start full ([decision 117](https://github.com/yggi/cells/blob/main/docs/decisions/117-a-strip-of-recordings.md)): its braid is recordings, `&tape write=&mix length=8 sound(breakbeat) sound(take2)`, laid end to end just behind the write head when play begins (180 s at most). A head at **at=sound(take2)** starts at that recording and reads it from its first frame.
 - A sound head's **wander=** (tape-seconds) and **wanderhz=** (.2) fly it. A sound head also takes a voice's processors, colouring its own read and leaving the tape alone: filters (**lpf=** **hpf=** **bpf=**, their Qs, **ftype=**), grit (**distort=** **crush=**), the compressor (**compressor=**), sends (**room=** **delay=**). A number each, for now. It stays a head: they don't make it a voice.
 
 ```cells

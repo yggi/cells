@@ -12,15 +12,21 @@
  * Every distance is divided by the tape's speed (`tapeSpeeds`), ramped from one point to the next as Web Audio ramps a
  * delay, read between two frames where it falls between them. Both channels, as a stereo bus carries them.
  *
+ * Its strip may start full (decision 117): recordings laid end to end just behind the write head, a head at one as far
+ * behind as its start.
+ *
  * All of the bus a head can reach is kept: four times its longest distance and a second (`maxDelay`), 179 s at most, as
  * Cell studio's delays are bounded. Left out of Cell studio's: a hand on it (scrubbed, held and turned, #1074 rung 4's
  * hands), and a head's processors (decision 116, said by the renderer).
  */
 import { Biquad } from './biquad';
 import type { AudioTape } from './program';
+import type { Sound } from './sounds';
 
 /** The longest a head reaches back (s): Cell studio's delays' bound. */
 export const TAPE_REACH = 179;
+/** The longest strip a tape holds when play begins (s, decision 117): 180 s of stereo; a longer one is not laid. */
+export const STRIP_REACH = 180;
 /** Web Audio's render quantum: the least a delay in a loop delays (frames). */
 const QUANTUM = 128;
 /** A head's least distance (s). */
@@ -101,19 +107,48 @@ export class SoundTape {
   private readonly hiss: { readonly level: number; readonly noise: Float32Array } | null;
   /** Hiss stops on a tape let go, so it can ring out and go quiet. */
   hissing = true;
+  /** How long its strip is, laid (frames; decision 117): 0 for a blank tape. */
+  readonly stripFrames: number;
 
+  /**
+   * `strip`: the recordings its strip holds (`tp.strip`, decision 117), each the host's or undefined where none was handed
+   * in (laid as nothing); at most `STRIP_REACH` seconds of them, or none is laid.
+   */
   constructor(
     private readonly tp: AudioTape,
     private readonly rate: number,
     block: number,
     pink: Float32Array,
+    strip: readonly (Sound | undefined)[] = [],
   ) {
     this.key = JSON.stringify(tp);
     this.name = tp.name;
     this.input = [new Float64Array(block), new Float64Array(block)];
-    this.maxDelay = Math.min(TAPE_REACH, Math.max(tp.length, ...tp.heads.map((h) => h.at), 0.05) * 4 + 1);
+    // (the strip, laid end to end just behind the write head: each recording at its frames from the strip's start)
+    const laid = strip.map((x) => (x && x.channels.length ? framesAt(x, rate) : null));
+    const starts: number[] = [];
+    let whole = 0;
+    for (const l of laid) {
+      starts.push(whole);
+      whole += l ? l[0].length : 0;
+    }
+    if (whole > STRIP_REACH * rate) {
+      laid.fill(null);
+      starts.fill(0);
+      whole = 0;
+    }
+    this.stripFrames = whole;
+    // (a head at a recording sits as far behind the write head as that recording's start)
+    const ats = tp.heads.map((h) => {
+      const i = h.start === undefined ? -1 : (tp.strip ?? []).indexOf(h.start);
+      return i < 0 ? h.at : (whole - starts[i]!) / rate;
+    });
+    this.maxDelay = Math.max(Math.min(TAPE_REACH, Math.max(tp.length, ...ats, 0.05) * 4 + 1), whole / rate + 1);
     this.size = Math.ceil(this.maxDelay * rate) + 2;
     this.bus = [new Float32Array(this.size), new Float32Array(this.size)];
+    laid.forEach((l, i) => {
+      if (l) for (const ch of [0, 1] as const) this.bus[ch].set(l[ch], this.size - whole + starts[i]!);
+    });
     this.hiss = tp.hiss > 0 ? { level: tp.hiss, noise: pink } : null;
     if (tp.length > 0) {
       const k = 1 + 4 * Math.max(0, tp.drive);
@@ -123,13 +158,13 @@ export class SoundTape {
       loss.set(tp.tone, -6, rate);
       this.loop = { delay: new Ramp(tp.length), loss, keep: 1 - tp.erase, curve };
     } else this.loop = null;
-    this.heads = tp.heads.map((h) => ({
+    this.heads = tp.heads.map((h, i) => ({
       name: h.head,
-      at: Math.max(NEAREST, h.at),
+      at: Math.max(NEAREST, ats[i]!),
       wander: h.wander,
       wanderhz: h.wanderhz,
-      delay: new Ramp(Math.max(NEAREST, h.at)),
-      print: tp.print > 0 && h.at > tp.printgap ? new Ramp(h.at - tp.printgap) : null,
+      delay: new Ramp(Math.max(NEAREST, ats[i]!)),
+      print: tp.print > 0 && ats[i]! > tp.printgap ? new Ramp(ats[i]! - tp.printgap) : null,
       gain: new Target(),
       out: [0, 0],
     }));
@@ -164,7 +199,9 @@ export class SoundTape {
 
   /** The bus `seconds` ago on channel `ch`, read between two frames where it falls between them. */
   private at(ch: 0 | 1, seconds: number, least: number): number {
-    const d = Math.max(least, seconds * this.rate);
+    const exact = seconds * this.rate;
+    // (a distance a whole number of frames but for rounding reads that frame: a head at a recording reads it as laid)
+    const d = Math.max(least, Math.abs(exact - Math.round(exact)) < 1e-6 ? Math.round(exact) : exact);
     const whole = Math.floor(d);
     const frac = d - whole;
     const z = this.bus[ch];
@@ -210,4 +247,28 @@ function shape(curve: Float32Array, x: number): number {
   const k = Math.floor(v);
   const f = v - k;
   return (1 - f) * curve[k]! + f * curve[k + 1]!;
+}
+
+/**
+ * A recording's frames at the render's rate, both channels (a mono one on each, as recorded): as it is where its rate is
+ * the render's, else read at the ratio of the two, cubic (Catmull-Rom) through the four nearest frames, as a sampler
+ * voice reads one (decision 115).
+ */
+function framesAt(sound: Sound, rate: number): [Float32Array, Float32Array] {
+  const chans = sound.channels;
+  const one = (c: Float32Array): Float32Array => {
+    if (sound.rate === rate) return c;
+    const n = Math.round((c.length * rate) / sound.rate);
+    const ratio = sound.rate / rate;
+    const at = (k: number) => c[Math.min(c.length - 1, Math.max(0, k))]!;
+    return Float32Array.from({ length: n }, (_, i) => {
+      const x = i * ratio;
+      const k = Math.floor(x);
+      const f = x - k;
+      const [a, b, cc, d] = [at(k - 1), at(k), at(k + 1), at(k + 2)];
+      return b + 0.5 * f * (cc - a + f * (2 * a - 5 * b + 4 * cc - d + f * (3 * (b - cc) + d - a)));
+    });
+  };
+  const left = one(chans[0]!);
+  return [left, chans[1] ? one(chans[1]) : left];
 }
