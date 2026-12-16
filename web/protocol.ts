@@ -83,6 +83,27 @@ export interface ShellTapFrame {
   readonly readings: readonly ShellTapReading[];
 }
 
+/** A note's onset as the player lays it (#1161): the player's `Onset`, by the shell's own name. */
+export interface ShellOnset {
+  /** The player's frame its sound starts on. */
+  readonly frame: number;
+  /** The player's frame its gate closes on; null for a key held. */
+  readonly end: number | null;
+  readonly voice: string;
+  /** Hz, at the start. */
+  readonly freq: number;
+  /** The louder of its two gains, times its volume at the start. */
+  readonly level: number;
+  /** A key pressed, not a note of the piece. */
+  readonly pressed?: true;
+}
+
+/** An onset as it was heard (#1161): the player's, with the context's second it starts on. */
+export interface ShellHeardOnset extends ShellOnset {
+  /** The context's second its first frame was played at: the clock a started source's `when` is on. */
+  readonly time: number;
+}
+
 /** The page to the worker. */
 export type ToWorker =
   | {
@@ -94,6 +115,8 @@ export type ToWorker =
       readonly voices?: boolean;
       /** Tap readings a second, at most 30 (where left out). */
       readonly hz?: number;
+      /** Probe from the start: each note's onset sent as it is laid (#1161). */
+      readonly probe?: boolean;
       /** The worklet's end of their channel, a MessagePort: blocks go straight to it, the page out of the way. */
       readonly port: unknown;
     }
@@ -104,6 +127,7 @@ export type ToWorker =
   | { readonly type: 'release'; readonly id: number; readonly voice: string; readonly key?: number; readonly at?: number }
   | { readonly type: 'tap'; readonly id: number; readonly source: string; readonly ask?: ShellTapAsk }
   | { readonly type: 'untap'; readonly id: number; readonly source: string }
+  | { readonly type: 'probe'; readonly id: number; readonly on: boolean }
   | { readonly type: 'stats'; readonly id: number };
 
 /** The worker to the page: each answer carries the id it answers. */
@@ -115,6 +139,12 @@ export type FromWorker =
   | { readonly type: 'tapped'; readonly id: number; readonly tapped: ShellTapped }
   /** A period's readings, as it is rendered (unasked: no id), with where the worklet stood when it last said so. */
   | { readonly type: 'taps'; readonly taps: ShellTapFrame; readonly clock: ShellStats['clock'] }
+  | { readonly type: 'probed'; readonly id: number; readonly on: boolean }
+  /**
+   * While it probes (#1161), each time the worklet asks for blocks: the onsets laid as it rendered them (none, maybe),
+   * and where the worklet stood when it asked: the end of a block it played, so every block's end reaches the page.
+   */
+  | { readonly type: 'onsets'; readonly onsets: readonly ShellOnset[]; readonly clock: ShellStats['clock'] }
   | { readonly type: 'error'; readonly id: number; readonly message: string };
 
 /** The worklet to the worker: a block played out (its buffers back), and how many more it wants. */

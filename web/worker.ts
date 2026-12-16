@@ -4,11 +4,12 @@
  * knobs, keys pressed and let go, taps opened, stats) and fills the worklet's ring through their own channel, the page out of the way. It keeps no timer: the
  * worklet's asking drives it, so a page throttled in the background (a phone's screen off) doesn't starve the ring.
  * A tap's readings (decision 133) go to the page as the blocks are rendered, one message a period: the page keeps them
- * until they are heard.
+ * until they are heard. While it probes (#1161), the onsets laid go to the page each time the worklet asks, with the
+ * worklet's clock then; a worker that doesn't probe sends nothing more.
  */
 import { createPlayer, type Player } from '../src/engine/player';
 import { createTaps, MIX, type Taps } from '../src/engine/taps';
-import type { FromWorker, FromWorklet, ShellStats, ToWorker, ToWorklet } from './protocol';
+import type { FromWorker, FromWorklet, ShellOnset, ShellStats, ToWorker, ToWorklet } from './protocol';
 
 /** What a worker needs of its global scope: its messages, both ways. */
 export interface WorkerScope {
@@ -44,6 +45,7 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
   let player: Player | null = null;
   let taps: Taps | null = null;
   let voices = false;
+  let probing = false;
   let chunk = 0;
   let late = 0;
   let clock: ShellStats['clock'] = null;
@@ -58,6 +60,7 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
 
   const fill = (count: number) => {
     if (!loaded) return void (owed += count);
+    const onsets: ShellOnset[] = [];
     for (let i = 0; i < count && player && port; i++) {
       const at = player.position;
       const t0 = performance.now();
@@ -71,9 +74,11 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
         const transfer = f.readings.flatMap((r) => [r.wave?.buffer, r.spectrum?.buffer]).filter((b) => b !== undefined) as ArrayBuffer[];
         scope.postMessage({ type: 'taps', taps: f, clock } satisfies FromWorker, transfer);
       }
+      if (probing) onsets.push(...player.onsets());
       const block: ToWorklet = { type: 'block', at, left: got.mix[0], right: got.mix[1] };
       port.postMessage(block, [block.left.buffer as ArrayBuffer, block.right.buffer as ArrayBuffer]);
     }
+    if (probing) reply({ type: 'onsets', onsets, clock });
   };
 
   scope.addEventListener('message', ({ data }) => {
@@ -83,11 +88,13 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
         case 'init': {
           chunk = m.chunk;
           voices = !!m.voices;
+          probing = !!m.probe;
           taps = createTaps({ sampleRate: m.sampleRate, ...(m.hz ? { hz: m.hz } : {}) });
           player = createPlayer({
             sampleRate: m.sampleRate,
             ...(voices ? { tracks: 'voices' as const } : {}),
             ...(m.window ? { window: m.window } : {}),
+            ...(probing ? { probe: true } : {}),
             ...(options.sounds ? { sounds: options.sounds } : {}),
             compile: options.resolve ? { resolve: options.resolve } : {},
           });
@@ -150,6 +157,10 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
         }
         case 'untap':
           return reply({ type: 'tapped', id: m.id, tapped: { ok: taps!.close(m.source) } });
+        case 'probe':
+          probing = m.on;
+          player!.probe(m.on);
+          return reply({ type: 'probed', id: m.id, on: m.on });
         case 'stats': {
           const s = player!.stats();
           return reply({

@@ -1,5 +1,5 @@
-import type { ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped } from './protocol';
-export type { ShellDiagnostic, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped, ShellTapReading } from './protocol';
+import type { ShellHeardOnset, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped } from './protocol';
+export type { ShellDiagnostic, ShellHeardOnset, ShellOnset, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped, ShellTapReading, } from './protocol';
 /** The frames of a block the worker renders at a time: four render quanta. */
 export declare const DEFAULT_CHUNK = 512;
 /** The ring's depth in frames: 3072 at 48 kHz is 64 ms, what a set waits to be heard. */
@@ -26,6 +26,8 @@ export interface LivePlayerOptions {
     readonly voices?: boolean;
     /** Tap readings a second: more than 0, at most 30 (where left out). */
     readonly hz?: number;
+    /** Probe from the start (`probe(true)`): each note's onset kept for `onsets()`. */
+    readonly probe?: boolean;
 }
 export interface LivePlayer {
     readonly context: BaseAudioContext;
@@ -66,6 +68,17 @@ export interface LivePlayer {
      * and the context's output latency where it says one), or null before any is. Older ones are dropped as it is asked.
      */
     heard(): ShellTapFrame | null;
+    /**
+     * Probe or stop (#1161): while on, each note the player lays is kept until it is played, for `onsets()`. Off drops
+     * those not yet taken.
+     */
+    probe(on: boolean): Promise<void>;
+    /**
+     * The onsets played since the last call, in the order laid: each with `time`, the context's second its first frame was
+     * played at (exact to the frame where the worklet plays: a late quantum falls between blocks, and the clock that maps
+     * an onset is the end of the block it is in). Those laid but not yet played wait for the next call.
+     */
+    onsets(): ShellHeardOnset[];
     stats(): Promise<ShellStats>;
     /** Stops the sound and the worker; the context is closed if the shell made it. */
     close(): Promise<void>;

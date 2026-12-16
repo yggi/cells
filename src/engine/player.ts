@@ -20,6 +20,9 @@
  * - **A seek** (#1140) is a load with `from`: the piece is heard from its second `from` (within it where it ends, `laps=`),
  *   at the first window at or after `at`, its beat not kept. The notes under way there are struck for the rest of their
  *   length (`struckAt`), and what the piece before sounded is let go there (`createRenderer`'s `seek`).
+ * - **A probe** (#1161) says what it lays: each note's onset (`NoteOnset`: its frame, its voice, its frequency, its level, the
+ *   frame its gate closes), as its renderer is handed the note, a window ahead of the frames rendered. Off where nobody
+ *   asks; on or off, the sound is the same to the bit.
  */
 import { compileSource } from './compile';
 import { codeShifts, type CompileOptions, type CompileResult, type Env } from './program';
@@ -28,7 +31,7 @@ import { eventsBetween, plan, pressedNote, type Plan, type Played } from './real
 import { retime, windowAt } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
 import { clocksBehind } from './clocking';
-import { createRenderer, DEFAULT_RATE, struckAt, type RenderDiagnostic, type Rendered, type Renderer } from './render';
+import { createRenderer, DEFAULT_RATE, struckAt, type NoteOnset, type RenderDiagnostic, type Rendered, type Renderer } from './render';
 import type { Sound } from './sounds';
 import { controlsOf } from './addresses';
 import { freeList } from './held';
@@ -67,6 +70,8 @@ export interface PlayerOptions {
   /** What a piece's `from` lines read through, and its lockfile (`compileSource`'s). */
   readonly env?: Env;
   readonly compile?: CompileOptions;
+  /** Probe from the start (`probe(true)`). */
+  readonly probe?: boolean;
 }
 
 /** How a load places its piece. */
@@ -150,6 +155,13 @@ export interface Player {
   pressed(): ReadonlyMap<string, readonly (number | null)[]>;
   /** The next `frames` frames. */
   render(frames: number): Rendered;
+  /** Probe or stop (#1161): while on, each note laid is kept for `onsets`. Off drops those not yet taken. */
+  probe(on: boolean): void;
+  /**
+   * The onsets laid since the last call, in the order laid (a window's notes by their start, a key where it is pressed):
+   * each note's frame on the player's frames, a window ahead of `position` at most.
+   */
+  onsets(): NoteOnset[];
   stats(): PlayerStats;
 }
 
@@ -208,7 +220,12 @@ export function createPlayer(options: PlayerOptions = {}): Player {
   const tracks = options.tracks ?? 'mix';
   const W = options.window ?? DEFAULT_WINDOW;
   if (!Number.isInteger(W) || W < 32 || W > 16384 || W % 32) throw new RangeError(`a window is a whole number of 32-frame blocks, 32 to 16384 frames, not ${W}`);
-  const made = { sampleRate: rate, tracks, ...(options.sounds ? { sounds: options.sounds } : {}) };
+  let probing = !!options.probe;
+  let laidOnsets: NoteOnset[] = [];
+  const onOnset = (o: NoteOnset) => {
+    if (probing) laidOnsets.push(o);
+  };
+  const made = { sampleRate: rate, tracks, onOnset, ...(options.sounds ? { sounds: options.sounds } : {}) };
 
   let compiles = 0;
   let builtWhilePlaying = 0;
@@ -570,6 +587,15 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     release: (voice, key, at) => release(voice, key, at),
     pressed: () => new Map([...hands].map(([v, ks]) => [v, ks.map((k) => k.key)])),
     render,
+    probe: (on) => {
+      probing = on;
+      if (!on) laidOnsets = [];
+    },
+    onsets: () => {
+      const got = laidOnsets;
+      laidOnsets = [];
+      return got;
+    },
     stats: () => ({ compiles, builtWhilePlaying }),
   };
 }

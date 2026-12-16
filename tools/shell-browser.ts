@@ -3,6 +3,7 @@
 //
 //   node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/shell-browser.ts \
 //     [--piece <example>] [--seconds 5] [--live 300] [--live-piece musicbox] [--ring 3072] [--chunk 512] [--hands] [--fallback] [--taps]
+//     [--onsets 20]
 //
 // 1. Offline: an OfflineAudioContext plays `--piece` through the shell (worker, ring, worklet) for `--seconds`; what it
 //    renders is compared with the player's own render (expected: the same, to the bit) and with `pieceAudio` (the
@@ -15,6 +16,10 @@
 //    With `--taps` (decision 133, #1157) the shell renders voices and taps the mix (a waveform of 2048 frames and a
 //    spectrum of 8192, as Cell studio's wheels read them) and every voice (levels), and a page's animation frame asks
 //    `heard()`: the readings a second it got, and how far behind what is heard the reading it got ended.
+// 3. With `--onsets <seconds>` (#1161), a realtime context plays notes apart through the shell, probed, into a worklet
+//    that hears its output: each onset's `time` against the context's frame where its sound first reaches the output
+//    after silence (expected: within a render quantum, 128 frames); then a part of 256 notes a second, every onset
+//    counted. `--live 0` skips 2.
 //
 // It serves dist/ (the shell as a host receives it) from localhost, which a browser counts as secure (a worklet needs it).
 import { createServer } from 'node:http';
@@ -41,6 +46,10 @@ const CHUNK = Number(arg('chunk', '512'));
 const WORKLET = !process.argv.includes('--fallback');
 const HANDS = process.argv.includes('--hands');
 const TAPS = process.argv.includes('--taps');
+const ONSETS = Number(arg('onsets', '0'));
+/** Notes apart, each ringing out before the next, for the onsets' timing; and a dense part, for their count. */
+const APART_PIECE = `&a s=square loop=A3\n&n step=4 0 ~ 7 ~\n&out map=sample [&n * &a * .5]`;
+const DENSE_PIECE = `&tempo step=free(60bpm, 30..200)\n&k s=white\n&n step=256 0\n&out map=sample [&n * &k * .3]`;
 /** An instrument for hands: a saw through a filter and a level that move by envelopes, into the room, under a quiet beat. */
 const KEYS_PIECE = `&v s=saw loop=C4 lpf=300..3000 * &(map=adsr .01 .2 .5 .3) lpq=3 room=.2 env=&(map=adsr .01 .1 .7 .2)
 &hat s=white hpf=8000 env=&(map=adsr 0 .03 0 .02)
@@ -138,7 +147,7 @@ const dB = (a: Float32Array, b: Float32Array, n: number) => {
 }
 
 // 2. live
-{
+if (LIVE > 0) {
   const code = HANDS ? KEYS_PIECE : EXAMPLES[LIVE_PIECE].source;
   // (the voices to tap: a stem each, as the player renders them)
   const voices = (() => {
@@ -256,6 +265,72 @@ const dB = (a: Float32Array, b: Float32Array, n: number) => {
         `  a reading heard ended behind what is heard by: least ${ms(behind[0]!)} ms, median ${ms(behind[behind.length >> 1]!)} ms, most ${ms(behind.at(-1)!)} ms (a period is ${ms(Math.ceil(got.rate / 30) / got.rate)} ms)`,
       );
   }
+}
+
+// 3. onsets
+if (ONSETS > 0) {
+  const got = await page.evaluate(
+    async ({ apart, dense, seconds, ring, chunk, worklet }) => {
+      type Onset = { frame: number; time: number; voice: string };
+      type Shell = {
+        context: AudioContext;
+        fallback: string | null;
+        load(c: string, at?: number): Promise<{ ok: boolean; at: number | null }>;
+        onsets(): Onset[];
+        close(): Promise<void>;
+      };
+      const w = window as unknown as { shell: { createLivePlayer: (o: unknown) => Promise<Shell> } };
+      const context = new AudioContext({ latencyHint: 'interactive' });
+      // (a worklet that hears the shell's output: the context's frame of each sound that follows 64 frames of silence)
+      const ear = `class Ear extends AudioWorkletProcessor {
+        constructor() { super(); this.quiet = 64; }
+        process(inputs) {
+          const x = inputs[0] && inputs[0][0];
+          if (!x) return true;
+          for (let i = 0; i < x.length; i++) {
+            if (x[i] === 0) this.quiet++;
+            else { if (this.quiet >= 64) this.port.postMessage(currentFrame + i); this.quiet = 0; }
+          }
+          return true;
+        }
+      }
+      registerProcessor('ear', Ear);`;
+      await context.audioWorklet.addModule(URL.createObjectURL(new Blob([ear], { type: 'text/javascript' })));
+      const node = new AudioWorkletNode(context, 'ear', { numberOfInputs: 1, numberOfOutputs: 0 });
+      const sounds: number[] = [];
+      node.port.onmessage = (e) => sounds.push(e.data as number);
+      const shell = await w.shell.createLivePlayer({ worker: new Worker('/worker.js', { type: 'module' }), context, destination: node, ring, chunk, worklet, probe: true });
+      await context.resume();
+      const one = await shell.load(apart);
+      await new Promise((r) => setTimeout(r, seconds * 1000));
+      const timed = shell.onsets();
+      const two = await shell.load(dense);
+      const from = two.at ?? 0;
+      await new Promise((r) => setTimeout(r, 5000));
+      const counted = shell.onsets().filter((o) => o.voice === 'k' && o.frame >= from * context.sampleRate);
+      const out = { ok: one.ok && two.ok, fallback: shell.fallback, rate: context.sampleRate, timed, sounds, counted: counted.map((o) => o.time) };
+      await shell.close();
+      await context.close();
+      return out;
+    },
+    { apart: APART_PIECE, dense: DENSE_PIECE, seconds: ONSETS, ring: RING, chunk: CHUNK, worklet: WORKLET },
+  );
+  // (each onset against the first sound heard at or after a quantum before it)
+  const off = got.timed.map((o) => {
+    const f = o.time * got.rate;
+    const heard = got.sounds.find((s) => s >= f - 128);
+    return heard === undefined ? null : heard - f;
+  });
+  const found = off.filter((x): x is number => x !== null).sort((a, b) => a - b);
+  console.log(`onsets, ${ONSETS} s of notes apart at ${got.rate} Hz: loaded ${got.ok}${got.fallback ? ` (${got.fallback})` : ''}`);
+  console.log(`  ${got.timed.length} onsets, ${got.sounds.length} sounds heard after silence, ${found.length} paired`);
+  if (found.length) console.log(`  heard minus onset, frames: least ${found[0]}, median ${found[found.length >> 1]}, most ${found.at(-1)} (a render quantum is 128)`);
+  const c = got.counted;
+  const span = c.length > 1 ? c.at(-1)! - c[0]! : 0;
+  const steps = c.slice(1).map((t, i) => Math.round((t - c[i]!) * got.rate));
+  console.log(
+    `  the dense part: ${c.length} onsets heard over ${span.toFixed(2)} s, ${((c.length - 1) / Math.max(span, 1e-9)).toFixed(1)} a second; frames between: least ${Math.min(...steps)}, most ${Math.max(...steps)} (${(got.rate / 256).toFixed(1)} written)`,
+  );
 }
 
 await browser.close();

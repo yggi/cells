@@ -1076,6 +1076,18 @@ export function createRenderer(result, shifts, options = {}) {
             for (const k of Object.keys(params))
                 if (LATER[k])
                     say(e.voice, k, `&${e.voice}'s moving ${k}= is sounded from stage R2: rendered without it`);
+            if (options.onOnset) {
+                const frame = Math.max(position, Math.ceil(e.at * rate - NOTE_SLACK));
+                if (Math.ceil(end * rate) > frame)
+                    options.onOnset({
+                        frame,
+                        end: open && e.held ? null : Math.max(frame, Math.ceil(gateEnd * rate - NOTE_SLACK)),
+                        voice: e.voice,
+                        freq: e.freq,
+                        level: size * (levels[0]?.level ?? 1),
+                        ...(pressing ? { pressed: true } : {}),
+                    });
+            }
             let shares = [{ key: '', left: 1, right: 1 }];
             if (tracks === 'entries') {
                 const found = sharesOf(e);

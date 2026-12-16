@@ -17,7 +17,7 @@ export { pieceMidi } from "./engine/midiexport.js";
 export { spanOf, LONGEST, TAIL, UNBOUNDED } from "./engine/span.js";
 export { readMidi, writeMidi, isMidi } from "./engine/midifile.js";
 export { pieceAudio } from "./engine/audioexport.js";
-export { createRenderer, loudness, struckAt, DEFAULT_RATE } from "./engine/render.js";
+export { createRenderer, loudness, struckAt, DEFAULT_RATE, } from "./engine/render.js";
 export { createPlayer, DEFAULT_WINDOW, REACH_BACK } from "./engine/player.js";
 export { createTaps, MIX, TAP_HZ, voiceTap } from "./engine/taps.js";
 export { writeWav } from "./engine/wavfile.js";

@@ -49,6 +49,25 @@ export interface RenderOptions {
     readonly built?: Renderer;
     /** Told each time a voice or an instrument is built (its cell): a live host's check that none is built while it plays. */
     readonly onBuild?: (cell: string) => void;
+    /**
+     * Told of each note it will sound as the note is added (#1161, a host's probe): its onset, in the order added. Told
+     * nothing of a note it leaves out (heard nowhere, a voice it can't sound). Telling changes nothing it renders.
+     */
+    readonly onOnset?: (onset: NoteOnset) => void;
+}
+/** A note's onset as the renderer sounds it (#1161): where it starts and ends, on its frames, and what it is. */
+export interface NoteOnset {
+    /** The frame its sound starts on: its start's frame, rounded up, or where it was added where that was later. */
+    readonly frame: number;
+    /** The frame its gate closes on; null for a key held, whose end is its release. */
+    readonly end: number | null;
+    readonly voice: string;
+    /** Its frequency at the start, Hz. */
+    readonly freq: number;
+    /** Its level at the start: the louder of its two gains, times its volume there. */
+    readonly level: number;
+    /** A key pressed (decision 129), not a note of the piece. */
+    readonly pressed?: true;
 }
 /** Something the renderer couldn't sound as written: a voice's parameter of a later stage, which it renders dry. */
 export interface RenderDiagnostic {

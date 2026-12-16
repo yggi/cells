@@ -1,6 +1,6 @@
 import { type CompileOptions, type CompileResult, type Env } from './program';
 import type { Diagnostic } from './ast';
-import { type RenderDiagnostic, type Rendered } from './render';
+import { type NoteOnset, type RenderDiagnostic, type Rendered } from './render';
 import type { Sound } from './sounds';
 /** A window's length when none is given (frames): 2048, 43 ms at 48 kHz, the longest a set at a note's start waits (#1081). */
 export declare const DEFAULT_WINDOW = 2048;
@@ -31,6 +31,8 @@ export interface PlayerOptions {
     /** What a piece's `from` lines read through, and its lockfile (`compileSource`'s). */
     readonly env?: Env;
     readonly compile?: CompileOptions;
+    /** Probe from the start (`probe(true)`). */
+    readonly probe?: boolean;
 }
 /** How a load places its piece. */
 export interface LoadOptions {
@@ -110,6 +112,13 @@ export interface Player {
     pressed(): ReadonlyMap<string, readonly (number | null)[]>;
     /** The next `frames` frames. */
     render(frames: number): Rendered;
+    /** Probe or stop (#1161): while on, each note laid is kept for `onsets`. Off drops those not yet taken. */
+    probe(on: boolean): void;
+    /**
+     * The onsets laid since the last call, in the order laid (a window's notes by their start, a key where it is pressed):
+     * each note's frame on the player's frames, a window ahead of `position` at most.
+     */
+    onsets(): NoteOnset[];
     stats(): PlayerStats;
 }
 export declare function createPlayer(options?: PlayerOptions): Player;
