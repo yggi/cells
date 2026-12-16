@@ -34,7 +34,8 @@ On desktop Chromium, headless through Playwright (`tools/shell-browser.ts`, 2026
 - **Five minutes of `musicbox`** at the default ring: 0 late quanta of 103 364 played; the worker's block took 0.60 ms on average, 8.9 ms at worst, against a ring of 69.7 ms.
 - **The fallback**, a minute of `musicbox`: 0 late quanta of 20 672. Its sets read as heard sooner (median 37.8 ms), because a ScriptProcessorNode takes its 1024 frames ahead of what the device plays, so its clock runs ahead of what is heard. Since decision 133 its clock is the context's (each buffer's `playbackTime`), and its sets read as heard after 108 ms (median, 30 s).
 - **Onsets** (#1161, 2026-12-15, `--onsets 20`): 40 onsets of notes apart, each heard 1 frame after its `time` (the envelope's first frame is 0), against the context's frame where the shell's output first sounds after silence; the bound was a render quantum, 128 frames. A part of 256 notes a second: 1219 onsets over 4.76 s, 256.0 a second, each 172 or 173 frames after the one before (172.3 written).
-- **Android Chrome is not measured here.** No device can be reached from where this was built; the count is left for cell-universe's first run on a phone, with the same harness's numbers (`stats()`).
+- **Android Chrome is not measured here.** No device can be reached from where this was built; the count is left for a run on a phone, with the same harness's numbers (`stats()`).
+  The page that runs it is `tools/latency/` (#1091): opened on the phone from any static host over HTTPS (or from localhost, `tools/latency.ts`), one tap times a click from the speaker to the microphone, straight and through the shell at each ring, then plays the ring at 40 and at 80 ms for 10 minutes each, screen on and then screen off, and writes a report to paste on the issue: late quanta a minute, the worker's block, a set heard after, the context's own latencies.
 
 ## Consequences
 
