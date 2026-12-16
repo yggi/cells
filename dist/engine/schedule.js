@@ -12,8 +12,10 @@ export function tapeSpeeds(p, from, to) {
         if (!motion.moving && !tp.dropout && !tp.heads.some((h) => h.wander > 0))
             continue;
         const points = [];
-        for (let x = from; x <= to; x += SPEED_STEP)
+        for (let k = Math.floor(from / SPEED_STEP + 1e-6); k <= Math.ceil(to / SPEED_STEP - 1e-6); k++) {
+            const x = k * SPEED_STEP;
             points.push({ at: x, speed: motion.speed(x) });
+        }
         out.push({ tape: tp.name, points });
     }
     return out;

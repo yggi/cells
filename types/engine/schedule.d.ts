@@ -27,8 +27,9 @@ export interface Window {
     readonly clock?: ClockTicks | null;
 }
 /**
- * Each moving tape's speed from `from` to `to` (inclusive), every SPEED_STEP seconds. Tapes that run
- * steadily — on real time, without dropouts or wandering heads — need none and are left out.
+ * Each moving tape's speed from `from` to `to`, at every multiple of SPEED_STEP seconds from the one at or before `from` to
+ * the one at or after `to`. Tapes that run steadily — on real time, without dropouts or wandering heads — need none and
+ * are left out.
  */
 export declare function tapeSpeeds(p: Plan, from: number, to: number): TapeSpeed[];
 /**

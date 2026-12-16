@@ -31,12 +31,19 @@ describe('schedule: what to play next, as plain data', () => {
     }
   });
 
-  it('moving tapes get their speed every 0.05 s through the window, its end included; steady ones none', () => {
+  it('moving tapes get their speed every 0.05 s through the window, on one grid, its ends included; steady ones none', () => {
     const p = planOf(EXAMPLES.soundtape.source);
     const [t] = tapeSpeeds(p, 1, 1.25 + 1e-9);
     expect(t.tape).toBe('tape');
     expect(t.points.map((x) => +x.at.toFixed(6))).toEqual([1, 1.05, 1.1, 1.15, 1.2, 1.25]);
     expect(t.points.every((x) => x.speed > 0)).toBe(true);
+    // (on one grid whatever the window: windows laid one by one give the whole span's points, a window's start sampled
+    // at the point at or before it)
+    const whole = tapeSpeeds(p, 0, 3)[0]!.points;
+    const laid = new Map<number, number>();
+    for (let from = 0; from < 3; from += 2048 / 48000) for (const x of tapeSpeeds(p, from, Math.min(3, from + 2048 / 48000))[0]!.points) laid.set(x.at, x.speed);
+    expect([...laid].sort((a, b) => a[0] - b[0])).toEqual(whole.map((x) => [x.at, x.speed]));
+    expect(tapeSpeeds(p, 1.01, 1.02)[0]!.points.map((x) => +x.at.toFixed(6))).toEqual([1, 1.05]);
     // (no tapes at all: nothing to say)
     expect(tapeSpeeds(planOf(EXAMPLES.twinkle.source), 0, 1)).toEqual([]);
   });
