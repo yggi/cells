@@ -15,6 +15,7 @@ const patchable = (m) => !!m && 'patch' in m;
 export function createPlayer(options = {}) {
     const rate = options.sampleRate ?? DEFAULT_RATE;
     const tracks = options.tracks ?? 'mix';
+    let mixTaps = [];
     const W = options.window ?? DEFAULT_WINDOW;
     if (!Number.isInteger(W) || W < 32 || W > 16384 || W % 32)
         throw new RangeError(`a window is a whole number of 32-frame blocks, 32 to 16384 frames, not ${W}`);
@@ -191,6 +192,8 @@ export function createPlayer(options = {}) {
             })();
         current = { ...next, renderer };
         begins = next.start / rate;
+        if (mixTaps.length)
+            renderer.tapMixes(mixTaps);
         if (next.strike.length)
             renderer.add(next.strike);
         for (const [free, value, at] of next.sets)
@@ -377,6 +380,12 @@ export function createPlayer(options = {}) {
         release: (voice, key, at) => release(voice, key, at),
         pressed: () => new Map([...hands].map(([v, ks]) => [v, ks.map((k) => k.key)])),
         render,
+        tapMixes: (names) => {
+            if (tracks !== 'voices')
+                throw new RangeError("a mix cell is tapped where the player renders voices ('voices')");
+            mixTaps = [...names];
+            return current?.renderer.tapMixes(mixTaps) ?? [];
+        },
         probe: (on) => {
             probing = on;
             if (!on)

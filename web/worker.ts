@@ -46,6 +46,8 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
   let taps: Taps | null = null;
   let voices = false;
   let probing = false;
+  /** The mix cells tapped (#1165), each rendered as its own stem. */
+  const mixes = new Set<string>();
   let chunk = 0;
   let late = 0;
   let clock: ShellStats['clock'] = null;
@@ -153,10 +155,15 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
             if (!(e instanceof RangeError)) throw e;
             return reply({ type: 'tapped', id: m.id, tapped: { ok: false, why: e.message } });
           }
+          // (a mix cell's sum is rendered once tapped, #1165: from the next window laid)
+          if (m.source.startsWith('mix:')) player!.tapMixes([...mixes.add(m.source.slice('mix:'.length))]);
           return reply({ type: 'tapped', id: m.id, tapped: { ok: true } });
         }
-        case 'untap':
-          return reply({ type: 'tapped', id: m.id, tapped: { ok: taps!.close(m.source) } });
+        case 'untap': {
+          const ok = taps!.close(m.source);
+          if (m.source.startsWith('mix:') && mixes.delete(m.source.slice('mix:'.length))) player!.tapMixes([...mixes]);
+          return reply({ type: 'tapped', id: m.id, tapped: { ok } });
+        }
         case 'probe':
           probing = m.on;
           player!.probe(m.on);

@@ -62,7 +62,7 @@ export interface ShellTapped {
     readonly ok: boolean;
     readonly why?: string;
 }
-/** A source read over a period: the mix (`mix`) or a voice (`voice:<name>`). */
+/** A source read over a period: the mix (`mix`), a voice, a tape head or a resonator (`voice:<name>`), or a mix cell's sum (`mix:<name>`, #1165). */
 export interface ShellTapReading {
     readonly source: string;
     readonly peak: readonly [number, number];

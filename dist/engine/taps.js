@@ -2,6 +2,7 @@ import { fft } from "./time/fft.js";
 export const TAP_HZ = 30;
 export const MIX = 'mix';
 export const voiceTap = (name) => `voice:${name}`;
+export const mixTap = (name) => `mix:${name}`;
 export const WAVE = { fewest: 32, most: 8192 };
 export const SPECTRUM = { fewest: 32, most: 32768 };
 function blackman(n) {
@@ -22,8 +23,8 @@ export function createTaps(options) {
     const sources = [];
     let position = 0;
     const open = (name, ask = {}) => {
-        if (name !== MIX && !name.startsWith('voice:'))
-            throw new RangeError(`a tap's source is '${MIX}' or 'voice:<name>', not '${name}'`);
+        if (name !== MIX && !name.startsWith('voice:') && !name.startsWith('mix:'))
+            throw new RangeError(`a tap's source is '${MIX}', 'voice:<name>' or 'mix:<name>', not '${name}'`);
         const wave = ask.wave ?? 0;
         const spectrum = ask.spectrum ?? 0;
         const smoothing = ask.smoothing ?? 0;
@@ -126,7 +127,7 @@ export function createTaps(options) {
             const end = (Math.floor(position / period) + 1) * period;
             const to = Math.min(n, i + (end - position));
             for (const s of sources)
-                take(s, s.name === MIX ? rendered.mix : rendered.stems.get(s.name.slice('voice:'.length)), i, to);
+                take(s, s.name === MIX ? rendered.mix : rendered.stems.get(s.name.startsWith('mix:') ? s.name : s.name.slice('voice:'.length)), i, to);
             position += to - i;
             i = to;
             if (position === end)

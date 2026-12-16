@@ -18,7 +18,11 @@ A frontend on the host shell hears the player's blocks, but can't see them: Cell
 6. **Heard when they sound.** The readings come a ring ahead of what is heard. The page keeps them (64 periods at most) and `heard()` gives the newest one that ends at or before the frame the listener hears now: the worklet's clock, less the context's output latency. A host asks it on its own animation frame and draws what it gets.
 7. **The fallback's clock is the context's**: a ScriptProcessorNode's processor reads each buffer's `playbackTime`, as a worklet reads `currentFrame`, so its readings are heard when they sound there too (it read its own count of frames from 0 before, which ran ahead of what was heard: decision 124's fallback measurement).
 
-A **tape head** and a **resonator** are sources by their names, as a voice is (`voice:<name>`): the renderer gives each a stem by voice since they sound (#1059, #494). Not here: a **mix cell**'s (what goes through a bus, Cell studio's mix wheel) needs the renderer's stems by entry while it plays, which a takeover doesn't carry yet (#1165).
+A **tape head** and a **resonator** are sources by their names, as a voice is (`voice:<name>`): the renderer gives each a stem by voice since they sound (#1059, #494). A **mix cell** is a source too, its sum (`mixTap(name)`, `'mix:<name>'`, #1165): what goes through it, Cell studio's mix wheel.
+Compile gives each sound its level at every mix cell it goes through (`Output.mixes`, and a read head's and a resonator's), each way there once however often the card plays that mix.
+Once asked (`tapMixes`, on the renderer and the player; the shell's `tap('mix:<name>')` asks it), each note laid from the next window on also sounds, at its level in that mix cell, in a stem of its own, `mix:<name>`, through the instruments it plays through, and drives, records and sends nothing; a read head and a resonator add their sound there at theirs.
+It goes on through a takeover where the piece has that mix cell, and the mix is the same, to the bit, tapped or not.
+A voice's echo and reverb (`delay=`, `room=`) aren't in it: they return to the card beside the mix, as in Cell studio.
 
 ## Measured
 

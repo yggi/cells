@@ -5,6 +5,8 @@ export declare const TAP_HZ = 30;
 export declare const MIX = "mix";
 /** A voice's source: `voice:` and its name. */
 export declare const voiceTap: (name: string) => string;
+/** A mix cell's source (#1165): `mix:` and its name, the stem of that name where the player taps it (`tapMixes`). */
+export declare const mixTap: (name: string) => string;
 /** A waveform's frames, fewest and most. */
 export declare const WAVE: {
     readonly fewest: 32;

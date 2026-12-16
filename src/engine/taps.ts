@@ -6,7 +6,8 @@
  *
  * - **Clocked by frames, not a timer.** A period is `ceil(sampleRate / hz)` frames, its readings at the frames it ends on
  *   (counted from the player's first), so a render fed in chunks of any size reads as the render fed whole, to the bit.
- * - **A source** is the mix (`MIX`) or a voice, a tape head or a resonator, by its name (`voice:<name>`, `voiceTap`: each has its stem). Each reading has its peak and RMS on each
+ * - **A source** is the mix (`MIX`); a voice, a tape head or a resonator, by its name (`voice:<name>`, `voiceTap`: each has
+ *   its stem); or a mix cell, its sum (`mix:<name>`, `mixTap`: the stem the player renders for it once asked, `tapMixes`). Each reading has its peak and RMS on each
  *   channel over the period; a source may also ask for its waveform (its last `wave` frames) and its spectrum (`spectrum`
  *   frames, in dB), both of the channels' mean, as an `AnalyserNode` downmixes them, and the spectrum read as it reads
  *   one (a Blackman window, `|X| / N`, `smoothing` over readings, then dB), so a frontend's views port one for one.
@@ -21,6 +22,8 @@ export const TAP_HZ = 30;
 export const MIX = 'mix';
 /** A voice's source: `voice:` and its name. */
 export const voiceTap = (name: string) => `voice:${name}`;
+/** A mix cell's source (#1165): `mix:` and its name, the stem of that name where the player taps it (`tapMixes`). */
+export const mixTap = (name: string) => `mix:${name}`;
 /** A waveform's frames, fewest and most. */
 export const WAVE = { fewest: 32, most: 8192 } as const;
 /** A spectrum's frames, a power of two: an `AnalyserNode`'s `fftSize`, fewest and most. */
@@ -112,7 +115,7 @@ export function createTaps(options: TapsOptions): Taps {
   let position = 0;
 
   const open = (name: string, ask: TapAsk = {}) => {
-    if (name !== MIX && !name.startsWith('voice:')) throw new RangeError(`a tap's source is '${MIX}' or 'voice:<name>', not '${name}'`);
+    if (name !== MIX && !name.startsWith('voice:') && !name.startsWith('mix:')) throw new RangeError(`a tap's source is '${MIX}', 'voice:<name>' or 'mix:<name>', not '${name}'`);
     const wave = ask.wave ?? 0;
     const spectrum = ask.spectrum ?? 0;
     const smoothing = ask.smoothing ?? 0;
@@ -212,7 +215,7 @@ export function createTaps(options: TapsOptions): Taps {
     while (i < n) {
       const end = (Math.floor(position / period) + 1) * period;
       const to = Math.min(n, i + (end - position));
-      for (const s of sources) take(s, s.name === MIX ? rendered.mix : rendered.stems.get(s.name.slice('voice:'.length)), i, to);
+      for (const s of sources) take(s, s.name === MIX ? rendered.mix : rendered.stems.get(s.name.startsWith('mix:') ? s.name : s.name.slice('voice:'.length)), i, to);
       position += to - i;
       i = to;
       if (position === end) frames.push({ frame: end, readings: sources.map(read) });

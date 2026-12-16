@@ -515,6 +515,7 @@ function filtersOf(c, keep) {
     return { has, autos, stages: model === '24db' ? 2 : 1, ladder: model === 'ladder' && has.lpf ? drive : null };
 }
 const stemKey = (ch) => ch.key.split('\u0000')[0];
+const TAP = 'mix:';
 const finite = (x) => Number.isFinite(x);
 function envelopeAt(n, t) {
     const { attack, decay, sustain } = n.env;
@@ -582,12 +583,27 @@ function heardVoices(result, muted) {
         .filter((o) => !o.silent && outputSounds(result, o, muted))
         .flatMap((o) => (o.kit ? [o.voice, ...[...(result.cells.get(o.voice)?.children.keys() ?? [])].filter((m) => !off(m))] : [o.voice])));
 }
+function panned([l, r]) {
+    const pan = l + r > 0 ? Math.min(1, Math.max(-1, (r - l) / (l + r))) : 0;
+    const x = ((pan + 1) / 2) * (Math.PI / 2);
+    return [((l + r) / 2) * Math.cos(x), ((l + r) / 2) * Math.sin(x)];
+}
+function addMixes(into, name, levels) {
+    if (!levels?.length)
+        return;
+    const by = into.get(name) ?? into.set(name, new Map()).get(name);
+    for (const m of levels) {
+        const g = by.get(m.mix) ?? [0, 0];
+        by.set(m.mix, [g[0] + m.gains[0], g[1] + m.gains[1]]);
+    }
+}
 function resonatorWiring(result, muted) {
     const off = (name) => muted.has(cellId(name));
     const bodies = [...result.cells.values()].filter((c) => isBody(c)).map((c) => c.name);
     const levels = new Map();
     const parts = new Map();
-    const none = { tapes: [], records: new Map(), returns: [], heads: [] };
+    const mixes = new Map();
+    const none = { tapes: [], records: new Map(), returns: [], heads: [], mixes };
     if (!bodies.length && !result.tapes.length)
         return { bodies, levels, parts, couples: [], excites: new Map(), ...none };
     const fl = flows(result);
@@ -608,6 +624,7 @@ function resonatorWiring(result, muted) {
                 const g = liveGains(o, muted);
                 ((l += g[0]), (r += g[1]));
                 mine.push(...o.parts);
+                addMixes(mixes, name, o.mixes);
             }
         }
         for (const x of off(name) ? [] : result.resonances)
@@ -616,6 +633,7 @@ function resonatorWiring(result, muted) {
                 ((l += g[0]), (r += g[1]));
                 if (!x.through.some((t) => off(t)))
                     mine.push(...x.parts);
+                addMixes(mixes, name, x.mixes);
             }
         levels.set(name, [l, r]);
         parts.set(name, mine);
@@ -654,8 +672,10 @@ function resonatorWiring(result, muted) {
     for (const r of result.returns) {
         const p = headOf(r.head);
         const gains = returnGains(r, muted);
-        if (p && p.from === r.tape && !off(r.head) && on([p]) && (gains[0] !== 0 || gains[1] !== 0))
+        if (p && p.from === r.tape && !off(r.head) && on([p]) && (gains[0] !== 0 || gains[1] !== 0)) {
             returns.push({ head: r.head, tape: r.tape, gains, parts: r.through.some(off) ? [] : r.parts });
+            addMixes(mixes, r.head, r.mixes);
+        }
     }
     const heads = [];
     for (const name of bodies) {
@@ -668,7 +688,7 @@ function resonatorWiring(result, muted) {
                     heads.push({ head: m.from, tape: p.from, to: name, gain: m.gain ?? 1 });
             }
     }
-    return { bodies, levels, parts, couples, excites, tapes, records, returns, heads };
+    return { bodies, levels, parts, couples, excites, tapes, records, returns, heads, mixes };
 }
 export function createRenderer(result, shifts, options = {}) {
     const rate = options.sampleRate ?? DEFAULT_RATE;
@@ -847,7 +867,7 @@ export function createRenderer(result, shifts, options = {}) {
         if (!b) {
             b = { key, stem, stages: through.map((stage) => ({ stage, filters: biquads(stage) })), input: [new Float64Array(BLOCK), new Float64Array(BLOCK)] };
             buses.set(key, b);
-            if (tracks === 'voices' && !stems.includes(through[0].name))
+            if (tracks === 'voices' && !stem.startsWith(TAP) && !stems.includes(through[0].name))
                 stems.push(through[0].name);
         }
         return b;
@@ -930,19 +950,17 @@ export function createRenderer(result, shifts, options = {}) {
     const driven = new Map();
     const tuning = new Map();
     let retiredRes = [];
-    const resGains = new Map(wired.bodies.map((name) => {
-        const [l, r] = wired.levels.get(name);
-        const pan = l + r > 0 ? Math.min(1, Math.max(-1, (r - l) / (l + r))) : 0;
-        const x = ((pan + 1) / 2) * (Math.PI / 2);
-        return [name, [((l + r) / 2) * Math.cos(x), ((l + r) / 2) * Math.sin(x)]];
-    }));
+    const resGains = new Map(wired.bodies.map((name) => [name, panned(wired.levels.get(name))]));
     const tapes = new Map();
     const recordsOf = new Map();
+    const tapped = new Set((options.from ? (STATE.get(options.from)?.tapped() ?? []) : []).filter((m) => !!result.cells.get(m)?.mix && !result.cells.get(m).sink));
     const stems = tracks === 'voices'
         ? [...[...result.cells.values()].filter((c) => c.voice && (heard.has(c.name) || ringing(c.name))).map((c) => c.name), ...new Set(wired.returns.map((r) => r.head))]
         : tracks === 'entries'
             ? entryKeys.map((k) => entryName.get(k))
             : [];
+    for (const m of tapped)
+        stems.push(TAP + m);
     let position = 0;
     const sendLevels = new Map();
     const sendRead = new Map();
@@ -1210,7 +1228,19 @@ export function createRenderer(result, shifts, options = {}) {
                 }
                 shares = found ?? [{ key: UNROUTED, left: 1, right: 1 }];
             }
-            for (const share of shares) {
+            const renditions = shares.map((sh) => ({ ...sh, level, x, pan }));
+            if (tapped.size && e.output)
+                for (const m of outputsById.get(e.output)?.mixes ?? []) {
+                    if (!tapped.has(m.mix))
+                        continue;
+                    const [m0, m1] = m.gains;
+                    const mSize = Math.max(Math.abs(m0), Math.abs(m1));
+                    if (!(mSize > 0))
+                        continue;
+                    const mPan = (4 / Math.PI) * Math.atan2(Math.abs(m1), Math.abs(m0)) - 1;
+                    renditions.push({ key: TAP + m.mix, left: 1, right: 1, level: m0 + m1 < 0 ? -mSize : mSize, x: ((mPan + 1) / 2) * (Math.PI / 2), pan: mPan });
+                }
+            for (const share of renditions) {
                 if (!share.left && !share.right)
                     continue;
                 const start = Math.max(0, Math.ceil(e.at * rate - NOTE_SLACK));
@@ -1221,10 +1251,10 @@ export function createRenderer(result, shifts, options = {}) {
                     ...(open ? { press: open.id } : {}),
                     end,
                     gateEnd,
-                    peak: (v.sound ? SOUND_PEAK : NOTE_PEAK) * level * (v.noise ? NOISE_PEAK : 1),
-                    left: Math.cos(x) * share.left,
-                    right: Math.sin(x) * share.right,
-                    pan,
+                    peak: (v.sound ? SOUND_PEAK : NOTE_PEAK) * share.level * (v.noise ? NOISE_PEAK : 1),
+                    left: Math.cos(share.x) * share.left,
+                    right: Math.sin(share.x) * share.right,
+                    pan: share.pan,
                     share: [share.left, share.right],
                     env,
                     ...(blended ? { wave: blended } : {}),
@@ -1368,10 +1398,17 @@ export function createRenderer(result, shifts, options = {}) {
         const resEntries = tracks === 'entries' ? list.map(([n]) => entryStems(wired.parts.get(n) ?? [])) : null;
         const links = wired.couples.map((c) => ({ a: index.get(c.a), b: index.get(c.b), k: c.k }));
         const allTapes = [...tapes.values()];
+        const tapsOf = (name) => [...(wired.mixes.get(name) ?? [])].flatMap(([m, g]) => {
+            const stem = tapped.has(m) ? stemOut.get(TAP + m) : undefined;
+            return stem ? [{ stem, g }] : [];
+        });
+        const resTaps = list.map(([n]) => tapsOf(n).map((t) => ({ ...t, g: panned(t.g) })));
         const headOut = (tape, head) => tapes.get(tape)?.heads.find((h) => h.name === head)?.out;
         const returns = wired.returns.flatMap((r) => {
             const out = headOut(r.tape, r.head);
-            return out ? [{ out, gains: r.gains, stem: tracks === 'voices' ? stemOut.get(r.head) : undefined, entries: tracks === 'entries' ? entryStems(r.parts) : null }] : [];
+            return out
+                ? [{ out, gains: r.gains, stem: tracks === 'voices' ? stemOut.get(r.head) : undefined, entries: tracks === 'entries' ? entryStems(r.parts) : null, taps: tapsOf(r.head) }]
+                : [];
         });
         const heads = wired.heads.flatMap((h) => {
             const out = headOut(h.tape, h.head);
@@ -1404,6 +1441,10 @@ export function createRenderer(result, shifts, options = {}) {
             for (const r of returns) {
                 const m = ((r.out[0] + r.out[1]) / 2) * master;
                 into(k, m * r.gains[0], m * r.gains[1], r.stem, r.entries);
+                for (const t of r.taps) {
+                    t.stem[0][k] += m * t.g[0];
+                    t.stem[1][k] += m * t.g[1];
+                }
             }
             for (let j = 0; j < list.length; j++)
                 ext[j] = ins[j][i];
@@ -1427,6 +1468,10 @@ export function createRenderer(result, shifts, options = {}) {
                     rec.tape.input[1][i] += r * rec.gain;
                 }
                 into(k, l * master, r * master, voiceStems[j], resEntries ? resEntries[j] : null);
+                for (const t of resTaps[j]) {
+                    t.stem[0][k] += y * t.g[0] * VOICE_GAIN * master;
+                    t.stem[1][k] += y * t.g[1] * VOICE_GAIN * master;
+                }
             }
             retiredRes.forEach((x, j) => {
                 const y = x.res.step(f, 0);
@@ -1478,6 +1523,22 @@ export function createRenderer(result, shifts, options = {}) {
                         ch.dry[1][i] = g.run(ch.dry[1][i]);
                     }
                 filter(v, ch, from, to, blockStart);
+                const tap = stemKey(ch).startsWith(TAP) ? stemKey(ch) : null;
+                if (tap) {
+                    const into = own ? stemOut.get(tap) : undefined;
+                    for (let f = from; f < to; f++) {
+                        const i = f - blockStart;
+                        if (ch.bus) {
+                            ch.bus.input[0][i] += ch.dry[0][i] * VOICE_GAIN;
+                            ch.bus.input[1][i] += ch.dry[1][i] * VOICE_GAIN;
+                        }
+                        else if (into) {
+                            into[0][f - position] += ch.dry[0][i] * VOICE_GAIN * master;
+                            into[1][f - position] += ch.dry[1][i] * VOICE_GAIN * master;
+                        }
+                    }
+                    continue;
+                }
                 const stem = own ? stemOf(ch, name) : undefined;
                 const drives = own ? wired.excites.get(name) : undefined;
                 const records = own ? recordsOf.get(name) : undefined;
@@ -1584,6 +1645,7 @@ export function createRenderer(result, shifts, options = {}) {
                         }
                     }
                 });
+                const tap = b.stem.startsWith(TAP) ? stemOut.get(b.stem) : null;
                 const stem = tracks === 'voices' ? stemOut.get(b.stages[0].stage.name) : tracks === 'entries' ? stemOut.get(entryName.get(b.stem) ?? '') : undefined;
                 for (let f = from; f < to; f++) {
                     const i = f - blockStart;
@@ -1591,6 +1653,13 @@ export function createRenderer(result, shifts, options = {}) {
                     const r = x1[i] * master;
                     x0[i] = 0;
                     x1[i] = 0;
+                    if (tap !== null) {
+                        if (tap) {
+                            tap[0][f - position] += l;
+                            tap[1][f - position] += r;
+                        }
+                        continue;
+                    }
                     for (const { stage } of b.stages)
                         for (const sd of stage.sends) {
                             const g = sendLevels.get(sd)[i];
@@ -1931,6 +2000,21 @@ export function createRenderer(result, shifts, options = {}) {
             for (const t of speeds)
                 tapes.get(t.tape)?.speed(t.points);
         },
+        tapMixes: (names) => {
+            if (tracks !== 'voices')
+                throw new RangeError("a mix cell is tapped where the stems are voices ('voices')");
+            const taken = names.filter((m) => !!result.cells.get(m)?.mix && !result.cells.get(m).sink);
+            for (const m of tapped)
+                if (!taken.includes(m))
+                    stems.splice(stems.indexOf(TAP + m), 1);
+            for (const m of taken)
+                if (!tapped.has(m))
+                    stems.push(TAP + m);
+            tapped.clear();
+            for (const m of taken)
+                tapped.add(m);
+            return taken;
+        },
         tune: (tunings) => {
             live('retune the resonators of');
             for (const t of tunings) {
@@ -1981,6 +2065,7 @@ export function createRenderer(result, shifts, options = {}) {
         tapes: () => [...tapes.values()],
         resGains: (name) => resGains.get(name),
         retiredRes: () => retiredRes,
+        tapped: () => [...tapped],
         sendLevels: () => [...sendLevels],
         sendRead: () => [...sendRead],
         keys: () => [...keys],

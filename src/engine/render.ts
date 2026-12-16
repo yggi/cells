@@ -18,7 +18,7 @@ import { soundOf, type Sound } from './sounds';
 import { filterModel } from './attributes';
 import { cellId } from './ids';
 import { grainKeyOf, grainOffset, noise, NOISE_SECONDS } from './noise';
-import { DEFAULT_FREQ, noteFrequency, type AudioTape, type CompileResult, type Output, type Shifts } from './program';
+import { DEFAULT_FREQ, noteFrequency, type AudioTape, type CompileResult, type MixLevels, type Output, type Shifts } from './program';
 import { HELD, liveGains, outputSounds, returnGains, type Played } from './realize';
 import { flows, type Flow } from './flows';
 import { COUPLING, DRIVE, isBody, Resonator } from './resonator';
@@ -178,6 +178,12 @@ export interface Renderer {
    * retuned in place from the frame of each point (decision 130; the owner, 2026-12-16: "retune it in place").
    */
   tune(tunings: readonly BodyTuning[]): void;
+  /**
+   * The mix cells to tap (#1165), by name, where the stems are voices: each a stem `mix:<name>`, its sum (each voice, read
+   * head and resonator it plays, at its level there, through the instruments in it), from the notes laid from now on. A
+   * name that is no mix cell of the piece is left out; the list replaces the one before. Returns the names taken.
+   */
+  tapMixes(names: readonly string[]): string[];
 }
 
 /** A filter's parameters, which move per note on the voice's filter. */
@@ -896,6 +902,8 @@ function filtersOf(
 
 /** The stem a chain goes to: its key's first part. */
 const stemKey = (ch: { readonly key: string }) => ch.key.split('\u0000')[0]!;
+/** A mix cell's tap's stem (#1165): `mix:` and its name; its chains and buses sound in it alone. */
+const TAP = 'mix:';
 
 interface Voice {
   readonly name: string;
@@ -1109,6 +1117,25 @@ interface ResonatorWiring {
   readonly returns: readonly { readonly head: string; readonly tape: string; readonly gains: readonly [number, number]; readonly parts: Output['parts'] }[];
   /** Read heads that drive a resonator, from a mix it is excited by: each at its gain there. */
   readonly heads: readonly { readonly head: string; readonly tape: string; readonly to: string; readonly gain: number }[];
+  /** Each resonator's and read head's level at the mix cells it goes through (its outputs' and its own), for their taps (#1165). */
+  readonly mixes: ReadonlyMap<string, ReadonlyMap<string, readonly [number, number]>>;
+}
+
+/** A resonator's gains from its level, left and right: their mean, panned by their balance, as a mono sound is. */
+function panned([l, r]: readonly [number, number]): readonly [number, number] {
+  const pan = l + r > 0 ? Math.min(1, Math.max(-1, (r - l) / (l + r))) : 0;
+  const x = ((pan + 1) / 2) * (Math.PI / 2);
+  return [((l + r) / 2) * Math.cos(x), ((l + r) / 2) * Math.sin(x)];
+}
+
+/** Levels at mix cells added up, by mix cell. */
+function addMixes(into: Map<string, Map<string, readonly [number, number]>>, name: string, levels: MixLevels | undefined): void {
+  if (!levels?.length) return;
+  const by = into.get(name) ?? into.set(name, new Map()).get(name)!;
+  for (const m of levels) {
+    const g = by.get(m.mix) ?? [0, 0];
+    by.set(m.mix, [g[0] + m.gains[0], g[1] + m.gains[1]]);
+  }
 }
 
 function resonatorWiring(result: CompileResult, muted: ReadonlySet<string>): ResonatorWiring {
@@ -1116,7 +1143,8 @@ function resonatorWiring(result: CompileResult, muted: ReadonlySet<string>): Res
   const bodies = [...result.cells.values()].filter((c) => isBody(c)).map((c) => c.name);
   const levels = new Map<string, readonly [number, number]>();
   const parts = new Map<string, Output['parts']>();
-  const none = { tapes: [], records: new Map(), returns: [], heads: [] };
+  const mixes = new Map<string, Map<string, readonly [number, number]>>();
+  const none = { tapes: [], records: new Map(), returns: [], heads: [], mixes };
   if (!bodies.length && !result.tapes.length) return { bodies, levels, parts, couples: [], excites: new Map(), ...none };
   const fl = flows(result);
   const on = (fs: readonly Flow[]) => fs.every((f) => !off(f.from) && !off(f.to));
@@ -1135,6 +1163,7 @@ function resonatorWiring(result: CompileResult, muted: ReadonlySet<string>): Res
         const g = liveGains(o, muted);
         ((l += g[0]), (r += g[1]));
         mine.push(...o.parts);
+        addMixes(mixes, name, o.mixes);
       }
     }
     for (const x of off(name) ? [] : result.resonances)
@@ -1142,6 +1171,7 @@ function resonatorWiring(result: CompileResult, muted: ReadonlySet<string>): Res
         const g = returnGains(x, muted);
         ((l += g[0]), (r += g[1]));
         if (!x.through.some((t) => off(t))) mine.push(...x.parts);
+        addMixes(mixes, name, x.mixes);
       }
     levels.set(name, [l, r]);
     parts.set(name, mine);
@@ -1179,8 +1209,10 @@ function resonatorWiring(result: CompileResult, muted: ReadonlySet<string>): Res
   for (const r of result.returns) {
     const p = headOf(r.head);
     const gains = returnGains(r, muted);
-    if (p && p.from === r.tape && !off(r.head) && on([p]) && (gains[0] !== 0 || gains[1] !== 0))
+    if (p && p.from === r.tape && !off(r.head) && on([p]) && (gains[0] !== 0 || gains[1] !== 0)) {
       returns.push({ head: r.head, tape: r.tape, gains, parts: r.through.some(off) ? [] : r.parts });
+      addMixes(mixes, r.head, r.mixes);
+    }
   }
   const heads: { head: string; tape: string; to: string; gain: number }[] = [];
   for (const name of bodies) {
@@ -1191,7 +1223,7 @@ function resonatorWiring(result: CompileResult, muted: ReadonlySet<string>): Res
         if (p && !off(m.from) && on([m, e, p])) heads.push({ head: m.from, tape: p.from, to: name, gain: m.gain ?? 1 });
       }
   }
-  return { bodies, levels, parts, couples, excites, tapes, records, returns, heads };
+  return { bodies, levels, parts, couples, excites, tapes, records, returns, heads, mixes };
 }
 
 /** A renderer for a compiled piece's voices (see the module's comment). */
@@ -1392,7 +1424,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     if (!b) {
       b = { key, stem, stages: through.map((stage) => ({ stage, filters: biquads(stage) })), input: [new Float64Array(BLOCK), new Float64Array(BLOCK)] };
       buses.set(key, b);
-      if (tracks === 'voices' && !stems.includes(through[0]!.name)) stems.push(through[0]!.name);
+      if (tracks === 'voices' && !stem.startsWith(TAP) && !stems.includes(through[0]!.name)) stems.push(through[0]!.name);
     }
     return b;
   };
@@ -1488,14 +1520,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   /** Resonators a takeover let go: they ring out into the mix alone, at the gains they had, and go once quiet. */
   let retiredRes: RetiredResonator[] = [];
   /** A resonator's gains: its level the mean of its channels', its place their balance, panned as a mono sound is. */
-  const resGains = new Map(
-    wired.bodies.map((name) => {
-      const [l, r] = wired.levels.get(name)!;
-      const pan = l + r > 0 ? Math.min(1, Math.max(-1, (r - l) / (l + r))) : 0;
-      const x = ((pan + 1) / 2) * (Math.PI / 2);
-      return [name, [((l + r) / 2) * Math.cos(x), ((l + r) / 2) * Math.sin(x)] as const];
-    }),
-  );
+  const resGains = new Map(wired.bodies.map((name) => [name, panned(wired.levels.get(name)!)] as const));
 
   // ---- sound tapes (stage R3, #1059): built once, written and read a frame at a time ----
   /** Its sound tapes, by name: a takeover goes on with one built alike (what is on it stays). */
@@ -1503,12 +1528,15 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   /** By the voice that records: the tapes it records onto, each at its gain. */
   const recordsOf = new Map<string, { tape: SoundTape; gain: number }[]>();
 
+  /** The mix cells tapped (`tapMixes`, #1165): a note laid from then on sounds in each it goes through, at its level there. */
+  const tapped = new Set<string>((options.from ? (STATE.get(options.from)?.tapped() ?? []) : []).filter((m) => !!result.cells.get(m)?.mix && !result.cells.get(m)!.sink));
   const stems =
     tracks === 'voices'
       ? [...[...result.cells.values()].filter((c) => c.voice && (heard.has(c.name) || ringing(c.name))).map((c) => c.name), ...new Set(wired.returns.map((r) => r.head))]
       : tracks === 'entries'
         ? entryKeys.map((k) => entryName.get(k)!)
         : [];
+  for (const m of tapped) stems.push(TAP + m);
   let position = 0;
   const sendLevels = new Map<Send, Float64Array>();
   const sendRead = new Map<Send, number>();
@@ -1779,7 +1807,19 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         }
         shares = found ?? [{ key: UNROUTED, left: 1, right: 1 }];
       }
-      for (const share of shares) {
+      // (each share at the note's own level and place; and, for each mix cell tapped that it goes through, a note at its
+      // level there, which sounds only in that tap: #1165)
+      const renditions: { key: string; left: number; right: number; level: number; x: number; pan: number }[] = shares.map((sh) => ({ ...sh, level, x, pan }));
+      if (tapped.size && e.output)
+        for (const m of outputsById.get(e.output)?.mixes ?? []) {
+          if (!tapped.has(m.mix)) continue;
+          const [m0, m1] = m.gains;
+          const mSize = Math.max(Math.abs(m0), Math.abs(m1));
+          if (!(mSize > 0)) continue;
+          const mPan = (4 / Math.PI) * Math.atan2(Math.abs(m1), Math.abs(m0)) - 1;
+          renditions.push({ key: TAP + m.mix, left: 1, right: 1, level: m0 + m1 < 0 ? -mSize : mSize, x: ((mPan + 1) / 2) * (Math.PI / 2), pan: mPan });
+        }
+      for (const share of renditions) {
         if (!share.left && !share.right) continue;
         const start = Math.max(0, Math.ceil(e.at * rate - NOTE_SLACK));
         const note: Note = {
@@ -1789,10 +1829,10 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
           ...(open ? { press: open.id } : {}),
           end,
           gateEnd,
-          peak: (v.sound ? SOUND_PEAK : NOTE_PEAK) * level * (v.noise ? NOISE_PEAK : 1),
-          left: Math.cos(x) * share.left,
-          right: Math.sin(x) * share.right,
-          pan,
+          peak: (v.sound ? SOUND_PEAK : NOTE_PEAK) * share.level * (v.noise ? NOISE_PEAK : 1),
+          left: Math.cos(share.x) * share.left,
+          right: Math.sin(share.x) * share.right,
+          pan: share.pan,
           share: [share.left, share.right],
           env,
           ...(blended ? { wave: blended } : {}),
@@ -1939,10 +1979,20 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     const resEntries = tracks === 'entries' ? list.map(([n]) => entryStems(wired.parts.get(n) ?? [])) : null;
     const links = wired.couples.map((c) => ({ a: index.get(c.a)!, b: index.get(c.b)!, k: c.k }));
     const allTapes = [...tapes.values()];
+    // (each one's share of the mix cells tapped: their stems, at its level there)
+    const tapsOf = (name: string) =>
+      [...(wired.mixes.get(name) ?? [])].flatMap(([m, g]) => {
+        const stem = tapped.has(m) ? stemOut.get(TAP + m) : undefined;
+        return stem ? [{ stem, g }] : [];
+      });
+    // (a resonator at its level there panned as it is to the card)
+    const resTaps = list.map(([n]) => tapsOf(n).map((t) => ({ ...t, g: panned(t.g) })));
     const headOut = (tape: string, head: string) => tapes.get(tape)?.heads.find((h) => h.name === head)?.out;
     const returns = wired.returns.flatMap((r) => {
       const out = headOut(r.tape, r.head);
-      return out ? [{ out, gains: r.gains, stem: tracks === 'voices' ? stemOut.get(r.head) : undefined, entries: tracks === 'entries' ? entryStems(r.parts) : null }] : [];
+      return out
+        ? [{ out, gains: r.gains, stem: tracks === 'voices' ? stemOut.get(r.head) : undefined, entries: tracks === 'entries' ? entryStems(r.parts) : null, taps: tapsOf(r.head) }]
+        : [];
     });
     const heads = wired.heads.flatMap((h) => {
       const out = headOut(h.tape, h.head);
@@ -1976,6 +2026,10 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       for (const r of returns) {
         const m = ((r.out[0] + r.out[1]) / 2) * master;
         into(k, m * r.gains[0], m * r.gains[1], r.stem, r.entries);
+        for (const t of r.taps) {
+          t.stem[0][k]! += m * t.g[0];
+          t.stem[1][k]! += m * t.g[1];
+        }
       }
       for (let j = 0; j < list.length; j++) ext[j] = ins[j]![i]!;
       for (const h of heads) ext[h.j]! += ((h.out[0] + h.out[1]) / 2) * h.gain;
@@ -1997,6 +2051,10 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
           rec.tape.input[1][i]! += r * rec.gain;
         }
         into(k, l * master, r * master, voiceStems[j], resEntries ? resEntries[j]! : null);
+        for (const t of resTaps[j]!) {
+          t.stem[0][k]! += y * t.g[0] * VOICE_GAIN * master;
+          t.stem[1][k]! += y * t.g[1] * VOICE_GAIN * master;
+        }
       }
       retiredRes.forEach((x, j) => {
         const y = x.res.step(f, 0);
@@ -2047,6 +2105,23 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
             ch.dry[1][i] = g.run(ch.dry[1][i]!);
           }
         filter(v, ch, from, to, blockStart);
+        // (a mix cell's tap: the chain sounds in its stem alone, through a bus where its instrument has grit, and drives,
+        // records and sends nothing)
+        const tap = stemKey(ch).startsWith(TAP) ? stemKey(ch) : null;
+        if (tap) {
+          const into = own ? stemOut.get(tap) : undefined;
+          for (let f = from; f < to; f++) {
+            const i = f - blockStart;
+            if (ch.bus) {
+              ch.bus.input[0][i]! += ch.dry[0][i]! * VOICE_GAIN;
+              ch.bus.input[1][i]! += ch.dry[1][i]! * VOICE_GAIN;
+            } else if (into) {
+              into[0][f - position]! += ch.dry[0][i]! * VOICE_GAIN * master;
+              into[1][f - position]! += ch.dry[1][i]! * VOICE_GAIN * master;
+            }
+          }
+          continue;
+        }
         const stem = own ? stemOf(ch, name) : undefined;
         // (what it drives: a resonator hears its sound, both channels as one, as it leaves the voice; excite=)
         const drives = own ? wired.excites.get(name) : undefined;
@@ -2149,6 +2224,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
             }
           }
         });
+        const tap = b.stem.startsWith(TAP) ? stemOut.get(b.stem) : null;
         const stem = tracks === 'voices' ? stemOut.get(b.stages[0]!.stage.name) : tracks === 'entries' ? stemOut.get(entryName.get(b.stem) ?? '') : undefined;
         for (let f = from; f < to; f++) {
           const i = f - blockStart;
@@ -2156,6 +2232,14 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
           const r = x1[i]! * master;
           x0[i] = 0;
           x1[i] = 0;
+          // (a mix cell's tap's bus: into its stem alone)
+          if (tap !== null) {
+            if (tap) {
+              tap[0][f - position]! += l;
+              tap[1][f - position]! += r;
+            }
+            continue;
+          }
           for (const { stage } of b.stages)
             for (const sd of stage.sends) {
               const g = sendLevels.get(sd)![i]!;
@@ -2499,6 +2583,15 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       live('move the tapes of');
       for (const t of speeds) tapes.get(t.tape)?.speed(t.points);
     },
+    tapMixes: (names) => {
+      if (tracks !== 'voices') throw new RangeError("a mix cell is tapped where the stems are voices ('voices')");
+      const taken = names.filter((m) => !!result.cells.get(m)?.mix && !result.cells.get(m)!.sink);
+      for (const m of tapped) if (!taken.includes(m)) stems.splice(stems.indexOf(TAP + m), 1);
+      for (const m of taken) if (!tapped.has(m)) stems.push(TAP + m);
+      tapped.clear();
+      for (const m of taken) tapped.add(m);
+      return taken;
+    },
     tune: (tunings) => {
       live('retune the resonators of');
       for (const t of tunings) {
@@ -2548,6 +2641,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     tapes: () => [...tapes.values()],
     resGains: (name) => resGains.get(name),
     retiredRes: () => retiredRes,
+    tapped: () => [...tapped],
     sendLevels: () => [...sendLevels],
     sendRead: () => [...sendRead],
     keys: () => [...keys],
@@ -2582,6 +2676,8 @@ interface Internal {
   resonators(): [string, BuiltResonator][];
   tapes(): SoundTape[];
   resGains(name: string): readonly [number, number] | undefined;
+  /** The mix cells tapped (#1165), which a takeover goes on tapping. */
+  tapped(): string[];
   retiredRes(): RetiredResonator[];
   spare(r: Return): boolean;
   buses(): [string, Bus][];

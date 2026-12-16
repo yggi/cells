@@ -19,6 +19,8 @@ export declare function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl
         silent?: boolean;
         /** The MIDI cards' entries it goes out on. */
         midi?: MidiDest[];
+        /** Its level at each mix cell's output it goes through, by the way it goes there (each way once, however often the card plays that mix). */
+        mixes?: Map<string, Map<string, number>>;
     }[];
     soundHead: (name: string) => boolean;
     playings: ReadonlyMap<string, readonly (readonly string[])[]>;

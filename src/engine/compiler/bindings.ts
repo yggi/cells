@@ -44,14 +44,28 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
     silent?: boolean;
     /** The MIDI cards' entries it goes out on. */
     midi?: MidiDest[];
+    /** Its level at each mix cell's output it goes through, by the way it goes there (each way once, however often the card plays that mix). */
+    mixes?: Map<string, Map<string, number>>;
+  };
+  /** A sound's level at each mix cell it goes through (`at`, aligned with `through`), each way below the mix counted once. */
+  const reach = (g: Gathered, through: readonly string[], at: readonly number[], route: readonly string[]) => {
+    through.forEach((m, i) => {
+      const ways = ((g.mixes ??= new Map()).get(m) ?? g.mixes.set(m, new Map()).get(m))!;
+      ways.set(route.slice(i).join('/'), at[i]!);
+    });
   };
   /**
    * A mix used like a voice (an instrument: `[&(map=adsr …) * &saw]`) distributes:
    * the pitches, volumes and gain acting on it act on each of its voices.
    */
-  const expand = (b: Binding, through: readonly string[] = []): { b: Binding; through: readonly string[] }[] => {
+  const expand = (
+    b: Binding,
+    through: readonly string[] = [],
+    at: readonly number[] = [],
+    route: readonly string[] = [],
+  ): { b: Binding; through: readonly string[]; at: readonly number[]; route: readonly string[] }[] => {
     const v = cells.get(b.voice.name);
-    if (!v?.mix || v.sink) return [{ b, through }];
+    if (!v?.mix || v.sink) return [{ b, through, at, route }];
     if (through.includes(v.name) || through.length > 16) {
       error(`&${v.name} plays itself through its mixes`, v.span);
       return [];
@@ -61,8 +75,14 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
     const own = decls.get(v.name)?.step;
     const first = own?.whole && own.kind !== 'driven' ? firstVoice(v.name) : null;
     const moved = first && first.freq > 0 && v.freq > 0 ? 12 * Math.log2(v.freq / first.freq) : 0;
-    return v.mix.flatMap((inner) =>
-      expand({ voice: inner.voice, pitches: [...b.pitches, ...inner.pitches], offset: b.offset + inner.offset + moved, gain: b.gain * inner.gain }, [...through, v.name]),
+    // (its level at each mix it goes through: at an outer one, times the gain it has in this one)
+    return v.mix.flatMap((inner, k) =>
+      expand(
+        { voice: inner.voice, pitches: [...b.pitches, ...inner.pitches], offset: b.offset + inner.offset + moved, gain: b.gain * inner.gain },
+        [...through, v.name],
+        [...at.map((x) => x * inner.gain), inner.gain],
+        [...route, `${v.name}#${k}`],
+      ),
     );
   };
   /** The first voice a mix plays, through its mixes. */
@@ -117,12 +137,15 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
         );
         return;
       }
-      for (const { b, through, top, index } of bindings.flatMap((x, index) => expand(x).map((e) => ({ ...e, top: x, index })))) {
+      for (const { b, through, at, route, top, index } of bindings.flatMap((x, index) => expand(x).map((e) => ({ ...e, top: x, index })))) {
         const key = termKey(b) + stageKey(through);
         let g = gathered.get(key);
         // (the built-in card is in no line: what is said about a sound it hears is said on the sound's own line)
         const span = sink.implicit ? top.voice.span : mix.span;
         if (!g) gathered.set(key, (g = { b, span, gains: [0, 0], via: new Set(), parts: [], through: new Set() }));
+        // (a channel that is a mix cell is one it goes through too, at its gain there)
+        if (inPlace) reach(g, through, at, route);
+        else reach(g, [mix.name, ...through], [b.gain, ...at], [`${mix.name}#${index}`, ...route]);
         for (const t of through) g.through.add(t);
         played(b.voice.name, through);
         // mono: one channel feeds both sides
@@ -152,12 +175,14 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
       }
     for (const name of sends) {
       const mix = cells.get(name)!;
-      for (const { b, through } of mix.mix!.flatMap((x) => expand(x))) {
+      for (const { b, through, at, route, index } of mix.mix!.flatMap((x, index) => expand(x).map((e) => ({ ...e, index })))) {
         // (a tape head in it drives what it feeds directly — it isn't a note to play)
         if (typeof cells.get(b.voice.name)?.params.play === 'string') continue;
         const key = 'send:' + termKey(b) + stageKey(through);
         if (gathered.has(key) || [...gathered.values()].some((g) => termKey(g.b) + stageKey(g.through) === termKey(b) + stageKey(through))) continue;
-        gathered.set(key, { b, span: mix.span, gains: [b.gain, b.gain], via: new Set([name]), parts: [], through: new Set(through), silent: true });
+        const g: Gathered = { b, span: mix.span, gains: [b.gain, b.gain], via: new Set([name]), parts: [], through: new Set(through), silent: true };
+        reach(g, [name, ...through], [b.gain, ...at], [`${name}#${index}`, ...route]);
+        gathered.set(key, g);
         played(b.voice.name, through);
       }
     }

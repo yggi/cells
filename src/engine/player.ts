@@ -155,6 +155,11 @@ export interface Player {
   pressed(): ReadonlyMap<string, readonly (number | null)[]>;
   /** The next `frames` frames. */
   render(frames: number): Rendered;
+  /**
+   * The mix cells to tap (#1165), where the player renders voices: each a stem `mix:<name>`, its sum, from the next window
+   * laid on, and on each piece loaded that has it. The list replaces the one before; returns those the piece playing has.
+   */
+  tapMixes(names: readonly string[]): string[];
   /** Probe or stop (#1161): while on, each note laid is kept for `onsets`. Off drops those not yet taken. */
   probe(on: boolean): void;
   /**
@@ -218,6 +223,8 @@ const patchable = (m: Moves | undefined): m is Extract<Moves, { patch: unknown }
 export function createPlayer(options: PlayerOptions = {}): Player {
   const rate = options.sampleRate ?? DEFAULT_RATE;
   const tracks = options.tracks ?? 'mix';
+  /** The mix cells asked to be tapped (#1165). */
+  let mixTaps: string[] = [];
   const W = options.window ?? DEFAULT_WINDOW;
   if (!Number.isInteger(W) || W < 32 || W > 16384 || W % 32) throw new RangeError(`a window is a whole number of 32-frame blocks, 32 to 16384 frames, not ${W}`);
   let probing = !!options.probe;
@@ -414,6 +421,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
         })();
     current = { ...next, renderer };
     begins = next.start / rate;
+    // (the mix cells asked for, tapped on each piece that has them)
+    if (mixTaps.length) renderer.tapMixes(mixTaps);
     if (next.strike.length) renderer.add(next.strike);
     for (const [free, value, at] of next.sets) renderer.set(free, value, at);
     for (const [cell, value, at] of next.turns) renderer.knob(cell, value, at);
@@ -590,6 +599,11 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     release: (voice, key, at) => release(voice, key, at),
     pressed: () => new Map([...hands].map(([v, ks]) => [v, ks.map((k) => k.key)])),
     render,
+    tapMixes: (names) => {
+      if (tracks !== 'voices') throw new RangeError("a mix cell is tapped where the player renders voices ('voices')");
+      mixTaps = [...names];
+      return current?.renderer.tapMixes(mixTaps) ?? [];
+    },
     probe: (on) => {
       probing = on;
       if (!on) laidOnsets = [];

@@ -400,6 +400,8 @@ export interface Output {
     readonly gains: readonly [number, number];
     /** The mix cells and sound card it goes through (for drawing). */
     readonly via: readonly string[];
+    /** Its level at each mix cell it goes through, per channel (a mix cell's tap sums them, #1165); absent: in none. */
+    readonly mixes?: MixLevels;
     /** Instruments (mixes used like voices) it plays through. */
     readonly through: readonly string[];
     /** Per-note envelope from a map=adsr factor (seconds; sustain a level), or null for the voice's own. */
@@ -501,6 +503,11 @@ export interface AudioTape {
         readonly processors: Readonly<Record<string, number | string>>;
     }[];
 }
+/** A sound's level at each mix cell's output it goes through, per channel: each way there once (#1165). */
+export type MixLevels = readonly {
+    readonly mix: string;
+    readonly gains: readonly [number, number];
+}[];
 /** A resonator in a mix on its own (not struck there): its ringing, at a level per channel. */
 export interface Resonance {
     readonly cell: string;
@@ -509,6 +516,8 @@ export interface Resonance {
     readonly parts: Output['parts'];
     /** The mixes it plays through on the way (as an output's): one switched off silences it. */
     readonly through: Output['through'];
+    /** Its level at each mix cell it goes through (as an output's). */
+    readonly mixes?: MixLevels;
 }
 /** A read head of a sound tape in a mix: what it reads, at a level per channel. */
 export interface TapeReturn {
@@ -519,6 +528,8 @@ export interface TapeReturn {
     readonly parts: Output['parts'];
     /** The mixes it plays through on the way (as an output's): one switched off silences it. */
     readonly through: Output['through'];
+    /** Its level at each mix cell it goes through (as an output's). */
+    readonly mixes?: MixLevels;
 }
 /** A cell a text uses and declares nowhere (`&harm`): its name, without the `&`, and each place it is used. */
 export interface UnknownCell {
