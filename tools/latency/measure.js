@@ -46,6 +46,7 @@ const blocks = (/** @type {number} */ frames) => Math.ceil(frames / CHUNK) * CHU
 const ringMs = (sh) => (blocks(sh.ring) / sh.context.sampleRate) * 1000;
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
+const area = () => /** @type {HTMLTextAreaElement} */ ($('report'));
 const say = (/** @type {string} */ text) => ($('step').textContent = text);
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -319,7 +320,7 @@ const save = (/** @type {Run} */ run) => {
 
 function show(/** @type {Run} */ run) {
   const text = formatReport(run);
-  /** @type {HTMLTextAreaElement} */ ($('report')).value = text;
+  area().value = text;
   $('done').hidden = false;
   return text;
 }
@@ -392,14 +393,17 @@ async function run() {
 }
 
 $('copy').onclick = async () => {
-  const text = /** @type {HTMLTextAreaElement} */ ($('report')).value;
+  const text = area().value;
   await navigator.clipboard.writeText(text).then(
     () => say('Copied.'),
-    () => /** @type {HTMLTextAreaElement} */ (($('report')).select(), say('Select all and copy by hand.')),
+    () => {
+      area().select();
+      say('Select all and copy by hand.');
+    },
   );
 };
 $('share').onclick = () => {
-  const text = /** @type {HTMLTextAreaElement} */ ($('report')).value;
+  const text = area().value;
   if (navigator.share) void navigator.share({ title: 'cells #1091: the shell on Android', text }).catch(() => {});
   else say('This browser has no share sheet: copy instead.');
 };
