@@ -33,6 +33,7 @@ import { keepBar, keepBeat } from './keepbeat';
 import { clocksBehind } from './clocking';
 import { createRenderer, DEFAULT_RATE, struckAt, type NoteOnset, type RenderDiagnostic, type Rendered, type Renderer } from './render';
 import type { Sound } from './sounds';
+import { Inputs, INPUT_REACH } from './inputs';
 import { controlsOf } from './addresses';
 import { freeList } from './held';
 import { movesOf, type Moves } from './moves';
@@ -65,6 +66,8 @@ export interface PlayerOptions {
   readonly tracks?: 'mix' | 'voices';
   /** The recordings its `s=sound(…)` voices play (decision 115). */
   readonly sounds?: ReadonlyMap<string, Sound>;
+  /** How many seconds of each live input it keeps for a take (decision 118): `INPUT_REACH` (60) where left out. */
+  readonly inputReach?: number;
   /** How many frames of notes it lays at once: a whole number of 32-frame blocks, 32 to 16384. */
   readonly window?: number;
   /** What a piece's `from` lines read through, and its lockfile (`compileSource`'s). */
@@ -102,6 +105,9 @@ export interface Loaded {
 export interface PlayerStats {
   readonly compiles: number;
   readonly builtWhilePlaying: number;
+  /** A live input's frames heard before they were written (silence, decision 118), and skipped between two writes. */
+  readonly inputLate: number;
+  readonly inputLost: number;
 }
 
 export interface Player {
@@ -153,6 +159,18 @@ export interface Player {
   release(voice: string, key?: number, at?: number): boolean;
   /** The keys held now, voice by voice, in the order pressed (null: the voice's 0). */
   pressed(): ReadonlyMap<string, readonly (number | null)[]>;
+  /**
+   * A live input's frames (decision 118), one channel or two, heard from the player's frame `at` on: a voice that plays it
+   * (`s=input(name)`) reads them as it renders. Written ahead of the frames rendered: one rendered before its frames came
+   * is silence there, counted (`stats().inputLate`).
+   */
+  input(name: string, at: number, channels: readonly Float32Array[]): void;
+  /**
+   * A take of a live input (decision 118): its frames from the player's second `from` to `to` (now where left out) as they
+   * were written, bit for bit, at the player's rate, silence where none was. What Keep writes into the host's sound
+   * store, its hash then written into the text in place of the input (`withInputKept`). At most `inputReach` seconds back.
+   */
+  take(name: string, from: number, to?: number): Sound;
   /** The next `frames` frames. */
   render(frames: number): Rendered;
   /**
@@ -232,7 +250,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
   const onOnset = (o: NoteOnset) => {
     if (probing) laidOnsets.push(o);
   };
-  const made = { sampleRate: rate, tracks, onOnset, ...(options.sounds ? { sounds: options.sounds } : {}) };
+  const inputs = new Inputs(rate, options.inputReach ?? INPUT_REACH);
+  const made = { sampleRate: rate, tracks, onOnset, inputs, ...(options.sounds ? { sounds: options.sounds } : {}) };
 
   let compiles = 0;
   let builtWhilePlaying = 0;
@@ -613,7 +632,17 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       laidOnsets = [];
       return got;
     },
-    stats: () => ({ compiles, builtWhilePlaying }),
+    input: (name, at, channels) => inputs.write(name, at, channels),
+    take: (name, from, to) => {
+      const a = Math.round(from * rate);
+      const b = to === undefined ? position : Math.round(to * rate);
+      const got = inputs.get(name);
+      if (got) return got.take(a, b);
+      // (an input never written: silence, as long as asked)
+      if (!(b >= a && a >= 0)) throw new RangeError(`a take is seconds from ≤ to, not ${from} to ${to}`);
+      return { rate, channels: [new Float32Array(b - a)] };
+    },
+    stats: () => ({ compiles, builtWhilePlaying, inputLate: inputs.stats().late, inputLost: inputs.stats().lost }),
   };
 }
 

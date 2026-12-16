@@ -49,6 +49,8 @@ export interface ShellStats {
   readonly meanMs: number;
   readonly compiles: number;
   readonly builtWhilePlaying: number;
+  /** A live input's frames rendered before they came (decision 118): heard as silence, each named, none invented. */
+  readonly inputLate: number;
 }
 
 /** What a tap reads besides its levels (decision 133): the player's `TapAsk`, by the shell's own name. */
@@ -128,6 +130,8 @@ export type ToWorker =
   | { readonly type: 'tap'; readonly id: number; readonly source: string; readonly ask?: ShellTapAsk }
   | { readonly type: 'untap'; readonly id: number; readonly source: string }
   | { readonly type: 'probe'; readonly id: number; readonly on: boolean }
+  /** A take of a live input (decision 118): its frames from the player's second `from` to `to` (now where left out). */
+  | { readonly type: 'take'; readonly id: number; readonly name: string; readonly from: number; readonly to?: number }
   | { readonly type: 'stats'; readonly id: number };
 
 /** The worker to the page: each answer carries the id it answers. */
@@ -140,6 +144,8 @@ export type FromWorker =
   /** A period's readings, as it is rendered (unasked: no id), with where the worklet stood when it last said so. */
   | { readonly type: 'taps'; readonly taps: ShellTapFrame; readonly clock: ShellStats['clock'] }
   | { readonly type: 'probed'; readonly id: number; readonly on: boolean }
+  /** A take (decision 118): the frames as the input wrote them, bit for bit, at the player's rate. */
+  | { readonly type: 'took'; readonly id: number; readonly take: ShellTake }
   /**
    * While it probes (#1161), each time the worklet asks for blocks: the onsets laid as it rendered them (none, maybe),
    * and where the worklet stood when it asked: the end of a block it played, so every block's end reaches the page.
@@ -147,8 +153,28 @@ export type FromWorker =
   | { readonly type: 'onsets'; readonly onsets: readonly ShellOnset[]; readonly clock: ShellStats['clock'] }
   | { readonly type: 'error'; readonly id: number; readonly message: string };
 
-/** The worklet to the worker: a block played out (its buffers back), and how many more it wants. */
-export interface FromWorklet {
+/** A take of a live input (decision 118): its rate and channels (one or two), as a recording is handed in. */
+export interface ShellTake {
+  readonly rate: number;
+  readonly channels: readonly Float32Array[];
+}
+
+/** The worklet to the worker: a block played out, or what an input played. */
+export type FromWorklet = WorkletNeed | WorkletInput;
+
+/**
+ * What an input played (decision 118): its frames, one channel or two, to be heard from the player's frame `at` (where
+ * the worklet stood as it heard the first, and the ring's depth).
+ */
+interface WorkletInput {
+  readonly type: 'input';
+  readonly name: string;
+  readonly at: number;
+  readonly channels: readonly Float32Array[];
+}
+
+/** A block played out, and how many more the worklet wants. */
+interface WorkletNeed {
   readonly type: 'need';
   readonly count: number;
   /** The player's frame it has played to, at the context's frame then; the quanta it played late so far. */

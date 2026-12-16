@@ -102,6 +102,23 @@ cells holds no samples and its built-in voices use none, but a voice may play a 
 - **Its level:** at level 1 it leaves its voice as recorded; mono is panned as a wave is, stereo as Web Audio's stereo panner pans it, each side as it was at the centre.
 - Everything a voice has acts on it: its envelope (none: it starts at once), filters, grit, the compressor, sends, the instruments it plays through: `&f from lowpass(cutoff=.2) [&brk]`.
 
+## Live inputs: s=input(…)
+
+A voice may play a live input of the host's instead ([decision 118](https://github.com/yggi/cells/blob/main/docs/decisions/118-a-live-input-as-a-voice.md), [#1060](https://github.com/yggi/cells/issues/1060)): **`s=input(EP-133)`**, a device, a microphone, a line in, named as the host names it. Alone it is a drone, the input played for as long as the piece plays; a line's notes gate it as they gate any voice. It plays what is heard now, whatever a note's pitch, at level 1 as it came, and everything a voice has acts on it: an effect played over a device, live, or a tape that records it through a mix.
+
+```cells
+&ep s=input(EP-133)
+&f from lowpass(cutoff=.3) [&ep]
+&m [&ep]
+&loop write=&m length=4 erase=.2
+&back read=&loop at=2
+&out map=sample [&f * .7, &back * .5]
+```
+
+- **When it is heard:** a ring's depth after it is played (the live player's `latency`, 64 ms by default), and a head's distance more on a tape. A frame that comes too late is silence, counted, never invented.
+- **Offline**, an input is silent, and said: a render hears none.
+- **A take kept** is its frames as they came, bit for bit; the host keeps it as a recording and writes `s=sound(sha256:…)` in place of `s=input(…)`, so the piece plays the take where it played the input.
+
 ## Parameters as cells
 
 A sound parameter can be a range times cells, so it moves with the music: `lpf=110..3800 * &fenv * &accent * &knob` sweeps the filter from 110 to 3800 Hz by an envelope per note (`map=adsr`), accents (`map=amp`) and a slow knob (`ramp`); `lpq=&res` takes a cell too. Parameters that are times take a clock as well as seconds: `delaytime=&bar*4/3` is a dotted eighth at whatever the tempo is. Each factor is a value that moves (a CV), not a sound: a voice in it (`&lfo s=sine loop=.5`) moves nothing and says so; write its braid, `&lfo loop=.5 sin(12)`. A factor turning 20 laps a second or faster (`CV_LAPS`, the sorts' edge between a pitch and a wave) is a warning, and one faster than 20 is read turning at 20: a sound moved at an audio rate is FM's (`fm=`).

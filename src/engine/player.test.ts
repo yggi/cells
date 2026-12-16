@@ -154,7 +154,7 @@ describe('the live player (#1079)', () => {
       { at: 1.7, load: TWO('lpf=400 room=.3 delay=.2').replace('s=saw', 's=tri') },
     ];
     const { player } = perform(steps, 2, [256]);
-    expect(player.stats()).toEqual({ compiles: 3, builtWhilePlaying: 0 });
+    expect(player.stats()).toMatchObject({ compiles: 3, builtWhilePlaying: 0 });
     // (the knob held through each load where its free() is written as it was, the voice under it built anew or not)
     expect(player.held()).toEqual(new Map([[0, 4196]]));
   });
@@ -256,7 +256,7 @@ describe('the live player (#1079)', () => {
       expect(player.live).toEqual([2]);
       // (the load's compile, and two or three for each note-start free()'s moves: the swing's first value, as its slider
       // writes it, is the one written; the sets none)
-      expect(player.stats()).toEqual({ compiles: 6, builtWhilePlaying: 0 });
+      expect(player.stats()).toMatchObject({ compiles: 6, builtWhilePlaying: 0 });
       expect(player.held()).toEqual(new Map([[0, 60 + (999 % 121)]]));
     });
 

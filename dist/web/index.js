@@ -6,7 +6,7 @@ export function processorUrl() {
     return URL.createObjectURL(new Blob([PROCESSOR], { type: 'text/javascript' }));
 }
 const FALLBACK_BUFFER = 1024;
-function fallbackNode(context, chunk, ring) {
+function fallbackNode(context, chunk, ring, inputs, delay) {
     let made = null;
     class AudioWorkletProcessor {
         port = { onmessage: null };
@@ -19,22 +19,28 @@ function fallbackNode(context, chunk, ring) {
         now() {
             return frame;
         }
-    })({ processorOptions: { chunk, ring } });
-    const node = context.createScriptProcessor(FALLBACK_BUFFER, 0, 2);
+    })({ processorOptions: { chunk, ring, inputs, delay } });
+    const node = context.createScriptProcessor(FALLBACK_BUFFER, inputs.length, 2);
+    const into = inputs.length ? context.createChannelMerger(inputs.length) : null;
+    into?.connect(node);
     node.onaudioprocess = (e) => {
         const left = e.outputBuffer.getChannelData(0);
         const right = e.outputBuffer.getChannelData(1);
+        const heard = inputs.map((_, j) => [e.inputBuffer.getChannelData(j)]);
         frame = Math.round(e.playbackTime * rate);
         for (let at = 0; at < left.length; at += 128, frame += 128)
-            p.process([], [[left.subarray(at, at + 128), right.subarray(at, at + 128)]]);
+            p.process(heard.map((cs) => cs.map((c) => c.subarray(at, at + 128))), [[left.subarray(at, at + 128), right.subarray(at, at + 128)]]);
     };
-    return { node, port: p.port };
+    return { node, port: p.port, into };
 }
 export async function createLivePlayer(options) {
     const made = !options.context;
     const context = options.context ?? new AudioContext({ latencyHint: 'interactive' });
     const chunk = options.chunk ?? DEFAULT_CHUNK;
     const ring = Math.max(chunk, options.ring ?? DEFAULT_RING);
+    const inputs = options.inputs ?? [];
+    const delay = Math.max(1, Math.ceil(ring / chunk)) * chunk;
+    let connectInput = () => { };
     let fallback = null;
     let node = null;
     let toProcessor = () => { };
@@ -46,8 +52,13 @@ export async function createLivePlayer(options) {
         const url = processorUrl();
         try {
             await context.audioWorklet.addModule(url);
-            const worklet = new AudioWorkletNode(context, PROCESSOR_NAME, { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { chunk, ring } });
+            const worklet = new AudioWorkletNode(context, PROCESSOR_NAME, {
+                numberOfInputs: inputs.length,
+                outputChannelCount: [2],
+                processorOptions: { chunk, ring, inputs, delay },
+            });
             toProcessor = (m, transfer) => worklet.port.postMessage(m, transfer);
+            connectInput = (j, source) => source.connect(worklet, 0, j);
             node = worklet;
         }
         catch (e) {
@@ -58,8 +69,9 @@ export async function createLivePlayer(options) {
         }
     }
     if (!node) {
-        const f = fallbackNode(context, chunk, ring);
+        const f = fallbackNode(context, chunk, ring, inputs, delay);
         node = f.node;
+        connectInput = (j, source) => source.connect(f.into, 0, j);
         toProcessor = (m) => f.port.onmessage?.({ data: m });
     }
     node.connect(options.destination ?? context.destination);
@@ -102,6 +114,8 @@ export async function createLivePlayer(options) {
             w.reject(new Error(m.message));
         else if (m.type === 'probed')
             w.resolve(undefined);
+        else if (m.type === 'took')
+            w.resolve(m.take);
         else
             w.resolve((m.type === 'loaded' ? m.loaded : m.type === 'moved' ? m.moved : m.type === 'pressed' ? m.pressed : m.type === 'tapped' ? m.tapped : m.stats));
     });
@@ -127,7 +141,14 @@ export async function createLivePlayer(options) {
         node,
         sampleRate: context.sampleRate,
         fallback,
-        latency: ring / context.sampleRate,
+        latency: delay / context.sampleRate,
+        connect(input, source) {
+            const j = inputs.indexOf(input);
+            if (j < 0)
+                throw new RangeError(`cells: no input ${input} (the shell's inputs: ${inputs.join(', ') || 'none'})`);
+            connectInput(j, source);
+        },
+        take: (input, from, to) => ask({ type: 'take', id: next++, name: input, from, ...(to === undefined ? {} : { to }) }),
         load: (code, at, options) => ask({ type: 'load', id: next++, code, ...(at === undefined ? {} : { at }), ...(options?.from === undefined ? {} : { from: options.from }) }),
         set: (free, value, at) => ask({ type: 'set', id: next++, free, value, ...(at === undefined ? {} : { at }) }),
         knob: (cell, value, at) => ask({ type: 'knob', id: next++, cell, value, ...(at === undefined ? {} : { at }) }),

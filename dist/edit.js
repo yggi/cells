@@ -5,6 +5,7 @@ export { controlAt, controlPosition, controlsOf, controlValue } from "./engine/a
 export { instrumentOf, knobLive, knobsOf, withFromArgs, withKnobs } from "./engine/instrument.js";
 export { TAKE_GRID, TAKE_GRID_RATE, withTake } from "./engine/take.js";
 export { soundsIdentical } from "./engine/sameness.js";
+export { withInputKept } from "./engine/inputs.js";
 export { recordTarget, tableReader, Take as Recording } from "./engine/capture.js";
 export { jacksOf, MOVING, patch, PatchError, unpatch } from "./engine/patch.js";
 export { anchorsOf, drawn, FORM_OPERATORS, fixedStepsOf, HARMONY_OPERATORS, PITCHED_OPERATORS, readVariations, RHYTHM_OPERATORS, varied, variations, } from "./engine/vary/index.js";

@@ -13,6 +13,12 @@ export function readSoundRef(text) {
 export function soundOf(s) {
     return typeof s === 'string' && s.startsWith('sound(') && s.endsWith(')') ? s.slice(6, -1) : null;
 }
+export function inputOf(s) {
+    if (typeof s !== 'string' || !s.startsWith('input(') || !s.endsWith(')'))
+        return null;
+    const name = s.slice(6, -1);
+    return NAME.test(name) ? name : null;
+}
 export const INLINE_LIMIT = 1_000_000;
 export function inlineSounds(text) {
     const sounds = [];

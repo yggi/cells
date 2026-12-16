@@ -12,7 +12,7 @@ import { FREE_BRAID_WHOLE } from './free';
 /** A tape's strip is its whole braid (decision 117). */
 const STRIP_WHOLE = "A tape's strip is its whole braid: recordings alone, &tape write=&mix sound(a) sound(b)";
 import { NUMBER_PLACES } from './numbers';
-import { readSoundRef } from '../sounds';
+import { inputOf, readSoundRef } from '../sounds';
 import { isGenerator, parseFifths, parseGeneratorCall, parseScale } from './generators';
 import { MODE_WORDS } from '../../theory/modes';
 import { atTap, parseMap, parseStep } from './values';
@@ -694,6 +694,17 @@ function readParam(s: LineScanner, b: Body, key: string): void {
   // at the start of one laid on its tape (decision 117): at=sound(breakbeat)
   if ((key === 's' || key === 'at') && s.text.startsWith('sound(', s.i)) {
     b.params[key] = readSound(s, `${key}=sound(…)`);
+    b.paramSpans[key] = s.span(vs);
+    return;
+  }
+  // a live input the host hands in (decision 118): s=input(EP-133), a voice that plays it while its notes sound
+  if (key === 's' && s.text.startsWith('input(', s.i)) {
+    const close = s.text.indexOf(')', s.i);
+    const name = close < 0 ? '' : s.text.slice(s.i + 6, close);
+    if (close < 0 || inputOf(`input(${name})`) === null)
+      s.fail('s=input(…) names a live input of the host: a letter, then letters, digits, _ . or -, s=input(EP-133)', vs, (close < 0 ? s.text.length : close + 1) - vs);
+    s.i = close + 1;
+    b.params[key] = `input(${name})`;
     b.paramSpans[key] = s.span(vs);
     return;
   }

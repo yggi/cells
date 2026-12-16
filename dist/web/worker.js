@@ -62,6 +62,8 @@ export function serve(scope, options = {}) {
                     port = m.port;
                     port.onmessage = (e) => {
                         const w = e.data;
+                        if (w.type === 'input')
+                            return void player?.input(w.name, w.at, w.channels);
                         if (w.type !== 'need')
                             return;
                         late = w.late;
@@ -129,6 +131,10 @@ export function serve(scope, options = {}) {
                         player.tapMixes([...mixes]);
                     return reply({ type: 'tapped', id: m.id, tapped: { ok } });
                 }
+                case 'take': {
+                    const t = player.take(m.name, m.from, m.to);
+                    return scope.postMessage({ type: 'took', id: m.id, take: t }, t.channels.map((c) => c.buffer));
+                }
                 case 'probe':
                     probing = m.on;
                     player.probe(m.on);
@@ -147,6 +153,7 @@ export function serve(scope, options = {}) {
                             meanMs: blocks ? total / blocks : 0,
                             compiles: s.compiles,
                             builtWhilePlaying: s.builtWhilePlaying,
+                            inputLate: s.inputLate,
                         },
                     });
                 }

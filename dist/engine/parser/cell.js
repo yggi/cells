@@ -8,7 +8,7 @@ import { OPERATIONS, parseToken, pushStep } from "./braid.js";
 import { FREE_BRAID_WHOLE } from "./free.js";
 const STRIP_WHOLE = "A tape's strip is its whole braid: recordings alone, &tape write=&mix sound(a) sound(b)";
 import { NUMBER_PLACES } from "./numbers.js";
-import { readSoundRef } from "../sounds.js";
+import { inputOf, readSoundRef } from "../sounds.js";
 import { isGenerator, parseFifths, parseGeneratorCall, parseScale } from "./generators.js";
 import { MODE_WORDS } from "../../theory/modes.js";
 import { atTap, parseMap, parseStep } from "./values.js";
@@ -595,6 +595,16 @@ function readParam(s, b, key) {
     }
     if ((key === 's' || key === 'at') && s.text.startsWith('sound(', s.i)) {
         b.params[key] = readSound(s, `${key}=sound(…)`);
+        b.paramSpans[key] = s.span(vs);
+        return;
+    }
+    if (key === 's' && s.text.startsWith('input(', s.i)) {
+        const close = s.text.indexOf(')', s.i);
+        const name = close < 0 ? '' : s.text.slice(s.i + 6, close);
+        if (close < 0 || inputOf(`input(${name})`) === null)
+            s.fail('s=input(…) names a live input of the host: a letter, then letters, digits, _ . or -, s=input(EP-133)', vs, (close < 0 ? s.text.length : close + 1) - vs);
+        s.i = close + 1;
+        b.params[key] = `input(${name})`;
         b.paramSpans[key] = s.span(vs);
         return;
     }

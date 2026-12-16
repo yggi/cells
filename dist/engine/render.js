@@ -1,6 +1,6 @@
 import { DOUGH_SOURCES } from "./dough-params.js";
 import { Biquad } from "./biquad.js";
-import { soundOf } from "./sounds.js";
+import { inputOf, soundOf } from "./sounds.js";
 import { filterModel } from "./attributes.js";
 import { cellId } from "./ids.js";
 import { grainKeyOf, grainOffset, noise, NOISE_SECONDS } from "./noise.js";
@@ -738,7 +738,8 @@ export function createRenderer(result, shifts, options = {}) {
         if (!c?.voice)
             return null;
         const ref = soundOf(c.params.s);
-        const src = c.params.s !== undefined && ref === null ? DOUGH_SOURCES[String(c.params.s)] : null;
+        const live = inputOf(c.params.s);
+        const src = c.params.s !== undefined && ref === null && live === null ? DOUGH_SOURCES[String(c.params.s)] : null;
         const isNoise = src === 'white' || src === 'pink' || src === 'brown';
         let wave = null;
         const to = c.paramCells?.s?.to !== undefined ? DOUGH_SOURCES[c.paramCells.s.to] : undefined;
@@ -755,6 +756,10 @@ export function createRenderer(result, shifts, options = {}) {
             else
                 say(name, 's', `&${name} plays sound(${ref}), which the host hasn't handed in: silent`);
         }
+        else if (live !== null) {
+            if (!options.inputs)
+                say(name, 's', `&${name} plays input(${live}), a live input, which a render offline doesn't hear: silent (a take kept plays it, s=sound(…))`);
+        }
         else if (src && !isNoise)
             wave = builtinWave(src);
         else if (!src) {
@@ -770,6 +775,7 @@ export function createRenderer(result, shifts, options = {}) {
             blend,
             noise: isNoise ? noise(src, rate) : null,
             sound: recording,
+            input: live !== null && options.inputs ? live : null,
             grit: gritOf(c.params, (k) => !c.inherited?.[k]),
             compressor: compressorOf(c.params, (k) => !c.inherited?.[k]),
             has,
@@ -1118,7 +1124,7 @@ export function createRenderer(result, shifts, options = {}) {
                 continue;
             if (open)
                 open.voice = v;
-            if (!v.sound && !v.wave && !v.noise)
+            if (!v.sound && !v.wave && !v.noise && !v.input)
                 continue;
             const c = result.cells.get(e.voice);
             if (typeof c.params.body === 'string') {
@@ -1145,7 +1151,7 @@ export function createRenderer(result, shifts, options = {}) {
             const level = g0 + g1 < 0 ? -size : size;
             const pan = (4 / Math.PI) * Math.atan2(Math.abs(g1), Math.abs(g0)) - 1;
             const x = ((pan + 1) / 2) * (Math.PI / 2);
-            const env = e.env ?? (v.sound ? SOUND_ENV : DEFAULT_ENV);
+            const env = e.env ?? (v.sound || v.input ? SOUND_ENV : DEFAULT_ENV);
             const ratio = v.sound ? (e.freq / v.sound.root) * (v.sound.sound.rate / rate) : 1;
             const part = v.sound ? (v.sound.to - v.sound.from) / ratio / rate : Infinity;
             const dur = v.sound && c.oneshot ? part : Math.min(part, Math.max(0.02, e.held ? e.dur : e.dur * ARTICULATION));
@@ -1251,7 +1257,7 @@ export function createRenderer(result, shifts, options = {}) {
                     ...(open ? { press: open.id } : {}),
                     end,
                     gateEnd,
-                    peak: (v.sound ? SOUND_PEAK : NOTE_PEAK) * share.level * (v.noise ? NOISE_PEAK : 1),
+                    peak: (v.sound || v.input ? SOUND_PEAK : NOTE_PEAK) * share.level * (v.noise ? NOISE_PEAK : 1),
                     left: Math.cos(share.x) * share.left,
                     right: Math.sin(share.x) * share.right,
                     pan: share.pan,
@@ -1263,7 +1269,7 @@ export function createRenderer(result, shifts, options = {}) {
                     semis: semis(),
                     cents: cents(),
                     grain: v.noise ? Math.floor(grainOffset(grainKey(e.voice).seed, grainKey(e.voice).place, e.code ?? e.at, NOISE_SECONDS) * rate) : 0,
-                    fm: v.noise || v.sound ? null : fmOf(e.voice, e.freq, 0, params.index, e.at, end - e.at, open),
+                    fm: v.noise || v.sound || v.input ? null : fmOf(e.voice, e.freq, 0, params.index, e.at, end - e.at, open),
                     phase: 0,
                     pos: v.sound ? v.sound.from + (start - e.at * rate) * ratio : 0,
                     ratio,
@@ -1285,6 +1291,7 @@ export function createRenderer(result, shifts, options = {}) {
         const [dl, dr] = ch.dry;
         dl.fill(0, from - blockStart, to - blockStart);
         dr.fill(0, from - blockStart, to - blockStart);
+        const inp = v.input ? (options.inputs?.get(v.input) ?? null) : null;
         for (const n of ch.notes) {
             if (n.start >= to)
                 break;
@@ -1319,6 +1326,24 @@ export function createRenderer(result, shifts, options = {}) {
                     if (n.cents)
                         k *= Math.pow(2, n.cents.at(t) / 1200);
                     n.pos += k;
+                    continue;
+                }
+                if (v.input) {
+                    let amp = envelopeAt(n, t);
+                    if (n.level)
+                        amp *= n.level.at(t);
+                    const l = (inp?.read(f, 0) ?? 0) * amp;
+                    if (inp && inp.channels > 1) {
+                        const r = inp.read(f, 1) * amp;
+                        const p = n.pan;
+                        const [gl, gr] = p <= 0 ? [Math.cos(((p + 1) * Math.PI) / 2), Math.sin(((p + 1) * Math.PI) / 2)] : [Math.cos((p * Math.PI) / 2), Math.sin((p * Math.PI) / 2)];
+                        dl[f - blockStart] += (p <= 0 ? l + r * gl : l * gl) * n.share[0];
+                        dr[f - blockStart] += (p <= 0 ? r * gr : r + l * gr) * n.share[1];
+                    }
+                    else {
+                        dl[f - blockStart] += l * n.left;
+                        dr[f - blockStart] += l * n.right;
+                    }
                     continue;
                 }
                 if (v.noise)
@@ -2092,8 +2117,9 @@ function soundKey(result, name, shifts, depth = 0, tuned = true) {
     if (typeof params.fm === 'string')
         params.fm = depth < 6 ? `&(${soundKey(result, params.fm, shifts, depth + 1)})` : '';
     const moves = Object.fromEntries(Object.entries(c.paramCells ?? {}).map(([k, m]) => [k, [m.range ?? null, m.to ?? null]]));
-    const src = c.params.s !== undefined && soundOf(c.params.s) === null ? DOUGH_SOURCES[String(c.params.s)] : null;
-    const braid = c.params.s === undefined || (soundOf(c.params.s) === null && !src);
+    const other = soundOf(c.params.s) !== null || inputOf(c.params.s) !== null;
+    const src = c.params.s !== undefined && !other ? DOUGH_SOURCES[String(c.params.s)] : null;
+    const braid = c.params.s === undefined || (!other && !src);
     return JSON.stringify([!!c.voice, params, moves, c.inherited ?? null, tuned ? c.freq : null, braid ? Array.from(waveform(result, name, shifts)) : null]);
 }
 function resonatorKey(result, name, shifts) {
