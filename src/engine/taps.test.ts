@@ -84,6 +84,23 @@ describe('taps', () => {
     expect(taps.feed(stereo(new Float32Array(1600)), 1600)[0]!.readings.map((r) => r.source)).toEqual([MIX]);
   });
 
+  it('a tape head and a resonator are sources by their names, as a voice is: each reads its own stem (#1059, #494)', () => {
+    const piece =
+      '&reel step=60bpm 0\n&v s=sine loop=A3\n&n step=1 0 ~ ~ ~\n&dry [&n * &v * .3]\n&tape step=&reel write=&dry length=4 erase=1 hiss=0\n' +
+      '&h read=&tape at=.5\n&fork body=fork loop=A4 ring=2 board=none 0\n&out map=sample postgain=1 [&dry, &h * .5, &n * &fork * .3]';
+    const player = createPlayer({ sampleRate: RATE, tracks: 'voices' });
+    expect(player.load(piece).ok).toBe(true);
+    const taps = createTaps({ sampleRate: RATE, hz: 10 });
+    taps.open(voiceTap('h'));
+    taps.open(voiceTap('fork'));
+    const frames = taps.feed(player.render(RATE), 0);
+    const level = (k: number, source: string) => frames[k]!.readings.find((r) => r.source === source)!.rms[0];
+    // (the head silent for its half second behind the write head, then the note it reads; the fork from its strike)
+    expect(level(2, voiceTap('h'))).toBe(0);
+    expect(level(7, voiceTap('h'))).toBeGreaterThan(1e-3);
+    expect(level(2, voiceTap('fork'))).toBeGreaterThan(1e-3);
+  });
+
   it('a player that renders voices for its taps plays the mix it plays alone, to the bit', () => {
     const play = (tracks: 'mix' | 'voices') => {
       const p = createPlayer({ sampleRate: RATE, tracks });
