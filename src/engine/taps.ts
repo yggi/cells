@@ -6,7 +6,7 @@
  *
  * - **Clocked by frames, not a timer.** A period is `ceil(sampleRate / hz)` frames, its readings at the frames it ends on
  *   (counted from the player's first), so a render fed in chunks of any size reads as the render fed whole, to the bit.
- * - **A source** is the mix (`MIX`) or a voice (`voice:<name>`, `voiceTap`). Each reading has its peak and RMS on each
+ * - **A source** is the mix (`MIX`) or a voice, a tape head or a resonator, by its name (`voice:<name>`, `voiceTap`: each has its stem). Each reading has its peak and RMS on each
  *   channel over the period; a source may also ask for its waveform (its last `wave` frames) and its spectrum (`spectrum`
  *   frames, in dB), both of the channels' mean, as an `AnalyserNode` downmixes them, and the spectrum read as it reads
  *   one (a Blackman window, `|X| / N`, `smoothing` over readings, then dB), so a frontend's views port one for one.

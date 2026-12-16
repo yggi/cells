@@ -18,7 +18,7 @@ A frontend on the host shell hears the player's blocks, but can't see them: Cell
 6. **Heard when they sound.** The readings come a ring ahead of what is heard. The page keeps them (64 periods at most) and `heard()` gives the newest one that ends at or before the frame the listener hears now: the worklet's clock, less the context's output latency. A host asks it on its own animation frame and draws what it gets.
 7. **The fallback's clock is the context's**: a ScriptProcessorNode's processor reads each buffer's `playbackTime`, as a worklet reads `currentFrame`, so its readings are heard when they sound there too (it read its own count of frames from 0 before, which ran ahead of what was heard: decision 124's fallback measurement).
 
-Not here: a **tape head**'s tap, once tapes sound (#1059, rung 6), is one more source; a **mix cell**'s (what goes through a bus, Cell studio's mix wheel) needs the renderer's stems by entry while it plays, which a takeover doesn't carry yet (a follow-up).
+A **tape head** and a **resonator** are sources by their names, as a voice is (`voice:<name>`): the renderer gives each a stem by voice since they sound (#1059, #494). Not here: a **mix cell**'s (what goes through a bus, Cell studio's mix wheel) needs the renderer's stems by entry while it plays, which a takeover doesn't carry yet (#1165).
 
 ## Measured
 
