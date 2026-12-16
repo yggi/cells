@@ -3,7 +3,7 @@ import { EXAMPLES } from './examples';
 import { createHost, planOf as planAlone } from './host';
 import { resolveSeed } from '../repository/library';
 import { eventsBetween } from './realize';
-import { retime, tapeSpeeds, windowAt, type Window } from './schedule';
+import { bodyTunings, retime, tapeSpeeds, windowAt, type Window } from './schedule';
 /** As Cell studio compiles an example: its `use` lines read the seed library (#196); a text with none compiles as it would without. */
 const planOf: typeof planAlone = (code, env, options) => planAlone(code, env, { resolve: resolveSeed, ...options });
 
@@ -46,6 +46,33 @@ describe('schedule: what to play next, as plain data', () => {
     expect(tapeSpeeds(p, 1.01, 1.02)[0]!.points.map((x) => +x.at.toFixed(6))).toEqual([1, 1.05]);
     // (no tapes at all: nothing to say)
     expect(tapeSpeeds(planOf(EXAMPLES.twinkle.source), 0, 1)).toEqual([]);
+  });
+
+  it('a body tuned by cells gets its tuning where the window starts and at each change in it, retimed with it; others none', () => {
+    const p = planOf('&k hold step=1 0 1 .5\n&hit step=1 0\n&fork body=fork loop=434..446hz * &k 0\n&out map=sample [&hit * &fork]');
+    expect(bodyTunings(p, 0.5, 2.5)).toEqual([
+      {
+        body: 'fork',
+        points: [
+          { at: 0.5, freq: 434 },
+          { at: 1, freq: 446 },
+          { at: 2, freq: 440 },
+        ],
+      },
+    ]);
+    const w = windowAt(p, 0.5, 2);
+    expect(w.tunings).toEqual(bodyTunings(p, 0.5, 2.5));
+    expect(retime(w, 10, 2).tunings).toEqual([
+      {
+        body: 'fork',
+        points: [
+          { at: 10, freq: 434 },
+          { at: 11, freq: 446 },
+          { at: 13, freq: 440 },
+        ],
+      },
+    ]);
+    expect(windowAt(planOf(EXAMPLES.forks.source), 0, 1).tunings).toBeUndefined();
   });
 
   it('retime puts a window onto the audio clock: starts, bends, levels, parameters and tape points moved, lengths scaled', () => {

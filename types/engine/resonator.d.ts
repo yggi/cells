@@ -27,7 +27,8 @@ export declare const isBody: (c: {
 } | undefined) => boolean;
 export declare class Resonator {
     private readonly rate;
-    readonly f0: number;
+    /** Its fundamental (Hz): as built, then as tuned (`tune`). */
+    f0: number;
     private readonly parts;
     private readonly board;
     private readonly k;
@@ -42,6 +43,12 @@ export declare class Resonator {
     /** Its motion as a coupled resonator reads it, a coupling's delay ago. */
     readonly coupled: Delay;
     constructor(c: ResonatorCell, rate: number);
+    /**
+     * Its fundamental moved while it rings (decision 130, the owner 2026-12-16: "retune it in place"): each mode set to its
+     * place at the new pitch, its ring and its level as a body built there has them, what it rings kept. A mode built above
+     * 18 kHz stays out; one a retune puts above it falls silent until it comes back down.
+     */
+    tune(f0: number): void;
     private body;
     /** The exciter a note of `freq` Hz plays: the nearest by pitch. */
     nearest(freq: number): number;

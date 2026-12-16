@@ -1,7 +1,7 @@
 import { type Sound } from './sounds';
 import { type CompileResult, type Shifts } from './program';
 import { type Played } from './realize';
-import type { TapeSpeed } from './schedule';
+import type { BodyTuning, TapeSpeed } from './schedule';
 /** A render's sample rate when none is given (Hz): cells' `SAMPLE_RATE`. */
 export declare const DEFAULT_RATE = 48000;
 /** The rates a render takes (Hz). */
@@ -145,6 +145,11 @@ export interface Renderer {
      * its speed, ramped from point to point; a tape given none runs at 1. Given with the notes of the same window.
      */
     speed(tapes: readonly TapeSpeed[]): void;
+    /**
+     * Resonators' fundamentals moved by cells (`bodyTunings`, a window's `tunings`), at seconds of the render: each body
+     * retuned in place from the frame of each point (decision 130; the owner, 2026-12-16: "retune it in place").
+     */
+    tune(tunings: readonly BodyTuning[]): void;
 }
 /** A compressor's settings (#1055): Web Audio's DynamicsCompressorNode's, superdough's compressor, its defaults theirs. */
 export interface CompressorSettings {

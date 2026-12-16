@@ -23,7 +23,7 @@ import { HELD, liveGains, outputSounds, returnGains, type Played } from './reali
 import { flows, type Flow } from './flows';
 import { COUPLING, DRIVE, isBody, Resonator } from './resonator';
 import { SoundTape, STRIP_REACH } from './tape';
-import type { TapeSpeed } from './schedule';
+import type { BodyTuning, TapeSpeed } from './schedule';
 import { knobNumber, type ParamTrack } from './series';
 import { harmonics, waveform } from './wave';
 
@@ -173,6 +173,11 @@ export interface Renderer {
    * its speed, ramped from point to point; a tape given none runs at 1. Given with the notes of the same window.
    */
   speed(tapes: readonly TapeSpeed[]): void;
+  /**
+   * Resonators' fundamentals moved by cells (`bodyTunings`, a window's `tunings`), at seconds of the render: each body
+   * retuned in place from the frame of each point (decision 130; the owner, 2026-12-16: "retune it in place").
+   */
+  tune(tunings: readonly BodyTuning[]): void;
 }
 
 /** A filter's parameters, which move per note on the voice's filter. */
@@ -1228,7 +1233,6 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   for (const t of wired.tapes)
     for (const h of t.heads)
       for (const k of Object.keys(h.processors)) say(h.head, k, `&${h.head}'s ${k}= colours a head's read, which a render doesn't sound yet: read without it`);
-  for (const name of wired.bodies) if (result.cells.get(name)!.tuneMoves) say(name, 'loop', `&${name}'s tuning moved by cells isn't rung yet: it rings at its value as built`);
 
   const voices = new Map<string, Voice>();
   const voiceOf = (name: string): Voice | null => {
@@ -1479,6 +1483,8 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   const resonators = new Map<string, BuiltResonator>();
   /** What drives each resonator over the block (excite=). */
   const driven = new Map<string, Float64Array>();
+  /** Each resonator's tunings to come (`tune`): the frame it takes each from, in order. */
+  const tuning = new Map<string, { frame: number; freq: number }[]>();
   /** Resonators a takeover let go: they ring out into the mix alone, at the gains they had, and go once quiet. */
   let retiredRes: RetiredResonator[] = [];
   /** A resonator's gains: its level the mean of its channels', its place their balance, panned as a mono sound is. */
@@ -1599,6 +1605,9 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         was.find(([n, x]) => n === name && x.key === key)?.[1] ??
         made.find(([n, x]) => n === name && x.key === key)?.[1] ??
         (options.onBuild?.(name), { res: new Resonator(result.cells.get(name)!, rate), key });
+      // (one carried over at another tuning is retuned in place, where the new piece takes over: a set on its free())
+      const c = result.cells.get(name)!;
+      got.res.tune(c.freq > 0 ? c.freq : 440);
       resonators.set(name, got);
       driven.set(name, new Float64Array(BLOCK));
     }
@@ -1940,6 +1949,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       const j = index.get(h.to);
       return out && j !== undefined ? [{ out, j, gain: h.gain * DRIVE }] : [];
     });
+    const tunes = list.map(([n]) => tuning.get(n));
     const loud = retiredRes.map(() => 0);
     /** A sound at `k` into the mix: its stem by voice or head, its shares of the card's entries, or the mix alone. */
     const into = (k: number, l: number, r: number, stem: [Float32Array, Float32Array] | undefined, entries: ReturnType<typeof entryStems> | null) => {
@@ -1977,6 +1987,8 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         ext[c.a]! += c.k * b;
       }
       for (let j = 0; j < list.length; j++) {
+        const tn = tunes[j];
+        while (tn?.length && tn[0]!.frame <= f) list[j]![1].res.tune(tn.shift()!.freq);
         const y = list[j]![1].res.step(f, ext[j]!);
         const l = y * gains[j]![0] * VOICE_GAIN;
         const r = y * gains[j]![1] * VOICE_GAIN;
@@ -2487,6 +2499,20 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       live('move the tapes of');
       for (const t of speeds) tapes.get(t.tape)?.speed(t.points);
     },
+    tune: (tunings) => {
+      live('retune the resonators of');
+      for (const t of tunings) {
+        if (!resonators.has(t.body)) continue;
+        const list = tuning.get(t.body) ?? [];
+        for (const p of t.points) {
+          const frame = Math.round(p.at * rate);
+          // (a point at or before one already given replaces those after it: windows may meet at their ends)
+          while (list.length && list[list.length - 1]!.frame >= frame) list.pop();
+          list.push({ frame, freq: p.freq });
+        }
+        tuning.set(t.body, list);
+      }
+    },
     get position() {
       return position;
     },
@@ -2578,7 +2604,7 @@ const QUIET = 1e-9;
  * over which range, what it takes from an instrument, its pitch, and its waveform where its braid is one), its FM
  * modulator by what that sounds like. Two voices with one key are built alike, so a takeover goes on with the one it has.
  */
-function soundKey(result: CompileResult, name: string, shifts: Shifts, depth = 0): string {
+function soundKey(result: CompileResult, name: string, shifts: Shifts, depth = 0, tuned = true): string {
   const c = result.cells.get(name);
   if (!c) return '';
   const params: Record<string, number | string> = { ...c.params };
@@ -2586,12 +2612,13 @@ function soundKey(result: CompileResult, name: string, shifts: Shifts, depth = 0
   const moves = Object.fromEntries(Object.entries(c.paramCells ?? {}).map(([k, m]) => [k, [m.range ?? null, (m as { to?: string }).to ?? null]]));
   const src = c.params.s !== undefined && soundOf(c.params.s) === null ? DOUGH_SOURCES[String(c.params.s)] : null;
   const braid = c.params.s === undefined || (soundOf(c.params.s) === null && !src);
-  return JSON.stringify([!!c.voice, params, moves, c.inherited ?? null, c.freq, braid ? Array.from(waveform(result, name, shifts)) : null]);
+  return JSON.stringify([!!c.voice, params, moves, c.inherited ?? null, tuned ? c.freq : null, braid ? Array.from(waveform(result, name, shifts)) : null]);
 }
 
 /** What a resonator is built from: what it sounds like as a voice, and its exciters (its braid, each with its own). */
 function resonatorKey(result: CompileResult, name: string, shifts: Shifts): string {
-  return JSON.stringify([soundKey(result, name, shifts), result.cells.get(name)?.exciters ?? null]);
+  // (not its tuning: a resonator carried over at another is retuned in place)
+  return JSON.stringify([soundKey(result, name, shifts, 0, false), result.cells.get(name)?.exciters ?? null]);
 }
 
 /** A resonator built, with what it is built from (`resonatorKey`). */

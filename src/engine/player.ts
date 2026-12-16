@@ -501,6 +501,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     const laidWindow = current.offset === 0 ? w : retime(w, from, 1);
     current.renderer.add(laidWindow.events);
     if (laidWindow.tapes.length) current.renderer.speed(laidWindow.tapes);
+    if (laidWindow.tunings?.length) current.renderer.tune(laidWindow.tunings);
     laid = to;
   };
 

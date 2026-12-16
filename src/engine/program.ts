@@ -134,7 +134,7 @@ export interface ResolvedCell {
   readonly tempoMoves?: { readonly range: readonly [number, number]; readonly factors: readonly string[] };
   /**
    * A body's tuning moved by cells (#1145), `loop=434..446hz * &k`: its range in hertz and its cells, read as it rings by
-   * a host that rings resonators by it; `freq` is its value as built, which cells' renderer rings (stage R3, #494, and says so).
+   * a host that rings resonators by it; `freq` is its value as built; cells' renderer retunes the body in place as it moves (`bodyTunings`, decision 130).
    */
   readonly tuneMoves?: { readonly range: readonly [number, number]; readonly factors: readonly string[] };
   /** A scan(…): its intervals, and its lap (their sum) — the cell climbs by that lap. */

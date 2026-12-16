@@ -51,10 +51,10 @@ export class Resonator {
         this.parts = (c.exciters ?? [{ shift: 0, params: {} }]).map((x) => {
             const t = typeof x.params.body === 'string' && BODIES[x.params.body] ? x.params.body : type;
             const own = (k) => num(x.params, k) ?? num(params, k);
-            return this.body(t, this.f0 * Math.pow(2, x.shift / 12), own('ring') ?? ring, clamp01(own('hard') ?? hard), x.shift);
+            return this.body(t, Math.pow(2, x.shift / 12), own('ring') ?? ring, clamp01(own('hard') ?? hard), x.shift);
         });
         const boardType = typeof params.board === 'string' ? params.board : 'box';
-        this.board = boardType !== 'none' && BODIES[boardType] ? this.body(boardType, this.f0 / 2, Math.max(0.3, ring * 0.15), hard, 0) : null;
+        this.board = boardType !== 'none' && BODIES[boardType] ? this.body(boardType, 0.5, Math.max(0.3, ring * 0.15), hard, 0) : null;
         this.k = Math.min(0.2, Math.max(0, num(params, 'coupling') ?? 0.08));
         this.spread = this.board ? 1 : 1 / Math.sqrt(this.parts.length);
         this.toBoard = this.board ? loopDelay(BOARD_DELAY, rate) : null;
@@ -63,7 +63,21 @@ export class Resonator {
         const n = Math.max(4, Math.round(rate * 0.0003));
         this.burst = Float64Array.from({ length: n }, (_, i) => Math.sin((Math.PI * (i + 0.5)) / n));
     }
-    body(type, f, ring, hard, shift) {
+    tune(f0) {
+        if (!(f0 > 0) || f0 === this.f0)
+            return;
+        this.f0 = f0;
+        for (const b of [...this.parts, ...(this.board ? [this.board] : [])])
+            for (const m of b.modes) {
+                const fm = f0 * b.over * m.ratio;
+                const q = Math.max(1, (Math.PI * fm * Math.max(0.05, b.ring * m.t)) / 6.908);
+                m.bp.set(Math.min(fm, 18000), q, this.rate);
+                m.sound = fm > 18000 ? 0 : m.a * q * 12;
+                m.motion = fm > 18000 ? 0 : m.a;
+            }
+    }
+    body(type, over, ring, hard, shift) {
+        const f = this.f0 * over;
         if (type === 'spring') {
             const chirp = Array.from({ length: 10 }, (_, i) => {
                 const ap = new Biquad('allpass');
@@ -74,7 +88,7 @@ export class Resonator {
             const dark = new Biquad('lowpass');
             dark.set(3500 + hard * 3000, -6, this.rate);
             const spring = { chirp, loop: new Delay(Math.round(T * this.rate)), dark, feedback: Math.min(0.92, Math.pow(10, (-3 * T) / Math.max(0.2, ring))) };
-            return { modes: [], spring, hard, shift, exc: 0, own: 0 };
+            return { modes: [], spring, hard, shift, ring, over, exc: 0, own: 0 };
         }
         const modes = [];
         for (const [r, t, a] of BODIES[type]) {
@@ -84,9 +98,9 @@ export class Resonator {
             const q = Math.max(1, (Math.PI * fm * Math.max(0.05, ring * t)) / 6.908);
             const bp = new Biquad('bandpass');
             bp.set(fm, q, this.rate);
-            modes.push({ bp, sound: a * q * 12, motion: a, take: 1 });
+            modes.push({ bp, ratio: r, t, a, sound: a * q * 12, motion: a, take: 1 });
         }
-        return { modes, spring: null, hard, shift, exc: 0, own: 0 };
+        return { modes, spring: null, hard, shift, ring, over, exc: 0, own: 0 };
     }
     nearest(freq) {
         const semis = 12 * Math.log2(Math.max(1e-6, freq) / this.f0);

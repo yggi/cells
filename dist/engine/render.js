@@ -709,9 +709,6 @@ export function createRenderer(result, shifts, options = {}) {
         for (const h of t.heads)
             for (const k of Object.keys(h.processors))
                 say(h.head, k, `&${h.head}'s ${k}= colours a head's read, which a render doesn't sound yet: read without it`);
-    for (const name of wired.bodies)
-        if (result.cells.get(name).tuneMoves)
-            say(name, 'loop', `&${name}'s tuning moved by cells isn't rung yet: it rings at its value as built`);
     const voices = new Map();
     const voiceOf = (name) => {
         const known = voices.get(name);
@@ -931,6 +928,7 @@ export function createRenderer(result, shifts, options = {}) {
     };
     const resonators = new Map();
     const driven = new Map();
+    const tuning = new Map();
     let retiredRes = [];
     const resGains = new Map(wired.bodies.map((name) => {
         const [l, r] = wired.levels.get(name);
@@ -1039,6 +1037,8 @@ export function createRenderer(result, shifts, options = {}) {
             const got = was.find(([n, x]) => n === name && x.key === key)?.[1] ??
                 made.find(([n, x]) => n === name && x.key === key)?.[1] ??
                 (options.onBuild?.(name), { res: new Resonator(result.cells.get(name), rate), key });
+            const c = result.cells.get(name);
+            got.res.tune(c.freq > 0 ? c.freq : 440);
             resonators.set(name, got);
             driven.set(name, new Float64Array(BLOCK));
         }
@@ -1378,6 +1378,7 @@ export function createRenderer(result, shifts, options = {}) {
             const j = index.get(h.to);
             return out && j !== undefined ? [{ out, j, gain: h.gain * DRIVE }] : [];
         });
+        const tunes = list.map(([n]) => tuning.get(n));
         const loud = retiredRes.map(() => 0);
         const into = (k, l, r, stem, entries) => {
             if (entries) {
@@ -1415,6 +1416,9 @@ export function createRenderer(result, shifts, options = {}) {
                 ext[c.a] += c.k * b;
             }
             for (let j = 0; j < list.length; j++) {
+                const tn = tunes[j];
+                while (tn?.length && tn[0].frame <= f)
+                    list[j][1].res.tune(tn.shift().freq);
                 const y = list[j][1].res.step(f, ext[j]);
                 const l = y * gains[j][0] * VOICE_GAIN;
                 const r = y * gains[j][1] * VOICE_GAIN;
@@ -1927,6 +1931,21 @@ export function createRenderer(result, shifts, options = {}) {
             for (const t of speeds)
                 tapes.get(t.tape)?.speed(t.points);
         },
+        tune: (tunings) => {
+            live('retune the resonators of');
+            for (const t of tunings) {
+                if (!resonators.has(t.body))
+                    continue;
+                const list = tuning.get(t.body) ?? [];
+                for (const p of t.points) {
+                    const frame = Math.round(p.at * rate);
+                    while (list.length && list[list.length - 1].frame >= frame)
+                        list.pop();
+                    list.push({ frame, freq: p.freq });
+                }
+                tuning.set(t.body, list);
+            }
+        },
         get position() {
             return position;
         },
@@ -1980,7 +1999,7 @@ export function createRenderer(result, shifts, options = {}) {
 }
 const STATE = new WeakMap();
 const QUIET = 1e-9;
-function soundKey(result, name, shifts, depth = 0) {
+function soundKey(result, name, shifts, depth = 0, tuned = true) {
     const c = result.cells.get(name);
     if (!c)
         return '';
@@ -1990,10 +2009,10 @@ function soundKey(result, name, shifts, depth = 0) {
     const moves = Object.fromEntries(Object.entries(c.paramCells ?? {}).map(([k, m]) => [k, [m.range ?? null, m.to ?? null]]));
     const src = c.params.s !== undefined && soundOf(c.params.s) === null ? DOUGH_SOURCES[String(c.params.s)] : null;
     const braid = c.params.s === undefined || (soundOf(c.params.s) === null && !src);
-    return JSON.stringify([!!c.voice, params, moves, c.inherited ?? null, c.freq, braid ? Array.from(waveform(result, name, shifts)) : null]);
+    return JSON.stringify([!!c.voice, params, moves, c.inherited ?? null, tuned ? c.freq : null, braid ? Array.from(waveform(result, name, shifts)) : null]);
 }
 function resonatorKey(result, name, shifts) {
-    return JSON.stringify([soundKey(result, name, shifts), result.cells.get(name)?.exciters ?? null]);
+    return JSON.stringify([soundKey(result, name, shifts, 0, false), result.cells.get(name)?.exciters ?? null]);
 }
 function stageKey(result, name) {
     const c = result.cells.get(name);

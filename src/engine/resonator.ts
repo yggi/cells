@@ -58,9 +58,13 @@ export const loopDelay = (seconds: number, rate: number) => new Delay(Math.max(Q
 
 interface Mode {
   readonly bp: Biquad;
-  /** Its sound (a · q · 12) and its motion (a). */
-  readonly sound: number;
-  readonly motion: number;
+  /** Its ratio to its body's pitch, its share of the ring, and its amplitude (`BODIES`): what a retune reads. */
+  readonly ratio: number;
+  readonly t: number;
+  readonly a: number;
+  /** Its sound (a · q · 12) and its motion (a); both 0 where a retune puts it above 18 kHz. */
+  sound: number;
+  motion: number;
   /** How strongly it takes what excites it: set where it is struck. */
   take: number;
 }
@@ -78,6 +82,9 @@ interface Body {
   readonly spring: Spring | null;
   readonly hard: number;
   readonly shift: number;
+  /** Its ring (s) and its pitch over the resonator's (a ratio: 2^(shift/12), or ½ for the board), for a retune. */
+  readonly ring: number;
+  readonly over: number;
   /** What excites it this frame, and its motion. */
   exc: number;
   own: number;
@@ -115,7 +122,8 @@ export const isBody = (c: { readonly voice?: unknown; readonly params: Readonly<
   !!c?.voice && typeof c.params.body === 'string' && !!BODIES[c.params.body];
 
 export class Resonator {
-  readonly f0: number;
+  /** Its fundamental (Hz): as built, then as tuned (`tune`). */
+  f0: number;
   private readonly parts: Body[];
   private readonly board: Body | null;
   private readonly k: number;
@@ -142,10 +150,10 @@ export class Resonator {
     this.parts = (c.exciters ?? [{ shift: 0, params: {} }]).map((x) => {
       const t = typeof x.params.body === 'string' && BODIES[x.params.body] ? x.params.body : type;
       const own = (k: string) => num(x.params, k) ?? num(params, k);
-      return this.body(t, this.f0 * Math.pow(2, x.shift / 12), own('ring') ?? ring, clamp01(own('hard') ?? hard), x.shift);
+      return this.body(t, Math.pow(2, x.shift / 12), own('ring') ?? ring, clamp01(own('hard') ?? hard), x.shift);
     });
     const boardType = typeof params.board === 'string' ? params.board : 'box';
-    this.board = boardType !== 'none' && BODIES[boardType] ? this.body(boardType, this.f0 / 2, Math.max(0.3, ring * 0.15), hard, 0) : null;
+    this.board = boardType !== 'none' && BODIES[boardType] ? this.body(boardType, 0.5, Math.max(0.3, ring * 0.15), hard, 0) : null;
     this.k = Math.min(0.2, Math.max(0, num(params, 'coupling') ?? 0.08));
     this.spread = this.board ? 1 : 1 / Math.sqrt(this.parts.length);
     this.toBoard = this.board ? loopDelay(BOARD_DELAY, rate) : null;
@@ -155,7 +163,26 @@ export class Resonator {
     this.burst = Float64Array.from({ length: n }, (_, i) => Math.sin((Math.PI * (i + 0.5)) / n));
   }
 
-  private body(type: string, f: number, ring: number, hard: number, shift: number): Body {
+  /**
+   * Its fundamental moved while it rings (decision 130, the owner 2026-12-16: "retune it in place"): each mode set to its
+   * place at the new pitch, its ring and its level as a body built there has them, what it rings kept. A mode built above
+   * 18 kHz stays out; one a retune puts above it falls silent until it comes back down.
+   */
+  tune(f0: number): void {
+    if (!(f0 > 0) || f0 === this.f0) return;
+    this.f0 = f0;
+    for (const b of [...this.parts, ...(this.board ? [this.board] : [])])
+      for (const m of b.modes) {
+        const fm = f0 * b.over * m.ratio;
+        const q = Math.max(1, (Math.PI * fm * Math.max(0.05, b.ring * m.t)) / 6.908);
+        m.bp.set(Math.min(fm, 18000), q, this.rate);
+        m.sound = fm > 18000 ? 0 : m.a * q * 12;
+        m.motion = fm > 18000 ? 0 : m.a;
+      }
+  }
+
+  private body(type: string, over: number, ring: number, hard: number, shift: number): Body {
+    const f = this.f0 * over;
     if (type === 'spring') {
       const chirp = Array.from({ length: 10 }, (_, i) => {
         const ap = new Biquad('allpass');
@@ -167,7 +194,7 @@ export class Resonator {
       // (a low-pass's Q is its corner peak in dB: −6 dB has none, so the loop dies away)
       dark.set(3500 + hard * 3000, -6, this.rate);
       const spring: Spring = { chirp, loop: new Delay(Math.round(T * this.rate)), dark, feedback: Math.min(0.92, Math.pow(10, (-3 * T) / Math.max(0.2, ring))) };
-      return { modes: [], spring, hard, shift, exc: 0, own: 0 };
+      return { modes: [], spring, hard, shift, ring, over, exc: 0, own: 0 };
     }
     const modes: Mode[] = [];
     for (const [r, t, a] of BODIES[type]!) {
@@ -176,9 +203,9 @@ export class Resonator {
       const q = Math.max(1, (Math.PI * fm * Math.max(0.05, ring * t)) / 6.908);
       const bp = new Biquad('bandpass');
       bp.set(fm, q, this.rate);
-      modes.push({ bp, sound: a * q * 12, motion: a, take: 1 });
+      modes.push({ bp, ratio: r, t, a, sound: a * q * 12, motion: a, take: 1 });
     }
-    return { modes, spring: null, hard, shift, exc: 0, own: 0 };
+    return { modes, spring: null, hard, shift, ring, over, exc: 0, own: 0 };
   }
 
   /** The exciter a note of `freq` Hz plays: the nearest by pitch. */

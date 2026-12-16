@@ -281,6 +281,8 @@ export function createPlayer(options = {}) {
         current.renderer.add(laidWindow.events);
         if (laidWindow.tapes.length)
             current.renderer.speed(laidWindow.tapes);
+        if (laidWindow.tunings?.length)
+            current.renderer.tune(laidWindow.tunings);
         laid = to;
     };
     const render = (frames) => {

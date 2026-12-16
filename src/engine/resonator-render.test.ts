@@ -1,6 +1,6 @@
 // Resonators rendered (stage R3, #494): a body struck rings at its pitch for as long as `ring=` says; a body coupled to it, never
 // struck, sings; a mix's sound drives one (excite=); a render in chunks is the render whole and the stems sum to the mix;
-// the live player's swap keeps one that rings, built alike, and lets one go that changed.
+// the live player's swap keeps one that rings, built alike, and lets one go that changed; one retuned rings on, in place.
 import { describe, expect, it } from 'vitest';
 import { compileSource } from './compile';
 import { codeShifts, type CompileResult } from './program';
@@ -10,6 +10,7 @@ import { createPlayer } from './player';
 import { EXAMPLES } from './examples';
 import { resolveSeed } from '../repository/library';
 import { Delay, loopDelay } from './resonator';
+import { bodyTunings } from './schedule';
 
 const RATE = 48000;
 const compiled = (text: string) => {
@@ -41,7 +42,9 @@ const dB = (x: number) => 20 * Math.log10(x);
 /** A piece rendered by voice, in chunks of the given sizes (cycling), all its events added first. */
 function render(r: CompileResult, seconds: number, sizes: readonly number[] = [seconds * RATE]) {
   const rr = createRenderer(r, codeShifts(r), { tracks: 'voices' });
-  rr.add(eventsBetween(plan(r, codeShifts(r)), 0, seconds, true, { until: seconds }));
+  const p = plan(r, codeShifts(r));
+  rr.add(eventsBetween(p, 0, seconds, true, { until: seconds }));
+  rr.tune(bodyTunings(p, 0, seconds));
   const total = Math.round(seconds * RATE);
   const mix = new Float32Array(total);
   const stems = new Map<string, Float32Array>();
@@ -155,6 +158,34 @@ describe('resonators (stage R3, #494)', () => {
     const voice = changed.stems.get('v')![0];
     const rest = changed.mix[0].map((x, i) => x - voice[i]!);
     expect(rms(rest, from, from + RATE / 4)).toBeGreaterThan(1e-3);
+  });
+
+  it('a fork tuned by cells is retuned in place as it rings: no new strike, its pitch moved, chunks the render whole', () => {
+    // (struck once, at 434 Hz; its tuning moved to 446 Hz a second on)
+    const r = compiled(FORK('').replace('loop=A4', 'loop=434..446hz * &k').replace('&out', '&k hold step=1 0 1 1 1\n&out'));
+    expect(r.cells.get('fork')!.tuneMoves).toBeDefined();
+    const { stems, diagnostics } = render(r, 2);
+    expect(diagnostics).toEqual([]);
+    const fork = stems.get('fork')!;
+    expect(loudestAt(fork, 0.2 * RATE, 0.9 * RATE, 425, 455)).toBe(434);
+    expect(loudestAt(fork, 1.1 * RATE, 1.9 * RATE, 425, 455)).toBe(446);
+    // (ringing on through the retune: a second after its strike, as loud as a fork left alone)
+    const alone = render(compiled(FORK('').replace('loop=A4', 'loop=434hz')), 2).stems.get('fork')!;
+    expect(dB(rms(fork, 1.1 * RATE, 1.3 * RATE) / rms(alone, 1.1 * RATE, 1.3 * RATE))).toBeCloseTo(0, 0);
+    expect(bits(render(r, 2, [1, 31, 128, 777, 5000]).mix)).toBe(bits(render(r, 2).mix));
+  });
+
+  it("a set on a fork's tuning retunes it in place where a tempo set would wait: it rings on at the new pitch", () => {
+    const p = createPlayer({ tracks: 'voices' });
+    p.load(FORK('').replace('loop=A4', 'loop=free(440hz, 434..446)'), 0);
+    p.render(RATE);
+    expect(p.set(0, 446, 1)).toBe(true);
+    // (the beat clock is &hit's line, a step a second: the set waits for its next step, at 2 s, as a tempo set waits)
+    const fork = p.render(2 * RATE).stems.get('fork')![0];
+    expect(p.stats().builtWhilePlaying).toBe(0);
+    expect(loudestAt(fork, 0.2 * RATE, 0.9 * RATE, 425, 455)).toBe(440);
+    expect(loudestAt(fork, 1.1 * RATE, 1.9 * RATE, 425, 455)).toBe(446);
+    expect(rms(fork, 1.1 * RATE, 1.3 * RATE)).toBeGreaterThan(1e-3);
   });
 
   it('a delay in a loop is a render quantum at least, as Web Audio’s', () => {
