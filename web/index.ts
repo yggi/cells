@@ -87,7 +87,8 @@ export interface LivePlayer {
   /** A key let go, at `at` seconds of the player (now where left out). */
   release(voice: string, key?: number, at?: number): Promise<ShellMoved>;
   /**
-   * Read a source as it plays (decision 133): `mix`, or `voice:<name>` where the shell renders voices; its peak and RMS on
+   * Read a source as it plays (decision 133): `mix`, or where the shell renders voices `voice:<name>` (a voice, a read head,
+   * a resonator) or `mix:<name>` (a mix cell's sum, rendered from the next window once tapped, #1165); its peak and RMS on
    * each channel each period, and its waveform and spectrum where asked. Asked again, it reads what is asked anew.
    */
   tap(source: string, ask?: ShellTapAsk): Promise<ShellTapped>;

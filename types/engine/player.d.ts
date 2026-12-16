@@ -112,6 +112,11 @@ export interface Player {
     pressed(): ReadonlyMap<string, readonly (number | null)[]>;
     /** The next `frames` frames. */
     render(frames: number): Rendered;
+    /**
+     * The mix cells to tap (#1165), where the player renders voices: each a stem `mix:<name>`, its sum, from the next window
+     * laid on, and on each piece loaded that has it. The list replaces the one before; returns those the piece playing has.
+     */
+    tapMixes(names: readonly string[]): string[];
     /** Probe or stop (#1161): while on, each note laid is kept for `onsets`. Off drops those not yet taken. */
     probe(on: boolean): void;
     /**

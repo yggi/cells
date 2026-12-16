@@ -28,7 +28,15 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
     const [a, b] = [stepsPerSecond(by[0].c), stepsPerSecond(by[1].c)];
     return a - b > 1e-9 * Math.max(a, b) ? by[0] : null;
   };
-  for (const { b, span, gains, via, parts, through, silent, midi } of bindings) {
+  for (const { b, span, gains, via, parts, through, silent, midi, mixes } of bindings) {
+    /** Its level at each mix cell it goes through, panned as its parts are. */
+    const atMixes = (pl: number, pr: number) => {
+      const out = [...(mixes ?? [])].map(([mix, ways]) => {
+        const g = [...ways.values()].reduce((a, x) => a + x, 0);
+        return { mix, gains: [g * pl, g * pr] as [number, number] };
+      });
+      return out.length ? { mixes: out } : {};
+    };
     const known = (r: { name: string; span: Span }) => {
       if (decls.has(r.name)) return true;
       unknownCell(r.name, r.span);
@@ -49,7 +57,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
     // a sound tape's read head in a mix: what it reads returns to the sound card at these levels
     if (soundHead(b.voice.name) && b.pitches.length === 0) {
       unread(b.voice.name);
-      returns.push({ head: b.voice.name, tape: cells.get(b.voice.name)!.params.play as string, gains: [gains[0], gains[1]], parts, through: [...through] });
+      returns.push({ head: b.voice.name, tape: cells.get(b.voice.name)!.params.play as string, gains: [gains[0], gains[1]], parts, through: [...through], ...atMixes(1, 1) });
       continue;
     }
     const voice = cells.get(b.voice.name);
@@ -64,6 +72,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
         gains: [gains[0] * pl, gains[1] * pr],
         parts: parts.map((x) => ({ ...x, gains: [x.gains[0] * pl, x.gains[1] * pr] as [number, number] })),
         through: [...through],
+        ...atMixes(pl, pr),
       });
       continue;
     }
@@ -202,6 +211,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
       ...(silent ? { silent: true } : {}),
       ...(midi?.length ? { midi } : {}),
       through: [...through],
+      ...atMixes(pl, pr),
       envelope: env,
       envelopeCell: envelopes[0]?.c.name ?? null,
       via: [...via],

@@ -150,6 +150,12 @@ export interface Renderer {
      * retuned in place from the frame of each point (decision 130; the owner, 2026-12-16: "retune it in place").
      */
     tune(tunings: readonly BodyTuning[]): void;
+    /**
+     * The mix cells to tap (#1165), by name, where the stems are voices: each a stem `mix:<name>`, its sum (each voice, read
+     * head and resonator it plays, at its level there, through the instruments in it), from the notes laid from now on. A
+     * name that is no mix cell of the piece is left out; the list replaces the one before. Returns the names taken.
+     */
+    tapMixes(names: readonly string[]): string[];
 }
 /** A compressor's settings (#1055): Web Audio's DynamicsCompressorNode's, superdough's compressor, its defaults theirs. */
 export interface CompressorSettings {

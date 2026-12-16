@@ -17,7 +17,14 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
         const [a, b] = [stepsPerSecond(by[0].c), stepsPerSecond(by[1].c)];
         return a - b > 1e-9 * Math.max(a, b) ? by[0] : null;
     };
-    for (const { b, span, gains, via, parts, through, silent, midi } of bindings) {
+    for (const { b, span, gains, via, parts, through, silent, midi, mixes } of bindings) {
+        const atMixes = (pl, pr) => {
+            const out = [...(mixes ?? [])].map(([mix, ways]) => {
+                const g = [...ways.values()].reduce((a, x) => a + x, 0);
+                return { mix, gains: [g * pl, g * pr] };
+            });
+            return out.length ? { mixes: out } : {};
+        };
         const known = (r) => {
             if (decls.has(r.name))
                 return true;
@@ -34,7 +41,7 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
         };
         if (soundHead(b.voice.name) && b.pitches.length === 0) {
             unread(b.voice.name);
-            returns.push({ head: b.voice.name, tape: cells.get(b.voice.name).params.play, gains: [gains[0], gains[1]], parts, through: [...through] });
+            returns.push({ head: b.voice.name, tape: cells.get(b.voice.name).params.play, gains: [gains[0], gains[1]], parts, through: [...through], ...atMixes(1, 1) });
             continue;
         }
         const voice = cells.get(b.voice.name);
@@ -48,6 +55,7 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
                 gains: [gains[0] * pl, gains[1] * pr],
                 parts: parts.map((x) => ({ ...x, gains: [x.gains[0] * pl, x.gains[1] * pr] })),
                 through: [...through],
+                ...atMixes(pl, pr),
             });
             continue;
         }
@@ -160,6 +168,7 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
             ...(silent ? { silent: true } : {}),
             ...(midi?.length ? { midi } : {}),
             through: [...through],
+            ...atMixes(pl, pr),
             envelope: env,
             envelopeCell: envelopes[0]?.c.name ?? null,
             via: [...via],

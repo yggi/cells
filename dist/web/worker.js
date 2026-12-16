@@ -5,6 +5,7 @@ export function serve(scope, options = {}) {
     let taps = null;
     let voices = false;
     let probing = false;
+    const mixes = new Set();
     let chunk = 0;
     let late = 0;
     let clock = null;
@@ -118,10 +119,16 @@ export function serve(scope, options = {}) {
                             throw e;
                         return reply({ type: 'tapped', id: m.id, tapped: { ok: false, why: e.message } });
                     }
+                    if (m.source.startsWith('mix:'))
+                        player.tapMixes([...mixes.add(m.source.slice('mix:'.length))]);
                     return reply({ type: 'tapped', id: m.id, tapped: { ok: true } });
                 }
-                case 'untap':
-                    return reply({ type: 'tapped', id: m.id, tapped: { ok: taps.close(m.source) } });
+                case 'untap': {
+                    const ok = taps.close(m.source);
+                    if (m.source.startsWith('mix:') && mixes.delete(m.source.slice('mix:'.length)))
+                        player.tapMixes([...mixes]);
+                    return reply({ type: 'tapped', id: m.id, tapped: { ok } });
+                }
                 case 'probe':
                     probing = m.on;
                     player.probe(m.on);
