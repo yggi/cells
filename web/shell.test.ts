@@ -264,27 +264,57 @@ describe('the worker', () => {
     expect(a?.type === 'loaded' && !a.loaded.ok && a.loaded.diagnostics.length > 0).toBe(true);
     port1.close();
   });
+
+  it('plays what the worklet’s input played, where it says, as the player given it does; a take is it, to the bit (decision 118)', async () => {
+    const LIVE = '&ep s=input(mic) lpf=2000\n&out map=sample postgain=1 [&ep]';
+    const w = scope();
+    serve(w.scope, { resolve: resolveSeed });
+    const { port1, port2 } = new MessageChannel();
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1 });
+    w.send({ type: 'load', id: 1, code: LIVE });
+    const heard = Array.from({ length: 2 }, (_, c) => Float32Array.from({ length: 8 * CHUNK }, (_, i) => Math.sin(i * (0.01 + c * 0.003)) * 0.5));
+    // (sent on the worklet's channel before the blocks are asked for, as the worklet sends them)
+    for (let b = 0; b < 8; b++) port2.postMessage({ type: 'input', name: 'mic', at: 2 * CHUNK + b * CHUNK, channels: heard.map((c) => c.slice(b * CHUNK, (b + 1) * CHUNK)) });
+    const got = await blocks(port2, 10);
+    const reference = createPlayer({ sampleRate: RATE, compile: { resolve: resolveSeed } });
+    reference.load(LIVE);
+    reference.input('mic', 2 * CHUNK, heard);
+    for (const b of got) {
+      const r = reference.render(CHUNK);
+      expect(b.left).toEqual(r.mix[0]);
+      expect(b.right).toEqual(r.mix[1]);
+    }
+    expect(got[2]!.left.some((x) => x !== 0)).toBe(true);
+    expect(got[0]!.left.every((x) => x === 0)).toBe(true);
+    w.send({ type: 'take', id: 2, name: 'mic', from: (2 * CHUNK) / RATE, to: (10 * CHUNK) / RATE });
+    const took = w.answer(2);
+    expect(took?.type === 'took' && took.take.channels.map((c) => [...c])).toEqual(heard.map((c) => [...c]));
+    w.send({ type: 'stats', id: 3 });
+    const stats = w.answer(3);
+    expect(stats?.type === 'stats' && stats.stats.inputLate).toBe(0);
+    port1.close();
+  });
 });
 
 /** The worklet's processor, made from its source with stand-ins for an AudioWorkletGlobalScope. */
-function processor(chunk: number, ring: number) {
+function processor(chunk: number, ring: number, inputs: readonly string[] = [], delay = 0) {
   let made: { new (o: unknown): unknown } | null = null;
-  const sent: { type: string; count: number; frame: number; late: number }[] = [];
+  const sent: { type: string; count: number; frame: number; late: number; name?: string; at?: number; channels?: Float32Array[] }[] = [];
   class AudioWorkletProcessor {
     port = { onmessage: null as ((e: { data: unknown }) => void) | null };
   }
   const register = (name: string, c: { new (o: unknown): unknown }) => (expect(name).toBe(PROCESSOR_NAME), (made = c));
   new Function('AudioWorkletProcessor', 'registerProcessor', 'currentFrame', PROCESSOR)(AudioWorkletProcessor, register, 0);
-  const p = new made!({ processorOptions: { chunk, ring } }) as AudioWorkletProcessor & { process(i: unknown, o: Float32Array[][]): boolean };
+  const p = new made!({ processorOptions: { chunk, ring, inputs, delay } }) as AudioWorkletProcessor & { process(i: unknown, o: Float32Array[][]): boolean };
   const worker = { onmessage: null as ((e: { data: unknown }) => void) | null, postMessage: (m: (typeof sent)[number]) => sent.push(m) };
   p.port.onmessage!({ data: { type: 'port', port: worker } });
   const block = (at: number, from: number) => {
     const left = Float32Array.from({ length: chunk }, (_, i) => from + i);
     worker.onmessage!({ data: { type: 'block', at, left, right: left.map((x) => -x) } });
   };
-  const quantum = () => {
+  const quantum = (heard: Float32Array[][] = []) => {
     const out = [new Float32Array(128), new Float32Array(128)];
-    expect(p.process([], [out])).toBe(true);
+    expect(p.process(heard, [out])).toBe(true);
     return out;
   };
   return { sent, block, quantum };
@@ -323,5 +353,20 @@ describe('the worklet', () => {
     for (let q = 0; q < 3; q++) w.quantum();
     // the first quantum, before any block, isn't late: nothing was playing yet
     expect(w.sent.at(-1)).toMatchObject({ frame: 2 * CHUNK, late: 1 });
+  });
+
+  it('sends what its input heard, a block at a time, a ring on, before it asks for the next block (decision 118)', () => {
+    const w = processor(CHUNK, 2 * CHUNK, ['mic'], 2 * CHUNK);
+    // (a quantum before any block: nothing of the player's, nothing kept)
+    w.quantum([[Float32Array.from({ length: 128 }, () => 9)]]);
+    w.block(0, 0);
+    w.block(CHUNK, CHUNK);
+    const mono = (q: number) => [[Float32Array.from({ length: 128 }, (_, i) => q * 128 + i)]];
+    for (let q = 0; q < 8; q++) w.quantum(mono(q));
+    const kinds = w.sent.slice(1).map((m) => (m.type === 'input' ? `input@${m.at}` : `need@${m.frame}`));
+    expect(kinds).toEqual([`input@${2 * CHUNK}`, `need@${CHUNK}`, `input@${3 * CHUNK}`, `need@${2 * CHUNK}`]);
+    const inputs = w.sent.filter((m) => m.type === 'input');
+    expect(inputs.map((m) => m.channels!.length)).toEqual([1, 1]);
+    expect([...inputs[0]!.channels![0]!, ...inputs[1]!.channels![0]!]).toEqual(Array.from({ length: 2 * CHUNK }, (_, i) => i));
   });
 });

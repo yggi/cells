@@ -21,7 +21,8 @@ export { createRenderer, loudness, struckAt, DEFAULT_RATE, } from "./engine/rend
 export { createPlayer, DEFAULT_WINDOW, REACH_BACK } from "./engine/player.js";
 export { createTaps, MIX, TAP_HZ, voiceTap } from "./engine/taps.js";
 export { writeWav } from "./engine/wavfile.js";
-export { readWav, readSoundRef, soundOf, inlineSounds, inlineSoundFence, fromBase64, toBase64, INLINE_LIMIT } from "./engine/sounds.js";
+export { Inputs, LiveInput, INPUT_REACH } from "./engine/inputs.js";
+export { readWav, readSoundRef, soundOf, inputOf, inlineSounds, inlineSoundFence, fromBase64, toBase64, INLINE_LIMIT, } from "./engine/sounds.js";
 export { EXAMPLES } from "./engine/examples.js";
 export { isPieceFile, lockChanges, lockfileOf, readPiece, textLockfile, withLockfile, writePiece, } from "./engine/piecefile.js";
 export { fileLine, readLiterate, rewrite } from "./engine/literate.js";

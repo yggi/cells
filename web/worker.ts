@@ -1,11 +1,12 @@
 /**
  * The worker (decision 124): the pure player (`createPlayer`, #1079) behind messages. A host's worker file is one line,
  * `serve(self, { resolve, sounds })`, so its bundler builds the worker as it builds any; the worker answers the page (loads, sets,
- * knobs, keys pressed and let go, taps opened, stats) and fills the worklet's ring through their own channel, the page out of the way. It keeps no timer: the
+ * knobs, keys pressed and let go, taps opened, takes of a live input, stats) and fills the worklet's ring through their own channel, the page out of the way. It keeps no timer: the
  * worklet's asking drives it, so a page throttled in the background (a phone's screen off) doesn't starve the ring.
  * A tap's readings (decision 133) go to the page as the blocks are rendered, one message a period: the page keeps them
  * until they are heard. While it probes (#1161), the onsets laid go to the page each time the worklet asks, with the
- * worklet's clock then; a worker that doesn't probe sends nothing more.
+ * worklet's clock then; a worker that doesn't probe sends nothing more. What the worklet's inputs played (decision 118)
+ * comes on the worklet's channel, before the blocks it is heard in are asked for, and goes to the player as it comes.
  */
 import { createPlayer, type Player } from '../src/engine/player';
 import { createTaps, MIX, type Taps } from '../src/engine/taps';
@@ -103,6 +104,8 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
           port = m.port as BlockPort;
           port.onmessage = (e) => {
             const w = e.data as FromWorklet;
+            // (what an input played, before the blocks it falls in are asked for: decision 118)
+            if (w.type === 'input') return void player?.input(w.name, w.at, w.channels);
             if (w.type !== 'need') return;
             late = w.late;
             if (w.frame > 0) clock = { frame: w.frame, context: w.context };
@@ -164,6 +167,13 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
           if (m.source.startsWith('mix:') && mixes.delete(m.source.slice('mix:'.length))) player!.tapMixes([...mixes]);
           return reply({ type: 'tapped', id: m.id, tapped: { ok } });
         }
+        case 'take': {
+          const t = player!.take(m.name, m.from, m.to);
+          return scope.postMessage(
+            { type: 'took', id: m.id, take: t } satisfies FromWorker,
+            t.channels.map((c) => c.buffer as ArrayBuffer),
+          );
+        }
         case 'probe':
           probing = m.on;
           player!.probe(m.on);
@@ -182,6 +192,7 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
               meanMs: blocks ? total / blocks : 0,
               compiles: s.compiles,
               builtWhilePlaying: s.builtWhilePlaying,
+              inputLate: s.inputLate,
             },
           });
         }

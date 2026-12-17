@@ -10,10 +10,27 @@
  * A probe (#1161) says each note the player lays: the page keeps each onset until the worklet has played its frame, then
  * gives it with the context's second it was played at (`onsets()`), for a host's checks to count and time what it hears.
  *
+ * Live inputs (decision 118) are the worklet's: a host names them (`inputs`) and connects a source to each (`connect`,
+ * a microphone's `MediaStreamAudioSourceNode`); a voice `s=input(name)` plays it a ring's depth after it is heard, and a
+ * take (`take`) is its frames as they came, for the host to hash, keep, and write in its place (`withInputKept`).
+ *
  * Not pure: this folder is the one in cells with browser types (AGENTS.md), and `src/` never imports it.
  */
 import { PROCESSOR, PROCESSOR_NAME } from './processor';
-import type { FromWorker, ShellHeardOnset, ShellLoaded, ShellMoved, ShellOnset, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped, ToWorker } from './protocol';
+import type {
+  FromWorker,
+  ShellHeardOnset,
+  ShellLoaded,
+  ShellMoved,
+  ShellOnset,
+  ShellPressed,
+  ShellStats,
+  ShellTake,
+  ShellTapAsk,
+  ShellTapFrame,
+  ShellTapped,
+  ToWorker,
+} from './protocol';
 
 export type {
   ShellDiagnostic,
@@ -23,6 +40,7 @@ export type {
   ShellMoved,
   ShellPressed,
   ShellStats,
+  ShellTake,
   ShellTapAsk,
   ShellTapFrame,
   ShellTapped,
@@ -58,6 +76,11 @@ export interface LivePlayerOptions {
   readonly hz?: number;
   /** Probe from the start (`probe(true)`): each note's onset kept for `onsets()`. */
   readonly probe?: boolean;
+  /**
+   * The live inputs a piece's `s=input(name)` voices play (decision 118), by name: each an input of the worklet's node
+   * (a channel of the fallback's: mono there), a source connected to it with `connect`.
+   */
+  readonly inputs?: readonly string[];
 }
 
 export interface LivePlayer {
@@ -67,8 +90,18 @@ export interface LivePlayer {
   readonly sampleRate: number;
   /** Why the shell plays through the fallback (a ScriptProcessorNode on the page's thread), or null on the worklet. */
   readonly fallback: string | null;
-  /** The ring's depth, in seconds: how long after a set or a load it is heard. */
+  /**
+   * The ring's depth, in seconds: how long after a set or a load it is heard, and a live input after it is played (the
+   * device's own input and output latencies come on top).
+   */
   readonly latency: number;
+  /** A source played into a live input named in `inputs` (decision 118): a microphone, a line in, any node. */
+  connect(input: string, source: AudioNode): void;
+  /**
+   * A take of a live input (decision 118): its frames from the player's second `from` to `to` (now where left out), as
+   * they came, bit for bit, at the player's rate: what a host hashes and keeps, then writes in its place (`withInputKept`).
+   */
+  take(input: string, from: number, to?: number): Promise<ShellTake>;
   /**
    * Compile a piece in the worker and swap it in at the first window at or after `at` seconds of the player, or now;
    * with `from`, heard from that second of the piece (a seek, #1140: the player's `load`).
@@ -129,7 +162,13 @@ interface Processor {
 }
 
 /** The worklet's own processor, run on the page: its class made from the same source, its clock the context's. */
-function fallbackNode(context: BaseAudioContext, chunk: number, ring: number): { node: AudioNode; port: Processor['port'] } {
+function fallbackNode(
+  context: BaseAudioContext,
+  chunk: number,
+  ring: number,
+  inputs: readonly string[],
+  delay: number,
+): { node: AudioNode; port: Processor['port']; into: AudioNode | null } {
   let made: (new (o: unknown) => Processor) | null = null;
   class AudioWorkletProcessor {
     readonly port = { onmessage: null };
@@ -142,16 +181,24 @@ function fallbackNode(context: BaseAudioContext, chunk: number, ring: number): {
     override now() {
       return frame;
     }
-  })({ processorOptions: { chunk, ring } });
-  const node = context.createScriptProcessor(FALLBACK_BUFFER, 0, 2);
+  })({ processorOptions: { chunk, ring, inputs, delay } });
+  // (its inputs a channel each, mono, merged into the node's one input)
+  const node = context.createScriptProcessor(FALLBACK_BUFFER, inputs.length, 2);
+  const into = inputs.length ? context.createChannelMerger(inputs.length) : null;
+  into?.connect(node);
   node.onaudioprocess = (e) => {
     const left = e.outputBuffer.getChannelData(0);
     const right = e.outputBuffer.getChannelData(1);
+    const heard = inputs.map((_, j) => [e.inputBuffer.getChannelData(j)]);
     // (its clock the context's, at the frame this buffer is heard from, as a worklet's currentFrame is)
     frame = Math.round(e.playbackTime * rate);
-    for (let at = 0; at < left.length; at += 128, frame += 128) p.process([], [[left.subarray(at, at + 128), right.subarray(at, at + 128)]]);
+    for (let at = 0; at < left.length; at += 128, frame += 128)
+      p.process(
+        heard.map((cs) => cs.map((c) => c.subarray(at, at + 128))),
+        [[left.subarray(at, at + 128), right.subarray(at, at + 128)]],
+      );
   };
-  return { node, port: p.port };
+  return { node, port: p.port, into };
 }
 
 /**
@@ -164,6 +211,10 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
   const context = options.context ?? new AudioContext({ latencyHint: 'interactive' });
   const chunk = options.chunk ?? DEFAULT_CHUNK;
   const ring = Math.max(chunk, options.ring ?? DEFAULT_RING);
+  const inputs = options.inputs ?? [];
+  // (an input is heard as far ahead as the worker renders: the blocks the worklet asks for first)
+  const delay = Math.max(1, Math.ceil(ring / chunk)) * chunk;
+  let connectInput: (j: number, source: AudioNode) => void = () => {};
   let fallback: string | null = null;
   let node: AudioNode | null = null;
   let toProcessor: (m: unknown, transfer: Transferable[]) => void = () => {};
@@ -173,8 +224,13 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     const url = processorUrl();
     try {
       await context.audioWorklet.addModule(url);
-      const worklet = new AudioWorkletNode(context, PROCESSOR_NAME, { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { chunk, ring } });
+      const worklet = new AudioWorkletNode(context, PROCESSOR_NAME, {
+        numberOfInputs: inputs.length,
+        outputChannelCount: [2],
+        processorOptions: { chunk, ring, inputs, delay },
+      });
       toProcessor = (m, transfer) => worklet.port.postMessage(m, transfer);
+      connectInput = (j, source) => source.connect(worklet, 0, j);
       node = worklet;
     } catch (e) {
       fallback = `cells: the worklet did not load (${e instanceof Error ? e.message : String(e)})`;
@@ -183,8 +239,9 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     }
   }
   if (!node) {
-    const f = fallbackNode(context, chunk, ring);
+    const f = fallbackNode(context, chunk, ring, inputs, delay);
     node = f.node;
+    connectInput = (j, source) => source.connect(f.into!, 0, j);
     // (the processor's port is its own object here: the message is handed over as it would arrive)
     toProcessor = (m) => f.port.onmessage?.({ data: m });
   }
@@ -226,6 +283,7 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     waiting.delete(m.id);
     if (m.type === 'error') w.reject(new Error(m.message));
     else if (m.type === 'probed') w.resolve(undefined as never);
+    else if (m.type === 'took') w.resolve(m.take as never);
     else w.resolve((m.type === 'loaded' ? m.loaded : m.type === 'moved' ? m.moved : m.type === 'pressed' ? m.pressed : m.type === 'tapped' ? m.tapped : m.stats) as never);
   });
   const ask = <T>(m: Exclude<ToWorker, { type: 'init' }>): Promise<T> =>
@@ -253,7 +311,13 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     node,
     sampleRate: context.sampleRate,
     fallback,
-    latency: ring / context.sampleRate,
+    latency: delay / context.sampleRate,
+    connect(input, source) {
+      const j = inputs.indexOf(input);
+      if (j < 0) throw new RangeError(`cells: no input ${input} (the shell's inputs: ${inputs.join(', ') || 'none'})`);
+      connectInput(j, source);
+    },
+    take: (input, from, to) => ask({ type: 'take', id: next++, name: input, from, ...(to === undefined ? {} : { to }) }),
     load: (code, at, options) => ask({ type: 'load', id: next++, code, ...(at === undefined ? {} : { at }), ...(options?.from === undefined ? {} : { from: options.from }) }),
     set: (free, value, at) => ask({ type: 'set', id: next++, free, value, ...(at === undefined ? {} : { at }) }),
     knob: (cell, value, at) => ask({ type: 'knob', id: next++, cell, value, ...(at === undefined ? {} : { at }) }),

@@ -5,6 +5,7 @@ import { retime, windowAt } from "./schedule.js";
 import { keepBar, keepBeat } from "./keepbeat.js";
 import { clocksBehind } from "./clocking.js";
 import { createRenderer, DEFAULT_RATE, struckAt } from "./render.js";
+import { Inputs, INPUT_REACH } from "./inputs.js";
 import { controlsOf } from "./addresses.js";
 import { freeList } from "./held.js";
 import { movesOf } from "./moves.js";
@@ -25,7 +26,8 @@ export function createPlayer(options = {}) {
         if (probing)
             laidOnsets.push(o);
     };
-    const made = { sampleRate: rate, tracks, onOnset, ...(options.sounds ? { sounds: options.sounds } : {}) };
+    const inputs = new Inputs(rate, options.inputReach ?? INPUT_REACH);
+    const made = { sampleRate: rate, tracks, onOnset, inputs, ...(options.sounds ? { sounds: options.sounds } : {}) };
     let compiles = 0;
     let builtWhilePlaying = 0;
     let playing = false;
@@ -396,7 +398,18 @@ export function createPlayer(options = {}) {
             laidOnsets = [];
             return got;
         },
-        stats: () => ({ compiles, builtWhilePlaying }),
+        input: (name, at, channels) => inputs.write(name, at, channels),
+        take: (name, from, to) => {
+            const a = Math.round(from * rate);
+            const b = to === undefined ? position : Math.round(to * rate);
+            const got = inputs.get(name);
+            if (got)
+                return got.take(a, b);
+            if (!(b >= a && a >= 0))
+                throw new RangeError(`a take is seconds from ≤ to, not ${from} to ${to}`);
+            return { rate, channels: [new Float32Array(b - a)] };
+        },
+        stats: () => ({ compiles, builtWhilePlaying, inputLate: inputs.stats().late, inputLost: inputs.stats().lost }),
     };
 }
 function keptClocks(before, after) {

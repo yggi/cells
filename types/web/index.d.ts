@@ -1,5 +1,5 @@
-import type { ShellHeardOnset, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped } from './protocol';
-export type { ShellDiagnostic, ShellHeardOnset, ShellOnset, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTapAsk, ShellTapFrame, ShellTapped, ShellTapReading, } from './protocol';
+import type { ShellHeardOnset, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTake, ShellTapAsk, ShellTapFrame, ShellTapped } from './protocol';
+export type { ShellDiagnostic, ShellHeardOnset, ShellOnset, ShellLoaded, ShellMoved, ShellPressed, ShellStats, ShellTake, ShellTapAsk, ShellTapFrame, ShellTapped, ShellTapReading, } from './protocol';
 /** The frames of a block the worker renders at a time: four render quanta. */
 export declare const DEFAULT_CHUNK = 512;
 /** The ring's depth in frames: 3072 at 48 kHz is 64 ms, what a set waits to be heard. */
@@ -28,6 +28,11 @@ export interface LivePlayerOptions {
     readonly hz?: number;
     /** Probe from the start (`probe(true)`): each note's onset kept for `onsets()`. */
     readonly probe?: boolean;
+    /**
+     * The live inputs a piece's `s=input(name)` voices play (decision 118), by name: each an input of the worklet's node
+     * (a channel of the fallback's: mono there), a source connected to it with `connect`.
+     */
+    readonly inputs?: readonly string[];
 }
 export interface LivePlayer {
     readonly context: BaseAudioContext;
@@ -36,8 +41,18 @@ export interface LivePlayer {
     readonly sampleRate: number;
     /** Why the shell plays through the fallback (a ScriptProcessorNode on the page's thread), or null on the worklet. */
     readonly fallback: string | null;
-    /** The ring's depth, in seconds: how long after a set or a load it is heard. */
+    /**
+     * The ring's depth, in seconds: how long after a set or a load it is heard, and a live input after it is played (the
+     * device's own input and output latencies come on top).
+     */
     readonly latency: number;
+    /** A source played into a live input named in `inputs` (decision 118): a microphone, a line in, any node. */
+    connect(input: string, source: AudioNode): void;
+    /**
+     * A take of a live input (decision 118): its frames from the player's second `from` to `to` (now where left out), as
+     * they came, bit for bit, at the player's rate: what a host hashes and keeps, then writes in its place (`withInputKept`).
+     */
+    take(input: string, from: number, to?: number): Promise<ShellTake>;
     /**
      * Compile a piece in the worker and swap it in at the first window at or after `at` seconds of the player, or now;
      * with `from`, heard from that second of the piece (a seek, #1140: the player's `load`).

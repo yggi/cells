@@ -37,7 +37,8 @@ export { createRenderer, loudness, struckAt, DEFAULT_RATE, type Renderer, type R
 export { createPlayer, DEFAULT_WINDOW, REACH_BACK, type Player, type PlayerOptions, type LoadOptions, type Loaded, type PlayerStats } from './engine/player';
 export { createTaps, MIX, TAP_HZ, voiceTap, type Taps, type TapsOptions, type TapAsk, type TapReading, type TapFrame } from './engine/taps';
 export { writeWav, type WavFormat } from './engine/wavfile';
-export { readWav, readSoundRef, soundOf, inlineSounds, inlineSoundFence, fromBase64, toBase64, INLINE_LIMIT, type Sound, type SoundRef, type InlineSound } from './engine/sounds';
+export { Inputs, LiveInput, INPUT_REACH } from './engine/inputs';
+export { readWav, readSoundRef, soundOf, inputOf, inlineSounds, inlineSoundFence, fromBase64, toBase64, INLINE_LIMIT, type Sound, type SoundRef, type InlineSound, } from './engine/sounds';
 export { EXAMPLES, type Example, type ExampleKey } from './engine/examples';
 export { isPieceFile, lockChanges, lockfileOf, readPiece, textLockfile, withLockfile, writePiece, type LockChange, type PieceFile, type PieceFileProblems, type PieceFrontmatter, } from './engine/piecefile';
 export { fileLine, readLiterate, rewrite, type CodeLine, type Layout, type Literate, type LiterateProblems } from './engine/literate';

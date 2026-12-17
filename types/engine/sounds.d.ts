@@ -25,6 +25,11 @@ export type SoundRef = {
 export declare function readSoundRef(text: string): SoundRef | null;
 /** The reference an `s=` value names, `sound(sha256:…)` → `sha256:…`; null where it names a built-in wave. */
 export declare function soundOf(s: unknown): string | null;
+/**
+ * The live input an `s=` value names (decision 118), `input(EP-133)` → `EP-133`; null where it names anything else. A name
+ * as a recording's is (a letter or `_`, then letters, digits, `_`, `.` and `-`): the host's for one of its inputs.
+ */
+export declare function inputOf(s: unknown): string | null;
 /** At most this many bytes of inline sound in one file (the owner, 2026-12-06: 1 MB); beyond it, a reference. */
 export declare const INLINE_LIMIT = 1000000;
 /** A recording written inline: the reference it answers (its hash), a name to save it under, and its bytes (a WAV file). */

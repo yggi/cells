@@ -158,6 +158,8 @@ export const SYMBOL_ENTRY: Readonly<Record<string, Entry>> = {
       'repository/seed.generated:SEED_FILES',
     ].map((k) => [k, '@yggi/cells/library' as Entry]),
   ),
+  // (a take of a live input written in its place, decision 118: an edit, beside the inputs it keeps)
+  'engine/inputs:withInputKept': '@yggi/cells/edit',
 };
 
 /**

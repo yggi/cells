@@ -1,4 +1,5 @@
 import { type Sound } from './sounds';
+import type { LiveInput } from './inputs';
 import { type CompileResult, type Shifts } from './program';
 import { type Played } from './realize';
 import type { BodyTuning, TapeSpeed } from './schedule';
@@ -23,6 +24,14 @@ export interface RenderOptions {
     readonly muted?: ReadonlySet<string>;
     /** The recordings its `s=sound(…)` voices play, by what is inside the parentheses (decision 115): the host's to hand in. */
     readonly sounds?: ReadonlyMap<string, Sound>;
+    /**
+     * The live inputs its `s=input(…)` voices play (decision 118), by name: frames on the render's frames, written by the
+     * host ahead of the frames rendered (`Inputs`). Left out, such a voice is silent and said: a render offline hears no
+     * input (a take kept is a recording, `s=sound(…)`).
+     */
+    readonly inputs?: {
+        get(name: string): LiveInput | undefined;
+    };
     /**
      * A renderer this one takes over from, at its position (#1079): its voices, instruments, returns and buses whose sound
      * is unchanged go on as they were, matched by what they sound like, not by their names (a rename cuts nothing, L1); the

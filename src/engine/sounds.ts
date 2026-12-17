@@ -32,6 +32,16 @@ export function soundOf(s: unknown): string | null {
   return typeof s === 'string' && s.startsWith('sound(') && s.endsWith(')') ? s.slice(6, -1) : null;
 }
 
+/**
+ * The live input an `s=` value names (decision 118), `input(EP-133)` → `EP-133`; null where it names anything else. A name
+ * as a recording's is (a letter or `_`, then letters, digits, `_`, `.` and `-`): the host's for one of its inputs.
+ */
+export function inputOf(s: unknown): string | null {
+  if (typeof s !== 'string' || !s.startsWith('input(') || !s.endsWith(')')) return null;
+  const name = s.slice(6, -1);
+  return NAME.test(name) ? name : null;
+}
+
 /** At most this many bytes of inline sound in one file (the owner, 2026-12-06: 1 MB); beyond it, a reference. */
 export const INLINE_LIMIT = 1_000_000;
 
