@@ -5,7 +5,7 @@
 //     serves the page at http://localhost:8124/tools/latency/ (a phone reaches it as localhost through
 //     `adb reverse tcp:8124 tcp:8124`: a worklet needs HTTPS or localhost)
 //   … tools/latency.ts --check [--minutes 0.25] [--rings 40,80]
-//     runs the page in headless Chromium (a fake microphone, the screen-off phases not waited for) and prints its report
+//     runs the page in headless Chromium (a fake microphone, the screen-off phases asked for but not waited for) and prints its report
 //
 // Any static host over HTTPS serves the page too, as the repository holds it: it reads dist/ beside it.
 import { createServer } from 'node:http';
@@ -63,7 +63,7 @@ else {
   tab.on('console', (m) => console.log('page:', m.text()));
   tab.on('pageerror', (e) => console.log('page error:', e.message));
   const minutes = Number(arg('minutes', '0.25'));
-  await tab.goto(`${page}?auto&minutes=${minutes}&rings=${arg('rings', '40,80')}`);
+  await tab.goto(`${page}?auto&screenoff&minutes=${minutes}&rings=${arg('rings', '40,80')}`);
   await tab.waitForFunction(() => (window as unknown as { ready?: boolean }).ready);
   await tab.click('#start');
   // (polled: the page runs for minutes, longer than a wait of Playwright's own may)

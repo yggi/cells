@@ -6,12 +6,13 @@
  * 1. Speaker to microphone: a click started on the context now, and a key pressed into the shell now at each ring, each
  *    timed from the call to the frame a worklet on the microphone first hears it.
  * 2. The ring at each depth (40 and 80 ms where not asked otherwise) plays a piece for `minutes` with the screen on (a wake
- *    lock holds it), then again with the screen off: a chime asks for the power button, and the page waits until it is
- *    hidden. The shell's late quanta, the worker's block, and how long after a set it is heard are read as it plays.
+ *    lock holds it), and with `screenoff` asked, then again with the screen off: a chime asks for the power button, and
+ *    the page waits until it is hidden. Not asked by default: on a Pixel 9 the shell slows, crackles and stops with the
+ *    screen off until it is turned on again (#1091), so a run measures the screen on alone. The shell's late quanta, the worker's block, and how long after a set it is heard are read as it plays.
  *
  * It serves itself from the repository as it is (`../../dist/`), so any static host over HTTPS runs it, and localhost
  * (`tools/latency.ts`). The query: `minutes` (10), `rings` in ms (`40,80`), `piece` (`electroswing`), `nomic` (no
- * microphone), `auto` (no waiting for the screen: the headless check).
+ * microphone), `screenoff` (the screen-off phases too), `auto` (no waiting for the screen: the headless check).
  */
 import { formatReport } from './report.js';
 
@@ -31,6 +32,8 @@ const MINUTES = Number(query.get('minutes') ?? 10);
 const RINGS_MS = (query.get('rings') ?? '40,80').split(',').map(Number);
 const PIECE = query.get('piece') ?? 'electroswing';
 const MIC = !query.has('nomic');
+/** @type {('on' | 'off')[]} */
+const SCREENS = query.has('screenoff') ? ['on', 'off'] : ['on'];
 const AUTO = query.has('auto');
 const CHUNK = 512;
 const SETS = 20;
@@ -373,7 +376,7 @@ async function run() {
   if (MIC) r.loopback = await loopback(shells);
   else r.loopback = { ok: false, why: 'asked not to (nomic)', baselineMs: [], rings: [] };
   save(r);
-  for (const screen of /** @type {const} */ (['on', 'off'])) {
+  for (const screen of SCREENS) {
     if (screen === 'off') {
       // (every context running and the first ring playing while the page can still be seen: nothing resumes or falls
       // silent once it is hidden)
@@ -433,7 +436,7 @@ $('start').onclick = () =>
     /** @type {any} */ (window).failed = String(e);
   });
 $('settings').textContent =
-  `${MINUTES} min a phase, rings ${RINGS_MS.join(' and ')} ms, piece ${PIECE}${MIC ? '' : ', no microphone'}: about ${Math.ceil(RINGS_MS.length * 2 * MINUTES + 1)} min in all.`;
+  `${MINUTES} min a phase, rings ${RINGS_MS.join(' and ')} ms, piece ${PIECE}${MIC ? '' : ', no microphone'}${SCREENS.length > 1 ? ', screen on and off' : ', screen on'}: about ${Math.ceil(RINGS_MS.length * SCREENS.length * MINUTES + 1)} min in all.`;
 const last = localStorage.getItem(STORE);
 if (last) {
   try {
