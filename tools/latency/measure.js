@@ -248,18 +248,31 @@ async function loopback(shells) {
 }
 
 /**
- * One phase: the piece from its start on a shell, read every `READ_EVERY` s for `MINUTES` of the context's time.
+ * Start the piece on a shell whose context runs, and let it settle: counted from 3 s after the load, since the compile's
+ * own wait is a load's, not the ring's.
+ * @param {LivePlayer} player @param {string} code
+ */
+async function start(player, code) {
+  const loaded = await player.load(code);
+  if (!loaded.ok) throw new Error(`the piece did not load: ${JSON.stringify(loaded)}`);
+  await sleep(3000);
+}
+
+/**
+ * One phase: the piece on a shell, read every `READ_EVERY` s for `MINUTES` of the context's time. With the screen on it
+ * resumes the context, starts the piece and suspends the context at the end. With the screen off the piece is already
+ * playing and the context is left running: a hidden page that falls silent, or resumes a context, is one Chrome on Android
+ * may stall or freeze (#1091's first run on a phone stalled there), so the screen-off phases hand over with no gap.
  * @param {{ ring: number; context: AudioContext; player: LivePlayer }} sh @param {'on' | 'off'} screen @param {string} code
  * @param {(p: Phase) => void} progress
  * @returns {Promise<Phase>}
  */
 async function phase(sh, screen, code, progress) {
   const { context, player } = sh;
-  await context.resume();
-  const loaded = await player.load(code);
-  if (!loaded.ok) throw new Error(`the piece did not load: ${JSON.stringify(loaded)}`);
-  // (counted from 3 s after the load: the compile's own wait is a load's, not the ring's)
-  await sleep(3000);
+  if (screen === 'on') {
+    await context.resume();
+    await start(player, code);
+  }
   const s0 = await player.stats();
   const t0 = context.currentTime;
   const h0 = hiddenSeconds();
@@ -308,7 +321,7 @@ async function phase(sh, screen, code, progress) {
     read(await player.stats());
   }
   read(await player.stats());
-  await context.suspend();
+  if (screen === 'on') await context.suspend();
   return p;
 }
 
@@ -362,6 +375,10 @@ async function run() {
   save(r);
   for (const screen of /** @type {const} */ (['on', 'off'])) {
     if (screen === 'off') {
+      // (every context running and the first ring playing while the page can still be seen: nothing resumes or falls
+      // silent once it is hidden)
+      for (const sh of shells) await sh.context.resume();
+      await start(shells[0].player, code);
       await unlock();
       if (!AUTO && !document.hidden) {
         say('Now press the power button to turn the screen off. The rest runs with it off; three falling tones say it is done.');
@@ -374,7 +391,9 @@ async function run() {
         $('skip').hidden = true;
       }
     }
-    for (const sh of shells) {
+    for (const [k, sh] of shells.entries()) {
+      // (the next ring sounds before the last one stops)
+      if (screen === 'off' && k > 0) (await start(sh.player, code), await shells[k - 1].player.close());
       const label = `ring ${ringMs(sh).toFixed(0)} ms, screen ${screen}`;
       const p = await phase(sh, screen, code, (p) => say(`Playing, ${label}: ${(p.seconds / 60).toFixed(1)} of ${MINUTES} min, ${p.late} late quanta`));
       r.phases.push(p);
