@@ -10,6 +10,33 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.37.1 — 2026-12-18
+
+### Added
+
+- A sound tape's strip may start full (decision 117, #1059): its braid is recordings, `&tape write=&mix length=8 sound(a) sound(b)`, laid end to end just behind the write head when play begins, at most 180 s; a head at `at=sound(a)` starts at one and reads it from its first frame. `AudioTape` carries `strip` and a head's `start`; the host hands the bytes in through `sounds`, as for a sampler voice.
+
+- Resonators sound in cells' own render (stage R3 of decision 062, #494, rung 6 of #1074): `body=` with `ring=`, `hard=`, `board=`, `couple=`, `coupling=` and `excite=`, as Cell studio's resonators sound, a frame at a time so a render in chunks is the render whole, through `pieceAudio`, `createRenderer` and the live player, whose swap keeps a resonator built alike ringing. `forks`, `kalimba`, `sympathy` and `harmonograph` now render with no diagnostic, each within 0.25 dB of Cell studio's render, average and peak; 101 of 106 examples do, and with the tapes (#1059) all of them. A body's tuning moved by cells (`tuneMoves`) is retuned in place as it rings (a window's `tunings`, `createRenderer`'s `tune`), and a set on a body's `loop=` retunes the body carried over, from the next 64n as a tempo set waits: a take of the sets is the performance (decision 130, amended).
+
+- Sound tapes sound in cells' own render (stage R3 of decision 062, #1059, rung 6 of #1074): `write=` onto a tape, its heads (`read=`, `at=`, `print=`, `printgap=`, `wander=`, `wanderhz=`), its loop and wear (`length=`, `tone=`, `drive=`, `erase=`, `hiss=`, `dropout=`) and its speed, as Cell studio's tapes sound, a frame at a time so a render in chunks is the render whole, through `pieceAudio`, `createRenderer` (`speed`, the tapes' speeds for a window) and the live player, whose swap keeps a tape built alike with what is on it. All 106 examples now render with no diagnostic; `worn`, `soundtape`, `testtones`, `resonanz` and `fiveto12` each within 0.25 dB of Cell studio's render on average. A head's processors (decision 116) are said and left out.
+
+- A live input as a voice's source, `s=input(EP-133)` (decision 118, #1060, rung 4 of #1074): the live twin of `s=sound(…)`, a drone alone, gated by a line's notes, through everything a voice has (an effect played over a device live, `&f from lowpass(cutoff=.2) [&ep]`, or a tape that records it through a mix). The host writes its frames on the player's (`Player.input`, `Inputs`); the shell hears its inputs (`createLivePlayer`'s `inputs`, `connect`) a ring's depth after they are played, measured at exactly the ring (69.7 ms at the default, 34.8 ms at `HANDS_RING`, 44.1 kHz). A frame that comes late is silence, counted (`stats().inputLate`); offline an input is silent and said. A take is its frames bit for bit (`Player.take`, the shell's `take`, 60 s kept: `inputReach`), and `withInputKept` (`@yggi/cells/edit`) writes `s=sound(ref)` in place of the input: the kept text renders as the input did, to the bit. No piece changes.
+
+- Taps (decision 133, #1157): `createTaps` reads what the live player renders, the mix or a voice's stem, at most 30 times a second, clocked by frames so a render in chunks reads as the render whole: each source's peak and RMS on each channel, and its waveform and spectrum (dB, read as an `AnalyserNode` reads them) where asked. The host shell taps as it plays: `createLivePlayer`'s `tap(source, ask)` and `untap`, `voices: true` to tap a voice, `hz`, and `heard()`, the readings the listener hears now, for a page's own animation frame. Nothing changes for a shell that taps nothing.
+
+- An onset probe (#1161, rung 6 of #1074): the live player says each note it lays (`createPlayer`'s `probe: true` or `probe(true)`, then `onsets()`: a `NoteOnset`'s frame its sound starts on, the frame its gate closes, its voice, frequency and level; a key pressed is one too), exact to the frame its sound starts on, and the same in chunks as whole. The host shell sends them to the page (`createLivePlayer`'s `probe` and `onsets()`), each with `time`, the context's second it was played at, for a frontend's end-to-end checks to count and time what plays now that no source is started on the page. Nothing changes for a player or a shell that doesn't probe.
+
+- A mix cell's tap (#1165, rung 5's follow-up of #1074): `mixTap(name)`, `'mix:<name>'`, reads what goes through a mix cell, its voices, read heads and resonators each at its level there, from a stem `mix:<name>` the renderer and the live player render once asked (`tapMixes`; the shell asks it on `tap`). Compile gives each output, read head and resonator its level at each mix cell it goes through (`mixes`). The mix is the same, to the bit, tapped or not.
+
+### Changed
+
+- `toCore` writes two more rows in the core (#1173, toward a core as the fixed input of a bytecode, yggi/microcell#61): a key as the `diatonic` fragment writes it, `scale(even(7, 12, &mode), &tonic)`, as its mode's table where the mode is one number as the piece is built (`scale(&_m1, &tonic)`), and a tap that comes round in bars, `step=8n%4m` and the bar's `step=1m%4`, on the meter's pulse (`pulse*2%4m`, `pulse/4%4m`). Of the 106 examples, 82 were wholly core and 95 are now; a core a frontend kept (a hash of it) changes for those pieces, and nothing they play does.
+- A tap of a note value whose meter is its piece's, not the text's own (a fragment's `step=16n`), is core (decision 134, amending 069): `Core.left` no longer reports it, and the bytecode will encode it as a form. Of the 278 fragments, 108 were wholly core up to their signature and 260 are now.
+
+### Fixed
+
+- The host shell's fallback (a ScriptProcessorNode) reads its clock as the context's, from each buffer's `playbackTime`, as a worklet's `currentFrame` is, so a tap is heard when it sounds there too (#1157).
+
 ## v0.37.0 — 2026-12-13
 
 ### Added
