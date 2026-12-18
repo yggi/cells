@@ -3,7 +3,7 @@
  * `setTiming`, `setReading`, `setBraid`, `setShift`, `setOff`, `setFree`), add, rename and delete a cell, read what a text holds
  * (`attrsOf`, `usersOf`, `declLine`), patch a cable (`patch`, `unpatch`), record a take into a cell (`recordTarget`),
  * hold a `free()` still (`withHeld`), name each `free()` by an address a controller binds (`controlsOf`), read an instrument's interface and keep a piece's knobs (`instrumentOf`, `knobsOf`, `withKnobs`), keep a control's moves as a line (`withTake`), write a live input's take kept in its place (`withInputKept`), vary a fragment (`variations`, `varied`, `anchorsOf`), write a piece shorter
- * (`shorten`), canonical (`normalise`), in the core grammar (`toCore`) or as the current version (`migrate`), and read
+ * (`shorten`), canonical (`normalise`), in the core grammar (`toCore`) and as its bytecode (`encodeCore`, decision 139) or as the current version (`migrate`), and read
  * and write a piece's file (`readPiece`, `writePiece`, `readLiterate`). Nothing here is new: each name is what a frontend
  * reached by a module path (`docs/api.md` lists them), now from one place. A `Recording` here is
  * `engine/capture`'s `Take`, renamed: the root's `Take` is a score's take, a different type.
@@ -61,6 +61,15 @@ export { shorten, shortenAll, type ShortenOptions, type Suggestion } from './eng
 export { normalise } from './engine/normalise';
 export { migrate } from './engine/migrate';
 export { toCore, type Core, type CoreOptions, type Interface } from './engine/core';
+export {
+  encode as encodeCore,
+  decode as decodeCore,
+  header as coreHeader,
+  BYTECODE_VERSION,
+  type BytecodeHeader,
+  type InstrumentEntry,
+  type FreeEntry,
+} from './engine/core/bytecode';
 export {
   isPieceFile,
   lockChanges,

@@ -1,0 +1,27 @@
+# 139 · The core as bytecode: a spelling of the core text, token by token, that reads back as it byte for byte
+
+**Date:** 2026-12-18 · **Status:** accepted (the owner on the project thread, 2026-12-18: "oneshot and range move to the instrument interface. go ahead", on [the core syntax overview](https://claude.ai/artifact/QhDrBbTehveNH8PRxuK1pS)), built · Issues: #1174, yggi/microcell#61
+
+*Reads with [068](068-the-core-grammar.md) (the forms, and *The core today*), [069](069-compile-writes-the-core.md) (`toCore` writes it), [077](077-the-core-is-sound-up-to-an-interface.md) §2 (an interface the core keeps), [123](123-the-instrument-interface.md) (an instrument's interface), [135](135-the-forms-the-core-keeps.md) and [136](136-generators-in-the-core.md) (the forms an opcode stands for).*
+
+## Context
+
+yggi/microcell#61 plays cells on a microcontroller: a native interpreter in microcell, pinned to a cells tag, reading what `toCore` writes. A text is too long and too costly to parse there; the compiled program (`CompileResult`) is the host's, and lowering to it would make a second language the laws (L2, L3) don't cover. After #1173 every example and fragment is wholly core (decisions 134 to 136), so the core text alone is what a device needs, and the bound is #1174's: at most 60% of the core text's bytes in the median over the examples.
+
+## Decision
+
+1. **The bytecode spells the core text; it lowers nothing.** `decode(encode(core)) === core`, byte for byte, for any text (a character no form names is an opcode of its own, `CHAR`). The law is checked over every example's core and every seed fragment's core.
+2. **Token by token, in the text's order.** Each word, name, number, text and mark of the core grammar is a token; its opcode is the low seven bits of its first byte, and the eighth says one space follows it. The encoding is chosen for its round trip and its size, not as a tree: a reader parses the tokens with the core grammar (068), which a native reader needs anyway for a text it is sent. The plan's prefix order (`NUM`, `REF`, `DILATE` … as a tree) was weighed and set aside: it loses the spelling (`[a, b]` against `[a,b]`), so it can't read back as the text, and it is no shorter.
+3. **The words are the parser's own tables.** The dictionary is the keys of the attributes (`CORE`, `PARAMS`), the generators, the map kinds, the sources, the bodies and the rate units, in the parser's order, then a short list of flags and modes a core writes (`LINE_WORDS`). Its FNV-1a hash is in the header; a reader at another hash refuses the bytecode. A form added to a table changes the hash, so every core form has an opcode by construction, and a test (`bytecode.test.ts`'s snapshot) fails until the change is looked at.
+4. **The forms the core writes most have an opcode of their own:** the punctuation of every form (`@` dilate, `/` slow, `!` count, `^` shift, `^$` shift in grid steps, `<<` and `>>` rotate, `?` maybe, `|` choose, `..` a range, `±` a reach, …), the whole numbers 0 to 15, a decimal of 1 to 5 fractional digits as its digits, a double as its eight bytes where the text writes it as JavaScript does, the first 24 names, and 42 words and attributes counted over the examples' and fragments' cores (`SHORT_WORDS`). The rest is a pool, each entry once: the names, the words no table lists, the numbers spelled otherwise, the texts.
+5. **The interface is a table before the body.** The instrument interface (123) carries each instrument head's `range=` as two MIDI notes and its `oneshot=` (the owner's ruling, 2026-12-18: they belong to the instrument interface; the text spells them as before), and each `free()` a device binds to a knob is an entry: its cell, default, range and unit. A device reads its knobs and voices from these without walking the body.
+6. **The header** is `CELB`, the bytecode version, the dictionary's hash, the profile the piece needs (microcell#61's 0 to 4: a pattern, then time, then chance and shifts, then ramps and envelopes, then bodies and sources) and the cells version that cored it. A reader refuses another version, another dictionary, and an opcode it lacks, naming it by its number and its byte (127 is no form in version 1).
+7. **Versioning:** a change to the layout or the opcodes bumps `BYTECODE_VERSION`; a change to the dictionary changes its hash only. Both reach the frontends and microcell through a tag, as any change of the language does.
+
+## Consequences
+
+- Over the 106 examples the bytecode is 58% of the core text in the median (391 bytes), 66% at the 90th percentile, 3,306 bytes the largest (`studie`); the largest fraction, 2.27, is `oscillator`, whose core is 11 bytes and whose header is most of it. Over the 278 seed fragments, 70% in the median (96 bytes).
+- Every core decodes to itself, so a hash of a core and a hash of its bytecode name the same piece; the bytecode adds nothing a core text doesn't say, and the laws on the core hold for it unchanged.
+- A device parses tokens, not text: no number parsing, no word lookup, no whitespace. A double needs no formatting to play; only `decode` writes it back as JavaScript spells it.
+- The short words are a frequency table of today's corpus; recounting them is a new bytecode version, never a silent change.
+- The native vectors (#1175) take each example's bytecode and its events as a pair, so microcell's interpreter is checked against what the host plays.

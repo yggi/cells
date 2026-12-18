@@ -43,6 +43,15 @@ export { normalise } from './engine/normalise';
 export { migrate } from './engine/migrate';
 export { toCore, type Core, type CoreOptions, type Interface } from './engine/core';
 export {
+  encode as encodeCore,
+  decode as decodeCore,
+  header as coreHeader,
+  BYTECODE_VERSION,
+  type BytecodeHeader,
+  type InstrumentEntry,
+  type FreeEntry,
+} from './engine/core/bytecode';
+export {
   anchorsOf,
   FORM_OPERATORS,
   fixedStepsOf,

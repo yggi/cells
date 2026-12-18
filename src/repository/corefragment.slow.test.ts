@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { coreFragment } from './corefragment';
 import { LIBRARY, resolveSeed } from './library';
 import { FAMILIES, LEFT, stillWritten, toCore } from '../engine/core';
+import { decode, encode } from '../engine/core/bytecode';
 import { EXAMPLES } from '../engine/examples';
 import { soundsIdentical } from '../engine/sameness';
 import { identityOf, signatureOf } from '../engine/use';
@@ -22,6 +23,8 @@ describe('every seed fragment cored up to its signature (#590)', () => {
     expect(coreFragment(source, O).source).toBe(source);
     // (#1173: no row of the table still written, decisions 134 and 135)
     expect(LEFT.filter((l) => stillWritten(l, source)).map((l) => l.key)).toEqual([]);
+    // (#1174: its bytecode reads back as its core, decision 139)
+    expect(decode(encode(source))).toBe(source);
   });
 });
 
