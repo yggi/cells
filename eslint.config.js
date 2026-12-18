@@ -24,4 +24,9 @@ export default ts.config(
     ignores: ['web/**/*.test.ts'],
     languageOptions: { globals: { ...globals.browser, ...globals.worker } },
   },
+  {
+    // The Android latency page (#1091): JavaScript a static host serves as it is, in a page and a worker.
+    files: ['tools/latency/**/*.js'],
+    languageOptions: { globals: { ...globals.browser, ...globals.worker } },
+  },
 );

@@ -1,8 +1,9 @@
 {
-  // The shell's browser harness (tools/shell-browser.ts, decision 124): Node's types for the server, the DOM's for what
-  // it runs in the page.
+  // The shell's browser harnesses (decision 124): tools/shell-browser.ts, and the Android latency page (tools/latency.ts
+  // and the page and its report as they are served; its worker is two imports, #1091). Node's types for the servers, the
+  // DOM's for what runs in the page.
   "extends": "./tsconfig.json",
-  "compilerOptions": { "lib": ["ES2022", "DOM"] },
-  "include": ["tools/shell-browser.ts"],
+  "compilerOptions": { "lib": ["ES2022", "DOM", "DOM.Iterable"], "allowJs": true, "checkJs": true },
+  "include": ["tools/shell-browser.ts", "tools/latency.ts", "tools/latency/measure.js", "tools/latency/report.js"],
   "exclude": []
 }

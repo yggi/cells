@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>cells: the shell's latency on this phone (#1091)</title>
+    <!-- The Android latency page (#1091): measure.js runs it, report.js writes the report. -->
+    <style>
+      body {
+        font:
+          16px/1.4 system-ui,
+          sans-serif;
+        margin: 1rem;
+        max-width: 40rem;
+      }
+      button {
+        font: inherit;
+        padding: 0.8rem 1.2rem;
+        margin: 0.3rem 0.3rem 0.3rem 0;
+      }
+      #start {
+        font-size: 1.3rem;
+        width: 100%;
+      }
+      #step {
+        font-weight: 600;
+        min-height: 3em;
+      }
+      textarea {
+        width: 100%;
+        height: 22rem;
+        font:
+          12px/1.3 ui-monospace,
+          monospace;
+      }
+      li {
+        margin: 0.2rem 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>The shell's latency on this phone</h1>
+    <p>One tap measures cells' host shell (decision 124) here, for <a href="https://github.com/yggi/cells/issues/1091">#1091</a>, and writes a report to paste there.</p>
+    <ol>
+      <li>Volume up, no headphones or Bluetooth, a quiet room. Allow the microphone when asked: it hears the phone's own clicks for half a minute.</li>
+      <li>Keep the page in front while the screen-on phases play; the screen stays on by itself.</li>
+      <li>Three falling tones say it is done: copy or share the report.</li>
+      <li>
+        With <code>?screenoff</code> it plays the rings again with the screen off: at three rising tones, press the power button, and turn the screen on after the falling tones.
+      </li>
+    </ol>
+    <p id="settings"></p>
+    <button id="start">Start</button>
+    <p id="step"></p>
+    <button id="skip" hidden>Run the screen-off phases with the screen on</button>
+    <div id="done" hidden>
+      <button id="copy">Copy the report</button>
+      <button id="share">Share</button>
+      <textarea id="report" readonly></textarea>
+    </div>
+    <script type="module" src="./measure.js"></script>
+  </body>
+</html>
