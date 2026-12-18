@@ -1,0 +1,80 @@
+// The site's pages (decision 137): what each block plays, where each link goes, and the tutorial's pieces by tier.
+import { readFileSync, readdirSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { EXAMPLE_FILES } from '../src/engine/examples.generated';
+import { ORDER } from '../src/engine/order';
+import { TIERS } from '../src/engine/ladder';
+import { blocksOf, hearPiece, hearSample, languagePages, linkTo, routeOf, slug, tutorial } from './pages';
+
+const language = Object.fromEntries(readdirSync('docs/language').map((f) => [f.replace(/\.md$/, ''), readFileSync(`docs/language/${f}`, 'utf8')]));
+
+describe('a block', () => {
+  it('plays a sample alone where it sounds, through audition where it does not', () => {
+    const alone = hearSample('&a loop=A4');
+    expect(alone.via).toBe('alone');
+    expect(alone.events.length).toBeGreaterThan(0);
+    const hosted = hearSample('&tune step=8n 0 2 4 7');
+    expect(hosted.via).toBe('audition');
+    expect(hosted.text).toContain('&tune step=8n 0 2 4 7');
+    expect(hosted.events.length).toBeGreaterThan(0);
+  });
+
+  it('says what the compiler said on the line it said it of', () => {
+    const heard = hearSample('&a loop=A4\n&b zz=3 0 1');
+    expect(heard.said.find((s) => s.severity === 'error')?.line).toBe(2);
+  });
+
+  it('hears a piece as its blocks joined, each block its own diagnostics', () => {
+    const blocks = ['&bar step=120bpm', '&n step=&bar 0 2\n&v s=sine loop=A3', '&out map=sample [&n * &v * .5]'];
+    expect(hearPiece(blocks).events.length).toBeGreaterThan(0);
+    const wrong = hearPiece([blocks[0]!, `${blocks[1]} zz=1`, blocks[2]!]);
+    expect(wrong.said.map((s) => s.map((d) => d.line))).toEqual([[], [2], []]);
+  });
+
+  // The language pages and the README: every block compiles (docs.test.ts), and all but one sound, alone or through
+  // audition (2026-12-18: 72 alone, 16 through audition, 1 of style.md's a form shown). A ceiling that only falls.
+  it('sounds on every language page but for at most one block', () => {
+    const silent = [...Object.values(language), readFileSync('README.md', 'utf8')].flatMap(blocksOf).filter((b) => hearSample(b).text === null);
+    expect(silent.length).toBeLessThanOrEqual(1);
+  });
+
+  it('sounds on every tutorial piece', () => {
+    for (const t of tutorial(EXAMPLE_FILES)) for (const p of t.pieces) expect(hearPiece(blocksOf(EXAMPLE_FILES[p.key]!)).events.length, p.key).toBeGreaterThan(0);
+  });
+});
+
+describe('the tutorial', () => {
+  it('lists every tier, each with its pieces in the library’s order, and every tutorial piece once', () => {
+    const tiers = tutorial(EXAMPLE_FILES);
+    expect(tiers.map((t) => t.name)).toEqual(TIERS.map((t) => t.name));
+    for (const t of tiers) expect(t.pieces.length, t.name).toBeGreaterThan(0);
+    const listed = tiers.flatMap((t) => t.pieces.map((p) => p.key));
+    const tagged = ORDER.filter((k) => /^tier: \d+$/m.test(EXAMPLE_FILES[k] ?? ''));
+    expect(listed).toEqual(tagged.filter((k) => listed.includes(k)));
+    expect(new Set(listed)).toEqual(new Set(tagged));
+  });
+});
+
+describe('a link', () => {
+  it('goes to a page of the site where the site renders the file, else to GitHub', () => {
+    expect(linkTo('mix.md', 'docs/language/sound.md')).toBe('#/language/mix');
+    expect(linkTo('time.md#swing', 'docs/language/sound.md')).toBe('#/language/time#swing');
+    expect(linkTo('../../examples/style.md', 'docs/language/style.md')).toBe('#/piece/style');
+    expect(linkTo('docs/language/overview.md', 'README.md')).toBe('#/language/overview');
+    expect(linkTo('../decisions/051-literate-cells.md', 'docs/language/cell.md')).toBe('https://github.com/yggi/cells/blob/main/docs/decisions/051-literate-cells.md');
+    expect(linkTo('https://github.com/yggi/cells/issues/1', 'README.md')).toBe('https://github.com/yggi/cells/issues/1');
+    expect(linkTo('#free', 'docs/language/sound.md')).toBe('#/language/sound#free');
+    expect(routeOf('docs/decisions/README.md')).toBeNull();
+  });
+
+  it('lands on a heading by GitHub’s anchor', () => {
+    expect(slug('The tutorial: tier')).toBe('the-tutorial-tier');
+    expect(slug('<code>from</code>: where a line’s cells come from')).toBe('from-where-a-lines-cells-come-from');
+  });
+
+  it('lists the language pages in docs/INDEX.md’s order, each by its first heading', () => {
+    const pages = languagePages(readFileSync('docs/INDEX.md', 'utf8'), language);
+    expect(pages[0]).toEqual({ slug: 'overview', title: 'The language' });
+    expect(new Set(pages.map((p) => p.slug))).toEqual(new Set(Object.keys(language)));
+  });
+});

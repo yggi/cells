@@ -4,7 +4,7 @@ import globals from 'globals';
 
 // Rules that catch real problems, not style (Prettier owns style). Errors fail `npm run verify`; warnings are listed, not blocking.
 export default ts.config(
-  { ignores: ['node_modules', '.cache', 'docs', 'examples', 'midi', 'types', 'dist'] },
+  { ignores: ['node_modules', '.cache', 'docs', 'examples', 'midi', 'types', 'dist', '.site'] },
   js.configs.recommended,
   ...ts.configs.recommended,
   {
@@ -22,6 +22,12 @@ export default ts.config(
     // The host shell (decision 124) runs in a page, a worker and a worklet: their globals, not Node's (its test is Node's).
     files: ['web/**/*.ts'],
     ignores: ['web/**/*.test.ts'],
+    languageOptions: { globals: { ...globals.browser, ...globals.worker } },
+  },
+  {
+    // The docs site (decision 137) runs in a page and a worker; its build config and its test are Node's.
+    files: ['site/**/*.ts'],
+    ignores: ['site/**/*.test.ts', 'site/vite.config.ts'],
     languageOptions: { globals: { ...globals.browser, ...globals.worker } },
   },
   {

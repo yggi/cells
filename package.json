@@ -88,7 +88,7 @@
     "test": "vitest run --project quick",
     "test:all": "node --experimental-strip-types --no-warnings tools/heavy.ts vitest run",
     "test:slow": "node --experimental-strip-types --no-warnings tools/heavy.ts vitest run --project slow",
-    "check": "tsc -p tsconfig.types.json --incremental --tsBuildInfoFile .cache/types.tsbuildinfo --outDir .cache/types && tsc -p tsconfig.json --incremental --tsBuildInfoFile .cache/tsconfig.tsbuildinfo && tsc -p tsconfig.web.json --incremental --tsBuildInfoFile .cache/web.tsbuildinfo && tsc -p tsconfig.harness.json --incremental --tsBuildInfoFile .cache/harness.tsbuildinfo && node tools/strict.mjs",
+    "check": "tsc -p tsconfig.types.json --incremental --tsBuildInfoFile .cache/types.tsbuildinfo --outDir .cache/types && tsc -p tsconfig.json --incremental --tsBuildInfoFile .cache/tsconfig.tsbuildinfo && tsc -p tsconfig.web.json --incremental --tsBuildInfoFile .cache/web.tsbuildinfo && tsc -p tsconfig.site.json --incremental --tsBuildInfoFile .cache/site.tsbuildinfo && tsc -p tsconfig.harness.json --incremental --tsBuildInfoFile .cache/harness.tsbuildinfo && node tools/strict.mjs",
     "lint": "eslint --cache --cache-strategy content --cache-location .cache/eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check --cache --cache-strategy content --cache-location .cache/prettier .",
@@ -110,7 +110,9 @@
     "dist": "node --experimental-strip-types --no-warnings tools/dist.ts",
     "batch": "node --experimental-strip-types --no-warnings tools/batch.ts",
     "api": "node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/api.ts",
-    "sync": "node --experimental-strip-types --no-warnings tools/sync.ts"
+    "sync": "node --experimental-strip-types --no-warnings tools/sync.ts",
+    "site": "vite --config site/vite.config.ts",
+    "site:build": "vite build --config site/vite.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -119,9 +121,11 @@
     "eslint": "^10.12.0",
     "globals": "^17.13.0",
     "knip": "^6.40.0",
+    "marked": "^18.4.2",
     "prettier": "^3.9.9",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.71.1",
+    "vite": "^8.4.4",
     "vitest": "^5.0.3"
   },
   "engines": {
