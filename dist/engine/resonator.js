@@ -27,6 +27,9 @@ export const loopDelay = (seconds, rate) => new Delay(Math.max(QUANTUM, Math.rou
 const MALLET_TAIL = 2048;
 const num = (p, k) => (typeof p[k] === 'number' ? p[k] : undefined);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const SPRING_LOOP = 0.045;
+const springFeedback = (ring) => Math.min(0.92, Math.pow(10, (-3 * SPRING_LOOP) / Math.max(0.2, ring)));
+const boardRing = (ring) => Math.max(0.3, ring * 0.15);
 export const DAMP_ON = 0.02;
 export const DAMP_OFF = 0.05;
 export const DAMPED_Q = 2;
@@ -58,6 +61,9 @@ export class Resonator {
     bowPull;
     bowNoise = null;
     seed;
+    ring;
+    hard;
+    hardAt = null;
     motion = 0;
     coupled;
     constructor(c, rate) {
@@ -72,10 +78,13 @@ export class Resonator {
         this.parts = (c.exciters ?? [{ shift: 0, params: {} }]).map((x) => {
             const t = typeof x.params.body === 'string' && BODIES[x.params.body] ? x.params.body : type;
             const own = (k) => num(x.params, k) ?? num(params, k);
-            return this.body(t, Math.pow(2, x.shift / 12), own('ring') ?? ring, clamp01(own('hard') ?? hard), x.shift);
+            const b = this.body(t, Math.pow(2, x.shift / 12), own('ring') ?? ring, clamp01(own('hard') ?? hard), x.shift);
+            return { ...b, ownRing: num(x.params, 'ring') !== undefined, ownHard: num(x.params, 'hard') !== undefined };
         });
         const boardType = typeof params.board === 'string' ? params.board : 'box';
-        this.board = boardType !== 'none' && BODIES[boardType] ? this.body(boardType, 0.5, Math.max(0.3, ring * 0.15), hard, 0) : null;
+        this.board = boardType !== 'none' && BODIES[boardType] ? this.body(boardType, 0.5, boardRing(ring), hard, 0) : null;
+        this.ring = ring;
+        this.hard = hard;
         this.k = Math.min(0.2, Math.max(0, num(params, 'coupling') ?? 0.08));
         this.spread = this.board ? 1 : 1 / Math.sqrt(this.parts.length);
         this.toBoard = this.board ? loopDelay(BOARD_DELAY, rate) : null;
@@ -88,16 +97,48 @@ export class Resonator {
         if (!(f0 > 0) || f0 === this.f0)
             return;
         this.f0 = f0;
-        for (const b of [...this.parts, ...(this.board ? [this.board] : [])])
-            for (const m of b.modes) {
-                const fm = f0 * b.over * m.ratio;
-                const q = Math.max(1, (Math.PI * fm * Math.max(0.05, b.ring * m.t)) / 6.908);
-                m.f = Math.min(fm, 18000);
-                m.q = q;
-                m.bp.set(m.f, this.damped(q), this.rate);
-                m.sound = fm > 18000 ? 0 : m.a * q * 12;
-                m.motion = fm > 18000 ? 0 : m.a;
+        for (const b of this.bodies())
+            this.place(b);
+    }
+    setRing(ring) {
+        if (!(ring > 0) || ring === this.ring)
+            return;
+        this.ring = ring;
+        for (const p of this.parts)
+            if (!p.ownRing)
+                this.ringAt(p, ring);
+        if (this.board)
+            this.ringAt(this.board, boardRing(ring));
+    }
+    setHard(hard) {
+        const h = clamp01(hard);
+        if (!Number.isFinite(hard) || h === this.hard)
+            return;
+        this.hard = h;
+        for (const b of this.bodies())
+            if (!b.ownHard) {
+                b.hard = h;
+                b.spring?.dark.set(3500 + h * 3000, -6, this.rate);
             }
+    }
+    ringAt(b, ring) {
+        b.ring = ring;
+        if (b.spring) {
+            b.spring.feedback = springFeedback(ring);
+            b.spring.fb = b.spring.feedback + (DAMPED_FEEDBACK - b.spring.feedback) * this.dampSet;
+        }
+        this.place(b);
+    }
+    place(b) {
+        for (const m of b.modes) {
+            const fm = this.f0 * b.over * m.ratio;
+            const q = Math.max(1, (Math.PI * fm * Math.max(0.05, b.ring * m.t)) / 6.908);
+            m.f = Math.min(fm, 18000);
+            m.q = q;
+            m.bp.set(m.f, this.damped(q), this.rate);
+            m.sound = fm > 18000 ? 0 : m.a * q * 12;
+            m.motion = fm > 18000 ? 0 : m.a;
+        }
     }
     damped(q) {
         return q + (Math.min(q, DAMPED_Q) - q) * this.dampSet;
@@ -122,12 +163,12 @@ export class Resonator {
                 ap.set(900 + i * 260, 0.7, this.rate);
                 return ap;
             });
-            const T = 0.045;
+            const T = SPRING_LOOP;
             const dark = new Biquad('lowpass');
             dark.set(3500 + hard * 3000, -6, this.rate);
-            const feedback = Math.min(0.92, Math.pow(10, (-3 * T) / Math.max(0.2, ring)));
+            const feedback = springFeedback(ring);
             const spring = { chirp, loop: new Delay(Math.round(T * this.rate)), dark, feedback, fb: feedback };
-            return { modes: [], spring, hard, shift, ring, over, exc: 0, own: 0 };
+            return { modes: [], spring, hard, shift, ring, over, ownRing: false, ownHard: false, exc: 0, own: 0 };
         }
         const modes = [];
         for (const [r, t, a] of BODIES[type]) {
@@ -139,7 +180,7 @@ export class Resonator {
             bp.set(fm, q, this.rate);
             modes.push({ bp, ratio: r, t, a, f: fm, q, sound: a * q * 12, motion: a, take: 1 });
         }
-        return { modes, spring: null, hard, shift, ring, over, exc: 0, own: 0 };
+        return { modes, spring: null, hard, shift, ring, over, ownRing: false, ownHard: false, exc: 0, own: 0 };
     }
     nearest(freq) {
         const semis = 12 * Math.log2(Math.max(1e-6, freq) / this.f0);
@@ -185,6 +226,8 @@ export class Resonator {
     step(frame, ext) {
         while (this.waiting[0] && this.waiting[0].frame <= frame) {
             const w = this.waiting.shift();
+            if (this.hardAt)
+                this.setHard(this.hardAt(w.frame));
             const body = this.parts[w.part];
             body.modes.forEach((m, k) => (m.take = 0.15 + 0.85 * Math.abs(Math.sin(Math.PI * w.x * (k + 1)))));
             const mallet = new Biquad('lowpass');

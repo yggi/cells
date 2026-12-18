@@ -83,8 +83,8 @@ const WRITTEN_PARAMS = {
     ratio: sound('as a modulator: its frequency against its carrier’s (1 the same, 3.5 a bell)', { doc: 'physics.md', on: ['modulator'] }),
     index: sound('FM depth: how far the modulator swings the frequency (0 none … 10 bright); it can move', { doc: 'physics.md', on: ['carrier'], moves: true }),
     body: sound('a resonator: what its exciters are — fork, bell, bar, plate, box, tine, pipe, wire, spring; its braid lists them (semitones; the twelve by default), a note plucks the nearest', { doc: 'physics.md', value: 'word' }),
-    ring: sound('a resonator: how long it rings, in seconds', { doc: 'physics.md' }),
-    hard: sound('a resonator: the mallet — 0 felt (dark), 1 steel (bright)', { doc: 'physics.md' }),
+    ring: sound('a resonator: how long it rings, in seconds; it can move (ring=1..6 * &k), set at a block as it rings', { doc: 'physics.md', moves: true }),
+    hard: sound('a resonator: the mallet — 0 felt (dark), 1 steel (bright); it can move, each strike struck as it stands', { doc: 'physics.md', moves: true }),
     board: physics('a resonator: the body its exciters share (box by default, an octave below; none: no board)', ['resonator'], { value: 'word' }),
     couple: physics('a resonator: another it shares a table with (couple=&other) — each sets the other ringing', ['resonator'], { value: 'cell' }),
     coupling: physics('a resonator: how strongly it is coupled (.01 faint, .05 strong)', ['resonator']),
@@ -301,6 +301,7 @@ export const ATTRIBUTES = { ...CORE, ...PARAMS };
 export const CELL_PARAMS = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].value === 'cell'));
 export const TIME_PARAMS = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].clock));
 export const MOVING_PARAMS = new Set(Object.keys(ATTRIBUTES).filter((k) => ATTRIBUTES[k].moves));
+export const LIVE_KNOBS = new Set(['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'delay', 'room', 'ring', 'hard']);
 export const VOICE_PARAMS = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].voice));
 export const VOICE_MAKERS = new Set([...VOICE_PARAMS].filter((k) => k !== 'pan'));
 export const isHeadDecl = (d) => typeof d.params.play === 'string' && !d.gate;

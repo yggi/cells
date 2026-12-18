@@ -54,8 +54,11 @@ describe('a cell’s jacks', () => {
     expect(jacksOf(text, 'out')).toEqual([]);
   });
 
-  it('the moving parameters it offers are the attribute table’s, but a line’s legato= and a carrier’s index= (offered where fm= is), what MIDI sends (ccN=, decision 125) and a gate’s widths (accents=, licence=, #1145); pan= is a jack (#743)', () => {
-    expect(Object.keys(PARAMS).filter((k) => PARAMS[k]!.moves && !PARAMS[k]!.midi && !['legato', 'index', 'accents', 'licence'].includes(k))).toEqual([...MOVING]);
+  it('the moving parameters it offers are the attribute table’s, but a line’s legato=, a carrier’s index= (offered where fm= is), a resonator’s ring= and hard= (offered where body= is, #1185), what MIDI sends (ccN=, decision 125) and a gate’s widths (accents=, licence=, #1145); pan= is a jack (#743)', () => {
+    expect(Object.keys(PARAMS).filter((k) => PARAMS[k]!.moves && !PARAMS[k]!.midi && !['legato', 'index', 'ring', 'hard', 'accents', 'licence'].includes(k))).toEqual([...MOVING]);
+    const ports = (line: string) => jacksOf(lines(BASE, line, '&out map=sample [&tune * &v]'), 'v').map((j) => j.port);
+    expect(ports('&v body=tine loop=C4 ring=3 0')).toEqual(expect.arrayContaining(['ring', 'hard']));
+    expect(ports('&v s=saw loop=C2')).not.toContain('ring');
   });
 });
 

@@ -60,6 +60,11 @@ export declare class Resonator {
     private readonly bowPull;
     private bowNoise;
     private readonly seed;
+    /** Its ring (s) and its mallet (0 to 1), the cell's: as built, then as set (`setRing`, `setHard`). */
+    private ring;
+    private hard;
+    /** Its mallet where a strike falls, read at the strike's frame (`hard=` moving, #1185): none, the one it has. */
+    hardAt: ((frame: number) => number) | null;
     /** Its motion this frame: what a resonator coupled to it feels. */
     motion: number;
     /** Its motion as a coupled resonator reads it, a coupling's delay ago. */
@@ -71,6 +76,17 @@ export declare class Resonator {
      * 18 kHz stays out; one a retune puts above it falls silent until it comes back down.
      */
     tune(f0: number): void;
+    /**
+     * How long it rings (s), moved while it rings (`ring=` moving, #1185): each mode's Q, and its sound made up by it, as a
+     * body built with that ring has them (a spring's feedback too; the board rings .15 of it, .3 s at least); an exciter
+     * with a ring of its own keeps it. Set at a block, as a knob turns.
+     */
+    setRing(ring: number): void;
+    /** Its mallet (0 felt to 1 steel), moved (`hard=` moving, #1185): what each strike from now on is struck with, and a spring's darkness; an exciter's own kept. */
+    setHard(hard: number): void;
+    private ringAt;
+    /** Each of a body's modes at its place for its fundamental and its ring: its frequency, its Q, its sound and its motion. */
+    private place;
     /** A mode's Q as the damping hand leaves it now (as Web Audio's Q moved by `setTargetAtTime`, its make-up kept). */
     private damped;
     /** Every mode's Q and every spring's feedback set to where the damping hand has them. */
