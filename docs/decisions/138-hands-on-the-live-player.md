@@ -1,6 +1,6 @@
 # 138 · Hands on the live player: strike, damp, bow, grab and scrub fall on their frame, and a paused piece is its root clock held still
 
-**Date:** 2026-12-18 · **Status:** proposed (#1168's plan, put to the owner 2026-12-18) · Issues: #1168, #1074 (rung 4), yggi/cell-studio#755 (rung 7), #1113, #1171
+**Date:** 2026-12-18 · **Status:** accepted (the owner, 2026-12-18: "Accept 138 as written") · Issues: #1168, #1074 (rung 4), yggi/cell-studio#755 (rung 7), #1113, #1171
 
 *Read with [129](129-keys-pressed-into-an-instrument.md) (keys: a call that falls on its frame), [124](124-the-host-shell.md) (the shell and its ring), [095](095-one-root-meter.md) (one root meter a piece), [130](130-a-tempo-moved-by-cells.md) (a body retuned in place) and [133](133-taps.md) (taps).*
 
@@ -24,7 +24,7 @@ The owner, 2026-12-17, on #1168: hands work while stopped, and "play state is ju
    A scripted run of hands renders the same in chunks of any size as whole, and the shell's blocks are the headless player's, to the bit.
    So a take of hands replays headless (L27; cell-universe's decision 116).
 3. **The units and time constants are Cell studio's,** written as constants in cells:
-   `x` from 0 (the rim) to 1, .5 the centre, where a note strikes; `exciter` by its index in the braid, the nearest to .5's pitch where left out;
+   `x` from 0 (the rim) to 1, .5 the centre, where a note strikes; `exciter` by its index in the braid, the first where left out (as Cell studio's pad strikes);
    damping moves each mode's Q to `min(q, 2)` and a spring's feedback to 0.1, as one-poles of 20 ms on and 50 ms off, the board too;
    a bow's `amount` from 0 to .6, a noise keyed by the cell's seed and the frame into the resonator's input, its gain moving at 30 ms;
    a grab's `speed` 1 on tempo, 0 held still, −1 backwards, held for 0.35 s unless renewed (the hand vouches for no more, as `physics.ts` reads it);
