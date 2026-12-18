@@ -7,7 +7,7 @@
 import { parse } from '../parser';
 import { AXES, AXIS_NAMES } from '../style';
 import { TEMPI } from '../parser/free';
-import { isNote, type Token } from '../ast';
+import { isNote, type CellDecl, type Token } from '../ast';
 import { compileSource } from '../compile';
 import { soundsIdentical } from '../sameness';
 import { noteValue, type Meter } from '../meter';
@@ -391,8 +391,14 @@ function taps(text: string, options: CompileOptions): string {
     if (length === null) continue;
     const i = d.span.line - 1;
     const [code, comment] = splitComment(lines[i] ?? '');
-    const pattern = new RegExp(`(\\bstep=(?:&[A-Za-z_][A-Za-z0-9_]*:)?)${word.replace('.', '\\.')}(?=[*/\\s]|$)`);
-    const next = code.replace(pattern, `$1pulse${chainOf(1 / meter.unit / length)}`);
+    // (where it comes round stays, in bars: `%4m` reads the same after a pulse; the bar's own count, `1m%4`, is four
+    // bars, `%4m`; a count of any other tap's own steps, or a cell, isn't the pulse's: the line stays)
+    const pattern = new RegExp(`(\\bstep=(?:&[A-Za-z_][A-Za-z0-9_]*:)?)${word.replace('.', '\\.')}(?=[*/\\s]|$|%([0-9]+)(m?)(?![A-Za-z0-9_.]))`);
+    const m = pattern.exec(code);
+    if (!m || (m[2] !== undefined && !m[3] && word !== '1m')) continue;
+    const round = m[2] !== undefined && !m[3] ? { from: `%${m[2]}`, to: `%${m[2]}m` } : null;
+    const at = m.index + m[0].length;
+    const next = `${code.slice(0, m.index)}${m[1]}pulse${chainOf(1 / meter.unit / length)}${round ? code.slice(at).replace(round.from, round.to) : code.slice(at)}`;
     if (next !== code) lines[i] = comment ? `${next}${comment}` : next;
   }
   return lines.join('\n');
@@ -647,15 +653,33 @@ function copies(text: string, keep: ReadonlySet<string> = new Set()): string {
   return now;
 }
 
+/** The first call of `g(…)` in a line's code, its parentheses balanced: `[whole, its arguments]` and where it starts. */
+function callOf(code: string, g: string): (readonly [string, string] & { readonly index: number }) | null {
+  const at = new RegExp(`\\b${g}\\(`).exec(code);
+  if (!at) return null;
+  let depth = 0;
+  for (let i = at.index + g.length; i < code.length; i++) {
+    if (code[i] === '(') depth++;
+    else if (code[i] === ')' && --depth === 0) return Object.assign([code.slice(at.index, i + 1), code.slice(at.index + g.length + 1, i)] as const, { index: at.index });
+  }
+  return null;
+}
+
+/** A cell that is one number as the piece is built: one step, no rate, not a cell the text is cored up to (decision 077 §2). */
+const oneNumber = (d: CellDecl | undefined, keep?: ReadonlySet<string>): boolean =>
+  !!d && !keep?.has(d.name) && !d.fill && !d.step && d.braid.kind === 'list' && d.braid.tokens.length === 1 && d.braid.tokens[0]!.subdivide <= 1;
+
 /**
  * A key written in the core (decision 069, keys: the owner's (a)): its mode as its table, a cell of its own, and its
  * tonic a cell read where it is one (a hole a host fills, decision 060), else its pitch class. `&key scale(minor, &tonic)`
  * is `&key scale(&_m1, &tonic)` with `&_m1 0 2 3 5 7 8 10`; `scale(dorian, D)` is `scale(&_m1, 2)`; a mode read from a
  * cell (`&mode dorian`) is written as its table the same way, the cell then read by nothing and gone in the fold. The
- * table and the shift are read from the compiled key. A key whose tonic is a slider, and one written after `over=`
- * unnamed, stay as written (`LEFT`'s).
+ * table and the shift are read from the compiled key. A necklace, `scale(even(7, 12, &mode), &tonic)` as `diatonic`
+ * writes it (decision 093), is written so too where each cell it reads is one number as the piece is built (#1173). A key
+ * whose tonic is a slider, and a necklace whose mode is stepped, a fill or a cell the text is cored up to, stay as
+ * written (`LEFT`'s).
  */
-function keys(written: string, options: CompileOptions): string {
+function keys(written: string, options: CoreContext): string {
   const text = named(written);
   const r = compileSource(text, undefined, options);
   if (!r.ok) return text;
@@ -671,13 +695,25 @@ function keys(written: string, options: CompileOptions): string {
     const shift = d.over ? (r.cells.get(d.over.name)?.shift ?? 0) : c.shift;
     const i = d.span.line - 1;
     const [code, comment] = splitComment(lines[i] ?? '');
-    const call = /\bscale\(([^()]*)\)/.exec(code);
+    const call = callOf(code, 'scale');
     // (the key's own braid, wherever on its line; not a scale after over=, which `named` names first)
     if (!call || /over=$/.test(code.slice(0, call.index)) || /free\(/.test(call[1]!)) continue;
-    // (a mode already its table: written in the core, left)
+    // (a mode already its table: written in the core, left; and a mode a cell reads that isn't one number as the piece
+    // is built, `even(7, 12, &mode)` with `&mode` stepped, a parameter or a fill: its table is the piece's to make)
     const mode = /^\s*&([A-Za-z_][A-Za-z0-9_]*)/.exec(call[1]!)?.[1];
     const held = mode ? decls.find((m) => m.name === mode) : undefined;
     if (held?.braid.kind === 'list' && held.braid.tokens.length > 1) continue;
+    const generated = /^\s*even\(/.test(call[1]!) ? [...topLevel(call[1]!, ',')[0]!.matchAll(/&([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]!) : [];
+    if (
+      generated.some(
+        (n) =>
+          !oneNumber(
+            decls.find((m) => m.name === n),
+            options.keep,
+          ),
+      )
+    )
+      continue;
     // (the mode's table, from its steps; the tonic, a cell read or its pitch class)
     let at = 0;
     const table = c.scan.steps.slice(0, -1).map((s) => (at += s));
@@ -1118,6 +1154,9 @@ function tokenWise(text: string, f: (token: string, cell: string) => string): st
 /** A step that is sugar of a subsequence, at any depth: `x*n`, `<a b>`, `x(k,n)`. */
 const sugared = (t: Token): boolean => t.subdivide > 1 || (t.atom.kind === 'seq' && (t.atom.mode === 'alt' || !!t.atom.euclid || t.atom.layers.some((l) => l.some(sugared))));
 
+/** A text that writes a meter of its own: `meter(…)`, or a scan with a rate (a meter scan, decision 080). */
+const OWN_METER = /\bmeter\(|^\s*&[A-Za-z_]\w*\s[^\n]*\bscan\([^\n]*\b(?:step|loop)=/m;
+
 /** Is a row still written in a text: its test on the code, strings and comments aside (a label may say `step=8n`). */
 export const stillWritten = (row: (typeof LEFT)[number], text: string): boolean => {
   const code = text
@@ -1132,8 +1171,9 @@ export const LEFT: readonly { key: string; rows: string; test: RegExp | ((text: 
   {
     key: 'taps',
     rows: '54–56 `step=16n` `8t` `4n.` `1m` on a line that wasn’t rewritten',
-    test: /step=(?:&\w+:)?(?:\d+[ntm]\.?)(?![A-Za-z0-9_])/,
-    why: 'a tap of a note value is the meter’s pulse with its chain (`pulse*4`), where the line plays the same written so',
+    // (a text with no meter of its own, a fragment's, taps its piece's: core, read against that meter, decision 134)
+    test: (text) => /step=(?:&\w+:)?(?:\d+[ntm]\.?)(?![A-Za-z0-9_])/.test(text) && OWN_METER.test(text),
+    why: 'a tap of a note value is the meter’s pulse with its chain (`pulse*4`), where the line plays the same written so; one whose meter is its piece’s, not the text’s own, is core (decision 134)',
   },
   {
     key: 'subsequences',
@@ -1158,7 +1198,7 @@ export const LEFT: readonly { key: string; rows: string; test: RegExp | ((text: 
     key: 'keys',
     rows: '40 `scale(name)` left as written',
     test: /\bscale\((?!&)/,
-    why: 'a key whose mode is a name: written as its table where it can be; a key after over= unnamed, or with a slider for a tonic, stays',
+    why: 'a key whose mode is a name or a necklace: written as its table where it can be; one with a slider for a tonic, or a necklace whose mode is stepped, a fill or a parameter, stays',
   },
   {
     key: 'meter scans',
