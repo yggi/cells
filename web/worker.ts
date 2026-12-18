@@ -114,7 +114,7 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
           return;
         }
         case 'load': {
-          const l = player!.load(m.code, m.at, m.from === undefined ? {} : { from: m.from });
+          const l = player!.load(m.code, m.at, { ...(m.from === undefined ? {} : { from: m.from }), ...(m.paused ? { paused: true } : {}) });
           reply({
             type: 'loaded',
             id: m.id,
@@ -143,6 +143,26 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
             ...(p.stole !== undefined ? { stole: p.stole } : {}),
           };
           return reply({ type: 'pressed', id: m.id, pressed });
+        }
+        case 'hand': {
+          const h = m.hand;
+          const p =
+            h.kind === 'strike'
+              ? player!.strike(m.cell, h.x, h.exciter, m.at)
+              : h.kind === 'damp'
+                ? player!.damp(m.cell, h.on, m.at)
+                : h.kind === 'bow'
+                  ? player!.bow(m.cell, h.amount, m.at)
+                  : h.kind === 'scrub'
+                    ? player!.scrub(m.cell, h.u, m.at)
+                    : player!.grab(m.cell, h.speed, m.at);
+          const pressed = { ok: p.ok, frame: p.at === null ? null : Math.round(p.at * player!.sampleRate), ...(p.why ? { why: p.why } : {}) };
+          return reply({ type: 'pressed', id: m.id, pressed });
+        }
+        case 'pause': {
+          const frame = m.at === undefined ? player!.position : Math.round(m.at * player!.sampleRate);
+          const ok = m.on ? player!.pause(m.at) : player!.play(m.at);
+          return reply({ type: 'moved', id: m.id, moved: { ok, frame: Math.max(frame, player!.position) } });
         }
         case 'release': {
           const frame = m.at === undefined ? player!.position : Math.round(m.at * player!.sampleRate);

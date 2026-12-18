@@ -1,5 +1,6 @@
 import { Biquad } from "./biquad.js";
 import { BODIES } from "./program.js";
+import { seeded } from "./seeded.js";
 const QUANTUM = 128;
 const BOARD_DELAY = 0.002;
 const COUPLE_DELAY = 0.003;
@@ -26,6 +27,14 @@ export const loopDelay = (seconds, rate) => new Delay(Math.max(QUANTUM, Math.rou
 const MALLET_TAIL = 2048;
 const num = (p, k) => (typeof p[k] === 'number' ? p[k] : undefined);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
+export const DAMP_ON = 0.02;
+export const DAMP_OFF = 0.05;
+export const DAMPED_Q = 2;
+export const DAMPED_FEEDBACK = 0.1;
+export const BOW_TAU = 0.03;
+export const BOW_MAX = 0.6;
+const BOW_SECONDS = 2;
+const HAND_BLOCK = 32;
 export const isBody = (c) => !!c?.voice && typeof c.params.body === 'string' && !!BODIES[c.params.body];
 export class Resonator {
     rate;
@@ -39,12 +48,24 @@ export class Resonator {
     fromBoard;
     waiting = [];
     strikes = [];
+    hands = [];
+    damping = 0;
+    dampTo = 0;
+    dampPull = 0;
+    dampSet = 0;
+    bowing = 0;
+    bowTo = 0;
+    bowPull;
+    bowNoise = null;
+    seed;
     motion = 0;
     coupled;
     constructor(c, rate) {
         this.rate = rate;
         const params = c.params;
         this.f0 = c.freq > 0 ? c.freq : 440;
+        this.seed = c.seed ?? 0;
+        this.bowPull = Math.exp(-1 / (BOW_TAU * rate));
         const type = params.body;
         const ring = num(params, 'ring') ?? 4;
         const hard = clamp01(num(params, 'hard') ?? 0.5);
@@ -71,10 +92,27 @@ export class Resonator {
             for (const m of b.modes) {
                 const fm = f0 * b.over * m.ratio;
                 const q = Math.max(1, (Math.PI * fm * Math.max(0.05, b.ring * m.t)) / 6.908);
-                m.bp.set(Math.min(fm, 18000), q, this.rate);
+                m.f = Math.min(fm, 18000);
+                m.q = q;
+                m.bp.set(m.f, this.damped(q), this.rate);
                 m.sound = fm > 18000 ? 0 : m.a * q * 12;
                 m.motion = fm > 18000 ? 0 : m.a;
             }
+    }
+    damped(q) {
+        return q + (Math.min(q, DAMPED_Q) - q) * this.dampSet;
+    }
+    setDamping() {
+        this.dampSet = this.damping;
+        for (const b of this.bodies()) {
+            if (b.spring)
+                b.spring.fb = b.spring.feedback + (DAMPED_FEEDBACK - b.spring.feedback) * this.damping;
+            for (const m of b.modes)
+                m.bp.set(m.f, this.damped(m.q), this.rate);
+        }
+    }
+    bodies() {
+        return this.board ? [...this.parts, this.board] : this.parts;
     }
     body(type, over, ring, hard, shift) {
         const f = this.f0 * over;
@@ -87,7 +125,8 @@ export class Resonator {
             const T = 0.045;
             const dark = new Biquad('lowpass');
             dark.set(3500 + hard * 3000, -6, this.rate);
-            const spring = { chirp, loop: new Delay(Math.round(T * this.rate)), dark, feedback: Math.min(0.92, Math.pow(10, (-3 * T) / Math.max(0.2, ring))) };
+            const feedback = Math.min(0.92, Math.pow(10, (-3 * T) / Math.max(0.2, ring)));
+            const spring = { chirp, loop: new Delay(Math.round(T * this.rate)), dark, feedback, fb: feedback };
             return { modes: [], spring, hard, shift, ring, over, exc: 0, own: 0 };
         }
         const modes = [];
@@ -98,7 +137,7 @@ export class Resonator {
             const q = Math.max(1, (Math.PI * fm * Math.max(0.05, ring * t)) / 6.908);
             const bp = new Biquad('bandpass');
             bp.set(fm, q, this.rate);
-            modes.push({ bp, ratio: r, t, a, sound: a * q * 12, motion: a, take: 1 });
+            modes.push({ bp, ratio: r, t, a, f: fm, q, sound: a * q * 12, motion: a, take: 1 });
         }
         return { modes, spring: null, hard, shift, ring, over, exc: 0, own: 0 };
     }
@@ -119,8 +158,29 @@ export class Resonator {
             i--;
         this.waiting.splice(i, 0, { frame, part, x: clamp01(x) });
     }
+    pitchOf(part) {
+        return this.f0 * Math.pow(2, (this.parts[part]?.shift ?? 0) / 12);
+    }
+    get exciters() {
+        return this.parts.length;
+    }
+    damp(frame, on) {
+        this.hand({ frame, kind: 'damp', value: on ? 1 : 0 });
+    }
+    bow(frame, amount) {
+        this.hand({ frame, kind: 'bow', value: amount === null ? 0 : Math.min(BOW_MAX, Math.max(0, amount)) });
+    }
+    get held() {
+        return this.dampTo > 0 || this.bowTo > 0 || this.bowing > 1e-6;
+    }
+    hand(h) {
+        let i = this.hands.length;
+        while (i > 0 && this.hands[i - 1].frame > h.frame)
+            i--;
+        this.hands.splice(i, 0, h);
+    }
     get idle() {
-        return !this.waiting.length && !this.strikes.length;
+        return !this.waiting.length && !this.strikes.length && !this.hands.length && !this.held;
     }
     step(frame, ext) {
         while (this.waiting[0] && this.waiting[0].frame <= frame) {
@@ -130,6 +190,31 @@ export class Resonator {
             const mallet = new Biquad('lowpass');
             mallet.set(300 + body.hard * body.hard * 12000, 1, this.rate);
             this.strikes.push({ body, mallet, at: 0 });
+        }
+        while (this.hands[0] && this.hands[0].frame <= frame) {
+            const h = this.hands.shift();
+            if (h.kind === 'bow')
+                this.bowTo = h.value;
+            else if (h.value !== this.dampTo) {
+                this.dampTo = h.value;
+                this.dampPull = Math.exp(-1 / ((h.value ? DAMP_ON : DAMP_OFF) * this.rate));
+            }
+        }
+        if (this.damping !== this.dampTo) {
+            this.damping = this.dampTo + (this.damping - this.dampTo) * this.dampPull;
+            if (Math.abs(this.damping - this.dampTo) < 1e-6)
+                this.damping = this.dampTo;
+        }
+        if (frame % HAND_BLOCK === 0 && this.damping !== this.dampSet)
+            this.setDamping();
+        if (this.bowing !== this.bowTo) {
+            this.bowing = this.bowTo + (this.bowing - this.bowTo) * this.bowPull;
+            if (Math.abs(this.bowing - this.bowTo) < 1e-7)
+                this.bowing = this.bowTo;
+        }
+        if (this.bowing > 0) {
+            const noise = (this.bowNoise ??= this.noise());
+            ext += this.bowing * noise[frame % noise.length];
         }
         const outside = ext * this.spread;
         const board = this.board;
@@ -169,7 +254,7 @@ export class Resonator {
     run(b) {
         if (b.spring) {
             const s = b.spring;
-            let x = b.exc + s.feedback * s.dark.run(s.loop.read(), 0);
+            let x = b.exc + s.fb * s.dark.run(s.loop.read(), 0);
             for (const ap of s.chirp)
                 x = ap.run(x, 0);
             s.loop.write(x);
@@ -185,5 +270,9 @@ export class Resonator {
         }
         b.own = own;
         return out;
+    }
+    noise() {
+        const random = seeded(this.seed + 4);
+        return Float32Array.from({ length: Math.round(BOW_SECONDS * this.rate) }, () => random() * 2 - 1);
     }
 }

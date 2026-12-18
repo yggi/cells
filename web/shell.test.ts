@@ -124,6 +124,46 @@ describe('the worker', () => {
     port1.close();
   });
 
+  it('plays hands on a resonator and a reel, and a pause, as the player replaying them headless does, block for block, to the bit (decision 138)', async () => {
+    const BODY =
+      '&pl body=plate loop=D3 0 7 12\n&tune step=8 0 4 7 ~\n&v s=saw loop=C4\n&mix [&tune * &v]\n&tape write=&mix length=2\n&near read=&tape at=.375\n&out loop=SAMPLE_RATE map=sample [&pl * .5, &near * .3]';
+    const w = scope();
+    serve(w.scope, { resolve: resolveSeed });
+    const { port1, port2 } = new MessageChannel();
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1 });
+    w.send({ type: 'load', id: 1, code: BODY });
+    const script: { after: number; hand: (id: number) => object; replay: (p: ReturnType<typeof createPlayer>) => unknown }[] = [
+      { after: 5, hand: (id) => ({ type: 'hand', id, cell: 'pl', hand: { kind: 'strike', x: 0.2, exciter: 1 } }), replay: (p) => p.strike('pl', 0.2, 1) },
+      { after: 15, hand: (id) => ({ type: 'hand', id, cell: 'pl', hand: { kind: 'bow', amount: 0.3 } }), replay: (p) => p.bow('pl', 0.3) },
+      { after: 20, hand: (id) => ({ type: 'hand', id, cell: 'tape', hand: { kind: 'scrub', u: 0.1 } }), replay: (p) => p.scrub('tape', 0.1) },
+      { after: 30, hand: (id) => ({ type: 'hand', id, cell: 'pl', hand: { kind: 'damp', on: true } }), replay: (p) => p.damp('pl', true) },
+      { after: 40, hand: (id) => ({ type: 'hand', id, cell: 'pl', hand: { kind: 'bow', amount: null } }), replay: (p) => p.bow('pl', null) },
+      { after: 50, hand: (id) => ({ type: 'hand', id, cell: 'tape', hand: { kind: 'scrub', u: null } }), replay: (p) => p.scrub('tape', null) },
+      { after: 55, hand: (id) => ({ type: 'pause', id, on: true }), replay: (p) => p.pause() },
+      { after: 60, hand: (id) => ({ type: 'hand', id, cell: 'pl', hand: { kind: 'strike' } }), replay: (p) => p.strike('pl') },
+      { after: 65, hand: (id) => ({ type: 'pause', id, on: false }), replay: (p) => p.play() },
+    ];
+    const got: ToWorklet[] = [];
+    let id = 2;
+    for (const s of script) {
+      got.push(...(await blocks(port2, s.after - got.length)));
+      w.send(s.hand(id));
+      const a = w.answer(id++);
+      expect(a?.type === 'pressed' ? a.pressed.ok : a?.type === 'moved' && a.moved.ok).toBe(true);
+    }
+    got.push(...(await blocks(port2, 80 - got.length)));
+
+    const reference = createPlayer({ sampleRate: RATE, compile: { resolve: resolveSeed } });
+    reference.load(BODY);
+    for (const [i, b] of got.entries()) {
+      for (const s of script) if (s.after === i) s.replay(reference);
+      const r = reference.render(CHUNK);
+      expect(b.left).toEqual(r.mix[0]);
+    }
+    expect(got.some((b) => b.left.some((x) => x !== 0))).toBe(true);
+    port1.close();
+  });
+
   it('blocks asked for before the first load are owed: the first piece is heard from its start', async () => {
     const w = scope();
     serve(w.scope, { resolve: resolveSeed });

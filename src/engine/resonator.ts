@@ -19,11 +19,17 @@
  * - **A delay in a loop** is one render quantum (128 frames) at least, as Web Audio's is: the board's 2 ms and a
  *   coupling's 3 ms are each read so.
  *
+ * - **Hands** (decision 138, #1168): a strike where the finger lands; a damping hand, which moves every mode's Q to at
+ *   most 2 and a spring's feedback to 0.1, one-poles of 20 ms on and 50 ms off, set at each 32-frame block; a bow, a
+ *   white noise of 2 s from the cell's seed + 4, looped and read at the frame, into what reaches it from outside, its
+ *   level a one-pole of 30 ms toward the hand's amount (0 to .6). Each falls on its frame, so chunks equal whole.
+ *
  * Left out of Cell studio's: the constant a millionth high it feeds every body to keep a browser's filters running
- * (a band-pass rejects it; here no filter stops), the bow and the damping hand (#1074 rung 4's hands), and its meter.
+ * (a band-pass rejects it; here no filter stops), and its meter.
  */
 import { Biquad } from './biquad';
 import { BODIES, type Exciter } from './program';
+import { seeded } from './seeded';
 
 /** Web Audio's render quantum: the least a delay in a loop delays (frames). */
 const QUANTUM = 128;
@@ -62,6 +68,9 @@ interface Mode {
   readonly ratio: number;
   readonly t: number;
   readonly a: number;
+  /** Its frequency and Q undamped, as built or retuned. */
+  f: number;
+  q: number;
   /** Its sound (a · q · 12) and its motion (a); both 0 where a retune puts it above 18 kHz. */
   sound: number;
   motion: number;
@@ -73,7 +82,9 @@ interface Spring {
   readonly chirp: Biquad[];
   readonly loop: Delay;
   readonly dark: Biquad;
+  /** Its feedback undamped, and as the damping hand leaves it now. */
   readonly feedback: number;
+  fb: number;
 }
 
 /** One body: an exciter, or the board. */
@@ -110,11 +121,33 @@ const MALLET_TAIL = 2048;
 const num = (p: Readonly<Record<string, number | string>>, k: string): number | undefined => (typeof p[k] === 'number' ? (p[k] as number) : undefined);
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
-/** A resonator's cell as it needs it: its parameters, its pitch, its exciters. */
+/** A damping hand's time constants (s): down, and lifted (Cell studio's). */
+export const DAMP_ON = 0.02;
+export const DAMP_OFF = 0.05;
+/** What a damping hand leaves: each mode's Q at most this, a spring's feedback this. */
+export const DAMPED_Q = 2;
+export const DAMPED_FEEDBACK = 0.1;
+/** A bow's level moves at this time constant (s), toward the hand's amount, at most `BOW_MAX`. */
+export const BOW_TAU = 0.03;
+export const BOW_MAX = 0.6;
+/** A bow's noise loops after this long (s). */
+const BOW_SECONDS = 2;
+/** Q and a spring's feedback are set at each block of this many frames, counted from frame 0. */
+const HAND_BLOCK = 32;
+
+/** A hand waiting for its frame: a damp (1 down, 0 lifted) or a bow (its amount). */
+interface Hand {
+  readonly frame: number;
+  readonly kind: 'damp' | 'bow';
+  readonly value: number;
+}
+
+/** A resonator's cell as it needs it: its parameters, its pitch, its exciters, its seed (the bow's noise). */
 export interface ResonatorCell {
   readonly params: Readonly<Record<string, number | string>>;
   readonly freq: number;
   readonly exciters?: readonly Exciter[];
+  readonly seed?: number;
 }
 
 /** Is it a resonator: a voice whose `body=` is one of `BODIES`. */
@@ -133,6 +166,18 @@ export class Resonator {
   private readonly fromBoard: Delay | null;
   private waiting: Waiting[] = [];
   private strikes: Strike[] = [];
+  private hands: Hand[] = [];
+  /** The damping hand: how far down (0 to 1), where it is going, its per-frame pull there, and what Q was last set at. */
+  private damping = 0;
+  private dampTo = 0;
+  private dampPull = 0;
+  private dampSet = 0;
+  /** The bow: its level, where it is going, its per-frame pull there, and its noise (made at the first bow). */
+  private bowing = 0;
+  private bowTo = 0;
+  private readonly bowPull: number;
+  private bowNoise: Float32Array | null = null;
+  private readonly seed: number;
   /** Its motion this frame: what a resonator coupled to it feels. */
   motion = 0;
   /** Its motion as a coupled resonator reads it, a coupling's delay ago. */
@@ -144,6 +189,8 @@ export class Resonator {
   ) {
     const params = c.params;
     this.f0 = c.freq > 0 ? c.freq : 440;
+    this.seed = c.seed ?? 0;
+    this.bowPull = Math.exp(-1 / (BOW_TAU * rate));
     const type = params.body as string;
     const ring = num(params, 'ring') ?? 4;
     const hard = clamp01(num(params, 'hard') ?? 0.5);
@@ -175,10 +222,30 @@ export class Resonator {
       for (const m of b.modes) {
         const fm = f0 * b.over * m.ratio;
         const q = Math.max(1, (Math.PI * fm * Math.max(0.05, b.ring * m.t)) / 6.908);
-        m.bp.set(Math.min(fm, 18000), q, this.rate);
+        m.f = Math.min(fm, 18000);
+        m.q = q;
+        m.bp.set(m.f, this.damped(q), this.rate);
         m.sound = fm > 18000 ? 0 : m.a * q * 12;
         m.motion = fm > 18000 ? 0 : m.a;
       }
+  }
+
+  /** A mode's Q as the damping hand leaves it now (as Web Audio's Q moved by `setTargetAtTime`, its make-up kept). */
+  private damped(q: number): number {
+    return q + (Math.min(q, DAMPED_Q) - q) * this.dampSet;
+  }
+
+  /** Every mode's Q and every spring's feedback set to where the damping hand has them. */
+  private setDamping(): void {
+    this.dampSet = this.damping;
+    for (const b of this.bodies()) {
+      if (b.spring) b.spring.fb = b.spring.feedback + (DAMPED_FEEDBACK - b.spring.feedback) * this.damping;
+      for (const m of b.modes) m.bp.set(m.f, this.damped(m.q), this.rate);
+    }
+  }
+
+  private bodies(): Body[] {
+    return this.board ? [...this.parts, this.board] : this.parts;
   }
 
   private body(type: string, over: number, ring: number, hard: number, shift: number): Body {
@@ -193,7 +260,8 @@ export class Resonator {
       const dark = new Biquad('lowpass');
       // (a low-pass's Q is its corner peak in dB: −6 dB has none, so the loop dies away)
       dark.set(3500 + hard * 3000, -6, this.rate);
-      const spring: Spring = { chirp, loop: new Delay(Math.round(T * this.rate)), dark, feedback: Math.min(0.92, Math.pow(10, (-3 * T) / Math.max(0.2, ring))) };
+      const feedback = Math.min(0.92, Math.pow(10, (-3 * T) / Math.max(0.2, ring)));
+      const spring: Spring = { chirp, loop: new Delay(Math.round(T * this.rate)), dark, feedback, fb: feedback };
       return { modes: [], spring, hard, shift, ring, over, exc: 0, own: 0 };
     }
     const modes: Mode[] = [];
@@ -203,7 +271,7 @@ export class Resonator {
       const q = Math.max(1, (Math.PI * fm * Math.max(0.05, ring * t)) / 6.908);
       const bp = new Biquad('bandpass');
       bp.set(fm, q, this.rate);
-      modes.push({ bp, ratio: r, t, a, sound: a * q * 12, motion: a, take: 1 });
+      modes.push({ bp, ratio: r, t, a, f: fm, q, sound: a * q * 12, motion: a, take: 1 });
     }
     return { modes, spring: null, hard, shift, ring, over, exc: 0, own: 0 };
   }
@@ -226,9 +294,40 @@ export class Resonator {
     this.waiting.splice(i, 0, { frame, part, x: clamp01(x) });
   }
 
-  /** Is it quiet with nothing to come: no strike waiting or under way (what it still rings is the caller's to judge). */
+  /** An exciter's pitch now (Hz): its fundamental's, shifted by its place in the braid. */
+  pitchOf(part: number): number {
+    return this.f0 * Math.pow(2, (this.parts[part]?.shift ?? 0) / 12);
+  }
+
+  /** The number of exciters it has: what a hand's `exciter` indexes. */
+  get exciters(): number {
+    return this.parts.length;
+  }
+
+  /** A damping hand down (`on`) or lifted at frame `frame`. Hands may come in any order; each waits for its frame. */
+  damp(frame: number, on: boolean): void {
+    this.hand({ frame, kind: 'damp', value: on ? 1 : 0 });
+  }
+
+  /** A bow at frame `frame`, its amount 0 to .6 (null lifts it). */
+  bow(frame: number, amount: number | null): void {
+    this.hand({ frame, kind: 'bow', value: amount === null ? 0 : Math.min(BOW_MAX, Math.max(0, amount)) });
+  }
+
+  /** Whether a hand holds it: down to damp it, or bowing (at any level not yet died away). */
+  get held(): boolean {
+    return this.dampTo > 0 || this.bowTo > 0 || this.bowing > 1e-6;
+  }
+
+  private hand(h: Hand): void {
+    let i = this.hands.length;
+    while (i > 0 && this.hands[i - 1]!.frame > h.frame) i--;
+    this.hands.splice(i, 0, h);
+  }
+
+  /** Is it quiet with nothing to come: no strike or hand waiting or under way (what it still rings is the caller's to judge). */
   get idle(): boolean {
-    return !this.waiting.length && !this.strikes.length;
+    return !this.waiting.length && !this.strikes.length && !this.hands.length && !this.held;
   }
 
   /** One frame: `ext` what drives it from outside (a mix, a resonator coupled to it); its sound, mono. */
@@ -241,6 +340,27 @@ export class Resonator {
       // (a BiquadFilterNode's Q is 1 unless set: 1 dB)
       mallet.set(300 + body.hard * body.hard * 12000, 1, this.rate);
       this.strikes.push({ body, mallet, at: 0 });
+    }
+    while (this.hands[0] && this.hands[0].frame <= frame) {
+      const h = this.hands.shift()!;
+      if (h.kind === 'bow') this.bowTo = h.value;
+      else if (h.value !== this.dampTo) {
+        this.dampTo = h.value;
+        this.dampPull = Math.exp(-1 / ((h.value ? DAMP_ON : DAMP_OFF) * this.rate));
+      }
+    }
+    if (this.damping !== this.dampTo) {
+      this.damping = this.dampTo + (this.damping - this.dampTo) * this.dampPull;
+      if (Math.abs(this.damping - this.dampTo) < 1e-6) this.damping = this.dampTo;
+    }
+    if (frame % HAND_BLOCK === 0 && this.damping !== this.dampSet) this.setDamping();
+    if (this.bowing !== this.bowTo) {
+      this.bowing = this.bowTo + (this.bowing - this.bowTo) * this.bowPull;
+      if (Math.abs(this.bowing - this.bowTo) < 1e-7) this.bowing = this.bowTo;
+    }
+    if (this.bowing > 0) {
+      const noise = (this.bowNoise ??= this.noise());
+      ext += this.bowing * noise[frame % noise.length]!;
     }
     const outside = ext * this.spread;
     const board = this.board;
@@ -276,7 +396,7 @@ export class Resonator {
   private run(b: Body): number {
     if (b.spring) {
       const s = b.spring;
-      let x = b.exc + s.feedback * s.dark.run(s.loop.read(), 0);
+      let x = b.exc + s.fb * s.dark.run(s.loop.read(), 0);
       for (const ap of s.chirp) x = ap.run(x, 0);
       s.loop.write(x);
       b.own = 1.2 * x;
@@ -291,5 +411,11 @@ export class Resonator {
     }
     b.own = own;
     return out;
+  }
+
+  /** The bow's noise: white, from the cell's seed + 4, as Cell studio's is. */
+  private noise(): Float32Array {
+    const random = seeded(this.seed + 4);
+    return Float32Array.from({ length: Math.round(BOW_SECONDS * this.rate) }, () => random() * 2 - 1);
   }
 }
