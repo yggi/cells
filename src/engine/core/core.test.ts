@@ -327,6 +327,12 @@ describe('Core.left reports only what is left (decision 077)', () => {
     expect(left('&t step=pulse*2 euclid(5, 16)')).toEqual(['subsequences']);
     expect(left('&g play=&t &v')).toEqual(['gates']);
   });
+  it('a tap of a note value is left where the text writes its meter, and core where the meter is its piece’s (decision 134)', () => {
+    expect(left('&bar meter("4/4") step=2\n&t step=16n 0 2')).toEqual(['taps']);
+    expect(left('&bar scan(3 2 2) step=2\n&t step=8n 0 2')).toEqual(['taps', 'meter scans']);
+    expect(left('&t step=16n 0 2')).toEqual([]);
+    expect(left('&t over=&key step=1m 0\n&u step=&bar:8n 0')).toEqual([]);
+  });
 });
 
 describe('the core up to an interface (decision 077 §2)', () => {

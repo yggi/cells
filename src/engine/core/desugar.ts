@@ -1154,6 +1154,9 @@ function tokenWise(text: string, f: (token: string, cell: string) => string): st
 /** A step that is sugar of a subsequence, at any depth: `x*n`, `<a b>`, `x(k,n)`. */
 const sugared = (t: Token): boolean => t.subdivide > 1 || (t.atom.kind === 'seq' && (t.atom.mode === 'alt' || !!t.atom.euclid || t.atom.layers.some((l) => l.some(sugared))));
 
+/** A text that writes a meter of its own: `meter(…)`, or a scan with a rate (a meter scan, decision 080). */
+const OWN_METER = /\bmeter\(|^\s*&[A-Za-z_]\w*\s[^\n]*\bscan\([^\n]*\b(?:step|loop)=/m;
+
 /** Is a row still written in a text: its test on the code, strings and comments aside (a label may say `step=8n`). */
 export const stillWritten = (row: (typeof LEFT)[number], text: string): boolean => {
   const code = text
@@ -1168,8 +1171,9 @@ export const LEFT: readonly { key: string; rows: string; test: RegExp | ((text: 
   {
     key: 'taps',
     rows: '54–56 `step=16n` `8t` `4n.` `1m` on a line that wasn’t rewritten',
-    test: /step=(?:&\w+:)?(?:\d+[ntm]\.?)(?![A-Za-z0-9_])/,
-    why: 'a tap of a note value is the meter’s pulse with its chain (`pulse*4`), where the line plays the same written so',
+    // (a text with no meter of its own, a fragment's, taps its piece's: core, read against that meter, decision 134)
+    test: (text) => /step=(?:&\w+:)?(?:\d+[ntm]\.?)(?![A-Za-z0-9_])/.test(text) && OWN_METER.test(text),
+    why: 'a tap of a note value is the meter’s pulse with its chain (`pulse*4`), where the line plays the same written so; one whose meter is its piece’s, not the text’s own, is core (decision 134)',
   },
   {
     key: 'subsequences',
