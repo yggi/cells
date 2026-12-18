@@ -255,6 +255,48 @@ li.said-warning {
   color: var(--tok-word);
 }
 
+.cell .bar a.studio,
+.cell .bar button.link {
+  font-size: 0.78rem;
+  color: var(--tok-attr);
+}
+.cell .bar button.link {
+  padding: 0.05rem 0.5rem;
+}
+.cell .bar a.studio {
+  text-decoration: none;
+  white-space: nowrap;
+}
+.cell .sliders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.2rem;
+  padding: 0.4rem 0.8rem;
+  border-top: 1px solid #2c303b;
+  font: 12px var(--mono);
+  color: var(--tok-ref);
+}
+.cell .sliders label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.cell .sliders input[type='range'] {
+  width: 9rem;
+  accent-color: var(--accent);
+}
+.cell .sliders output {
+  min-width: 3ch;
+  color: var(--tok-num);
+}
+.cell .sliders select {
+  font: inherit;
+  background: #2a2e39;
+  color: #e6e9f2;
+  border: 1px solid #454a58;
+  border-radius: 4px;
+}
+
 /* the library's lists */
 nav.pages .heading {
   display: block;
@@ -352,4 +394,16 @@ button.menu {
   main {
     padding: 0.5rem 0.8rem 3rem;
   }
+}
+
+/* the reference's examples */
+button.try {
+  font-size: 0.75rem;
+  padding: 0 0.45rem;
+  border-radius: 4px;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+  color: var(--accent);
+  cursor: pointer;
+  vertical-align: 1px;
 }

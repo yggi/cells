@@ -1,6 +1,6 @@
 # 137 · Cells documents itself: the repository's Markdown rendered as a site whose cells blocks play, in `site/`, published on each tag
 
-**Date:** 2026-12-18 · **Status:** accepted (the owner, 2026-12-18, on the proposal: "1-3 as proposed. for 4, we start by exposing the tutorial pieces. no new prose neeeded for this plan."), rungs 1 and 2 built (the owner, 2026-12-18, on rung 2: "split, menu, examples and fragments") · Issues: #1181
+**Date:** 2026-12-18 · **Status:** accepted (the owner, 2026-12-18, on the proposal: "1-3 as proposed. for 4, we start by exposing the tutorial pieces. no new prose neeeded for this plan."), rungs 1 to 4 and 6 built (the owner, 2026-12-18, on rung 2: "split, menu, examples and fragments") · Issues: #1181
 
 *Read with [051](051-literate-cells.md) (a file's code is its cells blocks; a docs page a page of samples) and [124](124-the-host-shell.md) (the host shell, which plays here).*
 
@@ -22,6 +22,10 @@ Everything a page needs to play is already in cells: the host shell plays the la
 8. **The tutorial is its pieces as they are**: the tiers (`TIERS`, with what each introduces) and each tier's pieces in the library's order (`ORDER`), each a page with its title, description and the blocks of its file, and a step to the one before and after. No new prose.
 9. **The library is its files as they are.** Every example is a page, and the pieces' list filters by a tag, the tags by their kind (genre, artist, tutorial, topic). Every seed fragment is a page, listed by its folder (its facet) with its prose's first sentence; its block is heard through `audition`, its `from` lines read from the seed library, the holes the host stood in for said under it.
 10. **The prose comes first, the language after it.** The page's shell (the navigation, the routes, Markdown) is its own chunk; each language page another, loaded when it is opened; the language, the examples and the seed library one more, loaded as the first page is shown, which fills its blocks in. On a phone the navigation is a menu.
+11. **A block's numbers move while it plays.** Each played `free()` its text writes is a slider (a choice a menu, a rate over a wide range on a log scale), moved with the shell's `set`; each live knob of an instrument's copy is a slider from 0 to 1, moved with `knob` (decisions 122, 123). Neither compiles. A move before ▶ is held into it; an edit of the text sets them back to what it writes. A built `free()` has no slider: moving it is an edit.
+12. **A text travels in its link.** A block's link carries its text, as edited (an example's: its blocks joined), deflated (`deflate-raw`) and written in base64url, in the site's address `#/shared/<text>`: a page of that one block, played as a sample is. The same form opens it in Cell studio, `https://yggi.github.io/cell-studio/#cells=<text>`, which reads `#cells=` as a text to open. No server keeps anything.
+13. **The worker holds no library.** The page compiles every text before the worker plays it, so the texts its `from` lines read (the seed library's fragments, the examples' parts) are known on the page: it hands the worker the new ones (`site:texts`) before each load, and the worker's resolver reads only those. The worker is the player alone, 471 kB where it was 1.04 MB. No change to the language: `resolveSeed` still reads the examples by key (decision 082), on the page.
+14. **The reference and the decisions are pages too.** The reference's examples, each the code that ends a form's line, get a ▶ that opens the line in place as a block, heard as a sample is, and plays it. The decisions' list and every record are pages (`#/decisions`, `#/decision/<NNN-slug>`), each loaded when opened, a link to one landing on it.
 
 ## Measured
 
@@ -29,9 +33,11 @@ Everything a page needs to play is already in cells: the host shell plays the la
 
 Rung 2 (§9, §10), the same check over every page of the site (2026-12-18): 389 pages (the README, the four lists, 106 pieces, 258 fragments, 21 language pages), 0 failed, 0 late quanta; one block plays nothing, the fragment `band` (its host has no voice to stand in for its `&sound`). With their `from` lines read from the library, 257 of the 258 fragments sound, and every block of the language pages. The bundle, split: the shell 83 kB (27 kB gzipped), a language page 2 to 19 kB gzipped, the language with the examples and the seed library 980 kB (294 kB gzipped); it was one chunk of 1.39 MB (433 kB gzipped). The worker is 1.04 MB: the player's library reads the examples (`repository/library.ts` imports `EXAMPLES` for their parts), so they are in it too; parting them is the language's change, not the site's.
 
+Rungs 3, 4 and 6 (§11 to §14), the same check over every page, the decisions with them (2026-12-18): 516 pages, 0 failed, 0 late quanta; a slider moved while playing on the 72 pages whose first block has one; the reference's examples opened until one played. Blocks that play nothing: the fragment `band`, the reference's examples that read a cell their line doesn't write, and decision 054's four, written in the retired `use` (each says why, under it).
+
 ## Consequences
 
 - `npm run verify` checks the folder: it typechecks (`tsconfig.site.json`), lints with a page's and a worker's globals, knip covers it, and `site/pages.test.ts` is a quick test: what a block plays, every tutorial piece listed once in its tier and sounding, every link routed, and at most one block of the language pages silent (a ceiling that only falls).
 - The site is a check of the docs nothing else made: a block that plays nothing, or a link that goes nowhere, shows.
 - Pages must deploy from Actions (Settings → Pages → Source: GitHub Actions), set once by the owner.
-- Next (#1181): `free()` sliders and knobs, a link carrying an edited text, open in Cell studio; the reference playable form by form.
+- What #1181 named is built. A block's playhead, a graph beside a block, the docs outside the language pages (architecture, testing) are not, and wait for a reason.

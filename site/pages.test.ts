@@ -49,8 +49,36 @@ describe('a block', () => {
     expect(silent.length, silent.join(', ')).toBeLessThanOrEqual(1);
   });
 
+  // The reference's examples, each the code that ends a form's line, heard as a sample is (2026-12-18: 92 of 126; the
+  // rest show a form with nothing to hear, a table or a note). A floor that only rises.
+  it('sounds for the reference’s examples', () => {
+    const examples = [...readFileSync('docs/language/reference.md', 'utf8').matchAll(/^- .*`(&[^`]+)`$/gm)].map((m) => m[1]!);
+    const sounding = examples.filter((e) => hearSample(e).text !== null).length;
+    expect(sounding, `${sounding} of ${examples.length}`).toBeGreaterThanOrEqual(92);
+  });
+
   it('sounds on every tutorial piece', () => {
     for (const t of tutorial(EXAMPLE_FILES)) for (const p of t.pieces) expect(hearPiece(blocksOf(EXAMPLE_FILES[p.key]!)).events.length, p.key).toBeGreaterThan(0);
+  });
+});
+
+describe('a slider', () => {
+  it('is each played free() the text writes, and each live knob, never a built one', () => {
+    const heard = hearSample('&tempo step=free(120bpm, 60..200)\n&n step=&tempo 0 2 4\n&v s=saw loop=C3 lpf=free(800, 100..5000)\n&out map=sample [&n * &v * .3]');
+    expect(heard.sliders.map((s) => [s.kind, s.lo, s.hi, s.log])).toEqual([
+      ['free', 60, 200, false],
+      ['free', 100, 5000, true],
+    ]);
+    expect(heard.sliders[0]?.value).toBe(120);
+  });
+
+  it('is a copy’s live knob, a share from 0 to 1', () => {
+    const swing = hearPiece(blocksOf(EXAMPLE_FILES['swing']!));
+    expect(swing.sliders.map((s) => s.label)).toEqual(['tempo tempo', 'swing swing']);
+    const knobs = Object.keys(EXAMPLE_FILES)
+      .map((k) => hearPiece(blocksOf(EXAMPLE_FILES[k]!)).sliders.filter((s) => s.kind === 'knob'))
+      .find((k) => k.length);
+    expect(knobs?.every((k) => k.lo === 0 && k.hi === 1)).toBe(true);
   });
 });
 
@@ -90,11 +118,14 @@ describe('a link', () => {
     expect(linkTo('time.md#swing', 'docs/language/sound.md')).toBe('#/language/time#swing');
     expect(linkTo('../../examples/style.md', 'docs/language/style.md')).toBe('#/piece/style');
     expect(linkTo('docs/language/overview.md', 'README.md')).toBe('#/language/overview');
-    expect(linkTo('../decisions/051-literate-cells.md', 'docs/language/cell.md')).toBe('https://github.com/yggi/cells/blob/main/docs/decisions/051-literate-cells.md');
+    expect(linkTo('../testing.md', 'docs/language/cell.md')).toBe('https://github.com/yggi/cells/blob/main/docs/testing.md');
     expect(linkTo('https://github.com/yggi/cells/issues/1', 'README.md')).toBe('https://github.com/yggi/cells/issues/1');
     expect(linkTo('#free', 'docs/language/sound.md')).toBe('#/language/sound#free');
     expect(linkTo('../harmony/01-tonic-vamp.md', 'fragments/bass/01-x.md')).toBe('#/fragment/harmony/01-tonic-vamp');
-    expect(routeOf('docs/decisions/README.md')).toBeNull();
+    expect(routeOf('docs/decisions/README.md')).toBe('#/decisions');
+    expect(linkTo('../decisions/051-literate-cells.md#decision', 'docs/language/cell.md')).toBe('#/decision/051-literate-cells#decision');
+    expect(linkTo('124-the-host-shell.md', 'docs/decisions/137-cells-documents-itself.md')).toBe('#/decision/124-the-host-shell');
+    expect(routeOf('docs/testing.md')).toBeNull();
   });
 
   it('lands on a heading by GitHub’s anchor', () => {
