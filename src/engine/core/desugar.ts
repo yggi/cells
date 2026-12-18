@@ -16,6 +16,7 @@ import { expansion } from '../use';
 import { readFrom } from '../parser/use';
 import type { Resolve } from '../program';
 import { declLine, declWords, deleteCell, splitComment } from '../edit';
+import { waveValues } from '../parser/generators';
 
 /** A number as a text writes it: every digit of the double, one spelling for one number (S1 would hear a few as the same, decision 070). */
 const num = (x: number) => String(x);
@@ -189,6 +190,11 @@ export const FAMILIES: readonly Family[] = [
       for (const d of parse(text).cells) if (d.step?.restart) read.add(d.name);
       return tokenWise(text, (tok, cell) => (read.has(cell) ? tok : repeated(tok)));
     },
+  },
+  {
+    key: 'short tables',
+    rows: '`sin(n)` `saw(n)` `tri(n)` `square(n)`, `spell("text", …)`, `map=db`, `map=ed(r)` `map=edo(n)` (decision 136)',
+    rewrite: (text, options) => shortTables(text, options),
   },
   {
     key: 'scans',
@@ -653,6 +659,47 @@ function copies(text: string, keep: ReadonlySet<string> = new Set()): string {
   return now;
 }
 
+/**
+ * The generators that write a short, fixed table, written as it (decision 136): a wave as its n values, a spell of a
+ * written text as its picks and rests, `map=db` as `map=amp` (10^(v/20)), a grid `map=ed(r)`, `map=edo(n)` as
+ * `map=ratios` (each step r^(k/n), the period last). Each line on its own, kept where it doesn't play the same so. A
+ * spell of a `free()` text, a noise, a figure, `even`, a meter and a key stay: core (decision 136).
+ */
+function shortTables(text: string, options: CoreContext): string {
+  let now = text;
+  for (const d of parse(text).cells) {
+    const i = declLine(now, d.name);
+    if (i < 0) continue;
+    const lines = now.split('\n');
+    const [code, comment] = splitComment(lines[i]!);
+    let next = code;
+    if (d.braid.kind === 'wave') {
+      const call = callOf(code, d.braid.shape);
+      if (call) next = code.replace(call[0], waveValues(d.braid.shape, d.braid.n, d.braid.range).map(num).join(' '));
+    } else if (d.braid.kind === 'list' && /\bspell\("/.test(code)) {
+      const call = callOf(code, 'spell');
+      const picks = d.braid.tokens.map((t) => (t.atom.kind === 'ref' && t.atom.pick?.kind === 'at' ? `&${t.atom.name}[$${t.atom.pick.i}]` : '~'));
+      if (call) next = code.replace(call[0], picks.join(' '));
+    } else if (d.map?.kind === 'db' && d.braid.kind === 'list') {
+      const plain = d.braid.tokens.every((t) => t.atom.kind === 'note' && !t.atom.alter && t.repeat === 1 && t.subdivide === 1 && t.elongate === 1);
+      const words = declWords(now, d.name);
+      if (plain && words) {
+        const values = d.braid.tokens.map((t) => (t.atom.kind === 'note' ? num(10 ** (t.atom.value / 20)) : '0'));
+        next = [...words.head, ...words.attrs.map((a) => (a === 'map=db' ? 'map=amp' : a)), ...values].join(' ');
+      }
+    } else if (d.map?.kind === 'edo' && d.map.steps !== null && d.braid.kind === 'blank') {
+      const { period, steps } = d.map;
+      const ratios = Array.from({ length: steps + 1 }, (_, k) => (k === steps ? period : period ** (k / steps)));
+      next = code.replace(/\bmap=(?:edo|ed)\([^()]*\)/, `map=ratios ${ratios.map(num).join(' ')}`);
+    }
+    if (next === code) continue;
+    lines[i] = comment ? `${next} ${comment.trim()}` : next;
+    const after = lines.join('\n');
+    if (soundsIdentical(now, after, undefined, options)) now = after;
+  }
+  return now;
+}
+
 /** The first call of `g(…)` in a line's code, its parentheses balanced: `[whole, its arguments]` and where it starts. */
 function callOf(code: string, g: string): (readonly [string, string] & { readonly index: number }) | null {
   const at = new RegExp(`\\b${g}\\(`).exec(code);
@@ -670,7 +717,8 @@ const oneNumber = (d: CellDecl | undefined, keep?: ReadonlySet<string>): boolean
   !!d && !keep?.has(d.name) && !d.fill && !d.step && d.braid.kind === 'list' && d.braid.tokens.length === 1 && d.braid.tokens[0]!.subdivide <= 1;
 
 /**
- * A key written in the core (decision 069, keys: the owner's (a)): its mode as its table, a cell of its own, and its
+ * A key written in the core (decision 069, keys: the owner's (a)): its mode as its necklace where it is one
+ * (`scale(even(7, 12, 2), &tonic)` for minor, decision 136), else as its table, a cell of its own, and its
  * tonic a cell read where it is one (a hole a host fills, decision 060), else its pitch class. `&key scale(minor, &tonic)`
  * is `&key scale(&_m1, &tonic)` with `&_m1 0 2 3 5 7 8 10`; `scale(dorian, D)` is `scale(&_m1, 2)`; a mode read from a
  * cell (`&mode dorian`) is written as its table the same way, the cell then read by nothing and gone in the fold. The
@@ -703,6 +751,8 @@ function keys(written: string, options: CoreContext): string {
     const mode = /^\s*&([A-Za-z_][A-Za-z0-9_]*)/.exec(call[1]!)?.[1];
     const held = mode ? decls.find((m) => m.name === mode) : undefined;
     if (held?.braid.kind === 'list' && held.braid.tokens.length > 1) continue;
+    // (a necklace of numbers is written in the core as it is, decision 136)
+    if (/^\s*even\(\s*-?[0-9]+\s*,\s*[0-9]+\s*(?:,\s*-?[0-9]+\s*)?\)\s*(?:,|$)/.test(call[1]!)) continue;
     const generated = /^\s*even\(/.test(call[1]!) ? [...topLevel(call[1]!, ',')[0]!.matchAll(/&([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]!) : [];
     if (
       generated.some(
@@ -717,15 +767,41 @@ function keys(written: string, options: CoreContext): string {
     // (the mode's table, from its steps; the tonic, a cell read or its pitch class)
     let at = 0;
     const table = c.scan.steps.slice(0, -1).map((s) => (at += s));
+    const tonic = key?.tonic ? `, &${key.tonic.name}` : shift ? `, ${num(shift)}` : '';
+    // (a mode that is a necklace's phase is written as the necklace, as a meter is: one helix, one form, decision 136)
+    const necklace = necklaceOf([0, ...table]);
+    if (necklace) {
+      const next = code.replace(call[0], `scale(${necklace}${tonic})`);
+      lines[i] = comment ? `${next}${comment}` : next;
+      continue;
+    }
     let name = `_m${tables.length + 1}`;
     while (taken.has(name)) name = `_m${tables.length + taken.size + 1}`;
     taken.add(name);
     tables.push(`&${name} ${[0, ...table].map(num).join(' ')}`);
-    const tonic = key?.tonic ? `, &${key.tonic.name}` : shift ? `, ${num(shift)}` : '';
     const next = code.replace(call[0], `scale(&${name}${tonic})`);
     lines[i] = comment ? `${next}${comment}` : next;
   }
-  return tables.length ? `${lines.join('\n').replace(/\s+$/, '')}\n${tables.join('\n')}` : written;
+  const now = lines.join('\n');
+  return tables.length ? `${now.replace(/\s+$/, '')}\n${tables.join('\n')}` : now === text ? written : now;
+}
+
+/** The necklaces a key's mode is written as (decision 136): the diatonic's seven phases and the pentatonic's five, each its table. */
+let NECKLACES: Map<string, string> | undefined;
+function necklaceOf(table: readonly number[]): string | undefined {
+  if (!NECKLACES) {
+    NECKLACES = new Map();
+    for (const k of [7, 5])
+      for (let p = 0; p < k; p++) {
+        const form = `even(${k}, 12, ${p})`;
+        const c = compileSource(`&k scale(${form})`).cells.get('k');
+        if (!c?.scan) continue;
+        let at = 0;
+        const t = [0, ...c.scan.steps.slice(0, -1).map((x) => (at += x))];
+        if (!NECKLACES.has(t.join(' '))) NECKLACES.set(t.join(' '), form);
+      }
+  }
+  return NECKLACES.get(table.join(' '));
 }
 
 /** A key after `over=` unnamed (`over=scale(major, G)`, 068's attributes row) as a key of its own: `over=&_k1`, `&_k1 scale(major, G)`. */
@@ -1151,9 +1227,6 @@ function tokenWise(text: string, f: (token: string, cell: string) => string): st
   return lines.join('\n');
 }
 
-/** A step that is sugar of a subsequence, at any depth: `x*n`, `<a b>`, `x(k,n)`. */
-const sugared = (t: Token): boolean => t.subdivide > 1 || (t.atom.kind === 'seq' && (t.atom.mode === 'alt' || !!t.atom.euclid || t.atom.layers.some((l) => l.some(sugared))));
-
 /** A text that writes a meter of its own: `meter(…)`, or a scan with a rate (a meter scan, decision 080). */
 const OWN_METER = /\bmeter\(|^\s*&[A-Za-z_]\w*\s[^\n]*\bscan\([^\n]*\b(?:step|loop)=/m;
 
@@ -1166,7 +1239,12 @@ export const stillWritten = (row: (typeof LEFT)[number], text: string): boolean 
   return typeof row.test === 'function' ? row.test(code) : row.test.test(code);
 };
 
-/** The rows that need what the text means, not its letters, with why: reported where they are still written, not rewritten (#482's next rungs). */
+/**
+ * The rows that need what the text means, not its letters, with why: reported where they are still written, not rewritten
+ * (#482's next rungs). What their families leave of a subsequence (`<a b>`, a euclid, `x*n` kept), a gate (a performer's,
+ * an interface's, one a form or a MIDI map reads), `pitch=` on a voice in no product, a meter scan walked as a table, and a
+ * reach with a slider is core, a form of its own (decision 135): not reported.
+ */
 export const LEFT: readonly { key: string; rows: string; test: RegExp | ((text: string) => boolean); why: string }[] = [
   {
     key: 'taps',
@@ -1176,54 +1254,29 @@ export const LEFT: readonly { key: string; rows: string; test: RegExp | ((text: 
     why: 'a tap of a note value is the meter’s pulse with its chain (`pulse*4`), where the line plays the same written so; one whose meter is its piece’s, not the text’s own, is core (decision 134)',
   },
   {
-    key: 'subsequences',
-    rows: '18, 22, 25 `<a b>` `x*n` `x(k,n)` `euclid(k, n)` left as written',
-    // (a `[ ]` no finer tap plays is core dilate, decision 069 §4: not reported)
-    test: (text) => /\beuclid\(/.test(text) || parse(text).cells.some((d) => d.braid.kind === 'list' && d.braid.tokens.some(sugared)),
-    why: 'n of a step within it (`x*n`, which is `[x!n]`), a step a lap (`<a b>`, which is `[a b]/2`), or a euclid, kept where a finer grid would change what the line plays: a line that draws, one spliced or read by its units, a table, a stack, a meter with legato by level',
-  },
-  {
     key: 'sliders',
     rows: '58–64 a unit in `free(…)`, or a tempo marking, left as written',
     test: /\bfree\((?:-?\d*\.?\d+(?:bpm|hz|min|h|d|wk|k)\b|[a-z]+\))/,
     why: 'a slider whose unit is written after its number, or a marking (free(andante)): its numbers in the core’s, the unit an argument',
   },
   {
-    key: 'reach',
-    rows: 'centre ± reach with a slider in it, left as written (decision 079)',
-    test: /±|\+-/,
-    why: 'a window written as its centre and reach where either is a slider: the window’s ends follow both, which two sliders of their own wouldn’t',
-  },
-  {
     key: 'keys',
     rows: '40 `scale(name)` left as written',
-    test: /\bscale\((?!&)/,
+    // (a necklace left, `even(7, 12, &mode)` with a mode a fill, stepped or a parameter, is core: decision 135 §5)
+    test: /\bscale\((?!&|even\()/,
     why: 'a key whose mode is a name or a necklace: written as its table where it can be; one with a slider for a tonic, or a necklace whose mode is stepped, a fill or a parameter, stays',
   },
   {
-    key: 'meter scans',
-    rows: '37 `scan(i …)` on a stepped line, left as written',
-    test: /\bscan\(.*\bstep=|\bstep=.*\bscan\(/,
-    why: 'a meter scan is a meter bent (decision 080): left where it is walked as a table too (`step=cycle(&key)`, its positions both its pitches and its times), or read but as a meter or a table',
+    key: 'short tables',
+    rows: '`sin(n)` `saw(n)` `tri(n)` `square(n)`, `spell("text", …)`, `map=db`, `map=ed(r)` `map=edo(n)` left as written',
+    test: /\b(?:sin|saw|tri|square)\([0-9]|\bspell\("|\bmap=(?:db\b|edo?\()/,
+    why: 'a generator of a short, fixed table is sugar (decision 136): written as its table where the piece plays the same so',
   },
   {
     key: 'meters',
     rows: '42 `meter("sig")` left as written',
     test: /\bmeter\("[^"]*[0-9/][^"]*"/,
     why: 'a signature’s levels are the grouping rule (#17): written out where the piece plays the same so',
-  },
-  {
-    key: 'gates',
-    rows: '111–113 `play=` `level=` `[&a, &b]`',
-    // (a tape's read head, `read=&tape at=`, is the ramp's: core, 068 §2)
-    test: (text) => text.split('\n').some((l) => /\b(?:play|level)=/.test(l) && !/\bat=/.test(l)),
-    why: 'a gate is a set of products, each receiver times its notes and levels, written into the card’s mix (over a kit, its notes read through it); left where the interface keeps it, it is read but in a mix, or it moves a kit’s notes',
-  },
-  {
-    key: 'pitch',
-    rows: '88 `pitch=&x`',
-    test: /pitch=&[\w(]/,
-    why: 'a voice’s pitch= joins every product the voice is in, a sum in each: left where the voice is read but in a mix (a gate, a kit), in a sum, or its pitch written in place',
   },
   {
     key: 'copies',

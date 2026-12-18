@@ -6,6 +6,8 @@
 
 *Read with [068](068-the-core-grammar.md) (the core and its sugar), [069](069-compile-writes-the-core.md) (compile writes the core), [058](058-the-performer-is-a-gate.md) and [061](061-the-band.md) (a gate is a performer, a role lists gates), and [065](065-fragments-take-arguments.md) (a fragment's signature).*
 
+*Amended by [135](135-the-forms-the-core-keeps.md): a role a form's table walks, or a gate a MIDI map reads, stays in the core.*
+
 ## Context
 
 After #561 and #563, 66 of 83 examples are wholly in the core. Two of what is left are not rows but questions about what the core is for.

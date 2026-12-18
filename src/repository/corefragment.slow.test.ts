@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { coreFragment } from './corefragment';
 import { LIBRARY, resolveSeed } from './library';
-import { FAMILIES, toCore } from '../engine/core';
+import { FAMILIES, LEFT, stillWritten, toCore } from '../engine/core';
 import { EXAMPLES } from '../engine/examples';
 import { soundsIdentical } from '../engine/sameness';
 import { identityOf, signatureOf } from '../engine/use';
@@ -20,6 +20,8 @@ describe('every seed fragment cored up to its signature (#590)', () => {
     const { source } = cored.get(id)!;
     expect(source.split('\n')[0]).toBe(text.split('\n')[0]!.trim());
     expect(coreFragment(source, O).source).toBe(source);
+    // (#1173: no row of the table still written, decisions 134 and 135)
+    expect(LEFT.filter((l) => stillWritten(l, source)).map((l) => l.key)).toEqual([]);
   });
 });
 

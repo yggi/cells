@@ -20,7 +20,12 @@ export declare const FAMILIES: readonly Family[];
 export declare function counts(text: string): string;
 /** Is a row still written in a text: its test on the code, strings and comments aside (a label may say `step=8n`). */
 export declare const stillWritten: (row: (typeof LEFT)[number], text: string) => boolean;
-/** The rows that need what the text means, not its letters, with why: reported where they are still written, not rewritten (#482's next rungs). */
+/**
+ * The rows that need what the text means, not its letters, with why: reported where they are still written, not rewritten
+ * (#482's next rungs). What their families leave of a subsequence (`<a b>`, a euclid, `x*n` kept), a gate (a performer's,
+ * an interface's, one a form or a MIDI map reads), `pitch=` on a voice in no product, a meter scan walked as a table, and a
+ * reach with a slider is core, a form of its own (decision 135): not reported.
+ */
 export declare const LEFT: readonly {
     key: string;
     rows: string;
