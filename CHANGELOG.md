@@ -10,6 +10,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.37.2 — 2026-12-18
+
+### Added
+
+- Hands on a resonator and on a sound tape's reel and on a physical clock, and a pause, on the live player (decision 138, #1168): `strike(resonator, x?, exciter?, at?)`, `damp(resonator, on, at?)` and `bow(resonator, amount | null, at?)` on `createPlayer` and on the shell (`createLivePlayer`, the worker's `hand` message), each falling on its frame as a key does and answering whether it took. They sound as Cell studio's do: a strike where the finger lands, a damping hand that takes each mode's Q to at most 2 (20 ms down, 50 ms lifted), a bow of the cell's own noise at up to .6 (30 ms). A bow and a damp go on through a load that keeps the resonator, and are let go where it changed. `scrub(tape, u | null, at?)` holds a sound tape's reel at a tape-second: each head goes in 15 ms to what was written when the tape stood there, a still hand moving nothing under it; let go, a head plays on until fresh tape reaches it, then splices back in 20 ms. `grab(cell, speed | null, at?)` puts a hand on a physical clock (a meter with a motor, a belted cell), the notes and tapes it drives following from its frame; a player's hands move only what it plays. `pause(at?)` and `play(at?)` (and `load`'s `paused`) hold the piece's root clock still while the player renders on: no note is laid, the notes sounding are let go, each tape's reel stands, and resonators ring and take hands; play goes on from where it stood. The player now lays a window no further than the frames asked of it. A piece no hand touches sounds as before.
+
+- The core as bytecode (decision 139, #1174): `encodeCore(core)` and `decodeCore(bytes)` spell a core text as tokens for a native reader (yggi/microcell#61) and read it back byte for byte; `coreHeader(bytes)` gives its version, dictionary hash, profile, cells version, instrument interface (`range=` as MIDI notes, `oneshot=`) and `free()` table. 58% of the core text in the median over the examples. The spec is `docs/language/bytecode.md`.
+
+### Changed
+
+- `trip_hop_drums` weighs 1, as a seed point does, where it weighed 0.5 (#774): no style's first rhythm changes; between Blues shuffle and Trip-hop it is now first, and second between Ambient and Funk, Dark ambient and Trip-hop, and Trip-hop and Pop.
+
+- `range=` is one of the attributes no listener hears (`NOT_HEARD`, decision 123 item 2, #1130): the core cuts it, the structure measure counts it free, and a cell's identity leaves it out, as `label=` and `part=`. The fragment hashes of the three ensemble instruments that write it (`ensemble_bass`, `ensemble_keys`, `ensemble_lead`) change; `instrumentOf` still reads it from the text, and nothing plays differently.
+
+- What the de-sugar families leave is core (decision 135, amending 068, 069 and 077): euclids and alternation where the line can't be written on its grid, a performer's gate, roles a form reads, a voice's `pitch=` in no product, a necklace whose phase is a cell, a meter scan walked as a table and a reach with a slider. `Core.left` is empty for all 106 examples and all 278 fragments; no core text changes for it.
+- Generators in the core (decision 136): the compact ones are core forms (`meter`, `even`, `scale`, `scan` with a rate, the noises, `cycle(&x)`, the figures …); the short tables are written out (a wave as its values, a spell of a written text as its picks, `map=db` as `map=amp`, `map=ed` and `map=edo` as `map=ratios`); and a key's mode is written as its necklace where it is one, `scale(even(7, 12, 2), &tonic)` in place of a table cell. The core text, and a hash of it, changes for every piece with a diatonic or pentatonic key, a wave, a dB level or a grid; nothing plays differently.
+
+### Fixed
+
+- A figure over a chord held past 4,096 of its steps keeps its order (decision 120, #1071): over a braid of stacks it finds where the chord was struck by doubling and halving, not one step at a time up to a cap, so an arpeggio over a drone no longer stops on one tone after about 8 minutes at sixteenths, and a long-held chord costs a few dozen reads a note, not up to 4,096.
+
+- `fitsAs` takes a stack with no step (`&held [0,4,7]`, as `withHeldNotes` writes the keys held) as the main argument a template reads as a table, as it takes `&held step=1m [0,4,7]` (#1111): `held_arp` fits a live `&held` line. A lone note (`&tonic D`) is still read only as a tonic.
+
 ## v0.37.1 — 2026-12-18
 
 ### Added
