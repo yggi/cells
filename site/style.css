@@ -255,19 +255,99 @@ li.said-warning {
   color: var(--tok-word);
 }
 
+/* the library's lists */
+nav.pages .heading {
+  display: block;
+  margin: 0.8rem 0 0.2rem;
+  padding: 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+a.tag {
+  display: inline-block;
+  margin: 0 0.3rem 0.3rem 0;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: #efece4;
+  color: var(--ink);
+  font-size: 0.82rem;
+  text-decoration: none;
+}
+a.tag.here {
+  background: var(--accent);
+}
+a.tag small {
+  color: var(--muted);
+}
+.filter .kind {
+  display: inline-block;
+  width: 4.5rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.filter p {
+  margin: 0.2rem 0;
+}
+.count,
+.loading {
+  color: var(--muted);
+}
+ul.gallery {
+  list-style: none;
+  padding: 0;
+}
+ul.gallery li {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--rule);
+}
+ul.gallery li > a {
+  font-weight: 600;
+  margin-right: 0.5rem;
+}
+ul.gallery li > span,
+ol.pieces span {
+  color: var(--muted);
+}
+ul.gallery .tags,
+p.tags {
+  margin: 0.3rem 0 0;
+}
+button.menu {
+  display: none;
+  font: inherit;
+  font-size: 1.2rem;
+  background: none;
+  border: 0;
+  padding: 0 0.3rem;
+  cursor: pointer;
+}
+
 @media (max-width: 760px) {
   .layout {
     grid-template-columns: 1fr;
   }
-  nav.pages {
-    position: static;
-    max-height: none;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.2rem;
+  button.menu {
+    display: inline;
   }
-  nav.pages a:first-child {
-    margin-bottom: 0;
+  header .home {
+    margin-right: auto;
+  }
+  nav.pages {
+    display: none;
+    position: fixed;
+    top: 3rem;
+    left: 0;
+    right: 0;
+    height: calc(100dvh - 3rem);
+    z-index: 2;
+    max-height: none;
+    background: var(--paper);
+    border-top: 1px solid var(--rule);
+  }
+  body.menu-open nav.pages {
+    display: block;
   }
   main {
     padding: 0.5rem 0.8rem 3rem;

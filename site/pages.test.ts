@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { EXAMPLE_FILES } from '../src/engine/examples.generated';
 import { ORDER } from '../src/engine/order';
 import { TIERS } from '../src/engine/ladder';
-import { blocksOf, hearPiece, hearSample, languagePages, linkTo, routeOf, slug, tutorial } from './pages';
+import { SEED_FILES } from '../src/repository/seed.generated';
+import { languagePages, linkTo, routeOf, slug, titleOf } from './links';
+import { blocksOf, fragmentsByFacet, hearFragment, hearPiece, hearSample, pieces, tagsOf, tutorial } from './pages';
 
 const language = Object.fromEntries(readdirSync('docs/language').map((f) => [f.replace(/\.md$/, ''), readFileSync(`docs/language/${f}`, 'utf8')]));
 
@@ -32,10 +34,19 @@ describe('a block', () => {
   });
 
   // The language pages and the README: every block compiles (docs.test.ts), and all but one sound, alone or through
-  // audition (2026-12-18: 72 alone, 16 through audition, 1 of style.md's a form shown). A ceiling that only falls.
+  // audition (2026-12-18: 1 of style.md's, a form shown). A ceiling that only falls.
   it('sounds on every language page but for at most one block', () => {
     const silent = [...Object.values(language), readFileSync('README.md', 'utf8')].flatMap(blocksOf).filter((b) => hearSample(b).text === null);
     expect(silent.length).toBeLessThanOrEqual(1);
+  });
+
+  // The seed library: each fragment through audition, its `from` lines read from the library (2026-12-18: all but
+  // bands/01-band, whose host has no voice to stand in for its &sound). A ceiling that only falls.
+  it('sounds for every fragment but at most one', () => {
+    const silent = Object.entries(SEED_FILES)
+      .filter(([, f]) => hearFragment(blocksOf(f)[0]!).text === null)
+      .map(([p]) => p);
+    expect(silent.length, silent.join(', ')).toBeLessThanOrEqual(1);
   });
 
   it('sounds on every tutorial piece', () => {
@@ -55,6 +66,24 @@ describe('the tutorial', () => {
   });
 });
 
+describe('the library', () => {
+  it('lists every example once, with its tags by kind', () => {
+    const all = pieces(EXAMPLE_FILES);
+    expect(all.map((p) => p.key)).toEqual(ORDER.filter((k) => EXAMPLE_FILES[k] !== undefined));
+    expect(all.every((p) => p.tags.length > 0)).toBe(true);
+    const kinds = tagsOf(all);
+    expect(kinds.map((k) => k.kind)).toEqual(['genre', 'artist', 'tutorial', 'topic']);
+    expect(kinds.find((k) => k.kind === 'tutorial')?.tags[0]?.n).toBe(all.filter((p) => p.tier !== null).length);
+  });
+
+  it('lists every seed fragment once, by its folder', () => {
+    const facets = fragmentsByFacet(SEED_FILES);
+    expect(facets.flatMap((f) => f.fragments.map((x) => x.path)).sort()).toEqual(Object.keys(SEED_FILES).sort());
+    const vamp = facets.find((f) => f.facet === 'harmony')?.fragments.find((x) => x.id === 'tonic_vamp');
+    expect(vamp?.lede).toMatch(/^A vamp of Jambot's themes/);
+  });
+});
+
 describe('a link', () => {
   it('goes to a page of the site where the site renders the file, else to GitHub', () => {
     expect(linkTo('mix.md', 'docs/language/sound.md')).toBe('#/language/mix');
@@ -64,6 +93,7 @@ describe('a link', () => {
     expect(linkTo('../decisions/051-literate-cells.md', 'docs/language/cell.md')).toBe('https://github.com/yggi/cells/blob/main/docs/decisions/051-literate-cells.md');
     expect(linkTo('https://github.com/yggi/cells/issues/1', 'README.md')).toBe('https://github.com/yggi/cells/issues/1');
     expect(linkTo('#free', 'docs/language/sound.md')).toBe('#/language/sound#free');
+    expect(linkTo('../harmony/01-tonic-vamp.md', 'fragments/bass/01-x.md')).toBe('#/fragment/harmony/01-tonic-vamp');
     expect(routeOf('docs/decisions/README.md')).toBeNull();
   });
 
@@ -73,7 +103,8 @@ describe('a link', () => {
   });
 
   it('lists the language pages in docs/INDEX.md’s order, each by its first heading', () => {
-    const pages = languagePages(readFileSync('docs/INDEX.md', 'utf8'), language);
+    const titles = Object.fromEntries(Object.entries(language).map(([k, v]) => [k, titleOf(v) ?? k]));
+    const pages = languagePages(readFileSync('docs/INDEX.md', 'utf8'), titles);
     expect(pages[0]).toEqual({ slug: 'overview', title: 'The language' });
     expect(new Set(pages.map((p) => p.slug))).toEqual(new Set(Object.keys(language)));
   });
