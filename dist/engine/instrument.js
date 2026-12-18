@@ -1,3 +1,4 @@
+import { LIVE_KNOBS } from "./attributes.js";
 import { compileSource } from "./compile.js";
 import { knobNumber } from "./render.js";
 import { noteOf } from "./midi.js";
@@ -19,7 +20,6 @@ function engineOf(text, head) {
 }
 const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const nameOf = (midi) => `${NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
-const MOVED = new Set(['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'delay', 'room']);
 export function knobLive(result, cell) {
     const w = knobNumber(result, cell);
     if (w === null)
@@ -27,7 +27,7 @@ export function knobLive(result, cell) {
     const uses = [...result.cells.values()].flatMap((c) => Object.entries(c.paramCells ?? {}).flatMap(([k, pc]) => (pc.factors.includes(cell) ? [{ c, k, pc }] : [])));
     if (!uses.length)
         return { live: false, why: 'it multiplies no moving parameter: it is read as the piece is built, and a load moves it' };
-    const built = uses.find(({ c, k, pc }) => !MOVED.has(k) || !pc.range || c.inherited?.[k]);
+    const built = uses.find(({ c, k, pc }) => !LIVE_KNOBS.has(k) || !pc.range || c.inherited?.[k]);
     if (built)
         return { live: false, why: `it moves ${built.k}=, which is read as the piece is built: a load moves it` };
     return { live: true };

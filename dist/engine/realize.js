@@ -7,14 +7,13 @@ import { clocking, EPS, heldFrom, playedCells, readAmountsBy, strikeRatio, tapeM
 import { ExpansionLimit, flatten, stepsOf } from "./flatten.js";
 import { cellId } from "./ids.js";
 import { refsOf, stepsPerSecond } from "./readers.js";
-import { VOICE_PARAMS } from "./attributes.js";
+import { LIVE_KNOBS, VOICE_PARAMS } from "./attributes.js";
 import { drawSeedOf } from "./drawkey.js";
 import { chordSizeAt, heldAt, knobNumber, levelSeries, modulation, paramAt, paramTracks, pitchOf, valueThen } from "./series.js";
 import { warpOf } from "./physics.js";
 import { tapShare } from "./meter.js";
 import { mod } from "../theory/modes.js";
 import { SILENT } from "./silence.js";
-const KNOBBED = new Set(['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'delay', 'room']);
 export { SILENT } from "./silence.js";
 const heardLevel = (levels) => levels.some((l) => l.level >= SILENT);
 export const HELD = 600;
@@ -327,7 +326,7 @@ export function plan(result, statics, muted = new Set()) {
                 for (const [key, pc] of Object.entries(vc?.paramCells ?? {})) {
                     const envCell = pc.factors.find((f) => result.cells.get(f)?.map?.kind === 'adsr');
                     const factors = pc.factors.filter((f) => f !== envCell);
-                    const turnable = !!pc.range && !vc?.inherited?.[key] && KNOBBED.has(key);
+                    const turnable = !!pc.range && !vc?.inherited?.[key] && LIVE_KNOBS.has(key);
                     const zero = turnable ? factors.flatMap((f, i) => (knobNumber(result, f) === 0 ? [i] : [])) : [];
                     out[key] = {
                         range: pc.range,

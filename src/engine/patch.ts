@@ -149,6 +149,8 @@ export function jacksOf(source: string, cell: string, resolve?: Resolve): Jack[]
   if (sort === 'instrument') return jacks;
   jacks.push(attribute('pitch', 'cv'), attribute('env', 'cv'), attribute('fm', 'audio'));
   if (valueOf(code, 'fm')) jacks.push(attribute('index', 'cv'));
+  // (a resonator's ring and mallet, #1185)
+  if (valueOf(code, 'body')) jacks.push(attribute('ring', 'cv'), attribute('hard', 'cv'));
   return jacks;
 }
 

@@ -14,7 +14,7 @@ export { shorten, shortenAll } from "./engine/shorten/index.js";
 export { normalise } from "./engine/normalise/index.js";
 export { migrate } from "./engine/migrate/index.js";
 export { toCore } from "./engine/core/index.js";
-export { encode as encodeCore, decode as decodeCore, header as coreHeader, BYTECODE_VERSION, } from "./engine/core/bytecode.js";
+export { encode as encodeCore, decode as decodeCore, header as coreHeader, profileNeeds, BYTECODE_VERSION, } from "./engine/core/bytecode.js";
 export { isPieceFile, lockChanges, lockfileOf, readPiece, textLockfile, withLockfile, writePiece, } from "./engine/piecefile.js";
 export { fileLine, readLiterate, rewrite } from "./engine/literate.js";
 export { outlineOf } from "./engine/outline.js";

@@ -250,13 +250,15 @@ export const FORMS: Readonly<Record<number, string>> = {
 const PROFILE_WORDS: readonly [number, RegExp][] = [
   [
     4,
-    /^(?:body|ring|hard|board|couple|coupling|excite|write|read|length|erase|tone|hiss|print|printgap|dropout|at|wander|wanderhz|motor|mass|friction|wind|wow|varispeed|belt|damping|slip|sound|input|begin|end|root)$/,
+    /^(?:body|ring|hard|board|couple|coupling|excite|write|read|length|erase|tone|hiss|print|printgap|dropout|at|wander|wanderhz|motor|mass|friction|wind|belt|damping|slip|sound|input|begin|end|root)$/,
   ],
-  [3, /^(?:ramp|edge|mirror|hold|lin|adsr|bend|swing|helix)$/],
-  [2, /^(?:free|seed|chance|shift|stride|white|pink|brown|pick|degree|inverse|licence|accents)$/],
-  [1, /^(?:step|over|meter|scale|even|scan|euclid|cycle|pulse|beat|laps)$/],
+  [3, /^(?:ramp|edge|mirror|hold|lin|bend|swing|helix|wow|varispeed)$/],
+  [2, /^(?:free|chance|shift|stride|cycle|white|pink|brown|pick|degree|inverse|licence|accents)$/],
+  [1, /^(?:step|over|meter|scale|even|scan|euclid|pulse|beat|laps)$/],
 ];
-const PROFILE_MARKS: Readonly<Record<string, number>> = { SHIFT: 2, SHIFT_GRID: 2, ROT_LEFT: 2, ROT_RIGHT: 2, MAYBE: 2, CHOOSE: 2, ALT_OPEN: 2, DILATE: 1, SLOW: 1, COUNT: 1 };
+const PROFILE_MARKS: Readonly<Record<string, number>> = { SHIFT: 2, SHIFT_GRID: 2, ROT_LEFT: 2, ROT_RIGHT: 2, MAYBE: 2, CHOOSE: 2, ALT_OPEN: 1, DILATE: 1, SLOW: 1, COUNT: 1 };
+/** A voice's own wave or noise (`s=white`) is profile 0's: only a noise read as a braid is a source (profile 2). */
+const VOICE_KEY = 's';
 
 /** An instrument head's interface (decision 123): its range as MIDI notes, low and high, and its `oneshot=`. */
 export interface InstrumentEntry {
@@ -376,18 +378,44 @@ function interfaceOf(text: string): { instruments: InstrumentEntry[]; frees: Fre
 
 /** The least profile a piece's tokens need. */
 function profileOf(ts: readonly Token[]): number {
+  return profileWhy(ts).profile;
+}
+
+/** The least profile a piece's tokens need, and the first word or mark that needs it. */
+function profileWhy(ts: readonly Token[]): { profile: number; why?: string } {
   let p = 0;
+  let why: string | undefined;
   const marks = Object.fromEntries(Object.entries(OP).map(([k, v]) => [v, k]));
-  for (const t of ts) {
+  const word = (t: Token | undefined) => (t && (t.op === OP.WORD || t.op === OP.KEY) ? DICTIONARY[t.arg as number] : undefined);
+  let signature = false;
+  ts.forEach((t, i) => {
+    // (a signature, `from (&a, &b)` or `from style=…`, is the interface and its place in style space: nothing plays it)
+    if (t.op === OP.LINE) signature = false;
+    if (word(t) === 'from' && t.op === OP.WORD && (ts[i + 1]?.op === OP.CALL_OPEN || (ts[i + 1]?.op === OP.KEY && word(ts[i + 1]) === 'style'))) signature = true;
+    if (signature) return;
     if (t.op === OP.WORD || t.op === OP.KEY) {
       const w = DICTIONARY[t.arg as number]!;
-      for (const [level, re] of PROFILE_WORDS) if (level > p && re.test(w)) p = level;
+      const before = ts[i - 1];
+      if (t.op === OP.WORD && before?.op === OP.KEY && DICTIONARY[before.arg as number] === VOICE_KEY) return;
+      for (const [level, re] of PROFILE_WORDS)
+        if (level > p && re.test(w)) {
+          p = level;
+          why = w;
+        }
     } else {
       const level = PROFILE_MARKS[marks[t.op]!] ?? 0;
-      if (level > p) p = level;
+      if (level > p) {
+        p = level;
+        why = marks[t.op]!.toLowerCase();
+      }
     }
-  }
-  return p;
+  });
+  return { profile: p, ...(why ? { why } : {}) };
+}
+
+/** The least profile of yggi/microcell#61 a core needs, and the first word or mark that needs it. */
+export function profileNeeds(core: string): { profile: number; why?: string } {
+  return profileWhy(tokens(core));
 }
 
 class Writer {

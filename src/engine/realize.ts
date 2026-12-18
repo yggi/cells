@@ -16,7 +16,7 @@ import { clocking, EPS, heldFrom, playedCells, readAmountsBy, strikeRatio, tapeM
 import { ExpansionLimit, flatten, stepsOf, type StepEvent } from './flatten';
 import { cellId } from './ids';
 import { refsOf, stepsPerSecond } from './readers';
-import { VOICE_PARAMS } from './attributes';
+import { LIVE_KNOBS, VOICE_PARAMS } from './attributes';
 import { drawSeedOf } from './drawkey';
 import { chordSizeAt, heldAt, knobNumber, levelSeries, modulation, paramAt, paramTracks, pitchOf, valueThen, type ParamTrack, type Series, type VoiceParam } from './series';
 
@@ -25,8 +25,6 @@ import { tapShare } from './meter';
 import { mod } from '../theory/modes';
 import { SILENT } from './silence';
 
-/** The parameters a renderer turns a knob on (decision 123): a filter's and the sends. */
-const KNOBBED = new Set(['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'delay', 'room']);
 export { SILENT } from './silence';
 /** A note's levels reach above silence somewhere. */
 const heardLevel = (levels: readonly { readonly level: number }[]): boolean => levels.some((l) => l.level >= SILENT);
@@ -527,7 +525,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
           const envCell = pc.factors.find((f) => result.cells.get(f)?.map?.kind === 'adsr');
           const factors = pc.factors.filter((f) => f !== envCell);
           // (a knob written 0 on a parameter a renderer moves: its notes carry their track at 1 beside, #1096)
-          const turnable = !!pc.range && !vc?.inherited?.[key] && KNOBBED.has(key);
+          const turnable = !!pc.range && !vc?.inherited?.[key] && LIVE_KNOBS.has(key);
           const zero = turnable ? factors.flatMap((f, i) => (knobNumber(result, f) === 0 ? [i] : [])) : [];
           out[key] = {
             range: pc.range,

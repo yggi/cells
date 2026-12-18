@@ -4,7 +4,7 @@
  * of what it plays: the page hears it (`pages.ts`) and tells it.
  */
 import type { Played } from '../src/engine/realize';
-import { tokenize } from './highlight';
+import { tokenize } from '../src/engine/highlight';
 import type { Said, Slider } from './pages';
 import { drawRoll } from './roll';
 import { encodeText, SHARED, STUDIO } from './share';

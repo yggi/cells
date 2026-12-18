@@ -46,6 +46,7 @@ export {
   encode as encodeCore,
   decode as decodeCore,
   header as coreHeader,
+  profileNeeds,
   BYTECODE_VERSION,
   type BytecodeHeader,
   type InstrumentEntry,

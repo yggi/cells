@@ -73,6 +73,11 @@ export declare const CELL_PARAMS: ReadonlySet<string>;
 export declare const TIME_PARAMS: ReadonlySet<string>;
 /** Attributes that can move (given by cells): lpf=&sweep, lpf=200..3000 * &fenv, pitch=0..30 * &drop. */
 export declare const MOVING_PARAMS: ReadonlySet<string>;
+/**
+ * The moving parameters a renderer turns live (decision 123): a knob that multiplies one of these is turned without a
+ * load. A voice's or an instrument's filters and sends; a resonator's ring and mallet (#1185).
+ */
+export declare const LIVE_KNOBS: ReadonlySet<string>;
 /** Parameters that make a cell a voice; the rest are a physical cell's (motor=, write=, scope= …) and make none. */
 export declare const VOICE_PARAMS: ReadonlySet<string>;
 /**
