@@ -35,14 +35,18 @@ export interface ShellPressed {
   readonly stole?: number | null;
 }
 
-/** What a hand on a resonator did (decision 138): whether it took, why not, and the player's frame it falls on. */
+/** What a hand did (decision 138): whether it took, why not, and the player's frame it falls on. */
 export type ShellHanded = Omit<ShellPressed, 'stole'>;
 
-/** A hand on a resonator (decision 138): a strike at `x` on an exciter, a damping hand, a bow (null lifts it). */
+/**
+ * A hand (decision 138): on a resonator, a strike at `x` on an exciter, a damping hand, a bow (null lifts it); on a sound
+ * tape's reel, held at `u` tape-seconds (null lets go). `cell` names the resonator or the tape.
+ */
 export type ShellHand =
   | { readonly kind: 'strike'; readonly x?: number; readonly exciter?: number }
   | { readonly kind: 'damp'; readonly on: boolean }
-  | { readonly kind: 'bow'; readonly amount: number | null };
+  | { readonly kind: 'bow'; readonly amount: number | null }
+  | { readonly kind: 'scrub'; readonly u: number | null };
 
 /** What the shell has done so far. */
 export interface ShellStats {
@@ -136,7 +140,7 @@ export type ToWorker =
   | { readonly type: 'knob'; readonly id: number; readonly cell: string; readonly value: number; readonly at?: number }
   | { readonly type: 'press'; readonly id: number; readonly voice: string; readonly key?: number; readonly velocity?: number; readonly at?: number }
   | { readonly type: 'release'; readonly id: number; readonly voice: string; readonly key?: number; readonly at?: number }
-  | { readonly type: 'hand'; readonly id: number; readonly resonator: string; readonly hand: ShellHand; readonly at?: number }
+  | { readonly type: 'hand'; readonly id: number; readonly cell: string; readonly hand: ShellHand; readonly at?: number }
   | { readonly type: 'tap'; readonly id: number; readonly source: string; readonly ask?: ShellTapAsk }
   | { readonly type: 'untap'; readonly id: number; readonly source: string }
   | { readonly type: 'probe'; readonly id: number; readonly on: boolean }

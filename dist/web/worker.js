@@ -108,10 +108,12 @@ export function serve(scope, options = {}) {
                 case 'hand': {
                     const h = m.hand;
                     const p = h.kind === 'strike'
-                        ? player.strike(m.resonator, h.x, h.exciter, m.at)
+                        ? player.strike(m.cell, h.x, h.exciter, m.at)
                         : h.kind === 'damp'
-                            ? player.damp(m.resonator, h.on, m.at)
-                            : player.bow(m.resonator, h.amount, m.at);
+                            ? player.damp(m.cell, h.on, m.at)
+                            : h.kind === 'bow'
+                                ? player.bow(m.cell, h.amount, m.at)
+                                : player.scrub(m.cell, h.u, m.at);
                     const pressed = { ok: p.ok, frame: p.at === null ? null : Math.round(p.at * player.sampleRate), ...(p.why ? { why: p.why } : {}) };
                     return reply({ type: 'pressed', id: m.id, pressed });
                 }

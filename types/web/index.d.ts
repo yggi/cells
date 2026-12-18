@@ -81,6 +81,8 @@ export interface LivePlayer {
     damp(resonator: string, on: boolean, at?: number): Promise<ShellHanded>;
     /** A resonator bowed, `amount` 0 to .6; null lifts the bow (decision 138). */
     bow(resonator: string, amount: number | null, at?: number): Promise<ShellHanded>;
+    /** A hand on a sound tape's reel, holding it at `u` tape-seconds; null lets go (decision 138). */
+    scrub(tape: string, u: number | null, at?: number): Promise<ShellHanded>;
     /**
      * Read a source as it plays (decision 133): `mix`, or where the shell renders voices `voice:<name>` (a voice, a read head,
      * a resonator) or `mix:<name>` (a mix cell's sum, rendered from the next window once tapped, #1165); its peak and RMS on

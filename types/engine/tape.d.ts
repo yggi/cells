@@ -21,6 +21,25 @@ declare class Target {
     set(at: number, target: number, tau: number): void;
     step(t: number, rate: number): number;
 }
+/** A hand's ramp to its distance (s). */
+export declare const SCRUB_RAMP = 0.015;
+/** A read let go splices back in this long (s). */
+export declare const SPLICE = 0.02;
+/** A hand on one read: from `t0` it goes from `d0` to `d1` in `SCRUB_RAMP`, then grows; let go at `free`, held to `join`. */
+interface Held {
+    readonly t0: number;
+    readonly d0: number;
+    readonly d1: number;
+    free?: {
+        readonly d: number;
+        readonly join: number;
+    };
+}
+/** A read of the bus: its distance as written (s), and a hand on it, if any. */
+interface Read {
+    readonly at: number;
+    held: Held | null;
+}
 interface Head {
     readonly name: string;
     readonly at: number;
@@ -29,6 +48,9 @@ interface Head {
     readonly delay: Ramp;
     readonly print: Ramp | null;
     readonly gain: Target;
+    /** Its read, and its print-through's: what a hand moves. */
+    readonly read: Read;
+    readonly printRead: Read | null;
     /** Its read this frame, each channel. */
     readonly out: [number, number];
 }
@@ -64,6 +86,17 @@ export declare class SoundTape {
     }[]): void;
     /** The bus `seconds` ago on channel `ch`, read between two frames where it falls between them. */
     private at;
+    private scrubs;
+    /**
+     * A hand on its reel at frame `frame` (decision 138): `delays` gives each read's distance (s) by its distance as
+     * written, where the hand holds the tape then; null lets go. Hands may come in any order; each waits for its frame.
+     */
+    scrub(frame: number, delays: ((at: number) => number) | null): void;
+    /** Whether a hand holds it, or a read it let go hasn't spliced back yet. */
+    get held(): boolean;
+    /** A read's distance at `t`: the hand's where one holds it, else `normal`. */
+    private distance;
+    private hand;
     /** Each head's read at `frame` (`heads[].out`): what was written at least a frame before. */
     read(frame: number): void;
     /** Write `frame`, `i` its place in the block: what is recorded (`input`), the hiss, and the loop come round. */

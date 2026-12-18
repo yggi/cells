@@ -169,6 +169,14 @@ export interface Renderer {
      * the exciter isn't one of its.
      */
     touch(body: string, hand: BodyHand, at: number): boolean;
+    /** Its sound tapes, by name: what a hand on a reel may name. */
+    readonly soundTapes: readonly string[];
+    /**
+     * A hand on a sound tape's reel at `at` seconds (decision 138): `delays` gives each read's distance (s) by its distance
+     * as written, where the hand holds it then (`tapeMotion` turns a hand's tape-second into these); null lets go. False
+     * where `tape` isn't one of its sound tapes.
+     */
+    scrub(tape: string, delays: ((at: number) => number) | null, at: number): boolean;
     /**
      * Sound tapes' speeds (`tapeSpeeds`, a window's `tapes`), at seconds of the render: each tape's distances divided by
      * its speed, ramped from point to point; a tape given none runs at 1. Given with the notes of the same window.

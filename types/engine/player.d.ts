@@ -133,6 +133,13 @@ export interface Player {
     /** A resonator bowed at `at` seconds (decision 138), `amount` 0 to .6; null lifts the bow. */
     bow(resonator: string, amount: number | null, at?: number): Handed;
     /**
+     * A hand on a sound tape's reel at `at` seconds (decision 138): the tape held at `u` tape-seconds, each head reading
+     * what was written when the tape stood at `u` less its distance (a still hand is silence; back faster than time runs
+     * reads backwards); null lets go, each head playing on until fresh tape reaches it. Refused, with why, where `tape`
+     * isn't a sound tape of the piece playing.
+     */
+    scrub(tape: string, u: number | null, at?: number): Handed;
+    /**
      * A live input's frames (decision 118), one channel or two, heard from the player's frame `at` on: a voice that plays it
      * (`s=input(name)`) reads them as it renders. Written ahead of the frames rendered: one rendered before its frames came
      * is silence there, counted (`stats().inputLate`).

@@ -3,7 +3,7 @@ import { codeShifts } from "./program.js";
 import { eventsBetween, plan, pressedNote } from "./realize.js";
 import { retime, windowAt } from "./schedule.js";
 import { keepBar, keepBeat } from "./keepbeat.js";
-import { clocksBehind } from "./clocking.js";
+import { clocking, clocksBehind, tapeMotion } from "./clocking.js";
 import { createRenderer, DEFAULT_RATE, struckAt } from "./render.js";
 import { Inputs, INPUT_REACH } from "./inputs.js";
 import { controlsOf } from "./addresses.js";
@@ -219,6 +219,8 @@ export function createPlayer(options = {}) {
             return;
         if ('body' in h)
             current.renderer.touch(h.body, h.hand, h.at);
+        else if ('tape' in h)
+            current.renderer.scrub(h.tape, h.delays, h.at);
         else if ('note' in h)
             current.renderer.press(h.id, h.note);
         else
@@ -271,6 +273,24 @@ export function createPlayer(options = {}) {
         if (h.kind === 'strike' && !(Number.isInteger(h.exciter) && h.exciter >= 0 && h.exciter < exciters))
             return { ok: false, why: `${body} has ${exciters} exciter${exciters === 1 ? '' : 's'}: no exciter ${h.exciter}`, at: null };
         hand({ body, hand: h, at: when, frame: frameOf(when) });
+        return { ok: true, at: when };
+    };
+    const scrub = (tape, u, at) => {
+        const when = Math.max(at ?? position / rate, position / rate);
+        const piece = inForce(when * rate);
+        if (!piece)
+            return { ok: false, why: 'nothing is loaded', at: null };
+        if (!(piece === current ? current.renderer : piece.built).soundTapes.includes(tape))
+            return { ok: false, why: `${tape} is no sound tape the piece playing sounds`, at: null };
+        if (u !== null && !Number.isFinite(u))
+            return { ok: false, why: `a reel is held at a tape-second, not ${u}`, at: null };
+        let delays = null;
+        if (u !== null) {
+            const motion = tapeMotion(piece.plan.result, clocking(piece.plan.result, piece.plan.statics), tape);
+            const now = when + piece.offset;
+            delays = (a) => now - motion.real(u - a);
+        }
+        hand({ tape, delays, at: when, frame: frameOf(when) });
         return { ok: true, at: when };
     };
     const letGo = (id, when) => hand({ id, at: when, frame: frameOf(when) });
@@ -399,6 +419,7 @@ export function createPlayer(options = {}) {
         strike: (resonator, x = 0.5, exciter = 0, at) => touch(resonator, { kind: 'strike', x: Math.min(1, Math.max(0, x)), exciter }, at),
         damp: (resonator, on, at) => touch(resonator, { kind: 'damp', on }, at),
         bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),
+        scrub: (tape, u, at) => scrub(tape, u, at),
         render,
         tapMixes: (names) => {
             if (tracks !== 'voices')

@@ -15,6 +15,7 @@ type Hand =
   | { readonly at: number; readonly strike: readonly [string, number?, number?] }
   | { readonly at: number; readonly damp: readonly [string, boolean] }
   | { readonly at: number; readonly bow: readonly [string, number | null] }
+  | { readonly at: number; readonly scrub: readonly [string, number | null] }
   | { readonly at: number; readonly load: string };
 
 /** A piece loaded at 0, then a scripted run of hands, each made just before the chunk it falls in. */
@@ -31,6 +32,7 @@ function play(code: string, hands: readonly Hand[], seconds: number, sizes: read
       if ('strike' in h) expect(player.strike(h.strike[0], h.strike[1], h.strike[2], h.at).ok).toBe(true);
       else if ('damp' in h) expect(player.damp(h.damp[0], h.damp[1], h.at).ok).toBe(true);
       else if ('bow' in h) expect(player.bow(h.bow[0], h.bow[1], h.at).ok).toBe(true);
+      else if ('scrub' in h) expect(player.scrub(h.scrub[0], h.scrub[1], h.at).ok).toBe(true);
       else expect(player.load(h.load, h.at).ok).toBe(true);
     }
     out.set(player.render(n).mix[0], at);
@@ -135,5 +137,50 @@ describe('hands on a resonator (decision 138)', () => {
     const off = bowed(changed);
     const late = (a: Float32Array) => peakDb(a, Math.round(3.5 * RATE), a.length);
     expect(late(on)).toBeGreaterThan(late(off) + 40);
+  });
+});
+
+// (a tape with no clock of its own: its tape-seconds are the piece's, so a hand at u holds what was written at u − at)
+const TAPE = '&tune step=8 0 4 7 ~\n&v s=saw loop=C4\n&mix [&tune * &v]\n&tape write=&mix length=2\n&near read=&tape at=.375\n&out map=sample [&near * .5]';
+
+describe('a hand on a sound tape’s reel (decision 138)', () => {
+  const RUN: Hand[] = [
+    { at: 1, scrub: ['tape', 0.5] },
+    { at: 1.6, scrub: ['tape', 0.2] },
+    { at: 2.2, scrub: ['tape', null] },
+  ];
+
+  it('a scripted run of scrubs renders the same at blocks of 32 to 2048 frames as whole', () => {
+    const whole = play(TAPE, RUN, 3.5, [3.5 * RATE]);
+    for (const sizes of [[32], [2048], [100, 517, 2048, 33]]) expect(play(TAPE, RUN, 3.5, sizes)).toEqual(whole);
+  });
+
+  it('a hand held still for 0.5 s moves nothing under the head: no sound but what stands still, below −60 dB', () => {
+    const free = play(TAPE, [], 2, [1024]);
+    const held = play(TAPE, [{ at: 1, scrub: ['tape', 0.8] }], 2, [1024]);
+    // (the head reads one moment of tape over and over: what changes from frame to frame is what is heard)
+    const moves = (a: Float32Array, from: number, to: number) => {
+      let p = 0;
+      for (let i = Math.round(from * RATE) + 1; i < Math.round(to * RATE); i++) p = Math.max(p, Math.abs(a[i]! - a[i - 1]!));
+      return 20 * Math.log10(p || 1e-30);
+    };
+    expect(moves(held, 1.1, 1.6)).toBeLessThan(moves(free, 1.1, 1.6) - 60);
+  });
+
+  it('let go, the head plays on until fresh tape reaches it, then splices back: from there it plays as no hand had touched it', () => {
+    const free = play(TAPE, [], 3, [1024]);
+    const touched = play(TAPE, RUN.slice(0, 1).concat({ at: 1.5, scrub: ['tape', null] }), 3, [1024]);
+    // (left 0.5 s behind, at .375 + .5: it plays on its .375 s, then 20 ms of splice)
+    const back = Math.round((1.5 + 0.375 + 0.02) * RATE) + 1;
+    expect(touched.slice(back)).toEqual(free.slice(back));
+    expect(touched.slice(Math.round(1.1 * RATE), Math.round(1.5 * RATE))).not.toEqual(free.slice(Math.round(1.1 * RATE), Math.round(1.5 * RATE)));
+  });
+
+  it('refuses a name that is no sound tape of the piece, with why', () => {
+    const player = createPlayer({ sampleRate: RATE });
+    expect(player.load(TAPE, 0).ok).toBe(true);
+    expect(player.scrub('near', 1)).toEqual({ ok: false, why: 'near is no sound tape the piece playing sounds', at: null });
+    expect(player.scrub('tape', Number.NaN).ok).toBe(false);
+    expect(player.scrub('tape', 0.1).ok).toBe(true);
   });
 });

@@ -30,7 +30,7 @@ import type { Diagnostic } from './ast';
 import { eventsBetween, plan, pressedNote, type Plan, type Played } from './realize';
 import { retime, windowAt } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
-import { clocksBehind } from './clocking';
+import { clocking, clocksBehind, tapeMotion } from './clocking';
 import { createRenderer, DEFAULT_RATE, struckAt, type BodyHand, type NoteOnset, type RenderDiagnostic, type Rendered, type Renderer } from './render';
 import type { Sound } from './sounds';
 import { Inputs, INPUT_REACH } from './inputs';
@@ -178,6 +178,13 @@ export interface Player {
   /** A resonator bowed at `at` seconds (decision 138), `amount` 0 to .6; null lifts the bow. */
   bow(resonator: string, amount: number | null, at?: number): Handed;
   /**
+   * A hand on a sound tape's reel at `at` seconds (decision 138): the tape held at `u` tape-seconds, each head reading
+   * what was written when the tape stood at `u` less its distance (a still hand is silence; back faster than time runs
+   * reads backwards); null lets go, each head playing on until fresh tape reaches it. Refused, with why, where `tape`
+   * isn't a sound tape of the piece playing.
+   */
+  scrub(tape: string, u: number | null, at?: number): Handed;
+  /**
    * A live input's frames (decision 118), one channel or two, heard from the player's frame `at` on: a voice that plays it
    * (`s=input(name)`) reads them as it renders. Written ahead of the frames rendered: one rendered before its frames came
    * is silence there, counted (`stats().inputLate`).
@@ -235,7 +242,10 @@ interface Asked {
  * the frame it is laid.
  */
 type Hand = (
-  { readonly id: string; readonly note: Played } | { readonly id: string; readonly at: number } | { readonly body: string; readonly hand: BodyHand; readonly at: number }
+  | { readonly id: string; readonly note: Played }
+  | { readonly id: string; readonly at: number }
+  | { readonly body: string; readonly hand: BodyHand; readonly at: number }
+  | { readonly tape: string; readonly delays: ((at: number) => number) | null; readonly at: number }
 ) & { readonly frame: number };
 
 /** A piece compiled and planned, with where its seconds stand against the player's and where it took over. */
@@ -488,6 +498,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
   const give = (h: Hand) => {
     if (!current) return;
     if ('body' in h) current.renderer.touch(h.body, h.hand, h.at);
+    else if ('tape' in h) current.renderer.scrub(h.tape, h.delays, h.at);
     else if ('note' in h) current.renderer.press(h.id, h.note);
     else current.renderer.release(h.id, h.at);
   };
@@ -536,6 +547,24 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     if (h.kind === 'strike' && !(Number.isInteger(h.exciter) && h.exciter >= 0 && h.exciter < exciters))
       return { ok: false, why: `${body} has ${exciters} exciter${exciters === 1 ? '' : 's'}: no exciter ${h.exciter}`, at: null };
     hand({ body, hand: h, at: when, frame: frameOf(when) });
+    return { ok: true, at: when };
+  };
+
+  /** A hand on a sound tape's reel, its distances worked out on the piece in force when it falls. */
+  const scrub = (tape: string, u: number | null, at: number | undefined): Handed => {
+    const when = Math.max(at ?? position / rate, position / rate);
+    const piece = inForce(when * rate);
+    if (!piece) return { ok: false, why: 'nothing is loaded', at: null };
+    if (!(piece === current ? current.renderer : piece.built).soundTapes.includes(tape)) return { ok: false, why: `${tape} is no sound tape the piece playing sounds`, at: null };
+    if (u !== null && !Number.isFinite(u)) return { ok: false, why: `a reel is held at a tape-second, not ${u}`, at: null };
+    let delays: ((a: number) => number) | null = null;
+    if (u !== null) {
+      // (what sits under a read at distance a was written when the tape stood at u − a: now less then)
+      const motion = tapeMotion(piece.plan.result, clocking(piece.plan.result, piece.plan.statics), tape);
+      const now = when + piece.offset;
+      delays = (a) => now - motion.real(u - a);
+    }
+    hand({ tape, delays, at: when, frame: frameOf(when) });
     return { ok: true, at: when };
   };
 
@@ -657,6 +686,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     strike: (resonator, x = 0.5, exciter = 0, at) => touch(resonator, { kind: 'strike', x: Math.min(1, Math.max(0, x)), exciter }, at),
     damp: (resonator, on, at) => touch(resonator, { kind: 'damp', on }, at),
     bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),
+    scrub: (tape, u, at) => scrub(tape, u, at),
     render,
     tapMixes: (names) => {
       if (tracks !== 'voices') throw new RangeError("a mix cell is tapped where the player renders voices ('voices')");

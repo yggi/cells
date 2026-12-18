@@ -131,6 +131,8 @@ export interface LivePlayer {
   damp(resonator: string, on: boolean, at?: number): Promise<ShellHanded>;
   /** A resonator bowed, `amount` 0 to .6; null lifts the bow (decision 138). */
   bow(resonator: string, amount: number | null, at?: number): Promise<ShellHanded>;
+  /** A hand on a sound tape's reel, holding it at `u` tape-seconds; null lets go (decision 138). */
+  scrub(tape: string, u: number | null, at?: number): Promise<ShellHanded>;
   /**
    * Read a source as it plays (decision 133): `mix`, or where the shell renders voices `voice:<name>` (a voice, a read head,
    * a resonator) or `mix:<name>` (a mix cell's sum, rendered from the next window once tapped, #1165); its peak and RMS on
@@ -340,12 +342,13 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
       ask({
         type: 'hand',
         id: next++,
-        resonator,
+        cell: resonator,
         hand: { kind: 'strike', ...(x === undefined ? {} : { x }), ...(exciter === undefined ? {} : { exciter }) },
         ...(at === undefined ? {} : { at }),
       }),
-    damp: (resonator, on, at) => ask({ type: 'hand', id: next++, resonator, hand: { kind: 'damp', on }, ...(at === undefined ? {} : { at }) }),
-    bow: (resonator, amount, at) => ask({ type: 'hand', id: next++, resonator, hand: { kind: 'bow', amount }, ...(at === undefined ? {} : { at }) }),
+    damp: (resonator, on, at) => ask({ type: 'hand', id: next++, cell: resonator, hand: { kind: 'damp', on }, ...(at === undefined ? {} : { at }) }),
+    bow: (resonator, amount, at) => ask({ type: 'hand', id: next++, cell: resonator, hand: { kind: 'bow', amount }, ...(at === undefined ? {} : { at }) }),
+    scrub: (tape, u, at) => ask({ type: 'hand', id: next++, cell: tape, hand: { kind: 'scrub', u }, ...(at === undefined ? {} : { at }) }),
     tap: (source, ask_) => ask({ type: 'tap', id: next++, source, ...(ask_ ? { ask: ask_ } : {}) }),
     untap: (source) => ask({ type: 'untap', id: next++, source }),
     heard() {

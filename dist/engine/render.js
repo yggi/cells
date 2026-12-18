@@ -2026,6 +2026,17 @@ export function createRenderer(result, shifts, options = {}) {
         get pressed() {
             return [...keys.keys()];
         },
+        get soundTapes() {
+            return [...tapes.keys()];
+        },
+        scrub: (tape, delays, at) => {
+            live('lay a hand on');
+            const t = tapes.get(tape);
+            if (!t || !Number.isFinite(at))
+                return false;
+            t.scrub(Math.max(position, Math.ceil(at * rate - 1e-6)), delays);
+            return true;
+        },
         get bodies() {
             return new Map([...resonators].map(([n, x]) => [n, x.res.exciters]));
         },
