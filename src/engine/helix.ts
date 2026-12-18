@@ -75,7 +75,7 @@ export function tableUnits(result: CompileResult, name: string): readonly Unit[]
  * A braid every step of which is a stack (`[0,2,4] [5,7,9]`), or a rest between stacks (`[0,2,4] ~ [5,7,9]`, #1052):
  * read through, it is the chord in force (#95).
  */
-const isStacks = (result: CompileResult, name: string) => {
+export const isStacks = (result: CompileResult, name: string) => {
   const us = tableUnits(result, name);
   return us.some((u) => u.atom.kind === 'chord') && us.every((u) => u.atom.kind === 'chord' || u.atom.kind === 'rest');
 };

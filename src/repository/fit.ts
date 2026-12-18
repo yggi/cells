@@ -431,7 +431,12 @@ function mainOn(
     return paths;
   };
   // (the reading first: it is the template's, found once, where a compile is the copy's over each cell)
-  const meets = (cell: string) => readAsItIs(kind(cell.slice(1)), alone.cells.get(cell.slice(1))?.steps ?? 0, readsOfMain) && compiles(cell);
+  // (a line of one step that is a stack, `&held [0,4,7]`: a chord, as a table reads one)
+  const stack = (name: string) => {
+    const b = written.get(name)?.braid;
+    return b?.kind === 'list' && b.tokens.length === 1 && b.tokens[0]!.atom.kind === 'chord';
+  };
+  const meets = (cell: string) => readAsItIs(kind(cell.slice(1)), alone.cells.get(cell.slice(1))?.steps ?? 0, stack(cell.slice(1)), readsOfMain) && compiles(cell);
   const offers = parse(bench).offers;
   const named = offers?.length ? offers.map((n) => `&${n}`) : declarations(bench).map((l) => `&${l.name}`);
   // (two that meet are already none: the rest isn't compiled)
@@ -491,18 +496,19 @@ const HELD = '#held';
  *   own steps, so not in an expression a splice holds a step long (a section plan's `&intro &chorus …`, whose kinds read
  *   their main argument in a sum: a song's intensity, #920), at any depth of sums;
  * - **a text** never: a generator's argument alone (decision 101);
- * - **a lone note** (`&tonic D`, steps of one) only as a tonic: no key, phrase, part or value;
+ * - **a lone note** (`&tonic D`, steps of one) only as a tonic: no key, phrase, part or value; **a lone stack** (`&held
+ *   [0,4,7]`, the keys held as a host writes them, decision 128) as a tonic or a table (`over=`), the chord in force (#1111);
  * - as **a table** (`over=`): a table, a line (a harmony), a blank (a key turned), or steps;
  * - as **a part** (a gate's `play=`): a line or steps.
  * The reads are found only where the kind could refuse one (`paths`, lazily): a table, a line or a blank meets every read.
  */
-function readAsItIs(kind: Kind | null, steps: number, paths: () => readonly string[]): boolean {
+function readAsItIs(kind: Kind | null, steps: number, stack: boolean, paths: () => readonly string[]): boolean {
   if (kind === 'text') return false;
   if (kind === 'table' || kind === 'line' || kind === 'blank' || (kind === 'steps' && steps > 1)) return true;
   const read = paths();
   // (a meter's levels as values only at its own steps: in an expression no splice holds a step long, #920)
   if (kind === 'meter') return read.length > 0 && read.every((p) => CLOCK.test(p) || (p.includes('.exprs.') && !p.endsWith(HELD)));
-  if (kind === 'steps' && steps === 1) return read.every((p) => p === 'tonic');
+  if (kind === 'steps' && steps === 1) return read.every((p) => p === 'tonic' || (stack && TABLE.test(p)));
   return read.every((p) => !TABLE.test(p) && p !== 'play');
 }
 

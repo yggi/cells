@@ -22,6 +22,11 @@ export declare function shiftedUnits(result: CompileResult, name: string, shift:
  */
 export declare function tableUnits(result: CompileResult, name: string): readonly Unit[];
 /**
+ * A braid every step of which is a stack (`[0,2,4] [5,7,9]`), or a rest between stacks (`[0,2,4] ~ [5,7,9]`, #1052):
+ * read through, it is the chord in force (#95).
+ */
+export declare const isStacks: (result: CompileResult, name: string) => boolean;
+/**
  * The turn whose chord is in force at `shift` (decision 120): through a braid of stacks, the last struck at or before it
  * (#1052); any other table, `shift` itself. Two shifts in the same chord's time give the same turn; a chord struck again
  * is a new one.

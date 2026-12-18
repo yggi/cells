@@ -142,6 +142,31 @@ describe('fitsAs: every seed template', () => {
   });
 });
 
+describe('the keys held as a host writes them, a stack with no step (#1111)', () => {
+  const fitOn = (id: string, held: string) => {
+    const f = fitsAs(id, `&held from\n${METER}\n${held}`, { resolve });
+    return { fits: f.fits, main: f.use?.main ?? null, missing: f.missing };
+  };
+
+  it('held_arp fits &held [0,4,7], as withHeldNotes writes it, as it fits &held step=1m [0,4,7]', () => {
+    expect(fitOn('held_arp', '&held [0,4,7]')).toEqual({ fits: true, main: '&held', missing: [] });
+  });
+
+  it('a template that fits the stack with no step fits the stack a bar long, by the same argument: it is read as a table, never as a clock', () => {
+    const fitting = (held: string) => TEMPLATES.filter((f) => fitOn(f.id, held).fits).map((f) => f.id);
+    const stepless = fitting('&held [0,4,7]');
+    expect(stepless).toContain('held_arp');
+    const stepped = new Set(fitting('&held step=1m [0,4,7]'));
+    expect(stepless.filter((id) => !stepped.has(id))).toEqual([]);
+    // (no meter, count or tempo reads it: those read a clock, which a stack with no step isn't)
+    expect(stepless.filter((id) => signatureOf(resolve(id)!)!.main === '&bar' || signatureOf(resolve(id)!)!.main === '&tempo')).toEqual([]);
+  });
+
+  it('a lone note is still read only as a tonic: no template that reads a table takes &tonic D', () => {
+    expect(fitsAs('held_arp', `&tonic from\n${METER}\n&tonic D`, { resolve })).toMatchObject({ fits: false });
+  });
+});
+
 describe('a query names each facet’s main argument (#587)', () => {
   const r = createRepository(LIBRARY);
   const bass = (bench: string, options: { facet?: string; arguments?: Readonly<Record<string, string>> }) =>
