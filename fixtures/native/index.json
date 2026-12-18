@@ -1,0 +1,696 @@
+{
+ "bytecode": 1,
+ "dictionary": "5d7afcdd",
+ "events": 40,
+ "render": {
+  "rate": 48000,
+  "seconds": 0.5,
+  "release": 0.25
+ },
+ "vectors": [
+  {
+   "id": "oscillator",
+   "kind": "example"
+  },
+  {
+   "id": "tone",
+   "kind": "example"
+  },
+  {
+   "id": "rests",
+   "kind": "example"
+  },
+  {
+   "id": "semitones",
+   "kind": "example"
+  },
+  {
+   "id": "twovoices",
+   "kind": "example"
+  },
+  {
+   "id": "steps",
+   "kind": "example"
+  },
+  {
+   "id": "clock",
+   "kind": "example"
+  },
+  {
+   "id": "voice",
+   "kind": "example"
+  },
+  {
+   "id": "effects",
+   "kind": "example"
+  },
+  {
+   "id": "band-pass",
+   "kind": "example"
+  },
+  {
+   "id": "compressor",
+   "kind": "example"
+  },
+  {
+   "id": "transpose",
+   "kind": "example"
+  },
+  {
+   "id": "twinkle",
+   "kind": "example"
+  },
+  {
+   "id": "chords",
+   "kind": "example"
+  },
+  {
+   "id": "figures",
+   "kind": "example"
+  },
+  {
+   "id": "rhythm",
+   "kind": "example"
+  },
+  {
+   "id": "drums",
+   "kind": "example"
+  },
+  {
+   "id": "swing",
+   "kind": "example"
+  },
+  {
+   "id": "advanced-meter",
+   "kind": "example"
+  },
+  {
+   "id": "digits",
+   "kind": "example"
+  },
+  {
+   "id": "strudel",
+   "kind": "example"
+  },
+  {
+   "id": "breve",
+   "kind": "example"
+  },
+  {
+   "id": "canon",
+   "kind": "example"
+  },
+  {
+   "id": "mirrors",
+   "kind": "example"
+  },
+  {
+   "id": "variations",
+   "kind": "example"
+  },
+  {
+   "id": "chance",
+   "kind": "example"
+  },
+  {
+   "id": "fifths",
+   "kind": "example"
+  },
+  {
+   "id": "cycle",
+   "kind": "example"
+  },
+  {
+   "id": "circle",
+   "kind": "example"
+  },
+  {
+   "id": "arrangement",
+   "kind": "example"
+  },
+  {
+   "id": "stereo",
+   "kind": "example"
+  },
+  {
+   "id": "waveforms",
+   "kind": "example"
+  },
+  {
+   "id": "moving",
+   "kind": "example"
+  },
+  {
+   "id": "ramps",
+   "kind": "example"
+  },
+  {
+   "id": "helix",
+   "kind": "example"
+  },
+  {
+   "id": "noises",
+   "kind": "example"
+  },
+  {
+   "id": "style",
+   "kind": "example"
+  },
+  {
+   "id": "grids",
+   "kind": "example"
+  },
+  {
+   "id": "metronome",
+   "kind": "example"
+  },
+  {
+   "id": "fm",
+   "kind": "example"
+  },
+  {
+   "id": "musicbox",
+   "kind": "example"
+  },
+  {
+   "id": "automaton",
+   "kind": "example"
+  },
+  {
+   "id": "kalimba",
+   "kind": "example"
+  },
+  {
+   "id": "sympathy",
+   "kind": "example"
+  },
+  {
+   "id": "harmonograph",
+   "kind": "example"
+  },
+  {
+   "id": "echotape",
+   "kind": "example"
+  },
+  {
+   "id": "worn",
+   "kind": "example"
+  },
+  {
+   "id": "dtmf",
+   "kind": "example"
+  },
+  {
+   "id": "telegraph",
+   "kind": "example"
+  },
+  {
+   "id": "daytime",
+   "kind": "example"
+  },
+  {
+   "id": "gate",
+   "kind": "example"
+  },
+  {
+   "id": "play-in",
+   "kind": "example"
+  },
+  {
+   "id": "midi-out",
+   "kind": "example"
+  },
+  {
+   "id": "midi-knobs",
+   "kind": "example"
+  },
+  {
+   "id": "lullaby",
+   "kind": "example"
+  },
+  {
+   "id": "jazz",
+   "kind": "example"
+  },
+  {
+   "id": "funk",
+   "kind": "example"
+  },
+  {
+   "id": "drumtrack",
+   "kind": "example"
+  },
+  {
+   "id": "ending",
+   "kind": "example"
+  },
+  {
+   "id": "ensemble",
+   "kind": "example"
+  },
+  {
+   "id": "twelve",
+   "kind": "example"
+  },
+  {
+   "id": "five",
+   "kind": "example"
+  },
+  {
+   "id": "aksak",
+   "kind": "example"
+  },
+  {
+   "id": "waltz",
+   "kind": "example"
+  },
+  {
+   "id": "sailor",
+   "kind": "example"
+  },
+  {
+   "id": "royal",
+   "kind": "example"
+  },
+  {
+   "id": "pertonos",
+   "kind": "example"
+  },
+  {
+   "id": "ricercar",
+   "kind": "example"
+  },
+  {
+   "id": "korobeiniki",
+   "kind": "example"
+  },
+  {
+   "id": "coltrane",
+   "kind": "example"
+  },
+  {
+   "id": "bossa",
+   "kind": "example"
+  },
+  {
+   "id": "bell",
+   "kind": "example"
+  },
+  {
+   "id": "prelude",
+   "kind": "example"
+  },
+  {
+   "id": "pachelbel",
+   "kind": "example"
+  },
+  {
+   "id": "pop",
+   "kind": "example"
+  },
+  {
+   "id": "idm",
+   "kind": "example"
+  },
+  {
+   "id": "alpha",
+   "kind": "example"
+  },
+  {
+   "id": "studie",
+   "kind": "example"
+  },
+  {
+   "id": "just",
+   "kind": "example"
+  },
+  {
+   "id": "bwv847",
+   "kind": "example"
+  },
+  {
+   "id": "acid",
+   "kind": "example"
+  },
+  {
+   "id": "patchbay",
+   "kind": "example"
+  },
+  {
+   "id": "zell",
+   "kind": "example"
+  },
+  {
+   "id": "cellscape",
+   "kind": "example"
+  },
+  {
+   "id": "cellscape2",
+   "kind": "example"
+  },
+  {
+   "id": "baustelle",
+   "kind": "example"
+  },
+  {
+   "id": "focus",
+   "kind": "example"
+  },
+  {
+   "id": "hypercell",
+   "kind": "example"
+  },
+  {
+   "id": "onemore",
+   "kind": "example"
+  },
+  {
+   "id": "electroswing",
+   "kind": "example"
+  },
+  {
+   "id": "spooky",
+   "kind": "example"
+  },
+  {
+   "id": "kinderlied",
+   "kind": "example"
+  },
+  {
+   "id": "radio",
+   "kind": "example"
+  },
+  {
+   "id": "song",
+   "kind": "example"
+  },
+  {
+   "id": "brothers",
+   "kind": "example"
+  },
+  {
+   "id": "42wales",
+   "kind": "example"
+  },
+  {
+   "id": "ghosts",
+   "kind": "example"
+  },
+  {
+   "id": "tines",
+   "kind": "example"
+  },
+  {
+   "id": "phase",
+   "kind": "example"
+  },
+  {
+   "id": "in-c",
+   "kind": "example"
+  },
+  {
+   "id": "tape",
+   "kind": "example"
+  },
+  {
+   "id": "soundtape",
+   "kind": "example"
+  },
+  {
+   "id": "testtones",
+   "kind": "example"
+  },
+  {
+   "id": "forks",
+   "kind": "example"
+  },
+  {
+   "id": "resonanz",
+   "kind": "example"
+  },
+  {
+   "id": "fiveto12",
+   "kind": "example"
+  },
+  {
+   "id": "gm_kit",
+   "kind": "instrument",
+   "voice": "acousticbassdrum"
+  },
+  {
+   "id": "bass",
+   "kind": "instrument",
+   "voice": "bassV"
+  },
+  {
+   "id": "keys",
+   "kind": "instrument",
+   "voice": "keysV"
+  },
+  {
+   "id": "pad",
+   "kind": "instrument",
+   "voice": "padV"
+  },
+  {
+   "id": "lead",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "upright_bass",
+   "kind": "instrument",
+   "voice": "bassV"
+  },
+  {
+   "id": "brass_stab",
+   "kind": "instrument",
+   "voice": "keysV"
+  },
+  {
+   "id": "clarinet",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "muted_trumpet",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "round_bass",
+   "kind": "instrument",
+   "voice": "bassV"
+  },
+  {
+   "id": "organ",
+   "kind": "instrument",
+   "voice": "padV"
+  },
+  {
+   "id": "theremin",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "celesta",
+   "kind": "instrument",
+   "voice": "keysV"
+  },
+  {
+   "id": "haunted_pad",
+   "kind": "instrument",
+   "voice": "padV"
+  },
+  {
+   "id": "ensemble_kit",
+   "kind": "instrument",
+   "voice": "kick"
+  },
+  {
+   "id": "sine_bass",
+   "kind": "instrument",
+   "voice": "bassV"
+  },
+  {
+   "id": "ensemble_bass",
+   "kind": "instrument",
+   "voice": "bass"
+  },
+  {
+   "id": "recorder",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "ensemble_keys",
+   "kind": "instrument",
+   "voice": "a"
+  },
+  {
+   "id": "tb303",
+   "kind": "instrument",
+   "voice": "bassV"
+  },
+  {
+   "id": "ensemble_lead",
+   "kind": "instrument",
+   "voice": "lead"
+  },
+  {
+   "id": "rave_lead",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "square_bass",
+   "kind": "instrument",
+   "voice": "bassV"
+  },
+  {
+   "id": "prepared_piano",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "drone_pad",
+   "kind": "instrument",
+   "voice": "padV"
+  },
+  {
+   "id": "moog",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "blues_horn",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "fiddle",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "pulse_lead",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "montuno_piano",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "accordion",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "brass_band",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "electric_piano",
+   "kind": "instrument",
+   "voice": "leadV"
+  },
+  {
+   "id": "drumkit",
+   "kind": "instrument",
+   "voice": "bd"
+  },
+  {
+   "id": "synthbass",
+   "kind": "instrument",
+   "voice": "bass"
+  },
+  {
+   "id": "acidbass",
+   "kind": "instrument",
+   "voice": "acid"
+  },
+  {
+   "id": "synthlead",
+   "kind": "instrument",
+   "voice": "lead"
+  },
+  {
+   "id": "synthstab",
+   "kind": "instrument",
+   "voice": "stab"
+  },
+  {
+   "id": "synthpad",
+   "kind": "instrument",
+   "voice": "pad"
+  },
+  {
+   "id": "synthfx",
+   "kind": "instrument",
+   "voice": "riser"
+  },
+  {
+   "id": "zell_bass",
+   "kind": "instrument",
+   "voice": "bass"
+  },
+  {
+   "id": "zell_arp",
+   "kind": "instrument",
+   "voice": "stab"
+  },
+  {
+   "id": "zell_lead",
+   "kind": "instrument",
+   "voice": "lead"
+  },
+  {
+   "id": "hypercell_kit",
+   "kind": "instrument",
+   "voice": "bd"
+  },
+  {
+   "id": "hypercell_stab",
+   "kind": "instrument",
+   "voice": "stab"
+  },
+  {
+   "id": "hypercell_hook",
+   "kind": "instrument",
+   "voice": "hookA"
+  },
+  {
+   "id": "brothers_kit",
+   "kind": "instrument",
+   "voice": "bd"
+  },
+  {
+   "id": "brothers_stab",
+   "kind": "instrument",
+   "voice": "stab"
+  },
+  {
+   "id": "brothers_sub",
+   "kind": "instrument",
+   "voice": "bass"
+  },
+  {
+   "id": "brothers_fx",
+   "kind": "instrument",
+   "voice": "riser"
+  },
+  {
+   "id": "wales_kit",
+   "kind": "instrument",
+   "voice": "bd"
+  },
+  {
+   "id": "wales_bleep",
+   "kind": "instrument",
+   "voice": "lead"
+  }
+ ]
+}
