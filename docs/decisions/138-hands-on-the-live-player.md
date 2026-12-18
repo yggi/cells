@@ -73,7 +73,7 @@ The owner, 2026-12-17, on #1168: hands work while stopped, and "play state is ju
 
 ## Open
 
-- The latency and cost of a grab renewed every 30 ms at `HANDS_RING`, on the shell in a browser, are not measured yet.
-- While paused, a tape's loop still goes round, losing what `erase=` and its wear take, where Cell studio's `HeldTapes` freezes it losslessly. Whether a paused loop freezes is open.
+- The latency and cost of a grab renewed every 30 ms at `HANDS_RING`, on the shell in a browser, are not measured yet (#1187).
+- While paused, a tape's loop still goes round, losing what `erase=` and its wear take, where Cell studio's `HeldTapes` freezes it losslessly. Whether a paused loop freezes is open (#1186).
 - A scrub after a pause reaches back over what was written before it on the player's seconds, not the piece's: a reel scrubbed back past the pause hears the pause's length later than the tape stood.
 - Several pieces in one file, each with a play state of its own, is #1171; this decision gives one piece one.
