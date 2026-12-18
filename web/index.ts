@@ -40,6 +40,7 @@ export type {
   ShellLoaded,
   ShellMoved,
   ShellPressed,
+  ShellHand,
   ShellHanded,
   ShellStats,
   ShellTake,

@@ -1,5 +1,5 @@
 import type { ShellHeardOnset, ShellLoaded, ShellMoved, ShellPressed, ShellHanded, ShellStats, ShellTake, ShellTapAsk, ShellTapFrame, ShellTapped } from './protocol';
-export type { ShellDiagnostic, ShellHeardOnset, ShellOnset, ShellLoaded, ShellMoved, ShellPressed, ShellHanded, ShellStats, ShellTake, ShellTapAsk, ShellTapFrame, ShellTapped, ShellTapReading, } from './protocol';
+export type { ShellDiagnostic, ShellHeardOnset, ShellOnset, ShellLoaded, ShellMoved, ShellPressed, ShellHand, ShellHanded, ShellStats, ShellTake, ShellTapAsk, ShellTapFrame, ShellTapped, ShellTapReading, } from './protocol';
 /** The frames of a block the worker renders at a time: four render quanta. */
 export declare const DEFAULT_CHUNK = 512;
 /** The ring's depth in frames: 3072 at 48 kHz is 64 ms, what a set waits to be heard. */
