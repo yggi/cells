@@ -17,6 +17,10 @@ text
 
 The host shell ([decision 124](decisions/124-the-host-shell.md), #1080): the one folder with a host's types (`tsconfig.web.json`), beside `src/`, which never imports it. `index.ts`: `createLivePlayer` (`@yggi/cells/web`), the page's side: an AudioContext, the worklet, the channel between worker and worklet, promises for the worker's answers, and the ScriptProcessorNode fallback. `worker.ts`: `serve` (`@yggi/cells/web/worker`), the player (`engine/player.ts`) behind messages, rendering a block each time the worklet asks, and sending a tap's readings (decision 133) to the page as it renders them, which `heard()` gives back when the listener hears them, and, while it probes (#1161), the onsets it lays, which `onsets()` gives back with the context's second each was played at. `processor.ts`: the worklet's source, a ring of blocks played in order, a late quantum silence, counted. `protocol.ts`: the messages. `shell.test.ts` tests them without a browser; `tools/shell-browser.ts` measures them in Chromium.
 
+## site
+
+The docs site ([decision 137](decisions/137-cells-documents-itself.md), #1181): the repository's Markdown rendered, each ```` ```cells ```` fence a block to edit, see and hear; a host folder as `web/` is (`tsconfig.site.json`: the DOM's types and Vite's), which `src/` and `web/` never import, and which the package doesn't ship. `pages.ts` (no DOM): what a block plays (`hearSample`, alone or through `audition`; `hearPiece`, an example's blocks joined), the tutorial by tier, where a link goes. `block.ts`: a block (the editor over its painted mirror, ▶, reset, what was said, the roll); `highlight.ts`: Cell studio's highlighter, lifted; `roll.ts`: the roll; `player.ts`: the one host shell, a ring of 8192; `main.ts`: the routes (`#/`, `#/tutorial`, `#/piece/<key>`, `#/language/<page>`) and the navigation; `worker.ts`: the shell's worker. `npm run site` serves it, `npm run site:build` writes `.site/`, `.github/workflows/pages.yml` publishes it on a tag; `pages.test.ts` tests it under Node, `tools/site-browser.ts` plays every page in Chromium.
+
 ## src/engine
 
 

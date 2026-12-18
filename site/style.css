@@ -1,0 +1,275 @@
+/* The site's look: prose on paper, code on Cell studio's dark, its tokens in Cell studio's colours (src/app.css). */
+:root {
+  --paper: #fbfaf7;
+  --ink: #22242a;
+  --muted: #6b6f7a;
+  --rule: #e3e0d8;
+  --link: #2f5fb3;
+  --bg: #1f222b;
+  --accent: #f4c04e;
+  --tok-comment: #6f7484;
+  --tok-string: #d9b38a;
+  --tok-ref: #9cc4ff;
+  --tok-attr: #9aa0b2;
+  --tok-func: #e8bd5a;
+  --tok-note: #9ad9ae;
+  --tok-num: #e6e9f2;
+  --tok-punct: #7d8396;
+  --tok-mod: #c3a4ee;
+  --tok-word: #d7dbe6;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font:
+    16px/1.6 system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+a {
+  color: var(--link);
+}
+header {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+  padding: 0.6rem 1.2rem;
+  border-bottom: 1px solid var(--rule);
+}
+header .home {
+  font-weight: 700;
+  font-size: 1.2rem;
+  color: var(--ink);
+  text-decoration: none;
+  margin-right: auto;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  max-width: 76rem;
+  margin: 0 auto;
+}
+nav.pages {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: 100vh;
+  overflow: auto;
+  padding: 1rem;
+  font-size: 0.9rem;
+}
+nav.pages a {
+  display: block;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  text-decoration: none;
+  color: var(--ink);
+}
+nav.pages a:first-child {
+  font-weight: 600;
+  margin-bottom: 0.6rem;
+}
+nav.pages a.here {
+  background: var(--rule);
+}
+main {
+  padding: 1rem 1.5rem 4rem;
+  min-width: 0;
+}
+main table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+main td,
+main th {
+  border-top: 1px solid var(--rule);
+  padding: 0.25rem 0.5rem;
+  vertical-align: top;
+}
+main code {
+  font: 0.88em var(--mono);
+  background: #efece4;
+  padding: 0 0.2em;
+  border-radius: 3px;
+}
+main pre {
+  overflow-x: auto;
+  padding: 0.6rem 0.8rem;
+  background: #efece4;
+  border-radius: 6px;
+}
+main pre code {
+  background: none;
+  padding: 0;
+}
+.lede {
+  font-size: 1.1rem;
+  color: var(--muted);
+}
+.crumbs,
+.concept {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.steps {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2rem;
+}
+ol.pieces span {
+  color: var(--muted);
+}
+
+/* a block */
+figure.cell {
+  margin: 1.2rem 0;
+  border-radius: 8px;
+  background: var(--bg);
+  overflow: hidden;
+  border: 2px solid transparent;
+}
+figure.cell.playing {
+  border-color: var(--accent);
+}
+.cell .bar {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.85rem;
+  color: var(--tok-attr);
+}
+.cell .bar button {
+  font: inherit;
+  padding: 0.1rem 0.7rem;
+  border-radius: 5px;
+  border: 1px solid #454a58;
+  background: #2a2e39;
+  color: #e6e9f2;
+  cursor: pointer;
+}
+.cell .bar button.play {
+  color: var(--accent);
+}
+.cell .bar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.cell .note {
+  margin-left: auto;
+  font-style: italic;
+}
+.cell .code {
+  display: grid;
+  overflow-x: auto;
+  padding: 0.2rem 0.8rem 0.6rem;
+}
+.cell .code > * {
+  grid-area: 1 / 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: 13.5px/1.5 var(--mono);
+  white-space: pre;
+  tab-size: 2;
+  background: none;
+  overflow: hidden;
+  letter-spacing: 0;
+}
+.cell textarea {
+  color: transparent;
+  caret-color: #fff;
+  resize: none;
+  outline: none;
+  min-width: 100%;
+}
+.cell textarea::selection {
+  background: rgba(156, 196, 255, 0.3);
+}
+.cell pre {
+  color: var(--tok-word);
+  pointer-events: none;
+}
+.cell canvas.roll {
+  display: block;
+  width: 100%;
+  height: 5rem;
+  background: #171a21;
+}
+.cell ul.said {
+  margin: 0;
+  padding: 0 0.8rem;
+  list-style: none;
+  font: 12px/1.5 var(--mono);
+}
+.cell ul.said:not(:empty) {
+  padding: 0.4rem 0.8rem;
+}
+li.said-error {
+  color: #ff8a80;
+}
+li.said-warning {
+  color: #f4c04e;
+}
+.cell pre .said-error {
+  text-decoration: underline wavy #ff8a80;
+}
+.cell pre .said-warning {
+  text-decoration: underline wavy #f4c04e;
+}
+.t-comment {
+  color: var(--tok-comment);
+  font-style: italic;
+}
+.t-string {
+  color: var(--tok-string);
+}
+.t-ref {
+  color: var(--tok-ref);
+}
+.t-attr {
+  color: var(--tok-attr);
+}
+.t-func {
+  color: var(--tok-func);
+}
+.t-note {
+  color: var(--tok-note);
+}
+.t-num {
+  color: var(--tok-num);
+}
+.t-rest,
+.t-punct {
+  color: var(--tok-punct);
+}
+.t-mod {
+  color: var(--tok-mod);
+}
+.t-word {
+  color: var(--tok-word);
+}
+
+@media (max-width: 760px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  nav.pages {
+    position: static;
+    max-height: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem;
+  }
+  nav.pages a:first-child {
+    margin-bottom: 0;
+  }
+  main {
+    padding: 0.5rem 0.8rem 3rem;
+  }
+}
