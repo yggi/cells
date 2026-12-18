@@ -19,6 +19,12 @@ export interface Pressed {
     /** The key let go for it, the oldest its voice held, where it already held `KEYS` (its key; null: the voice's 0). */
     readonly stole?: number | null;
 }
+/** What a hand on a resonator did (decision 138): whether it took, why not, and the player's second it falls on. */
+export interface Handed {
+    readonly ok: boolean;
+    readonly why?: string;
+    readonly at: number | null;
+}
 export interface PlayerOptions {
     /** Hz: `DEFAULT_RATE` where left out. */
     readonly sampleRate?: number;
@@ -45,6 +51,8 @@ export interface LoadOptions {
      * load keeps the beat (or waits for the bar line), and the first piece starts at its own 0.
      */
     readonly from?: number;
+    /** Loaded paused (decision 138): it stands at its start until `play`. */
+    readonly paused?: boolean;
 }
 /** What a load did: compiled or not (a piece that doesn't compile changes nothing), and where it takes over (seconds). */
 export interface Loaded {
@@ -115,6 +123,40 @@ export interface Player {
     release(voice: string, key?: number, at?: number): boolean;
     /** The keys held now, voice by voice, in the order pressed (null: the voice's 0). */
     pressed(): ReadonlyMap<string, readonly (number | null)[]>;
+    /**
+     * A resonator of the piece playing struck at `at` seconds (decision 138; now where left out), at `x` (0 its rim, .5
+     * its middle, where a note strikes; .5 where left out), on its `exciter`th exciter (the first where left out). It falls
+     * on its frame, as a key does. Refused, with why, where `resonator` isn't one of the piece's or the exciter isn't one of
+     * its.
+     */
+    strike(resonator: string, x?: number, exciter?: number, at?: number): Handed;
+    /** A damping hand down (`on`) or lifted on a resonator at `at` seconds (decision 138): each mode's Q to 2 at most. */
+    damp(resonator: string, on: boolean, at?: number): Handed;
+    /** A resonator bowed at `at` seconds (decision 138), `amount` 0 to .6; null lifts the bow. */
+    bow(resonator: string, amount: number | null, at?: number): Handed;
+    /**
+     * A hand on a sound tape's reel at `at` seconds (decision 138): the tape held at `u` tape-seconds, each head reading
+     * what was written when the tape stood at `u` less its distance (a still hand is silence; back faster than time runs
+     * reads backwards); null lets go, each head playing on until fresh tape reaches it. Refused, with why, where `tape`
+     * isn't a sound tape of the piece playing.
+     */
+    scrub(tape: string, u: number | null, at?: number): Handed;
+    /**
+     * A hand on a physical clock (a meter with a motor, a belted cell) at `at` seconds (decision 138): pulled hard toward
+     * `speed` (1 on tempo, 0 held still, −1 backwards) for 0.35 s unless renewed; null lets go. The notes and tapes it
+     * drives follow from its frame. Refused, with why, where `cell` isn't a physical clock of the piece playing.
+     */
+    grab(cell: string, speed: number | null, at?: number): Handed;
+    /**
+     * Paused at `at` seconds (decision 138; now where left out): the piece's root clock, and every clock it drives, stands
+     * still there. No note is laid while it stands; the notes sounding are let go there and ring out; resonators ring and
+     * take hands, and keys sound, for the player renders on. False where it is paused already.
+     */
+    pause(at?: number): boolean;
+    /** Playing again from `at` seconds: the piece goes on from where it stood. False where it isn't paused. */
+    play(at?: number): boolean;
+    /** Whether it is paused (or will be, by a pause given and not yet fallen), as the last `pause` or `play` left it. */
+    readonly paused: boolean;
     /**
      * A live input's frames (decision 118), one channel or two, heard from the player's frame `at` on: a voice that plays it
      * (`s=input(name)`) reads them as it renders. Written ahead of the frames rendered: one rendered before its frames came

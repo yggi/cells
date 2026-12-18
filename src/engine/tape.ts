@@ -16,8 +16,13 @@
  * behind as its start.
  *
  * All of the bus a head can reach is kept: four times its longest distance and a second (`maxDelay`), 179 s at most, as
- * Cell studio's delays are bounded. Left out of Cell studio's: a hand on it (scrubbed, held and turned, #1074 rung 4's
- * hands), and a head's processors (decision 116, said by the renderer).
+ * Cell studio's delays are bounded.
+ *
+ * A hand on its reel (decision 138, `scrub`): each read (a head, and its print-through) goes in 15 ms to the distance
+ * the hand puts it at, then that distance grows with time, so a still hand is silence and a hand moved back faster than
+ * time runs reads backwards. Let go, each read plays on at the distance it was left at until fresh tape reaches it (its
+ * own distance on), then splices back to where the tape's speed puts it in 20 ms. A flying head doesn't wander while a
+ * hand holds it. Left out of Cell studio's: a head's processors (decision 116, said by the renderer).
  */
 import { Biquad } from './biquad';
 import type { AudioTape } from './program';
@@ -80,6 +85,31 @@ class Target {
   }
 }
 
+/** A hand's ramp to its distance (s). */
+export const SCRUB_RAMP = 0.015;
+/** A read let go splices back in this long (s). */
+export const SPLICE = 0.02;
+
+/** A hand on one read: from `t0` it goes from `d0` to `d1` in `SCRUB_RAMP`, then grows; let go at `free`, held to `join`. */
+interface Held {
+  readonly t0: number;
+  readonly d0: number;
+  readonly d1: number;
+  free?: { readonly d: number; readonly join: number };
+}
+
+/** A read of the bus: its distance as written (s), and a hand on it, if any. */
+interface Read {
+  readonly at: number;
+  held: Held | null;
+}
+
+/** A hand waiting for its frame: where each read's distance goes (by its distance as written), or null to let go. */
+interface Scrub {
+  readonly frame: number;
+  readonly delays: ((at: number) => number) | null;
+}
+
 interface Head {
   readonly name: string;
   readonly at: number;
@@ -88,6 +118,9 @@ interface Head {
   readonly delay: Ramp;
   readonly print: Ramp | null;
   readonly gain: Target;
+  /** Its read, and its print-through's: what a hand moves. */
+  readonly read: Read;
+  readonly printRead: Read | null;
   /** Its read this frame, each channel. */
   readonly out: [number, number];
 }
@@ -166,6 +199,8 @@ export class SoundTape {
       delay: new Ramp(Math.max(NEAREST, ats[i]!)),
       print: tp.print > 0 && ats[i]! > tp.printgap ? new Ramp(ats[i]! - tp.printgap) : null,
       gain: new Target(),
+      read: { at: Math.max(NEAREST, ats[i]!), held: null },
+      printRead: tp.print > 0 && ats[i]! > tp.printgap ? { at: ats[i]! - tp.printgap, held: null } : null,
       out: [0, 0],
     }));
   }
@@ -210,13 +245,56 @@ export class SoundTape {
     return z[a]! * (1 - frac) + z[b]! * frac;
   }
 
+  private scrubs: Scrub[] = [];
+
+  /**
+   * A hand on its reel at frame `frame` (decision 138): `delays` gives each read's distance (s) by its distance as
+   * written, where the hand holds the tape then; null lets go. Hands may come in any order; each waits for its frame.
+   */
+  scrub(frame: number, delays: ((at: number) => number) | null): void {
+    let i = this.scrubs.length;
+    while (i > 0 && this.scrubs[i - 1]!.frame > frame) i--;
+    this.scrubs.splice(i, 0, { frame, delays });
+  }
+
+  /** Whether a hand holds it, or a read it let go hasn't spliced back yet. */
+  get held(): boolean {
+    return this.heads.some((h) => !!h.read.held || !!h.printRead?.held);
+  }
+
+  /** A read's distance at `t`: the hand's where one holds it, else `normal`. */
+  private distance(r: Read, t: number, normal: number): number {
+    const h = r.held;
+    if (!h) return normal;
+    if (h.free) {
+      if (t < h.free.join) return h.free.d;
+      if (t < h.free.join + SPLICE) return h.free.d + ((normal - h.free.d) * (t - h.free.join)) / SPLICE;
+      r.held = null;
+      return normal;
+    }
+    if (t < h.t0 + SCRUB_RAMP) return h.d0 + ((h.d1 - h.d0) * (t - h.t0)) / SCRUB_RAMP;
+    return this.clamp(h.d1 + (t - h.t0 - SCRUB_RAMP));
+  }
+
+  private hand(r: Read, t: number, now: number, delays: ((at: number) => number) | null): void {
+    if (delays) r.held = { t0: t, d0: now, d1: this.clamp(delays(r.at)) };
+    else if (r.held && !r.held.free) r.held.free = { d: now, join: t + (now > r.at ? r.at : 0) };
+  }
+
   /** Each head's read at `frame` (`heads[].out`): what was written at least a frame before. */
   read(frame: number): void {
     const t = frame / this.rate;
+    while (this.scrubs[0] && this.scrubs[0].frame <= frame) {
+      const sc = this.scrubs.shift()!;
+      for (const h of this.heads) {
+        this.hand(h.read, t, this.distance(h.read, t, h.delay.at(t)), sc.delays);
+        if (h.printRead && h.print) this.hand(h.printRead, t, this.distance(h.printRead, t, h.print.at(t)), sc.delays);
+      }
+    }
     for (const h of this.heads) {
       const g = h.gain.step(t, this.rate);
-      const d = h.delay.at(t);
-      const p = h.print?.at(t);
+      const d = this.distance(h.read, t, h.delay.at(t));
+      const p = h.print && h.printRead ? this.distance(h.printRead, t, h.print.at(t)) : undefined;
       for (const ch of [0, 1] as const) h.out[ch] = g * (this.at(ch, d, 1) + (p !== undefined ? this.tp.print * this.at(ch, p, 1) : 0));
     }
   }

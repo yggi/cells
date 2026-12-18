@@ -30,6 +30,29 @@ export interface ShellPressed {
     /** The oldest key its voice held, let go for it where the voice held 16 (null: the voice's 0). */
     readonly stole?: number | null;
 }
+/** What a hand did (decision 138): whether it took, why not, and the player's frame it falls on. */
+export type ShellHanded = Omit<ShellPressed, 'stole'>;
+/**
+ * A hand (decision 138): on a resonator, a strike at `x` on an exciter, a damping hand, a bow (null lifts it); on a sound
+ * tape's reel, held at `u` tape-seconds; on a physical clock, pulled toward `speed` (null lets go). `cell` names it.
+ */
+export type ShellHand = {
+    readonly kind: 'strike';
+    readonly x?: number;
+    readonly exciter?: number;
+} | {
+    readonly kind: 'damp';
+    readonly on: boolean;
+} | {
+    readonly kind: 'bow';
+    readonly amount: number | null;
+} | {
+    readonly kind: 'scrub';
+    readonly u: number | null;
+} | {
+    readonly kind: 'grab';
+    readonly speed: number | null;
+};
 /** What the shell has done so far. */
 export interface ShellStats {
     /** The player's frames rendered, and those the worklet has played. */
@@ -117,6 +140,14 @@ export type ToWorker = {
     readonly code: string;
     readonly at?: number;
     readonly from?: number;
+    readonly paused?: boolean;
+}
+/** Paused (`on`) or playing again (decision 138): the piece's root clock stands still or steps; the player renders on. */
+ | {
+    readonly type: 'pause';
+    readonly id: number;
+    readonly on: boolean;
+    readonly at?: number;
 } | {
     readonly type: 'set';
     readonly id: number;
@@ -141,6 +172,12 @@ export type ToWorker = {
     readonly id: number;
     readonly voice: string;
     readonly key?: number;
+    readonly at?: number;
+} | {
+    readonly type: 'hand';
+    readonly id: number;
+    readonly cell: string;
+    readonly hand: ShellHand;
     readonly at?: number;
 } | {
     readonly type: 'tap';

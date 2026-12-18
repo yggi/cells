@@ -30,8 +30,9 @@ import type { Diagnostic } from './ast';
 import { eventsBetween, plan, pressedNote, type Plan, type Played } from './realize';
 import { retime, windowAt } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
-import { clocksBehind } from './clocking';
-import { createRenderer, DEFAULT_RATE, struckAt, type NoteOnset, type RenderDiagnostic, type Rendered, type Renderer } from './render';
+import { clocking, clocksBehind, physicsOf, tapeMotion } from './clocking';
+import { grab as grabWarp } from './physics';
+import { createRenderer, DEFAULT_RATE, struckAt, type BodyHand, type NoteOnset, type RenderDiagnostic, type Rendered, type Renderer } from './render';
 import type { Sound } from './sounds';
 import { Inputs, INPUT_REACH } from './inputs';
 import { controlsOf } from './addresses';
@@ -57,6 +58,13 @@ export interface Pressed {
   readonly at: number | null;
   /** The key let go for it, the oldest its voice held, where it already held `KEYS` (its key; null: the voice's 0). */
   readonly stole?: number | null;
+}
+
+/** What a hand on a resonator did (decision 138): whether it took, why not, and the player's second it falls on. */
+export interface Handed {
+  readonly ok: boolean;
+  readonly why?: string;
+  readonly at: number | null;
 }
 
 export interface PlayerOptions {
@@ -86,6 +94,8 @@ export interface LoadOptions {
    * load keeps the beat (or waits for the bar line), and the first piece starts at its own 0.
    */
   readonly from?: number;
+  /** Loaded paused (decision 138): it stands at its start until `play`. */
+  readonly paused?: boolean;
 }
 
 /** What a load did: compiled or not (a piece that doesn't compile changes nothing), and where it takes over (seconds). */
@@ -160,6 +170,40 @@ export interface Player {
   /** The keys held now, voice by voice, in the order pressed (null: the voice's 0). */
   pressed(): ReadonlyMap<string, readonly (number | null)[]>;
   /**
+   * A resonator of the piece playing struck at `at` seconds (decision 138; now where left out), at `x` (0 its rim, .5
+   * its middle, where a note strikes; .5 where left out), on its `exciter`th exciter (the first where left out). It falls
+   * on its frame, as a key does. Refused, with why, where `resonator` isn't one of the piece's or the exciter isn't one of
+   * its.
+   */
+  strike(resonator: string, x?: number, exciter?: number, at?: number): Handed;
+  /** A damping hand down (`on`) or lifted on a resonator at `at` seconds (decision 138): each mode's Q to 2 at most. */
+  damp(resonator: string, on: boolean, at?: number): Handed;
+  /** A resonator bowed at `at` seconds (decision 138), `amount` 0 to .6; null lifts the bow. */
+  bow(resonator: string, amount: number | null, at?: number): Handed;
+  /**
+   * A hand on a sound tape's reel at `at` seconds (decision 138): the tape held at `u` tape-seconds, each head reading
+   * what was written when the tape stood at `u` less its distance (a still hand is silence; back faster than time runs
+   * reads backwards); null lets go, each head playing on until fresh tape reaches it. Refused, with why, where `tape`
+   * isn't a sound tape of the piece playing.
+   */
+  scrub(tape: string, u: number | null, at?: number): Handed;
+  /**
+   * A hand on a physical clock (a meter with a motor, a belted cell) at `at` seconds (decision 138): pulled hard toward
+   * `speed` (1 on tempo, 0 held still, −1 backwards) for 0.35 s unless renewed; null lets go. The notes and tapes it
+   * drives follow from its frame. Refused, with why, where `cell` isn't a physical clock of the piece playing.
+   */
+  grab(cell: string, speed: number | null, at?: number): Handed;
+  /**
+   * Paused at `at` seconds (decision 138; now where left out): the piece's root clock, and every clock it drives, stands
+   * still there. No note is laid while it stands; the notes sounding are let go there and ring out; resonators ring and
+   * take hands, and keys sound, for the player renders on. False where it is paused already.
+   */
+  pause(at?: number): boolean;
+  /** Playing again from `at` seconds: the piece goes on from where it stood. False where it isn't paused. */
+  play(at?: number): boolean;
+  /** Whether it is paused (or will be, by a pause given and not yet fallen), as the last `pause` or `play` left it. */
+  readonly paused: boolean;
+  /**
    * A live input's frames (decision 118), one channel or two, heard from the player's frame `at` on: a voice that plays it
    * (`s=input(name)`) reads them as it renders. Written ahead of the frames rendered: one rendered before its frames came
    * is silence there, counted (`stats().inputLate`).
@@ -212,8 +256,18 @@ interface Asked {
   readonly from?: number;
 }
 
-/** A key pressed (its renderer id and its note) or let go (its id and second), at the frame it is laid. */
-type Hand = ({ readonly id: string; readonly note: Played } | { readonly id: string; readonly at: number }) & { readonly frame: number };
+/**
+ * A key pressed (its renderer id and its note) or let go (its id and second), or a hand on a resonator (decision 138), at
+ * the frame it is laid.
+ */
+type Hand = (
+  | { readonly id: string; readonly note: Played }
+  | { readonly id: string; readonly at: number }
+  | { readonly body: string; readonly hand: BodyHand; readonly at: number }
+  | { readonly tape: string; readonly delays: ((at: number) => number) | null; readonly at: number }
+  | { readonly clock: string; readonly speed: number | null; readonly at: number }
+  | { readonly pause: boolean }
+) & { readonly frame: number };
 
 /** A piece compiled and planned, with where its seconds stand against the player's and where it took over. */
 interface Piece extends Asked {
@@ -382,6 +436,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     const ready = createRenderer(r, codeShifts(r), { ...made, ready: true });
     const seek = how.from !== undefined ? { from: how.from } : {};
     const piece = place({ text: textOf(code, r, ready.live), own: new Map(), want: windowFrom(at), sets: [], turns: [], ready, ...seek });
+    if (how.paused) pauseAt(true, piece.start / rate);
     return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate, ...(piece.heardFrom !== undefined ? { from: piece.heardFrom } : {}) };
   };
 
@@ -440,6 +495,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
         })();
     current = { ...next, renderer };
     begins = next.start / rate;
+    // (a piece taking over while paused stands at where it takes over)
+    if (standing !== null) standing = Math.max(standing, next.start);
     // (the mix cells asked for, tapped on each piece that has them)
     if (mixTaps.length) renderer.tapMixes(mixTaps);
     if (next.strike.length) renderer.add(next.strike);
@@ -463,8 +520,33 @@ export function createPlayer(options: PlayerOptions = {}): Player {
   const queue: Hand[] = [];
   const frameOf = (when: number) => Math.ceil(when * rate - 1e-6);
   const give = (h: Hand) => {
+    if ('pause' in h) {
+      const at = h.frame / rate;
+      if (h.pause) {
+        standing = h.frame;
+        if (current) {
+          current.renderer.hush(at);
+          // (each tape stands where its clock stopped it: a reel held still, as a hand holds it)
+          for (const tape of current.renderer.soundTapes) current.renderer.scrub(tape, reelHeld(current, tape, at), at);
+        }
+      } else if (standing !== null) {
+        // (the piece goes on from where it stood: its seconds behind the player's by as long as it stood)
+        if (current) {
+          current = { ...current, offset: current.offset - (h.frame - standing) / rate };
+          for (const tape of current.renderer.soundTapes) current.renderer.scrub(tape, null, at);
+        }
+        standing = null;
+      }
+      return;
+    }
     if (!current) return;
-    if ('note' in h) current.renderer.press(h.id, h.note);
+    if ('body' in h) current.renderer.touch(h.body, h.hand, h.at);
+    else if ('tape' in h) current.renderer.scrub(h.tape, h.delays, h.at);
+    else if ('clock' in h) {
+      // (on the piece's own seconds; its warps are this player's, its result compiled by it)
+      const w = physicsOf(current.plan.result, current.plan.statics, h.clock);
+      if (w) grabWarp(current.plan.result, w, h.at + current.offset, h.speed);
+    } else if ('note' in h) current.renderer.press(h.id, h.note);
     else current.renderer.release(h.id, h.at);
   };
   const hand = (h: Hand) => {
@@ -502,6 +584,62 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     return { ok: true, at: when, ...(stole !== undefined ? { stole } : {}) };
   };
 
+  /** A hand on a resonator of the piece in force when it falls: refused where the piece has no such resonator or exciter. */
+  const touch = (body: string, h: BodyHand, at: number | undefined): Handed => {
+    const when = Math.max(at ?? position / rate, position / rate);
+    const piece = inForce(when * rate);
+    if (!piece) return { ok: false, why: 'nothing is loaded', at: null };
+    const exciters = (piece === current ? current.renderer : piece.built).bodies.get(body);
+    if (exciters === undefined) return { ok: false, why: `${body} is no resonator the piece playing sounds`, at: null };
+    if (h.kind === 'strike' && !(Number.isInteger(h.exciter) && h.exciter >= 0 && h.exciter < exciters))
+      return { ok: false, why: `${body} has ${exciters} exciter${exciters === 1 ? '' : 's'}: no exciter ${h.exciter}`, at: null };
+    hand({ body, hand: h, at: when, frame: frameOf(when) });
+    return { ok: true, at: when };
+  };
+
+  /** Where the piece stands still from (a frame), while paused (decision 138); and whether the last pause or play asked it to. */
+  let standing: number | null = null;
+  let asked = false;
+  const pauseAt = (on: boolean, at: number | undefined): boolean => {
+    if (on === asked) return false;
+    asked = on;
+    const when = Math.max(at ?? position / rate, position / rate);
+    hand({ pause: on, frame: frameOf(when) });
+    return true;
+  };
+
+  /** A hand on a physical clock of the piece in force when it falls. */
+  const grab = (cell: string, speed: number | null, at: number | undefined): Handed => {
+    const when = Math.max(at ?? position / rate, position / rate);
+    const piece = inForce(when * rate);
+    if (!piece) return { ok: false, why: 'nothing is loaded', at: null };
+    if (!physicsOf(piece.plan.result, piece.plan.statics, cell))
+      return { ok: false, why: `${cell} is no physical clock of the piece playing (a meter with a motor, a belted cell)`, at: null };
+    if (speed !== null && !Number.isFinite(speed)) return { ok: false, why: `a hand pulls toward a speed, not ${speed}`, at: null };
+    hand({ clock: cell, speed, at: when, frame: frameOf(when) });
+    return { ok: true, at: when };
+  };
+
+  /** Each read's distance where a tape's reel is held at `u` tape-seconds (by default where its clock has it) at `when`. */
+  const reelHeld = (piece: Piece, tape: string, when: number, u?: number) => {
+    // (what sits under a read at distance a was written when the tape stood at u − a: now less then)
+    const motion = tapeMotion(piece.plan.result, clocking(piece.plan.result, piece.plan.statics), tape);
+    const now = when + piece.offset;
+    const at = u ?? motion.pos(now);
+    return (a: number) => now - motion.real(at - a);
+  };
+
+  /** A hand on a sound tape's reel, its distances worked out on the piece in force when it falls. */
+  const scrub = (tape: string, u: number | null, at: number | undefined): Handed => {
+    const when = Math.max(at ?? position / rate, position / rate);
+    const piece = inForce(when * rate);
+    if (!piece) return { ok: false, why: 'nothing is loaded', at: null };
+    if (!(piece === current ? current.renderer : piece.built).soundTapes.includes(tape)) return { ok: false, why: `${tape} is no sound tape the piece playing sounds`, at: null };
+    if (u !== null && !Number.isFinite(u)) return { ok: false, why: `a reel is held at a tape-second, not ${u}`, at: null };
+    hand({ tape, delays: u === null ? null : reelHeld(piece, tape, when, u), at: when, frame: frameOf(when) });
+    return { ok: true, at: when };
+  };
+
   const letGo = (id: string, when: number) => hand({ id, at: when, frame: frameOf(when) });
 
   const release = (voice: string, key: number | undefined, at: number | undefined): boolean => {
@@ -519,7 +657,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
 
   /** Lay the notes of [laid, to) of the piece playing now, on the player's seconds. */
   const lay = (to: number) => {
-    if (!current || to <= laid) {
+    if (!current || to <= laid || standing !== null) {
       laid = Math.max(laid, to);
       return;
     }
@@ -548,6 +686,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
           let to = (Math.floor(laid / W) + 1) * W;
           if (pending[0] && pending[0].start > laid) to = Math.min(to, pending[0].start);
           if (queue[0] && queue[0].frame > laid) to = Math.min(to, queue[0].frame);
+          // (laid no further than asked: a hand made before the next call, a grab or a pause, falls before what it moves)
+          to = Math.min(to, end);
           lay(to);
         }
         let stop = Math.min(end, laid);
@@ -617,6 +757,16 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     press: (voice, key, velocity = 1, at) => press(voice, key, velocity, at),
     release: (voice, key, at) => release(voice, key, at),
     pressed: () => new Map([...hands].map(([v, ks]) => [v, ks.map((k) => k.key)])),
+    strike: (resonator, x = 0.5, exciter = 0, at) => touch(resonator, { kind: 'strike', x: Math.min(1, Math.max(0, x)), exciter }, at),
+    damp: (resonator, on, at) => touch(resonator, { kind: 'damp', on }, at),
+    bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),
+    scrub: (tape, u, at) => scrub(tape, u, at),
+    grab: (cell, speed, at) => grab(cell, speed, at),
+    pause: (at) => pauseAt(true, at),
+    play: (at) => pauseAt(false, at),
+    get paused() {
+      return asked;
+    },
     render,
     tapMixes: (names) => {
       if (tracks !== 'voices') throw new RangeError("a mix cell is tapped where the player renders voices ('voices')");

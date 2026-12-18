@@ -79,6 +79,18 @@ export interface NoteOnset {
     /** A key pressed (decision 129), not a note of the piece. */
     readonly pressed?: true;
 }
+/** A hand on a resonator (decision 138): struck at `x` (0 the rim, .5 its middle) on an exciter, damped, or bowed. */
+export type BodyHand = {
+    readonly kind: 'strike';
+    readonly x: number;
+    readonly exciter: number;
+} | {
+    readonly kind: 'damp';
+    readonly on: boolean;
+} | {
+    readonly kind: 'bow';
+    readonly amount: number | null;
+};
 /** Something the renderer couldn't sound as written: a voice's parameter of a later stage, which it renders dry. */
 export interface RenderDiagnostic {
     readonly voice: string;
@@ -149,6 +161,27 @@ export interface Renderer {
     release(id: string, at: number): boolean;
     /** The ids of the keys held now (a hit's until its length is over). */
     readonly pressed: readonly string[];
+    /** Its resonators, by name, each with how many exciters it has: what a hand on a resonator may name. */
+    readonly bodies: ReadonlyMap<string, number>;
+    /**
+     * A hand on a resonator at `at` seconds (decision 138; one already rendered is taken as `position`): a strike, a damping
+     * hand down or lifted, a bow (null lifts it). It falls on its frame. False where `body` isn't one of its resonators or
+     * the exciter isn't one of its.
+     */
+    touch(body: string, hand: BodyHand, at: number): boolean;
+    /**
+     * Every note of the piece sounding at `at` seconds let go there (decision 138: a pause), its gate closed and its release
+     * rung out; a key held goes on. Notes laid after it are laid as before.
+     */
+    hush(at: number): void;
+    /** Its sound tapes, by name: what a hand on a reel may name. */
+    readonly soundTapes: readonly string[];
+    /**
+     * A hand on a sound tape's reel at `at` seconds (decision 138): `delays` gives each read's distance (s) by its distance
+     * as written, where the hand holds it then (`tapeMotion` turns a hand's tape-second into these); null lets go. False
+     * where `tape` isn't one of its sound tapes.
+     */
+    scrub(tape: string, delays: ((at: number) => number) | null, at: number): boolean;
     /**
      * Sound tapes' speeds (`tapeSpeeds`, a window's `tapes`), at seconds of the render: each tape's distances divided by
      * its speed, ramped from point to point; a tape given none runs at 1. Given with the notes of the same window.

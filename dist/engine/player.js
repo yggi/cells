@@ -3,7 +3,8 @@ import { codeShifts } from "./program.js";
 import { eventsBetween, plan, pressedNote } from "./realize.js";
 import { retime, windowAt } from "./schedule.js";
 import { keepBar, keepBeat } from "./keepbeat.js";
-import { clocksBehind } from "./clocking.js";
+import { clocking, clocksBehind, physicsOf, tapeMotion } from "./clocking.js";
+import { grab as grabWarp } from "./physics.js";
 import { createRenderer, DEFAULT_RATE, struckAt } from "./render.js";
 import { Inputs, INPUT_REACH } from "./inputs.js";
 import { controlsOf } from "./addresses.js";
@@ -147,6 +148,8 @@ export function createPlayer(options = {}) {
         const ready = createRenderer(r, codeShifts(r), { ...made, ready: true });
         const seek = how.from !== undefined ? { from: how.from } : {};
         const piece = place({ text: textOf(code, r, ready.live), own: new Map(), want: windowFrom(at), sets: [], turns: [], ready, ...seek });
+        if (how.paused)
+            pauseAt(true, piece.start / rate);
         return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate, ...(piece.heardFrom !== undefined ? { from: piece.heardFrom } : {}) };
     };
     const setStart = (free, value, when) => {
@@ -194,6 +197,8 @@ export function createPlayer(options = {}) {
             })();
         current = { ...next, renderer };
         begins = next.start / rate;
+        if (standing !== null)
+            standing = Math.max(standing, next.start);
         if (mixTaps.length)
             renderer.tapMixes(mixTaps);
         if (next.strike.length)
@@ -215,9 +220,38 @@ export function createPlayer(options = {}) {
     const queue = [];
     const frameOf = (when) => Math.ceil(when * rate - 1e-6);
     const give = (h) => {
+        if ('pause' in h) {
+            const at = h.frame / rate;
+            if (h.pause) {
+                standing = h.frame;
+                if (current) {
+                    current.renderer.hush(at);
+                    for (const tape of current.renderer.soundTapes)
+                        current.renderer.scrub(tape, reelHeld(current, tape, at), at);
+                }
+            }
+            else if (standing !== null) {
+                if (current) {
+                    current = { ...current, offset: current.offset - (h.frame - standing) / rate };
+                    for (const tape of current.renderer.soundTapes)
+                        current.renderer.scrub(tape, null, at);
+                }
+                standing = null;
+            }
+            return;
+        }
         if (!current)
             return;
-        if ('note' in h)
+        if ('body' in h)
+            current.renderer.touch(h.body, h.hand, h.at);
+        else if ('tape' in h)
+            current.renderer.scrub(h.tape, h.delays, h.at);
+        else if ('clock' in h) {
+            const w = physicsOf(current.plan.result, current.plan.statics, h.clock);
+            if (w)
+                grabWarp(current.plan.result, w, h.at + current.offset, h.speed);
+        }
+        else if ('note' in h)
             current.renderer.press(h.id, h.note);
         else
             current.renderer.release(h.id, h.at);
@@ -258,6 +292,59 @@ export function createPlayer(options = {}) {
         hands.set(voice, ks);
         return { ok: true, at: when, ...(stole !== undefined ? { stole } : {}) };
     };
+    const touch = (body, h, at) => {
+        const when = Math.max(at ?? position / rate, position / rate);
+        const piece = inForce(when * rate);
+        if (!piece)
+            return { ok: false, why: 'nothing is loaded', at: null };
+        const exciters = (piece === current ? current.renderer : piece.built).bodies.get(body);
+        if (exciters === undefined)
+            return { ok: false, why: `${body} is no resonator the piece playing sounds`, at: null };
+        if (h.kind === 'strike' && !(Number.isInteger(h.exciter) && h.exciter >= 0 && h.exciter < exciters))
+            return { ok: false, why: `${body} has ${exciters} exciter${exciters === 1 ? '' : 's'}: no exciter ${h.exciter}`, at: null };
+        hand({ body, hand: h, at: when, frame: frameOf(when) });
+        return { ok: true, at: when };
+    };
+    let standing = null;
+    let asked = false;
+    const pauseAt = (on, at) => {
+        if (on === asked)
+            return false;
+        asked = on;
+        const when = Math.max(at ?? position / rate, position / rate);
+        hand({ pause: on, frame: frameOf(when) });
+        return true;
+    };
+    const grab = (cell, speed, at) => {
+        const when = Math.max(at ?? position / rate, position / rate);
+        const piece = inForce(when * rate);
+        if (!piece)
+            return { ok: false, why: 'nothing is loaded', at: null };
+        if (!physicsOf(piece.plan.result, piece.plan.statics, cell))
+            return { ok: false, why: `${cell} is no physical clock of the piece playing (a meter with a motor, a belted cell)`, at: null };
+        if (speed !== null && !Number.isFinite(speed))
+            return { ok: false, why: `a hand pulls toward a speed, not ${speed}`, at: null };
+        hand({ clock: cell, speed, at: when, frame: frameOf(when) });
+        return { ok: true, at: when };
+    };
+    const reelHeld = (piece, tape, when, u) => {
+        const motion = tapeMotion(piece.plan.result, clocking(piece.plan.result, piece.plan.statics), tape);
+        const now = when + piece.offset;
+        const at = u ?? motion.pos(now);
+        return (a) => now - motion.real(at - a);
+    };
+    const scrub = (tape, u, at) => {
+        const when = Math.max(at ?? position / rate, position / rate);
+        const piece = inForce(when * rate);
+        if (!piece)
+            return { ok: false, why: 'nothing is loaded', at: null };
+        if (!(piece === current ? current.renderer : piece.built).soundTapes.includes(tape))
+            return { ok: false, why: `${tape} is no sound tape the piece playing sounds`, at: null };
+        if (u !== null && !Number.isFinite(u))
+            return { ok: false, why: `a reel is held at a tape-second, not ${u}`, at: null };
+        hand({ tape, delays: u === null ? null : reelHeld(piece, tape, when, u), at: when, frame: frameOf(when) });
+        return { ok: true, at: when };
+    };
     const letGo = (id, when) => hand({ id, at: when, frame: frameOf(when) });
     const release = (voice, key, at) => {
         const id = idOf(voice, key ?? null);
@@ -275,7 +362,7 @@ export function createPlayer(options = {}) {
         return true;
     };
     const lay = (to) => {
-        if (!current || to <= laid) {
+        if (!current || to <= laid || standing !== null) {
             laid = Math.max(laid, to);
             return;
         }
@@ -307,6 +394,7 @@ export function createPlayer(options = {}) {
                         to = Math.min(to, pending[0].start);
                     if (queue[0] && queue[0].frame > laid)
                         to = Math.min(to, queue[0].frame);
+                    to = Math.min(to, end);
                     lay(to);
                 }
                 let stop = Math.min(end, laid);
@@ -381,6 +469,16 @@ export function createPlayer(options = {}) {
         press: (voice, key, velocity = 1, at) => press(voice, key, velocity, at),
         release: (voice, key, at) => release(voice, key, at),
         pressed: () => new Map([...hands].map(([v, ks]) => [v, ks.map((k) => k.key)])),
+        strike: (resonator, x = 0.5, exciter = 0, at) => touch(resonator, { kind: 'strike', x: Math.min(1, Math.max(0, x)), exciter }, at),
+        damp: (resonator, on, at) => touch(resonator, { kind: 'damp', on }, at),
+        bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),
+        scrub: (tape, u, at) => scrub(tape, u, at),
+        grab: (cell, speed, at) => grab(cell, speed, at),
+        pause: (at) => pauseAt(true, at),
+        play: (at) => pauseAt(false, at),
+        get paused() {
+            return asked;
+        },
         render,
         tapMixes: (names) => {
             if (tracks !== 'voices')

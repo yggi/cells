@@ -1093,8 +1093,14 @@ export function createRenderer(result, shifts, options = {}) {
         for (const [voice, list] of wired.records)
             recordsOf.set(voice, list.map((r) => ({ tape: tapes.get(r.tape), gain: r.gain })));
         const kept = new Set(resonators.values());
-        if (prior)
-            retiredRes = [...prior.retiredRes(), ...was.filter(([, x]) => !kept.has(x)).map(([n, x]) => ({ res: x.res, gains: prior.resGains(n) ?? [0, 0] }))];
+        if (prior) {
+            const gone = was.filter(([, x]) => !kept.has(x));
+            for (const [, x] of gone) {
+                x.res.damp(position, false);
+                x.res.bow(position, null);
+            }
+            retiredRes = [...prior.retiredRes(), ...gone.map(([n, x]) => ({ res: x.res, gains: prior.resGains(n) ?? [0, 0] }))];
+        }
     }
     const opened = (open, auto, track, lay) => {
         if (!open)
@@ -2019,6 +2025,47 @@ export function createRenderer(result, shifts, options = {}) {
         },
         get pressed() {
             return [...keys.keys()];
+        },
+        hush: (at) => {
+            live('pause');
+            if (!Number.isFinite(at))
+                return;
+            const t = Math.max(at, position / rate);
+            for (const v of [...voices.values(), ...retired])
+                for (const ch of v.chains)
+                    ch.notes = ch.notes.map((n) => (!n.press && n.gateEnd > t ? { ...n, gateEnd: Math.max(n.at, t), end: Math.max(n.at, t) + n.env.release * 4 + 0.05 } : n));
+        },
+        get soundTapes() {
+            return [...tapes.keys()];
+        },
+        scrub: (tape, delays, at) => {
+            live('lay a hand on');
+            const t = tapes.get(tape);
+            if (!t || !Number.isFinite(at))
+                return false;
+            t.scrub(Math.max(position, Math.ceil(at * rate - 1e-6)), delays);
+            return true;
+        },
+        get bodies() {
+            return new Map([...resonators].map(([n, x]) => [n, x.res.exciters]));
+        },
+        touch: (body, h, at) => {
+            live('lay a hand on');
+            const res = resonators.get(body)?.res;
+            if (!res || !Number.isFinite(at))
+                return false;
+            const frame = Math.max(position, Math.ceil(at * rate - 1e-6));
+            if (h.kind === 'damp')
+                res.damp(frame, h.on);
+            else if (h.kind === 'bow')
+                res.bow(frame, h.amount === null || !Number.isFinite(h.amount) ? null : h.amount);
+            else {
+                if (!Number.isInteger(h.exciter) || h.exciter < 0 || h.exciter >= res.exciters || !Number.isFinite(h.x))
+                    return false;
+                res.strike(frame, h.exciter, h.x);
+                options.onOnset?.({ frame, end: frame, voice: body, freq: res.pitchOf(h.exciter), level: 1, pressed: true });
+            }
+            return true;
         },
         speed: (speeds) => {
             live('move the tapes of');

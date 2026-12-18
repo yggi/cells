@@ -82,8 +82,9 @@ export {
   type Rendered,
   type Tracks,
   type NoteOnset,
+  type BodyHand,
 } from './engine/render';
-export { createPlayer, DEFAULT_WINDOW, REACH_BACK, type Player, type PlayerOptions, type LoadOptions, type Loaded, type PlayerStats } from './engine/player';
+export { createPlayer, DEFAULT_WINDOW, REACH_BACK, type Player, type PlayerOptions, type LoadOptions, type Loaded, type PlayerStats, type Handed } from './engine/player';
 export { createTaps, MIX, TAP_HZ, voiceTap, type Taps, type TapsOptions, type TapAsk, type TapReading, type TapFrame } from './engine/taps';
 export { writeWav, type WavFormat } from './engine/wavfile';
 export { Inputs, LiveInput, INPUT_REACH } from './engine/inputs';

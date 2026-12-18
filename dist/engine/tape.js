@@ -54,6 +54,8 @@ class Target {
         return this.value;
     }
 }
+export const SCRUB_RAMP = 0.015;
+export const SPLICE = 0.02;
 export class SoundTape {
     tp;
     rate;
@@ -118,6 +120,8 @@ export class SoundTape {
             delay: new Ramp(Math.max(NEAREST, ats[i])),
             print: tp.print > 0 && ats[i] > tp.printgap ? new Ramp(ats[i] - tp.printgap) : null,
             gain: new Target(),
+            read: { at: Math.max(NEAREST, ats[i]), held: null },
+            printRead: tp.print > 0 && ats[i] > tp.printgap ? { at: ats[i] - tp.printgap, held: null } : null,
             out: [0, 0],
         }));
     }
@@ -160,12 +164,52 @@ export class SoundTape {
         const b = (a - 1 + this.size) % this.size;
         return z[a] * (1 - frac) + z[b] * frac;
     }
+    scrubs = [];
+    scrub(frame, delays) {
+        let i = this.scrubs.length;
+        while (i > 0 && this.scrubs[i - 1].frame > frame)
+            i--;
+        this.scrubs.splice(i, 0, { frame, delays });
+    }
+    get held() {
+        return this.heads.some((h) => !!h.read.held || !!h.printRead?.held);
+    }
+    distance(r, t, normal) {
+        const h = r.held;
+        if (!h)
+            return normal;
+        if (h.free) {
+            if (t < h.free.join)
+                return h.free.d;
+            if (t < h.free.join + SPLICE)
+                return h.free.d + ((normal - h.free.d) * (t - h.free.join)) / SPLICE;
+            r.held = null;
+            return normal;
+        }
+        if (t < h.t0 + SCRUB_RAMP)
+            return h.d0 + ((h.d1 - h.d0) * (t - h.t0)) / SCRUB_RAMP;
+        return this.clamp(h.d1 + (t - h.t0 - SCRUB_RAMP));
+    }
+    hand(r, t, now, delays) {
+        if (delays)
+            r.held = { t0: t, d0: now, d1: this.clamp(delays(r.at)) };
+        else if (r.held && !r.held.free)
+            r.held.free = { d: now, join: t + (now > r.at ? r.at : 0) };
+    }
     read(frame) {
         const t = frame / this.rate;
+        while (this.scrubs[0] && this.scrubs[0].frame <= frame) {
+            const sc = this.scrubs.shift();
+            for (const h of this.heads) {
+                this.hand(h.read, t, this.distance(h.read, t, h.delay.at(t)), sc.delays);
+                if (h.printRead && h.print)
+                    this.hand(h.printRead, t, this.distance(h.printRead, t, h.print.at(t)), sc.delays);
+            }
+        }
         for (const h of this.heads) {
             const g = h.gain.step(t, this.rate);
-            const d = h.delay.at(t);
-            const p = h.print?.at(t);
+            const d = this.distance(h.read, t, h.delay.at(t));
+            const p = h.print && h.printRead ? this.distance(h.printRead, t, h.print.at(t)) : undefined;
             for (const ch of [0, 1])
                 h.out[ch] = g * (this.at(ch, d, 1) + (p !== undefined ? this.tp.print * this.at(ch, p, 1) : 0));
         }

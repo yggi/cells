@@ -24,6 +24,7 @@ import type {
   ShellMoved,
   ShellOnset,
   ShellPressed,
+  ShellHanded,
   ShellStats,
   ShellTake,
   ShellTapAsk,
@@ -39,6 +40,8 @@ export type {
   ShellLoaded,
   ShellMoved,
   ShellPressed,
+  ShellHand,
+  ShellHanded,
   ShellStats,
   ShellTake,
   ShellTapAsk,
@@ -104,9 +107,17 @@ export interface LivePlayer {
   take(input: string, from: number, to?: number): Promise<ShellTake>;
   /**
    * Compile a piece in the worker and swap it in at the first window at or after `at` seconds of the player, or now;
-   * with `from`, heard from that second of the piece (a seek, #1140: the player's `load`).
+   * with `from`, heard from that second of the piece (a seek, #1140: the player's `load`); `paused`, standing at its start
+   * until `play` (decision 138).
    */
-  load(code: string, at?: number, options?: { readonly from?: number }): Promise<ShellLoaded>;
+  load(code: string, at?: number, options?: { readonly from?: number; readonly paused?: boolean }): Promise<ShellLoaded>;
+  /**
+   * Paused at `at` seconds of the player (now where left out; decision 138): the piece's root clock stands still, its
+   * notes sounding let go, while resonators ring, hands work and keys sound. False where it is paused already.
+   */
+  pause(at?: number): Promise<ShellMoved>;
+  /** Playing again from `at` seconds: the piece goes on from where it stood. False where it isn't paused. */
+  play(at?: number): Promise<ShellMoved>;
   /** A played free() of the piece playing holds `value` from `at` seconds (now where left out). */
   set(free: number, value: number, at?: number): Promise<ShellMoved>;
   /** A knob of the piece playing holds `value` from `at` seconds (now where left out). */
@@ -119,6 +130,19 @@ export interface LivePlayer {
   press(voice: string, key?: number, velocity?: number, at?: number): Promise<ShellPressed>;
   /** A key let go, at `at` seconds of the player (now where left out). */
   release(voice: string, key?: number, at?: number): Promise<ShellMoved>;
+  /**
+   * A resonator of the piece playing struck at `x` (0 its rim, .5 its middle, where left out) on its `exciter`th exciter
+   * (the first where left out), at `at` seconds of the player (now where left out): decision 138, falling on its frame.
+   */
+  strike(resonator: string, x?: number, exciter?: number, at?: number): Promise<ShellHanded>;
+  /** A damping hand down (`on`) or lifted on a resonator (decision 138). */
+  damp(resonator: string, on: boolean, at?: number): Promise<ShellHanded>;
+  /** A resonator bowed, `amount` 0 to .6; null lifts the bow (decision 138). */
+  bow(resonator: string, amount: number | null, at?: number): Promise<ShellHanded>;
+  /** A hand on a sound tape's reel, holding it at `u` tape-seconds; null lets go (decision 138). */
+  scrub(tape: string, u: number | null, at?: number): Promise<ShellHanded>;
+  /** A hand on a physical clock, pulling it toward `speed` (1 on tempo, 0 still) for 0.35 s unless renewed; null lets go (decision 138). */
+  grab(cell: string, speed: number | null, at?: number): Promise<ShellHanded>;
   /**
    * Read a source as it plays (decision 133): `mix`, or where the shell renders voices `voice:<name>` (a voice, a read head,
    * a resonator) or `mix:<name>` (a mix cell's sum, rendered from the next window once tapped, #1165); its peak and RMS on
@@ -318,12 +342,34 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
       connectInput(j, source);
     },
     take: (input, from, to) => ask({ type: 'take', id: next++, name: input, from, ...(to === undefined ? {} : { to }) }),
-    load: (code, at, options) => ask({ type: 'load', id: next++, code, ...(at === undefined ? {} : { at }), ...(options?.from === undefined ? {} : { from: options.from }) }),
+    load: (code, at, options) =>
+      ask({
+        type: 'load',
+        id: next++,
+        code,
+        ...(at === undefined ? {} : { at }),
+        ...(options?.from === undefined ? {} : { from: options.from }),
+        ...(options?.paused ? { paused: true } : {}),
+      }),
+    pause: (at) => ask({ type: 'pause', id: next++, on: true, ...(at === undefined ? {} : { at }) }),
+    play: (at) => ask({ type: 'pause', id: next++, on: false, ...(at === undefined ? {} : { at }) }),
     set: (free, value, at) => ask({ type: 'set', id: next++, free, value, ...(at === undefined ? {} : { at }) }),
     knob: (cell, value, at) => ask({ type: 'knob', id: next++, cell, value, ...(at === undefined ? {} : { at }) }),
     press: (voice, key, velocity, at) =>
       ask({ type: 'press', id: next++, voice, ...(key === undefined ? {} : { key }), ...(velocity === undefined ? {} : { velocity }), ...(at === undefined ? {} : { at }) }),
     release: (voice, key, at) => ask({ type: 'release', id: next++, voice, ...(key === undefined ? {} : { key }), ...(at === undefined ? {} : { at }) }),
+    strike: (resonator, x, exciter, at) =>
+      ask({
+        type: 'hand',
+        id: next++,
+        cell: resonator,
+        hand: { kind: 'strike', ...(x === undefined ? {} : { x }), ...(exciter === undefined ? {} : { exciter }) },
+        ...(at === undefined ? {} : { at }),
+      }),
+    damp: (resonator, on, at) => ask({ type: 'hand', id: next++, cell: resonator, hand: { kind: 'damp', on }, ...(at === undefined ? {} : { at }) }),
+    bow: (resonator, amount, at) => ask({ type: 'hand', id: next++, cell: resonator, hand: { kind: 'bow', amount }, ...(at === undefined ? {} : { at }) }),
+    scrub: (tape, u, at) => ask({ type: 'hand', id: next++, cell: tape, hand: { kind: 'scrub', u }, ...(at === undefined ? {} : { at }) }),
+    grab: (cell, speed, at) => ask({ type: 'hand', id: next++, cell, hand: { kind: 'grab', speed }, ...(at === undefined ? {} : { at }) }),
     tap: (source, ask_) => ask({ type: 'tap', id: next++, source, ...(ask_ ? { ask: ask_ } : {}) }),
     untap: (source) => ask({ type: 'untap', id: next++, source }),
     heard() {
