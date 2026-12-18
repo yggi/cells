@@ -9,7 +9,8 @@
  * and its events over its first 40 s as `src/engine/snapshot.test.ts` hashes them (numbers to 9 significant digits, in
  * the snapshot's order), in plain JSON so a reader can diff them. An instrument's vector also says which voice was
  * pressed, and `<id>.f32` is its mono render: one key pressed at 0 and let go at `RELEASE`, `SECONDS` at `RATE`, as
- * little-endian float32. `index.json` lists them with the bytecode's version and dictionary.
+ * little-endian float32, pressed into `pressedPiece` (the core with a card that rests, `press.load`) so that the key
+ * sounds alone. `index.json` lists them with the bytecode's version and dictionary.
  *
  * The events are the core's, not the source's: the core plays the same (S1, `core.slow.test.ts`), and it is the core a
  * device is sent. `native-vectors.slow.test.ts` fails when a vector is stale.
@@ -95,12 +96,23 @@ function voicesOf(core: string): string[] {
   return [...new Set([...heads.map((h) => h.slice(1)), ...cells])];
 }
 
-/** An instrument's render: its first voice that takes a key, the key (the voice's 0) pressed at 0 and let go at `RELEASE`. */
-export function pressOf(core: string): { voice: string; mix: Float32Array } {
+/**
+ * The piece a key is pressed into: the core, and a card playing the voice under a line that rests, as a host plays an
+ * instrument by hand. Loaded alone, a core plays each of its voices as a drone (decision 028), so every member of a kit
+ * would sound at 0 under the key; on the card it is silent until the key, which sounds as the card's line plays the
+ * voice, at its own level.
+ */
+export function pressedPiece(core: string, voice: string): string {
+  return `${core}\n&pressRest step=1 ~\n&pressOut map=sample [&pressRest * &${voice}]`;
+}
+
+/** An instrument's render: its first voice that takes a key, the key (the voice's 0) pressed at 0 into `pressedPiece` and let go at `RELEASE`. */
+export function pressOf(core: string): { voice: string; load: string; mix: Float32Array } {
   const total = Math.round(SECONDS * RATE);
   for (const voice of voicesOf(core)) {
+    const load = pressedPiece(core, voice);
     const player = createPlayer({ compile: { resolve: resolveSeed } });
-    if (!player.load(core, 0).ok) throw new Error(`the core doesn't load: ${core.slice(0, 80)}`);
+    if (!player.load(load, 0).ok) throw new Error(`the piece pressed into doesn't load: ${load.slice(0, 80)}`);
     if (!player.press(voice, undefined, 1, 0).ok) continue;
     const mix = new Float32Array(total);
     let released = false;
@@ -109,7 +121,7 @@ export function pressOf(core: string): { voice: string; mix: Float32Array } {
       if (!released && (at + n) / RATE > RELEASE) released = player.release(voice, undefined, RELEASE) || true;
       mix.set(player.render(n).mix[0]!, at);
     }
-    return { voice, mix };
+    return { voice, load, mix };
   }
   throw new Error(`no voice of the instrument takes a key: ${core.slice(0, 80)}`);
 }
@@ -126,8 +138,8 @@ export function vectors(only?: ReadonlySet<string>): Map<string, string | Uint8A
     const core = coreOf();
     const vector: Record<string, unknown> = { id, kind, core, bytecode: base64(encode(core)), tree: treeOf(core), events: eventsOf(core) };
     if (kind === 'instrument') {
-      const { voice, mix } = pressOf(core);
-      vector.press = { voice, key: null, velocity: 1, at: 0, release: RELEASE, seconds: SECONDS, rate: RATE };
+      const { voice, load, mix } = pressOf(core);
+      vector.press = { voice, load, key: null, velocity: 1, at: 0, release: RELEASE, seconds: SECONDS, rate: RATE };
       files.set(`${id}.f32`, new Uint8Array(mix.buffer));
       index.push({ id, kind, voice });
     } else index.push({ id, kind });
