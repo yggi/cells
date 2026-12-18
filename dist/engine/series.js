@@ -1,4 +1,4 @@
-import { entries, resolveIn, restsAt, semitones, struckTurn } from "./helix.js";
+import { entries, isStacks, resolveIn, restsAt, semitones, struckTurn } from "./helix.js";
 import { clocking, EPS, playing, shiftsAt } from "./clocking.js";
 import { tapped } from "./flatten.js";
 import { SENT_PARAMS } from "./attributes.js";
@@ -57,6 +57,7 @@ export function pitchOf(p, e, at) {
     const r = e.transpose ? { ...found, position: found.position + e.transpose } : found;
     return semitones(p.result, r.root, r.position);
 }
+const FIGURE_WALK = 64;
 const FIGURE_REACH = 4096;
 function figureIndex(p, e, reader, own, at) {
     const fig = reader.figure;
@@ -73,14 +74,31 @@ function figureIndex(p, e, reader, own, at) {
         const tm = clocking(p.result, p.statics).map(reader.clock);
         const rate = reader.rate || 1;
         step = Math.floor(tm.stepAt(Math.max(0, at)) * rate + EPS);
-        for (let back = 1; back <= FIGURE_REACH && step - back >= 0; back++) {
+        const inChord = (back) => {
+            if (step - back < 0)
+                return false;
             const then = tm.q((step - back) / rate);
             if (!Number.isFinite(then) || then < 0)
-                break;
-            const was = shiftsAt(p.result, p.statics, then + EPS)(table) + e.tableShift;
-            if (struckTurn(p.result, table, was) !== turn)
-                break;
-            count = back;
+                return false;
+            return struckTurn(p.result, table, shiftsAt(p.result, p.statics, then + EPS)(table) + e.tableShift) === turn;
+        };
+        const stacks = isStacks(p.result, table);
+        const walk = stacks ? FIGURE_WALK : FIGURE_REACH;
+        while (count < walk && inChord(count + 1))
+            count++;
+        if (stacks && count === FIGURE_WALK) {
+            let out = count * 2;
+            while (inChord(out)) {
+                count = out;
+                out *= 2;
+            }
+            while (out - count > 1) {
+                const mid = Math.floor((count + out) / 2);
+                if (inChord(mid))
+                    count = mid;
+                else
+                    out = mid;
+            }
         }
     }
     const total = fig.laps * k;

@@ -49,7 +49,7 @@ export function tableUnits(result, name) {
         cache.set(name, (us = c.units.flatMap((u) => (u.atom.kind === 'seq' ? leaves(u.atom).map((atom) => ({ atom, repeat: 1, subdivide: 1, elongate: 1 })) : [u]))));
     return us;
 }
-const isStacks = (result, name) => {
+export const isStacks = (result, name) => {
     const us = tableUnits(result, name);
     return us.some((u) => u.atom.kind === 'chord') && us.every((u) => u.atom.kind === 'chord' || u.atom.kind === 'rest');
 };
