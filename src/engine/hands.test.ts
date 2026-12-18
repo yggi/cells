@@ -16,6 +16,7 @@ type Hand =
   | { readonly at: number; readonly damp: readonly [string, boolean] }
   | { readonly at: number; readonly bow: readonly [string, number | null] }
   | { readonly at: number; readonly scrub: readonly [string, number | null] }
+  | { readonly at: number; readonly grab: readonly [string, number | null] }
   | { readonly at: number; readonly load: string };
 
 /** A piece loaded at 0, then a scripted run of hands, each made just before the chunk it falls in. */
@@ -33,6 +34,7 @@ function play(code: string, hands: readonly Hand[], seconds: number, sizes: read
       else if ('damp' in h) expect(player.damp(h.damp[0], h.damp[1], h.at).ok).toBe(true);
       else if ('bow' in h) expect(player.bow(h.bow[0], h.bow[1], h.at).ok).toBe(true);
       else if ('scrub' in h) expect(player.scrub(h.scrub[0], h.scrub[1], h.at).ok).toBe(true);
+      else if ('grab' in h) expect(player.grab(h.grab[0], h.grab[1], h.at).ok).toBe(true);
       else expect(player.load(h.load, h.at).ok).toBe(true);
     }
     out.set(player.render(n).mix[0], at);
@@ -182,5 +184,52 @@ describe('a hand on a sound tape’s reel (decision 138)', () => {
     expect(player.scrub('near', 1)).toEqual({ ok: false, why: 'near is no sound tape the piece playing sounds', at: null });
     expect(player.scrub('tape', Number.NaN).ok).toBe(false);
     expect(player.scrub('tape', 0.1).ok).toBe(true);
+  });
+});
+
+// (a disc with a motor, its notes on it: a hand braking it holds them back)
+const DISC = '&disc step=240bpm motor=4 mass=1 friction=.2 0\n&n step=&disc 0 4 7 12\n&v s=saw loop=C4 env=&(map=adsr .002 .05 0 .02)\n&out map=sample [&n * &v * .3]';
+/** A hand braking the disc to a stop from `from` for `seconds`, renewed every 30 ms as Cell studio sends it, then let go. */
+const brake = (from: number, seconds: number): Hand[] => [
+  ...Array.from({ length: Math.round(seconds / 0.03) }, (_, i) => ({ at: from + i * 0.03, grab: ['disc', 0] as const })),
+  { at: from + seconds, grab: ['disc', null] },
+];
+
+describe('a hand on a physical clock (decision 138)', () => {
+  it('a disc braked for 2 s by a hand renewed every 30 ms renders the same at blocks of 32 to 2048 frames as whole', () => {
+    const whole = play(DISC, brake(1, 2), 4, [4 * RATE]);
+    for (const sizes of [[32], [2048], [100, 517, 2048, 33]]) expect(play(DISC, brake(1, 2), 4, sizes)).toEqual(whole);
+  });
+
+  it('held still, the disc lays no notes; let go, it plays on', () => {
+    const player = createPlayer({ sampleRate: RATE, probe: true });
+    play(DISC, brake(1, 2), 5, [512], player);
+    const onsets = player.onsets().map((o) => o.frame / RATE);
+    const within = (a: number, b: number) => onsets.filter((t) => t >= a && t < b).length;
+    // (alone, from rest, it lays 0, .47, .75, 1.02, 1.29 …; braked at 1, the step due at 1.02 comes as it slows, at 1.22)
+    expect(within(0, 1)).toBe(3);
+    expect(within(1.3, 3)).toBe(0);
+    expect(within(3, 5)).toBeGreaterThan(4);
+  });
+
+  it('a player owns its physics: a hand on one moves nothing another plays from the same text', () => {
+    const alone = play(DISC, [], 3, [1024]);
+    const a = createPlayer({ sampleRate: RATE });
+    const b = createPlayer({ sampleRate: RATE });
+    a.load(DISC, 0);
+    b.load(DISC, 0);
+    a.grab('disc', 0, 0.5);
+    a.render(RATE);
+    const got = new Float32Array(3 * RATE);
+    for (let at = 0; at < got.length; at += 1024) got.set(b.render(Math.min(1024, got.length - at)).mix[0], at);
+    expect(got).toEqual(alone);
+  });
+
+  it('refuses a cell that is no physical clock, with why', () => {
+    const player = createPlayer({ sampleRate: RATE });
+    expect(player.load(DISC, 0).ok).toBe(true);
+    expect(player.grab('n', 0).why).toBe('n is no physical clock of the piece playing (a meter with a motor, a belted cell)');
+    expect(player.grab('disc', Number.NaN).ok).toBe(false);
+    expect(player.grab('disc', 0.5).ok).toBe(true);
   });
 });

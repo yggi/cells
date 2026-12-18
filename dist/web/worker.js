@@ -113,7 +113,9 @@ export function serve(scope, options = {}) {
                             ? player.damp(m.cell, h.on, m.at)
                             : h.kind === 'bow'
                                 ? player.bow(m.cell, h.amount, m.at)
-                                : player.scrub(m.cell, h.u, m.at);
+                                : h.kind === 'scrub'
+                                    ? player.scrub(m.cell, h.u, m.at)
+                                    : player.grab(m.cell, h.speed, m.at);
                     const pressed = { ok: p.ok, frame: p.at === null ? null : Math.round(p.at * player.sampleRate), ...(p.why ? { why: p.why } : {}) };
                     return reply({ type: 'pressed', id: m.id, pressed });
                 }

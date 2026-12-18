@@ -30,7 +30,8 @@ import type { Diagnostic } from './ast';
 import { eventsBetween, plan, pressedNote, type Plan, type Played } from './realize';
 import { retime, windowAt } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
-import { clocking, clocksBehind, tapeMotion } from './clocking';
+import { clocking, clocksBehind, physicsOf, tapeMotion } from './clocking';
+import { grab as grabWarp } from './physics';
 import { createRenderer, DEFAULT_RATE, struckAt, type BodyHand, type NoteOnset, type RenderDiagnostic, type Rendered, type Renderer } from './render';
 import type { Sound } from './sounds';
 import { Inputs, INPUT_REACH } from './inputs';
@@ -185,6 +186,12 @@ export interface Player {
    */
   scrub(tape: string, u: number | null, at?: number): Handed;
   /**
+   * A hand on a physical clock (a meter with a motor, a belted cell) at `at` seconds (decision 138): pulled hard toward
+   * `speed` (1 on tempo, 0 held still, −1 backwards) for 0.35 s unless renewed; null lets go. The notes and tapes it
+   * drives follow from its frame. Refused, with why, where `cell` isn't a physical clock of the piece playing.
+   */
+  grab(cell: string, speed: number | null, at?: number): Handed;
+  /**
    * A live input's frames (decision 118), one channel or two, heard from the player's frame `at` on: a voice that plays it
    * (`s=input(name)`) reads them as it renders. Written ahead of the frames rendered: one rendered before its frames came
    * is silence there, counted (`stats().inputLate`).
@@ -246,6 +253,7 @@ type Hand = (
   | { readonly id: string; readonly at: number }
   | { readonly body: string; readonly hand: BodyHand; readonly at: number }
   | { readonly tape: string; readonly delays: ((at: number) => number) | null; readonly at: number }
+  | { readonly clock: string; readonly speed: number | null; readonly at: number }
 ) & { readonly frame: number };
 
 /** A piece compiled and planned, with where its seconds stand against the player's and where it took over. */
@@ -268,6 +276,17 @@ interface Piece extends Asked {
   /** A seek's `from`, within the piece. */
   readonly heardFrom?: number;
 }
+
+/** Whether a text has a physical clock (a meter with a motor, a belted cell): a hand on one moves what is laid after it. */
+const physicalTexts = new WeakMap<CompileResult, boolean>();
+const physical = (r: CompileResult): boolean => {
+  let got = physicalTexts.get(r);
+  if (got === undefined) {
+    got = [...r.cells.values()].some((c) => typeof c.params.motor === 'number' || (typeof c.params.belt === 'number' && !!r.clocks.get(c.name)?.belt));
+    physicalTexts.set(r, got);
+  }
+  return got;
+};
 
 const patchable = (m: Moves | undefined): m is Extract<Moves, { patch: unknown }> => !!m && 'patch' in m;
 
@@ -499,7 +518,11 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     if (!current) return;
     if ('body' in h) current.renderer.touch(h.body, h.hand, h.at);
     else if ('tape' in h) current.renderer.scrub(h.tape, h.delays, h.at);
-    else if ('note' in h) current.renderer.press(h.id, h.note);
+    else if ('clock' in h) {
+      // (on the piece's own seconds; its warps are this player's, its result compiled by it)
+      const w = physicsOf(current.plan.result, current.plan.statics, h.clock);
+      if (w) grabWarp(current.plan.result, w, h.at + current.offset, h.speed);
+    } else if ('note' in h) current.renderer.press(h.id, h.note);
     else current.renderer.release(h.id, h.at);
   };
   const hand = (h: Hand) => {
@@ -547,6 +570,18 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     if (h.kind === 'strike' && !(Number.isInteger(h.exciter) && h.exciter >= 0 && h.exciter < exciters))
       return { ok: false, why: `${body} has ${exciters} exciter${exciters === 1 ? '' : 's'}: no exciter ${h.exciter}`, at: null };
     hand({ body, hand: h, at: when, frame: frameOf(when) });
+    return { ok: true, at: when };
+  };
+
+  /** A hand on a physical clock of the piece in force when it falls. */
+  const grab = (cell: string, speed: number | null, at: number | undefined): Handed => {
+    const when = Math.max(at ?? position / rate, position / rate);
+    const piece = inForce(when * rate);
+    if (!piece) return { ok: false, why: 'nothing is loaded', at: null };
+    if (!physicsOf(piece.plan.result, piece.plan.statics, cell))
+      return { ok: false, why: `${cell} is no physical clock of the piece playing (a meter with a motor, a belted cell)`, at: null };
+    if (speed !== null && !Number.isFinite(speed)) return { ok: false, why: `a hand pulls toward a speed, not ${speed}`, at: null };
+    hand({ clock: cell, speed, at: when, frame: frameOf(when) });
     return { ok: true, at: when };
   };
 
@@ -614,6 +649,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
           let to = (Math.floor(laid / W) + 1) * W;
           if (pending[0] && pending[0].start > laid) to = Math.min(to, pending[0].start);
           if (queue[0] && queue[0].frame > laid) to = Math.min(to, queue[0].frame);
+          // (a piece with a physical clock is laid no further than asked: a hand on it next moves what comes after)
+          if (current && physical(current.plan.result)) to = Math.min(to, end);
           lay(to);
         }
         let stop = Math.min(end, laid);
@@ -687,6 +724,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     damp: (resonator, on, at) => touch(resonator, { kind: 'damp', on }, at),
     bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),
     scrub: (tape, u, at) => scrub(tape, u, at),
+    grab: (cell, speed, at) => grab(cell, speed, at),
     render,
     tapMixes: (names) => {
       if (tracks !== 'voices') throw new RangeError("a mix cell is tapped where the player renders voices ('voices')");

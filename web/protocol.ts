@@ -40,13 +40,14 @@ export type ShellHanded = Omit<ShellPressed, 'stole'>;
 
 /**
  * A hand (decision 138): on a resonator, a strike at `x` on an exciter, a damping hand, a bow (null lifts it); on a sound
- * tape's reel, held at `u` tape-seconds (null lets go). `cell` names the resonator or the tape.
+ * tape's reel, held at `u` tape-seconds; on a physical clock, pulled toward `speed` (null lets go). `cell` names it.
  */
 export type ShellHand =
   | { readonly kind: 'strike'; readonly x?: number; readonly exciter?: number }
   | { readonly kind: 'damp'; readonly on: boolean }
   | { readonly kind: 'bow'; readonly amount: number | null }
-  | { readonly kind: 'scrub'; readonly u: number | null };
+  | { readonly kind: 'scrub'; readonly u: number | null }
+  | { readonly kind: 'grab'; readonly speed: number | null };
 
 /** What the shell has done so far. */
 export interface ShellStats {

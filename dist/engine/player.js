@@ -3,7 +3,8 @@ import { codeShifts } from "./program.js";
 import { eventsBetween, plan, pressedNote } from "./realize.js";
 import { retime, windowAt } from "./schedule.js";
 import { keepBar, keepBeat } from "./keepbeat.js";
-import { clocking, clocksBehind, tapeMotion } from "./clocking.js";
+import { clocking, clocksBehind, physicsOf, tapeMotion } from "./clocking.js";
+import { grab as grabWarp } from "./physics.js";
 import { createRenderer, DEFAULT_RATE, struckAt } from "./render.js";
 import { Inputs, INPUT_REACH } from "./inputs.js";
 import { controlsOf } from "./addresses.js";
@@ -12,6 +13,15 @@ import { movesOf } from "./moves.js";
 export const DEFAULT_WINDOW = 2048;
 export const REACH_BACK = 60;
 export const KEYS = 16;
+const physicalTexts = new WeakMap();
+const physical = (r) => {
+    let got = physicalTexts.get(r);
+    if (got === undefined) {
+        got = [...r.cells.values()].some((c) => typeof c.params.motor === 'number' || (typeof c.params.belt === 'number' && !!r.clocks.get(c.name)?.belt));
+        physicalTexts.set(r, got);
+    }
+    return got;
+};
 const patchable = (m) => !!m && 'patch' in m;
 export function createPlayer(options = {}) {
     const rate = options.sampleRate ?? DEFAULT_RATE;
@@ -221,6 +231,11 @@ export function createPlayer(options = {}) {
             current.renderer.touch(h.body, h.hand, h.at);
         else if ('tape' in h)
             current.renderer.scrub(h.tape, h.delays, h.at);
+        else if ('clock' in h) {
+            const w = physicsOf(current.plan.result, current.plan.statics, h.clock);
+            if (w)
+                grabWarp(current.plan.result, w, h.at + current.offset, h.speed);
+        }
         else if ('note' in h)
             current.renderer.press(h.id, h.note);
         else
@@ -273,6 +288,18 @@ export function createPlayer(options = {}) {
         if (h.kind === 'strike' && !(Number.isInteger(h.exciter) && h.exciter >= 0 && h.exciter < exciters))
             return { ok: false, why: `${body} has ${exciters} exciter${exciters === 1 ? '' : 's'}: no exciter ${h.exciter}`, at: null };
         hand({ body, hand: h, at: when, frame: frameOf(when) });
+        return { ok: true, at: when };
+    };
+    const grab = (cell, speed, at) => {
+        const when = Math.max(at ?? position / rate, position / rate);
+        const piece = inForce(when * rate);
+        if (!piece)
+            return { ok: false, why: 'nothing is loaded', at: null };
+        if (!physicsOf(piece.plan.result, piece.plan.statics, cell))
+            return { ok: false, why: `${cell} is no physical clock of the piece playing (a meter with a motor, a belted cell)`, at: null };
+        if (speed !== null && !Number.isFinite(speed))
+            return { ok: false, why: `a hand pulls toward a speed, not ${speed}`, at: null };
+        hand({ clock: cell, speed, at: when, frame: frameOf(when) });
         return { ok: true, at: when };
     };
     const scrub = (tape, u, at) => {
@@ -342,6 +369,8 @@ export function createPlayer(options = {}) {
                         to = Math.min(to, pending[0].start);
                     if (queue[0] && queue[0].frame > laid)
                         to = Math.min(to, queue[0].frame);
+                    if (current && physical(current.plan.result))
+                        to = Math.min(to, end);
                     lay(to);
                 }
                 let stop = Math.min(end, laid);
@@ -420,6 +449,7 @@ export function createPlayer(options = {}) {
         damp: (resonator, on, at) => touch(resonator, { kind: 'damp', on }, at),
         bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),
         scrub: (tape, u, at) => scrub(tape, u, at),
+        grab: (cell, speed, at) => grab(cell, speed, at),
         render,
         tapMixes: (names) => {
             if (tracks !== 'voices')

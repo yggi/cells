@@ -140,6 +140,12 @@ export interface Player {
      */
     scrub(tape: string, u: number | null, at?: number): Handed;
     /**
+     * A hand on a physical clock (a meter with a motor, a belted cell) at `at` seconds (decision 138): pulled hard toward
+     * `speed` (1 on tempo, 0 held still, −1 backwards) for 0.35 s unless renewed; null lets go. The notes and tapes it
+     * drives follow from its frame. Refused, with why, where `cell` isn't a physical clock of the piece playing.
+     */
+    grab(cell: string, speed: number | null, at?: number): Handed;
+    /**
      * A live input's frames (decision 118), one channel or two, heard from the player's frame `at` on: a voice that plays it
      * (`s=input(name)`) reads them as it renders. Written ahead of the frames rendered: one rendered before its frames came
      * is silence there, counted (`stats().inputLate`).

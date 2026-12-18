@@ -164,6 +164,7 @@ export async function createLivePlayer(options) {
         damp: (resonator, on, at) => ask({ type: 'hand', id: next++, cell: resonator, hand: { kind: 'damp', on }, ...(at === undefined ? {} : { at }) }),
         bow: (resonator, amount, at) => ask({ type: 'hand', id: next++, cell: resonator, hand: { kind: 'bow', amount }, ...(at === undefined ? {} : { at }) }),
         scrub: (tape, u, at) => ask({ type: 'hand', id: next++, cell: tape, hand: { kind: 'scrub', u }, ...(at === undefined ? {} : { at }) }),
+        grab: (cell, speed, at) => ask({ type: 'hand', id: next++, cell, hand: { kind: 'grab', speed }, ...(at === undefined ? {} : { at }) }),
         tap: (source, ask_) => ask({ type: 'tap', id: next++, source, ...(ask_ ? { ask: ask_ } : {}) }),
         untap: (source) => ask({ type: 'untap', id: next++, source }),
         heard() {
