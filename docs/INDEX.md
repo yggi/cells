@@ -30,6 +30,7 @@ The full hierarchy of `docs/`. Start with [MEMORY.md](MEMORY.md).
 - [language/use.md](language/use.md) — `use &bd, &sd from gm_kit`, `use * from …`, `use &x`: a fragment's lines taken by its id, the resolver, the lockfile
 - [language/canonical.md](language/canonical.md) — the canonical spellings: what Normalise writes
 - [language/reference.md](language/reference.md) — every form the parser reads, generated from it
+- [language/bytecode.md](language/bytecode.md) — the core as bytecode: its layout, opcodes, dictionary and profiles (decision 137)
 
 ## Directories
 

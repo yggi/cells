@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { toCore } from '.';
+import { decode, encode } from './bytecode';
 import { normalise } from '../normalise';
 import { EXAMPLES } from '../examples';
 import { soundsIdentical } from '../sameness';
@@ -10,15 +11,28 @@ import { LIBRARY, resolveSeed } from '../../repository/library';
 // normal form (the examples are normal, `normalise.test.ts`, so that is the core of the text Normalise writes).
 const O = { resolve: resolveSeed, library: LIBRARY };
 
+// The bytecode's size over the examples, each a fraction of its core text's bytes (decision 137, #1174's bound).
+const sizes: number[] = [];
+
 // law L2, L3, L5
 describe('the core of every example (decision 069)', () => {
   it.each(Object.entries(EXAMPLES))('%s: plays the same, is wholly core, is its own core, and is its normal form’s core', (_, p) => {
     const c = toCore(p.source, O);
+    // (#1174: its bytecode reads back as its core, decision 137)
+    const bytes = encode(c.source);
+    expect(decode(bytes)).toBe(c.source);
+    sizes.push(bytes.length / new TextEncoder().encode(c.source).length);
     expect(soundsIdentical(p.source, c.source, undefined, O)).toBe(true);
     // (#1173: wholly core, no row of the table still written, decisions 134 and 135)
     expect(c.left).toEqual([]);
     expect(toCore(c.source, O).source).toBe(c.source);
     expect(toCore(normalise(p.source, O).source, O).source).toBe(c.source);
+  });
+  // (0.58 on 2026-12-18)
+  it('is as bytecode at most 60% of its core text in the median (#1174)', () => {
+    const sorted = [...sizes].sort((a, b) => a - b);
+    expect(sorted.length).toBe(Object.keys(EXAMPLES).length);
+    expect(sorted[Math.floor(sorted.length / 2)]).toBeLessThanOrEqual(0.6);
   });
 });
 
