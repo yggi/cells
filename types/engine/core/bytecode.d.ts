@@ -44,6 +44,11 @@ export interface BytecodeHeader {
 export interface EncodeOptions {
     readonly cells?: string;
 }
+/** The least profile of yggi/microcell#61 a core needs, and the first word or mark that needs it. */
+export declare function profileNeeds(core: string): {
+    profile: number;
+    why?: string;
+};
 /** A core text as bytecode (decision 139). */
 export declare function encode(core: string, options?: EncodeOptions): Uint8Array;
 /** A bytecode's header, its pools and tables read, its body not. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BYTECODE_VERSION, DICTIONARY, FORMS, OP, SHORT_WORDS, decode, dictionaryHash, encode, header } from './bytecode';
+import { BYTECODE_VERSION, DICTIONARY, FORMS, OP, SHORT_WORDS, decode, dictionaryHash, encode, header, profileNeeds } from './bytecode';
 
 // Decision 139 (#1174): the bytecode is a spelling of the core. The whole sets (every example, every seed fragment) are
 // checked in `core.slow.test.ts` and `corefragment.slow.test.ts`; these are cores written out, one per table.
@@ -52,6 +52,11 @@ describe('the core as bytecode (decision 139)', () => {
     expect(header(encode('&a 0 2 4')).profile).toBe(0);
     expect(header(encode('&a step=pulse/2 0 2 4')).profile).toBe(1);
     expect(header(encode('&a 0 2? 4')).profile).toBe(2);
+    // (microcell#61's profiles: an instrument played by hand is 0, its signature and its noise voice too)
+    expect(profileNeeds(BASS)).toEqual({ profile: 0 });
+    expect(profileNeeds('&k, &h from style=(&a | &b)\n&h seed=1 s=white hpf=6000 env=&(map=adsr 0 .1 0 0)')).toEqual({ profile: 0 });
+    expect(profileNeeds('&n white')).toEqual({ profile: 2, why: 'white' });
+    expect(profileNeeds('&a loop=ramp')).toEqual({ profile: 3, why: 'ramp' });
   });
 
   it('carries the instrument interface: a head’s range as MIDI notes and its oneshot (the owner, 2026-12-18)', () => {

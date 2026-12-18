@@ -206,13 +206,14 @@ export const FORMS = {
 const PROFILE_WORDS = [
     [
         4,
-        /^(?:body|ring|hard|board|couple|coupling|excite|write|read|length|erase|tone|hiss|print|printgap|dropout|at|wander|wanderhz|motor|mass|friction|wind|wow|varispeed|belt|damping|slip|sound|input|begin|end|root)$/,
+        /^(?:body|ring|hard|board|couple|coupling|excite|write|read|length|erase|tone|hiss|print|printgap|dropout|at|wander|wanderhz|motor|mass|friction|wind|belt|damping|slip|sound|input|begin|end|root)$/,
     ],
-    [3, /^(?:ramp|edge|mirror|hold|lin|adsr|bend|swing|helix)$/],
-    [2, /^(?:free|seed|chance|shift|stride|white|pink|brown|pick|degree|inverse|licence|accents)$/],
-    [1, /^(?:step|over|meter|scale|even|scan|euclid|cycle|pulse|beat|laps)$/],
+    [3, /^(?:ramp|edge|mirror|hold|lin|bend|swing|helix|wow|varispeed)$/],
+    [2, /^(?:free|chance|shift|stride|cycle|white|pink|brown|pick|degree|inverse|licence|accents)$/],
+    [1, /^(?:step|over|meter|scale|even|scan|euclid|pulse|beat|laps)$/],
 ];
-const PROFILE_MARKS = { SHIFT: 2, SHIFT_GRID: 2, ROT_LEFT: 2, ROT_RIGHT: 2, MAYBE: 2, CHOOSE: 2, ALT_OPEN: 2, DILATE: 1, SLOW: 1, COUNT: 1 };
+const PROFILE_MARKS = { SHIFT: 2, SHIFT_GRID: 2, ROT_LEFT: 2, ROT_RIGHT: 2, MAYBE: 2, CHOOSE: 2, ALT_OPEN: 1, DILATE: 1, SLOW: 1, COUNT: 1 };
+const VOICE_KEY = 's';
 const LETTERS = 'C D E F G A B'.split(' ');
 const SEMIS = [0, 2, 4, 5, 7, 9, 11];
 function midiOf(note) {
@@ -304,22 +305,44 @@ function interfaceOf(text) {
     return { instruments, frees };
 }
 function profileOf(ts) {
+    return profileWhy(ts).profile;
+}
+function profileWhy(ts) {
     let p = 0;
+    let why;
     const marks = Object.fromEntries(Object.entries(OP).map(([k, v]) => [v, k]));
-    for (const t of ts) {
+    const word = (t) => (t && (t.op === OP.WORD || t.op === OP.KEY) ? DICTIONARY[t.arg] : undefined);
+    let signature = false;
+    ts.forEach((t, i) => {
+        if (t.op === OP.LINE)
+            signature = false;
+        if (word(t) === 'from' && t.op === OP.WORD && (ts[i + 1]?.op === OP.CALL_OPEN || (ts[i + 1]?.op === OP.KEY && word(ts[i + 1]) === 'style')))
+            signature = true;
+        if (signature)
+            return;
         if (t.op === OP.WORD || t.op === OP.KEY) {
             const w = DICTIONARY[t.arg];
+            const before = ts[i - 1];
+            if (t.op === OP.WORD && before?.op === OP.KEY && DICTIONARY[before.arg] === VOICE_KEY)
+                return;
             for (const [level, re] of PROFILE_WORDS)
-                if (level > p && re.test(w))
+                if (level > p && re.test(w)) {
                     p = level;
+                    why = w;
+                }
         }
         else {
             const level = PROFILE_MARKS[marks[t.op]] ?? 0;
-            if (level > p)
+            if (level > p) {
                 p = level;
+                why = marks[t.op].toLowerCase();
+            }
         }
-    }
-    return p;
+    });
+    return { profile: p, ...(why ? { why } : {}) };
+}
+export function profileNeeds(core) {
+    return profileWhy(tokens(core));
 }
 class Writer {
     bytes = [];

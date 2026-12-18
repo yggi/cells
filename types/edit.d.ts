@@ -24,7 +24,7 @@ export { shorten, shortenAll, type ShortenOptions, type Suggestion } from './eng
 export { normalise } from './engine/normalise';
 export { migrate } from './engine/migrate';
 export { toCore, type Core, type CoreOptions, type Interface } from './engine/core';
-export { encode as encodeCore, decode as decodeCore, header as coreHeader, BYTECODE_VERSION, type BytecodeHeader, type InstrumentEntry, type FreeEntry, } from './engine/core/bytecode';
+export { encode as encodeCore, decode as decodeCore, header as coreHeader, profileNeeds, BYTECODE_VERSION, type BytecodeHeader, type InstrumentEntry, type FreeEntry, } from './engine/core/bytecode';
 export { isPieceFile, lockChanges, lockfileOf, readPiece, textLockfile, withLockfile, writePiece, type LockChange, type PieceFile, type PieceFileProblems, type PieceFrontmatter, } from './engine/piecefile';
 export { fileLine, readLiterate, rewrite, type CodeLine, type Layout, type Literate, type LiterateProblems } from './engine/literate';
 export { outlineOf, type Outline, type OutlineNode, type OutlineOptions, type OutlinePart } from './engine/outline';
