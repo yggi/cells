@@ -3,8 +3,8 @@
 //
 //   node --experimental-strip-types --no-warnings tools/site-browser.ts [--seconds 2] [--shots <dir>] [route…]
 //
-// For each route (every page of the site where none is given: the README, the tutorial, each tutorial piece and each
-// language page), it opens the page and counts its blocks, those that play and those that don't, and what the compiler
+// For each route (every page of the site where none is given: the README, the tutorial, the pieces, the fragments, each
+// piece, each fragment and each language page), it opens the page and counts its blocks, those that play and those that don't, and what the compiler
 // said; then it plays the first block that plays for `--seconds`, edits it while it plays, and reads the shell's counts
 // (frames played, late quanta). A page error, a page whose first block plays nothing, or a late quantum is a failure.
 // With `--shots`, a screenshot of each page's top goes there. It serves .site/ from localhost (a worklet needs it).
@@ -43,6 +43,7 @@ interface Page {
   on(event: 'pageerror', listener: (e: Error) => void): void;
   goto(url: string): Promise<unknown>;
   waitForTimeout(ms: number): Promise<void>;
+  waitForFunction(f: () => unknown): Promise<unknown>;
   evaluate<R>(f: () => R | Promise<R>): Promise<R>;
   click(selector: string): Promise<void>;
   type(selector: string, text: string): Promise<void>;
@@ -64,9 +65,17 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const routes = given.length
   ? given
   : await (async () => {
-      await page.goto(`http://localhost:${port}/#/tutorial`);
-      await page.waitForTimeout(300);
-      return page.evaluate(() => ['#/', '#/tutorial', ...[...document.querySelectorAll('a[href^="#/piece/"], nav a[href^="#/language/"]')].map((a) => a.getAttribute('href')!)]);
+      const found = ['#/', '#/tutorial', '#/pieces', '#/fragments'];
+      for (const list of ['#/', '#/pieces', '#/fragments']) {
+        await page.goto(`http://localhost:${port}/${list}`);
+        await page.waitForFunction(() => !document.querySelector('.loading') && !document.querySelector('.cell-slot'));
+        found.push(
+          ...(await page.evaluate(() =>
+            [...document.querySelectorAll('a[href^="#/piece/"], a[href^="#/fragment/"], nav a[href^="#/language/"]')].map((a) => a.getAttribute('href')!),
+          )),
+        );
+      }
+      return found;
     })();
 
 interface Seen {
@@ -82,7 +91,7 @@ let failed = 0;
 for (const route of [...new Set(routes)]) {
   const before = errors.length;
   await page.goto(`http://localhost:${port}/${route}`);
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !document.querySelector('.loading') && !document.querySelector('.cell-slot'));
   const counts = await page.evaluate(() => ({
     blocks: document.querySelectorAll('figure.cell').length,
     silent: document.querySelectorAll('figure.cell button.play:disabled').length,

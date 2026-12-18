@@ -10,6 +10,7 @@ import { planOf } from '../src/engine/host';
 import { TIERS } from '../src/engine/ladder';
 import { ORDER } from '../src/engine/order';
 import { readPiece, type PieceFrontmatter } from '../src/engine/piecefile';
+import { canonicalTag, parseTag, VOCABULARY, type TagKind } from '../src/engine/tags';
 import type { Played } from '../src/engine/realize';
 import { windowAt } from '../src/engine/schedule';
 import { audition } from '../src/repository/audition';
@@ -23,11 +24,6 @@ const OPTIONS = { resolve: resolveSeed };
 /** A page's ```cells fences, in order. */
 export function blocksOf(markdown: string): string[] {
   return [...markdown.matchAll(/^```cells\n([\s\S]*?)^```/gm)].map((m) => m[1]!.replace(/\n$/, ''));
-}
-
-/** A file's frontmatter cut off: what the page renders. */
-export function withoutFrontmatter(markdown: string): string {
-  return markdown.replace(/^---\n[\s\S]*?\n---\n/, '');
 }
 
 /** A diagnostic placed on a block: its line within the block, 1-based (0 where it is the host's, not the block's). */
@@ -69,10 +65,21 @@ export function hearSample(block: string): Heard {
   const said = saidOf(block, 0, lines);
   const alone = eventsOf(block);
   if (alone.length) return { text: block, via: 'alone', events: alone, said };
-  const hosted = audition(block).text;
+  const hosted = audition(block, OPTIONS).text;
   const events = hosted !== block ? eventsOf(hosted) : [];
   if (events.length) return { text: hosted, via: 'audition', events, said: said.filter((s) => s.severity === 'error') };
   return { text: null, via: null, events: [], said };
+}
+
+/** A fragment heard alone, through `audition`: the stand-ins it was given said in the note. */
+export function hearFragment(block: string): Heard & { readonly fills: readonly string[]; readonly why?: string } {
+  const a = audition(block, OPTIONS);
+  const lines = block.split('\n').length;
+  // (what the compiler said of the text heard, the fragment and its host: a hole a fragment leaves is no error)
+  const said = saidOf(a.text, 0, lines).filter((s) => s.severity === 'error');
+  const events = eventsOf(a.text);
+  const fills = a.host.flatMap((h) => (h.fills ? [h.fills] : []));
+  return { text: events.length ? a.text : null, via: events.length ? 'audition' : null, events, said, fills, ...(a.why ? { why: a.why } : {}) };
 }
 
 /** A piece's blocks heard as one text; each block's own diagnostics by its lines in the join. */
@@ -95,6 +102,7 @@ export interface Listed {
   readonly title: string;
   readonly description: string;
   readonly tier: number | null;
+  readonly tags: readonly string[];
 }
 
 /** An example's entry, from its file's frontmatter. */
@@ -102,62 +110,56 @@ export function listed(key: string, file: string): Listed {
   const read = readPiece(file);
   const fm: PieceFrontmatter = 'frontmatter' in read ? read.frontmatter : {};
   const text = (v: unknown, fallback: string) => (typeof v === 'string' ? v : fallback);
-  return { key, title: text(fm['title'], key), description: text(fm['description'], ''), tier: typeof fm['tier'] === 'number' ? fm['tier'] : null };
+  const tags = Array.isArray(fm['tags']) ? fm['tags'].filter((t): t is string => typeof t === 'string').map(canonicalTag) : [];
+  return { key, title: text(fm['title'], key), description: text(fm['description'], ''), tier: typeof fm['tier'] === 'number' ? fm['tier'] : null, tags };
+}
+
+/** Every example, in the library's order. */
+export function pieces(files: Readonly<Record<string, string>>): Listed[] {
+  return ORDER.filter((k) => files[k] !== undefined).map((k) => listed(k, files[k]!));
+}
+
+/** The tags the pieces carry, by kind (the vocabulary's order of kinds), each with how many pieces carry it. */
+export function tagsOf(list: readonly Listed[]): { readonly kind: TagKind; readonly tags: readonly { readonly tag: string; readonly name: string; readonly n: number }[] }[] {
+  const counts = new Map<string, number>();
+  for (const p of list) for (const t of p.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
+  return (Object.keys(VOCABULARY) as TagKind[]).map((kind) => ({
+    kind,
+    tags: [...counts]
+      .filter(([t]) => parseTag(t).kind === kind)
+      .map(([tag, n]) => ({ tag, name: parseTag(tag).name, n }))
+      .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
+  }));
+}
+
+/** A seed fragment, as the site lists it: its path under fragments/, its id, its facet (its folder), its first sentence. */
+export interface FragmentListed {
+  readonly path: string;
+  readonly id: string;
+  readonly facet: string;
+  readonly lede: string;
+}
+
+/** The seed library, by facet (its folders, in path order). */
+export function fragmentsByFacet(files: Readonly<Record<string, string>>): { readonly facet: string; readonly fragments: FragmentListed[] }[] {
+  const out = new Map<string, FragmentListed[]>();
+  for (const [path, file] of Object.entries(files)) {
+    const facet = path.split('/')[0]!;
+    const id = /^id: *(.+)$/m.exec(file)?.[1]?.trim() ?? path;
+    const after = file.split(/^```\s*$/m)[1] ?? '';
+    const lede = (/\S[^\n]*/.exec(after)?.[0] ?? '')
+      .replace(/`/g, '')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\*\*/g, '');
+    const sentence = /^.*?[.:](?=\s|$)/.exec(lede)?.[0] ?? lede;
+    if (!out.has(facet)) out.set(facet, []);
+    out.get(facet)!.push({ path, id, facet, lede: sentence });
+  }
+  return [...out].map(([facet, fragments]) => ({ facet, fragments }));
 }
 
 /** The tutorial: its tiers in order (`TIERS`), each with its pieces in the library's order (`ORDER`). */
 export function tutorial(files: Readonly<Record<string, string>>): { readonly n: number; readonly name: string; readonly concept: string; readonly pieces: Listed[] }[] {
   const pieces = ORDER.filter((k) => files[k] !== undefined).map((k) => listed(k, files[k]!));
   return TIERS.map((t, i) => ({ n: i + 1, name: t.name, concept: t.concept, pieces: pieces.filter((p) => p.tier === i + 1) }));
-}
-
-/** The repository's address, where a link the site doesn't render goes. */
-const REPOSITORY = 'https://github.com/yggi/cells/blob/main/';
-
-/**
- * Where a link on a page goes: a language page, an example or the README is a page of the site (`#/…`); anything else
- * in the repository is its file on GitHub; a link off the repository is left as it is. `page` is the linking file's
- * path in the repository.
- */
-export function linkTo(href: string, page: string): string {
-  if (/^[a-z]+:/i.test(href) || href.startsWith('#/')) return href;
-  if (href.startsWith('#')) return `${routeOf(page) ?? ''}${href}`;
-  const [path = '', anchor] = href.split('#');
-  const parts = page.split('/').slice(0, -1);
-  for (const p of path.split('/')) {
-    if (p === '..') parts.pop();
-    else if (p !== '.' && p !== '') parts.push(p);
-  }
-  const target = parts.join('/');
-  const route = routeOf(target);
-  if (route) return anchor ? `${route}#${anchor}` : route;
-  return `${REPOSITORY}${target}${anchor ? `#${anchor}` : ''}`;
-}
-
-/** A repository file's page on the site, or null where the site doesn't render it. */
-export function routeOf(path: string): string | null {
-  if (path === 'README.md') return '#/';
-  const language = /^docs\/language\/([\w-]+)\.md$/.exec(path);
-  if (language) return `#/language/${language[1]}`;
-  const example = /^examples\/([\w-]+)\.md$/.exec(path);
-  if (example) return `#/piece/${example[1]}`;
-  return null;
-}
-
-/** A heading's anchor as GitHub writes it, so the repository's own `#…` links land. */
-export function slug(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/<[^>]*>/g, '')
-    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-    .trim()
-    .replace(/\s/g, '-');
-}
-
-/** The language pages in the order docs/INDEX.md lists them, each with its title (its first heading). */
-export function languagePages(index: string, pages: Readonly<Record<string, string>>): { readonly slug: string; readonly title: string }[] {
-  return [...index.matchAll(/^- \[language\/([\w-]+)\.md\]/gm)]
-    .map((m) => m[1]!)
-    .filter((s) => pages[s] !== undefined)
-    .map((s) => ({ slug: s, title: /^# (.+)$/m.exec(pages[s]!)?.[1]?.replace(/`/g, '') ?? s }));
 }
