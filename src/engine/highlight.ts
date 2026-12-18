@@ -1,9 +1,10 @@
 /**
- * The code's tokens, for colouring a block's editor: a small scanner that follows the language's own rules (a # starts a
- * comment at a line's start or after a space; quoted text is one piece), not the parser, so it colours code that doesn't
- * parse too. Lifted from yggi/cell-studio src/ui/highlight.ts @ 55e03c8 (the links left out).
+ * The code's tokens, for colouring an editor: a small scanner that follows the language's own rules (a # starts a comment
+ * at a line's start or after a space; quoted text is one piece), not the parser, so it colours code that doesn't parse
+ * too. One highlighter for every frontend: Cell studio's editor and the docs site's blocks (decision 137) read it as
+ * `@yggi/cells/engine/highlight`. Lifted from yggi/cell-studio src/ui/highlight.ts @ 797c578.
  */
-type Kind = 'comment' | 'string' | 'ref' | 'attr' | 'func' | 'note' | 'num' | 'rest' | 'mod' | 'word' | 'punct' | 'space';
+export type Kind = 'comment' | 'string' | 'ref' | 'attr' | 'func' | 'note' | 'num' | 'rest' | 'mod' | 'word' | 'punct' | 'space';
 export interface Token {
   readonly text: string;
   readonly kind: Kind;
@@ -62,6 +63,32 @@ export function tokenize(line: string): Token[] {
       push(rest[0]!, 'punct');
       i++;
     }
+  }
+  return out;
+}
+
+/** A painted piece of a line: a token, or the part of one a link covers (`link` its fragment's id, #624). */
+export interface Painted extends Token {
+  readonly link?: string;
+}
+
+/** A line's tokens cut where links begin and end (`from`/`to` 0-based within the line), each piece inside one marked. */
+export function withLinks(tokens: readonly Token[], links: readonly { readonly from: number; readonly to: number; readonly id: string }[]): Painted[] {
+  if (!links.length) return [...tokens];
+  const out: Painted[] = [];
+  let at = 0;
+  for (const t of tokens) {
+    const end = at + t.text.length;
+    let i = at;
+    // (each boundary inside the token cuts it)
+    const cuts = [...new Set(links.flatMap((l) => [l.from, l.to]).filter((c) => c > at && c < end))].sort((a, b) => a - b);
+    for (const c of [...cuts, end]) {
+      const piece = t.text.slice(i - at, c - at);
+      const link = links.find((l) => i >= l.from && c <= l.to);
+      if (piece) out.push(link ? { ...t, text: piece, link: link.id } : { ...t, text: piece });
+      i = c;
+    }
+    at = end;
   }
   return out;
 }
