@@ -321,8 +321,13 @@ function taps(text, options) {
             continue;
         const i = d.span.line - 1;
         const [code, comment] = splitComment(lines[i] ?? '');
-        const pattern = new RegExp(`(\\bstep=(?:&[A-Za-z_][A-Za-z0-9_]*:)?)${word.replace('.', '\\.')}(?=[*/\\s]|$)`);
-        const next = code.replace(pattern, `$1pulse${chainOf(1 / meter.unit / length)}`);
+        const pattern = new RegExp(`(\\bstep=(?:&[A-Za-z_][A-Za-z0-9_]*:)?)${word.replace('.', '\\.')}(?=[*/\\s]|$|%([0-9]+)(m?)(?![A-Za-z0-9_.]))`);
+        const m = pattern.exec(code);
+        if (!m || (m[2] !== undefined && !m[3] && word !== '1m'))
+            continue;
+        const round = m[2] !== undefined && !m[3] ? { from: `%${m[2]}`, to: `%${m[2]}m` } : null;
+        const at = m.index + m[0].length;
+        const next = `${code.slice(0, m.index)}${m[1]}pulse${chainOf(1 / meter.unit / length)}${round ? code.slice(at).replace(round.from, round.to) : code.slice(at)}`;
         if (next !== code)
             lines[i] = comment ? `${next}${comment}` : next;
     }
@@ -540,6 +545,20 @@ function copies(text, keep = new Set()) {
     }
     return now;
 }
+function callOf(code, g) {
+    const at = new RegExp(`\\b${g}\\(`).exec(code);
+    if (!at)
+        return null;
+    let depth = 0;
+    for (let i = at.index + g.length; i < code.length; i++) {
+        if (code[i] === '(')
+            depth++;
+        else if (code[i] === ')' && --depth === 0)
+            return Object.assign([code.slice(at.index, i + 1), code.slice(at.index + g.length + 1, i)], { index: at.index });
+    }
+    return null;
+}
+const oneNumber = (d, keep) => !!d && !keep?.has(d.name) && !d.fill && !d.step && d.braid.kind === 'list' && d.braid.tokens.length === 1 && d.braid.tokens[0].subdivide <= 1;
 function keys(written, options) {
     const text = named(written);
     const r = compileSource(text, undefined, options);
@@ -557,12 +576,15 @@ function keys(written, options) {
         const shift = d.over ? (r.cells.get(d.over.name)?.shift ?? 0) : c.shift;
         const i = d.span.line - 1;
         const [code, comment] = splitComment(lines[i] ?? '');
-        const call = /\bscale\(([^()]*)\)/.exec(code);
+        const call = callOf(code, 'scale');
         if (!call || /over=$/.test(code.slice(0, call.index)) || /free\(/.test(call[1]))
             continue;
         const mode = /^\s*&([A-Za-z_][A-Za-z0-9_]*)/.exec(call[1])?.[1];
         const held = mode ? decls.find((m) => m.name === mode) : undefined;
         if (held?.braid.kind === 'list' && held.braid.tokens.length > 1)
+            continue;
+        const generated = /^\s*even\(/.test(call[1]) ? [...topLevel(call[1], ',')[0].matchAll(/&([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]) : [];
+        if (generated.some((n) => !oneNumber(decls.find((m) => m.name === n), options.keep)))
             continue;
         let at = 0;
         const table = c.scan.steps.slice(0, -1).map((s) => (at += s));
@@ -985,7 +1007,7 @@ export const LEFT = [
         key: 'keys',
         rows: '40 `scale(name)` left as written',
         test: /\bscale\((?!&)/,
-        why: 'a key whose mode is a name: written as its table where it can be; a key after over= unnamed, or with a slider for a tonic, stays',
+        why: 'a key whose mode is a name or a necklace: written as its table where it can be; one with a slider for a tonic, or a necklace whose mode is stepped, a fill or a parameter, stays',
     },
     {
         key: 'meter scans',

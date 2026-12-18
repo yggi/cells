@@ -204,11 +204,18 @@ describe('taps and subsequences, as the program reads them (decision 069 §2, §
     ['4/4', 'step=1m 0 2', 'step=pulse/4 0 2'],
     ['4/4', 'step=8t 0 2 4', 'step=pulse*3 0 2 4'],
     ['4/4', 'step=16n*2 0 2', 'step=pulse*4*2 0 2'],
+    ['4/4', 'step=8n%4m 0 2 4', 'step=pulse*2%4m 0 2 4'],
+    ['4/4', 'step=1m%3 0 2 4 5', 'step=pulse/4%3m 0 2 4 5'],
   ])('%s: %s is written %s, and plays the same', (meter, written, core) => {
     const text = at(meter, written);
     const after = fam('taps')(text, O2);
     expect(after).toContain(`&t ${core}`);
     expect(soundsIdentical(text, after, undefined, O2)).toBe(true);
+  });
+
+  it('a tap that comes round after a count of its own steps stays, but the bar’s: its count is no pulse’s', () => {
+    const text = at('4/4', 'step=16n%12 0 2 4');
+    expect(fam('taps')(text, O2)).toBe(text);
   });
 
   it('a subsequence stays where a finer grid would change what the line plays: it draws, it is spliced, it is read by its units', () => {
@@ -230,10 +237,19 @@ describe('keys in the core: the mode as its table, the tonic a cell read (decisi
     ['a tonic written', at('&key scale(dorian, D)'), ['&key scale(&_m1, 2)', '&_m1 0 2 3 5 7 9 10']],
     ['a mode read from a cell', at('&mode lydian\n&key scale(&mode, &tonic)\n&tonic C'), ['&key scale(&_m1, &tonic)', '&_m1 0 2 4 6 7 9 11']],
     ['a key after over=, unnamed', at('&x 0', '&tune over=scale(major, G) step=8n 0 2 4 5'), ['&tune over=&_k1 step=8n', '&_k1 scale(&_m1, 7)', '&_m1 0 2 4 5 7 9 11']],
+    ['a necklace its mode reads, as diatonic writes it', at('&key scale(even(7, 12, &mode), &tonic)\n&mode dorian\n&tonic D'), ['&key scale(&_m1, &tonic)', '&_m1 0 2 3 5 7 9 10']],
+    ['a necklace of numbers', at('&key scale(even(5, 12, 3), A)'), ['&key scale(&_m1, 9)', '&_m1 0 3 5 7 10']],
   ])('%s', (_, text, written) => {
     const after = fam(text, O2);
     for (const w of written) expect(after).toContain(w);
     expect(soundsIdentical(text, after, undefined, O2)).toBe(true);
+  });
+
+  it('a necklace whose mode is no one number as the piece is built stays: stepped, or a cell the text is cored up to', () => {
+    const stepped = at('&key scale(even(7, 12, &mode), &tonic)\n&mode step=1m dorian major\n&tonic D');
+    expect(fam(stepped, O2)).toBe(stepped);
+    const kept = at('&key scale(even(7, 12, &mode), &tonic)\n&mode dorian\n&tonic D');
+    expect(fam(kept, { ...O2, keep: new Set(['mode']) })).toBe(kept);
   });
 });
 
