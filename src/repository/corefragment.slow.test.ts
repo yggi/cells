@@ -23,7 +23,7 @@ describe('every seed fragment cored up to its signature (#590)', () => {
     expect(coreFragment(source, O).source).toBe(source);
     // (#1173: no row of the table still written, decisions 134 and 135)
     expect(LEFT.filter((l) => stillWritten(l, source)).map((l) => l.key)).toEqual([]);
-    // (#1174: its bytecode reads back as its core, decision 138)
+    // (#1174: its bytecode reads back as its core, decision 139)
     expect(decode(encode(source))).toBe(source);
   });
 });

@@ -11,14 +11,14 @@ import { LIBRARY, resolveSeed } from '../../repository/library';
 // normal form (the examples are normal, `normalise.test.ts`, so that is the core of the text Normalise writes).
 const O = { resolve: resolveSeed, library: LIBRARY };
 
-// The bytecode's size over the examples, each a fraction of its core text's bytes (decision 138, #1174's bound).
+// The bytecode's size over the examples, each a fraction of its core text's bytes (decision 139, #1174's bound).
 const sizes: number[] = [];
 
 // law L2, L3, L5
 describe('the core of every example (decision 069)', () => {
   it.each(Object.entries(EXAMPLES))('%s: plays the same, is wholly core, is its own core, and is its normal form’s core', (_, p) => {
     const c = toCore(p.source, O);
-    // (#1174: its bytecode reads back as its core, decision 138)
+    // (#1174: its bytecode reads back as its core, decision 139)
     const bytes = encode(c.source);
     expect(decode(bytes)).toBe(c.source);
     sizes.push(bytes.length / new TextEncoder().encode(c.source).length);

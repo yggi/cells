@@ -44,9 +44,9 @@ export interface BytecodeHeader {
 export interface EncodeOptions {
     readonly cells?: string;
 }
-/** A core text as bytecode (decision 138). */
+/** A core text as bytecode (decision 139). */
 export declare function encode(core: string, options?: EncodeOptions): Uint8Array;
 /** A bytecode's header, its pools and tables read, its body not. */
 export declare function header(bytes: Uint8Array): BytecodeHeader;
-/** A bytecode as its core text (decision 138): `decode(encode(core)) === core`. An opcode this reader lacks is refused by its number. */
+/** A bytecode as its core text (decision 139): `decode(encode(core)) === core`. An opcode this reader lacks is refused by its number. */
 export declare function decode(bytes: Uint8Array): string;

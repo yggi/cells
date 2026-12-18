@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BYTECODE_VERSION, DICTIONARY, FORMS, OP, SHORT_WORDS, decode, dictionaryHash, encode, header } from './bytecode';
 
-// Decision 138 (#1174): the bytecode is a spelling of the core. The whole sets (every example, every seed fragment) are
+// Decision 139 (#1174): the bytecode is a spelling of the core. The whole sets (every example, every seed fragment) are
 // checked in `core.slow.test.ts` and `corefragment.slow.test.ts`; these are cores written out, one per table.
 const ECHOTAPE = `&a step=1.4 motor=1.5 mass=1 friction=.1 wow=.015 0
 &b meter("*-+-") step=&c
@@ -33,7 +33,7 @@ const FORKS = `&a meter("*-+-") step=&b
 
 const odd = '&a 0.5 1e-7 007 3.1415926 <0 1>?%2m ^$2 <<1 -3±2 #x é\n\n  &b  "a text"';
 
-describe('the core as bytecode (decision 138)', () => {
+describe('the core as bytecode (decision 139)', () => {
   it.each([ECHOTAPE, BASS, KIT, FORKS, odd, '', '&a 0'])('reads back as the text it spells, byte for byte', (core) => {
     expect(decode(encode(core))).toBe(core);
   });
@@ -88,7 +88,7 @@ describe('the core as bytecode (decision 138)', () => {
   });
 
   // A form added to the parser's tables changes the dictionary, so the bytecode's version must be thought about: this
-  // snapshot fails until it is (decision 138).
+  // snapshot fails until it is (decision 139).
   it('has the dictionary it was written for', () => {
     expect({ version: BYTECODE_VERSION, words: DICTIONARY.length, hash: dictionaryHash().toString(16) }).toMatchInlineSnapshot(`
       {
