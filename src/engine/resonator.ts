@@ -24,6 +24,10 @@
  *   white noise of 2 s from the cell's seed + 4, looped and read at the frame, into what reaches it from outside, its
  *   level a one-pole of 30 ms toward the hand's amount (0 to .6). Each falls on its frame, so chunks equal whole.
  *
+ * - **Moved** (#1185): its ring (`setRing`, at a block: each mode's Q and its make-up, a spring's feedback, the board's
+ *   ring) and its mallet (`setHard`, read at each strike through `hardAt`), as a body built so has them; Cell studio's
+ *   resonator takes both as written.
+ *
  * Left out of Cell studio's: the constant a millionth high it feeds every body to keep a browser's filters running
  * (a band-pass rejects it; here no filter stops), and its meter.
  */
@@ -82,8 +86,8 @@ interface Spring {
   readonly chirp: Biquad[];
   readonly loop: Delay;
   readonly dark: Biquad;
-  /** Its feedback undamped, and as the damping hand leaves it now. */
-  readonly feedback: number;
+  /** Its feedback undamped (as its ring sets it), and as the damping hand leaves it now. */
+  feedback: number;
   fb: number;
 }
 
@@ -91,11 +95,15 @@ interface Spring {
 interface Body {
   readonly modes: Mode[];
   readonly spring: Spring | null;
-  readonly hard: number;
+  /** Its mallet (0 to 1) and its ring (s): as built, then as the cell's moving `hard=` and `ring=` set them (`setHard`, `setRing`). */
+  hard: number;
   readonly shift: number;
-  /** Its ring (s) and its pitch over the resonator's (a ratio: 2^(shift/12), or ½ for the board), for a retune. */
-  readonly ring: number;
+  ring: number;
+  /** Its pitch over the resonator's (a ratio: 2^(shift/12), or ½ for the board), for a retune. */
   readonly over: number;
+  /** Whether its ring and its mallet are its own (an exciter's `ring=`, `hard=`): the cell's moving ones leave them. */
+  readonly ownRing: boolean;
+  readonly ownHard: boolean;
   /** What excites it this frame, and its motion. */
   exc: number;
   own: number;
@@ -120,6 +128,11 @@ const MALLET_TAIL = 2048;
 
 const num = (p: Readonly<Record<string, number | string>>, k: string): number | undefined => (typeof p[k] === 'number' ? (p[k] as number) : undefined);
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+/** A spring's loop (s), and its feedback: as much as loses 60 dB over its ring, .92 at most. */
+const SPRING_LOOP = 0.045;
+const springFeedback = (ring: number) => Math.min(0.92, Math.pow(10, (-3 * SPRING_LOOP) / Math.max(0.2, ring)));
+/** The board rings .15 of the resonator's ring, .3 s at least. */
+const boardRing = (ring: number) => Math.max(0.3, ring * 0.15);
 
 /** A damping hand's time constants (s): down, and lifted (Cell studio's). */
 export const DAMP_ON = 0.02;
@@ -178,6 +191,11 @@ export class Resonator {
   private readonly bowPull: number;
   private bowNoise: Float32Array | null = null;
   private readonly seed: number;
+  /** Its ring (s) and its mallet (0 to 1), the cell's: as built, then as set (`setRing`, `setHard`). */
+  private ring: number;
+  private hard: number;
+  /** Its mallet where a strike falls, read at the strike's frame (`hard=` moving, #1185): none, the one it has. */
+  hardAt: ((frame: number) => number) | null = null;
   /** Its motion this frame: what a resonator coupled to it feels. */
   motion = 0;
   /** Its motion as a coupled resonator reads it, a coupling's delay ago. */
@@ -197,10 +215,13 @@ export class Resonator {
     this.parts = (c.exciters ?? [{ shift: 0, params: {} }]).map((x) => {
       const t = typeof x.params.body === 'string' && BODIES[x.params.body] ? x.params.body : type;
       const own = (k: string) => num(x.params, k) ?? num(params, k);
-      return this.body(t, Math.pow(2, x.shift / 12), own('ring') ?? ring, clamp01(own('hard') ?? hard), x.shift);
+      const b = this.body(t, Math.pow(2, x.shift / 12), own('ring') ?? ring, clamp01(own('hard') ?? hard), x.shift);
+      return { ...b, ownRing: num(x.params, 'ring') !== undefined, ownHard: num(x.params, 'hard') !== undefined };
     });
     const boardType = typeof params.board === 'string' ? params.board : 'box';
-    this.board = boardType !== 'none' && BODIES[boardType] ? this.body(boardType, 0.5, Math.max(0.3, ring * 0.15), hard, 0) : null;
+    this.board = boardType !== 'none' && BODIES[boardType] ? this.body(boardType, 0.5, boardRing(ring), hard, 0) : null;
+    this.ring = ring;
+    this.hard = hard;
     this.k = Math.min(0.2, Math.max(0, num(params, 'coupling') ?? 0.08));
     this.spread = this.board ? 1 : 1 / Math.sqrt(this.parts.length);
     this.toBoard = this.board ? loopDelay(BOARD_DELAY, rate) : null;
@@ -218,16 +239,54 @@ export class Resonator {
   tune(f0: number): void {
     if (!(f0 > 0) || f0 === this.f0) return;
     this.f0 = f0;
-    for (const b of [...this.parts, ...(this.board ? [this.board] : [])])
-      for (const m of b.modes) {
-        const fm = f0 * b.over * m.ratio;
-        const q = Math.max(1, (Math.PI * fm * Math.max(0.05, b.ring * m.t)) / 6.908);
-        m.f = Math.min(fm, 18000);
-        m.q = q;
-        m.bp.set(m.f, this.damped(q), this.rate);
-        m.sound = fm > 18000 ? 0 : m.a * q * 12;
-        m.motion = fm > 18000 ? 0 : m.a;
+    for (const b of this.bodies()) this.place(b);
+  }
+
+  /**
+   * How long it rings (s), moved while it rings (`ring=` moving, #1185): each mode's Q, and its sound made up by it, as a
+   * body built with that ring has them (a spring's feedback too; the board rings .15 of it, .3 s at least); an exciter
+   * with a ring of its own keeps it. Set at a block, as a knob turns.
+   */
+  setRing(ring: number): void {
+    if (!(ring > 0) || ring === this.ring) return;
+    this.ring = ring;
+    for (const p of this.parts) if (!p.ownRing) this.ringAt(p, ring);
+    if (this.board) this.ringAt(this.board, boardRing(ring));
+  }
+
+  /** Its mallet (0 felt to 1 steel), moved (`hard=` moving, #1185): what each strike from now on is struck with, and a spring's darkness; an exciter's own kept. */
+  setHard(hard: number): void {
+    const h = clamp01(hard);
+    if (!Number.isFinite(hard) || h === this.hard) return;
+    this.hard = h;
+    for (const b of this.bodies())
+      if (!b.ownHard) {
+        b.hard = h;
+        // (a low-pass's Q is its corner peak in dB: −6 dB has none)
+        b.spring?.dark.set(3500 + h * 3000, -6, this.rate);
       }
+  }
+
+  private ringAt(b: Body, ring: number): void {
+    b.ring = ring;
+    if (b.spring) {
+      b.spring.feedback = springFeedback(ring);
+      b.spring.fb = b.spring.feedback + (DAMPED_FEEDBACK - b.spring.feedback) * this.dampSet;
+    }
+    this.place(b);
+  }
+
+  /** Each of a body's modes at its place for its fundamental and its ring: its frequency, its Q, its sound and its motion. */
+  private place(b: Body): void {
+    for (const m of b.modes) {
+      const fm = this.f0 * b.over * m.ratio;
+      const q = Math.max(1, (Math.PI * fm * Math.max(0.05, b.ring * m.t)) / 6.908);
+      m.f = Math.min(fm, 18000);
+      m.q = q;
+      m.bp.set(m.f, this.damped(q), this.rate);
+      m.sound = fm > 18000 ? 0 : m.a * q * 12;
+      m.motion = fm > 18000 ? 0 : m.a;
+    }
   }
 
   /** A mode's Q as the damping hand leaves it now (as Web Audio's Q moved by `setTargetAtTime`, its make-up kept). */
@@ -256,13 +315,13 @@ export class Resonator {
         ap.set(900 + i * 260, 0.7, this.rate);
         return ap;
       });
-      const T = 0.045;
+      const T = SPRING_LOOP;
       const dark = new Biquad('lowpass');
       // (a low-pass's Q is its corner peak in dB: −6 dB has none, so the loop dies away)
       dark.set(3500 + hard * 3000, -6, this.rate);
-      const feedback = Math.min(0.92, Math.pow(10, (-3 * T) / Math.max(0.2, ring)));
+      const feedback = springFeedback(ring);
       const spring: Spring = { chirp, loop: new Delay(Math.round(T * this.rate)), dark, feedback, fb: feedback };
-      return { modes: [], spring, hard, shift, ring, over, exc: 0, own: 0 };
+      return { modes: [], spring, hard, shift, ring, over, ownRing: false, ownHard: false, exc: 0, own: 0 };
     }
     const modes: Mode[] = [];
     for (const [r, t, a] of BODIES[type]!) {
@@ -273,7 +332,7 @@ export class Resonator {
       bp.set(fm, q, this.rate);
       modes.push({ bp, ratio: r, t, a, f: fm, q, sound: a * q * 12, motion: a, take: 1 });
     }
-    return { modes, spring: null, hard, shift, ring, over, exc: 0, own: 0 };
+    return { modes, spring: null, hard, shift, ring, over, ownRing: false, ownHard: false, exc: 0, own: 0 };
   }
 
   /** The exciter a note of `freq` Hz plays: the nearest by pitch. */
@@ -334,6 +393,7 @@ export class Resonator {
   step(frame: number, ext: number): number {
     while (this.waiting[0] && this.waiting[0].frame <= frame) {
       const w = this.waiting.shift()!;
+      if (this.hardAt) this.setHard(this.hardAt(w.frame));
       const body = this.parts[w.part]!;
       body.modes.forEach((m, k) => (m.take = 0.15 + 0.85 * Math.abs(Math.sin(Math.PI * w.x * (k + 1)))));
       const mallet = new Biquad('lowpass');

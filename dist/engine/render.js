@@ -1,7 +1,7 @@
 import { DOUGH_SOURCES } from "./dough-params.js";
 import { Biquad } from "./biquad.js";
 import { inputOf, soundOf } from "./sounds.js";
-import { filterModel } from "./attributes.js";
+import { filterModel, LIVE_KNOBS } from "./attributes.js";
 import { cellId } from "./ids.js";
 import { grainKeyOf, grainOffset, noise, NOISE_SECONDS } from "./noise.js";
 import { DEFAULT_FREQ, noteFrequency } from "./program.js";
@@ -14,6 +14,7 @@ import { harmonics, waveform } from "./wave.js";
 export const DEFAULT_RATE = 48000;
 export const RATES = { lowest: 8000, highest: 192000 };
 const FILTER = ['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq'];
+const RES = ['ring', 'hard'];
 const FILTERS = [
     { key: 'lpf', q: 'lpq', type: 'lowpass', from: 2000 },
     { key: 'hpf', q: 'hpq', type: 'highpass', from: 200 },
@@ -767,7 +768,21 @@ export function createRenderer(result, shifts, options = {}) {
             wave = waveOf(real, imag);
         }
         const { has, autos, stages, ladder } = filtersOf(c, (k) => !c.inherited?.[k]);
-        const sends = sendsOf(name, c, (k) => !c.inherited?.[k]);
+        let sends = sendsOf(name, c, (k) => !c.inherited?.[k]);
+        if (isBody(c)) {
+            for (const k of RES)
+                if (c.paramCells?.[k] && !c.inherited?.[k])
+                    autos[k] = new Auto(k === 'ring' ? 4 : 0.5);
+            for (const k of Object.keys(autos)) {
+                const at = standing(c, k);
+                if (at !== undefined)
+                    autos[k] = new Auto(k === 'lpf' || k === 'hpf' || k === 'bpf' ? Math.max(1, at) : at);
+            }
+            sends = sends.map((sd) => {
+                const at = standing(c, sd.key);
+                return at === undefined ? sd : { ...sd, level: new Auto(at) };
+            });
+        }
         const v = {
             name,
             seed: c.seed,
@@ -788,6 +803,19 @@ export function createRenderer(result, shifts, options = {}) {
         voices.set(name, v);
         options.onBuild?.(name);
         return v;
+    };
+    const standing = (c, k) => {
+        const pc = c.paramCells?.[k];
+        if (!pc || c.inherited?.[k] || !pc.factors.length)
+            return undefined;
+        let product = 1;
+        for (const f of pc.factors) {
+            const w = knobNumber(result, f);
+            if (w === null)
+                return undefined;
+            product *= w;
+        }
+        return pc.range ? pc.range[0] + (pc.range[1] - pc.range[0]) * product : product;
     };
     const fmOf = (of, carrier, depth, index, at, dur, open) => {
         const c = result.cells.get(of);
@@ -957,6 +985,26 @@ export function createRenderer(result, shifts, options = {}) {
     const tuning = new Map();
     let retiredRes = [];
     const resGains = new Map(wired.bodies.map((name) => [name, panned(wired.levels.get(name))]));
+    const resFx = new Map();
+    const fxOf = (name) => {
+        const v = voiceOf(name);
+        if (!v)
+            return null;
+        const through = [...new Set(result.outputs.filter((o) => o.voice === name).flatMap((o) => o.through))]
+            .map((x) => stageOf(x))
+            .filter((st) => !!st && (FILTERS.some(({ key }) => st.has[key]) || st.sends.length > 0 || st.grit.length > 0));
+        const sig = JSON.stringify([v.has, v.stages, v.ladder, !!v.compressor, through.map((st) => [st.name, st.has, st.stages, st.ladder, st.grit.length])]);
+        const was = prior?.resFx(name);
+        if (was && was.sig === sig)
+            return { ...was, voice: v, stages: was.stages.map((x, i) => ({ ...x, stage: through[i] })) };
+        return {
+            voice: v,
+            filters: biquads(v),
+            compressor: v.compressor ? new Compressor(v.compressor, rate) : null,
+            stages: through.map((stage) => ({ stage, grit: gritOf(result.cells.get(stage.name).params, () => true), filters: biquads(stage) })),
+            sig,
+        };
+    };
     const tapes = new Map();
     const recordsOf = new Map();
     const tapped = new Set((options.from ? (STATE.get(options.from)?.tapped() ?? []) : []).filter((m) => !!result.cells.get(m)?.mix && !result.cells.get(m).sink));
@@ -1065,6 +1113,11 @@ export function createRenderer(result, shifts, options = {}) {
             got.res.tune(c.freq > 0 ? c.freq : 440);
             resonators.set(name, got);
             driven.set(name, new Float64Array(BLOCK));
+            const fx = fxOf(name);
+            if (fx)
+                resFx.set(name, fx);
+            const hard = fx?.voice.autos.hard;
+            got.res.hardAt = hard ? (frame) => hard.at(frame / rate) : null;
         }
         const stripOf = (t) => {
             const got = (t.strip ?? []).map((ref) => {
@@ -1099,7 +1152,7 @@ export function createRenderer(result, shifts, options = {}) {
                 x.res.damp(position, false);
                 x.res.bow(position, null);
             }
-            retiredRes = [...prior.retiredRes(), ...gone.map(([n, x]) => ({ res: x.res, gains: prior.resGains(n) ?? [0, 0] }))];
+            retiredRes = [...prior.retiredRes(), ...gone.map(([n, x]) => ({ res: x.res, gains: prior.resGains(n) ?? [0, 0], fx: prior.resFx(n) ?? null }))];
         }
     }
     const opened = (open, auto, track, lay) => {
@@ -1115,6 +1168,35 @@ export function createRenderer(result, shifts, options = {}) {
         }
         const min = track && track.kind !== 'points' ? track.attack + track.decay + 0.003 : null;
         open.closers.push((d) => auto.close(open, since, open.at, d, min));
+    };
+    const lay = (e, v, c, dur, open) => {
+        const params = e.params ?? {};
+        for (const k of [...FILTER, ...RES]) {
+            const track = params[k];
+            const auto = v.autos[k];
+            if (track && auto && !c.inherited?.[k])
+                opened(open, auto, track, () => scheduled(e.voice, auto, k, track, e.at, dur, open));
+        }
+        for (const sd of v.sends)
+            if (params[sd.key] && !c.inherited?.[sd.key])
+                opened(open, sd.level, params[sd.key], () => scheduled(e.voice, sd.level, sd.key, params[sd.key], e.at, dur, open));
+        const through = [];
+        for (const x of e.through ?? []) {
+            const st = stageOf(x.instrument);
+            if (!st || (!FILTERS.some(({ key }) => st.has[key]) && !st.sends.length && !st.grit.length))
+                continue;
+            for (const k of FILTER) {
+                const track = x.params?.[k];
+                const auto = st.autos[k];
+                if (track && auto)
+                    opened(open, auto, track, () => scheduled(x.instrument, auto, k, track, e.at, dur, open));
+            }
+            for (const sd of st.sends)
+                if (x.params?.[sd.key])
+                    opened(open, sd.level, x.params[sd.key], () => scheduled(x.instrument, sd.level, sd.key, x.params[sd.key], e.at, dur, open));
+            through.push(st);
+        }
+        return through;
     };
     const add = (events, open, pressing = false) => {
         const sorted = [...events].sort((a, b) => a.at - b.at || (a.voice < b.voice ? -1 : a.voice > b.voice ? 1 : 0) || a.freq - b.freq || a.dur - b.dur);
@@ -1136,6 +1218,7 @@ export function createRenderer(result, shifts, options = {}) {
             if (typeof c.params.body === 'string') {
                 const res = resonators.get(e.voice)?.res;
                 const frame = Math.ceil(e.at * rate - NOTE_SLACK);
+                lay(e, v, c, Math.max(0.02, e.held ? e.dur : e.dur * ARTICULATION), open);
                 if (res && frame >= position) {
                     res.strike(frame, res.nearest(e.freq), 0.5);
                     const [g0, g1] = e.gains;
@@ -1193,31 +1276,7 @@ export function createRenderer(result, shifts, options = {}) {
             };
             const shareOf = params.s?.kind === 'points' ? params.s.points[0]?.value : undefined;
             const blended = v.blend && shareOf !== undefined ? blendWave(v.blend.from, v.blend.to, shareOf) : undefined;
-            for (const k of FILTER) {
-                const track = params[k];
-                const auto = v.autos[k];
-                if (track && auto && !c.inherited?.[k])
-                    opened(open, auto, track, () => scheduled(e.voice, auto, k, track, e.at, dur, open));
-            }
-            for (const sd of v.sends)
-                if (params[sd.key] && !c.inherited?.[sd.key])
-                    opened(open, sd.level, params[sd.key], () => scheduled(e.voice, sd.level, sd.key, params[sd.key], e.at, dur, open));
-            const through = [];
-            for (const x of e.through ?? []) {
-                const st = stageOf(x.instrument);
-                if (!st || (!FILTERS.some(({ key }) => st.has[key]) && !st.sends.length && !st.grit.length))
-                    continue;
-                for (const k of FILTER) {
-                    const track = x.params?.[k];
-                    const auto = st.autos[k];
-                    if (track && auto)
-                        opened(open, auto, track, () => scheduled(x.instrument, auto, k, track, e.at, dur, open));
-                }
-                for (const sd of st.sends)
-                    if (x.params?.[sd.key])
-                        opened(open, sd.level, x.params[sd.key], () => scheduled(x.instrument, sd.level, sd.key, x.params[sd.key], e.at, dur, open));
-                through.push(st);
-            }
+            const through = lay(e, v, c, dur, open);
             if (options.onOnset) {
                 const frame = Math.max(position, Math.ceil(e.at * rate - NOTE_SLACK));
                 if (Math.ceil(end * rate) > frame)
@@ -1417,8 +1476,50 @@ export function createRenderer(result, shifts, options = {}) {
             ch.dry[1][i] *= g;
         }
     };
-    const resonatorBlock = (from, to, blockStart, mix, stemOut) => {
+    const outOf = (fx, x) => {
+        let y = x;
+        for (const g of fx.voice.grit)
+            y = g.run(y);
+        for (const { key } of FILTERS)
+            for (const bq of fx.filters[key] ?? [])
+                y = bq.run(y, 0);
+        if (fx.compressor)
+            y *= fx.compressor.next(Math.abs(y) * VOICE_GAIN);
+        for (const st of fx.stages) {
+            for (const g of st.grit)
+                y = g.run(y);
+            for (const { key } of FILTERS)
+                for (const bq of st.filters[key] ?? [])
+                    y = bq.run(y, 0);
+        }
+        return y;
+    };
+    const resonatorBlock = (from, to, blockStart, mix, stemOut, levels) => {
         const list = [...resonators];
+        const t = blockStart / rate;
+        const fxs = list.map(([n]) => resFx.get(n) ?? null);
+        const setFx = (fx) => {
+            const steps = [[fx.filters, fx.voice.autos], ...fx.stages.map((x) => [x.filters, x.stage.autos])];
+            for (const [filters, autos] of steps)
+                for (const { key: k } of FILTERS)
+                    for (const bq of filters[k] ?? [])
+                        bq.set(autos[k].at(t), autos[QOF[k]].at(t), rate);
+        };
+        const sendsOut = fxs.map((fx) => (fx ? [...fx.voice.sends, ...fx.stages.flatMap((x) => x.stage.sends)] : []));
+        list.forEach(([, x], j) => {
+            const fx = fxs[j];
+            if (!fx)
+                return;
+            setFx(fx);
+            const ring = fx.voice.autos.ring;
+            if (ring)
+                x.res.setRing(ring.at(t));
+            for (const sd of sendsOut[j])
+                levels(sd, from, to, blockStart);
+        });
+        for (const x of retiredRes)
+            if (x.fx)
+                setFx(x.fx);
         const index = new Map(list.map(([n], j) => [n, j]));
         const ext = new Float64Array(list.length);
         const gains = list.map(([n]) => resGains.get(n));
@@ -1491,9 +1592,15 @@ export function createRenderer(result, shifts, options = {}) {
                 const tn = tunes[j];
                 while (tn?.length && tn[0].frame <= f)
                     list[j][1].res.tune(tn.shift().freq);
-                const y = list[j][1].res.step(f, ext[j]);
+                const fx = fxs[j];
+                const y = fx ? outOf(fx, list[j][1].res.step(f, ext[j])) : list[j][1].res.step(f, ext[j]);
                 const l = y * gains[j][0] * VOICE_GAIN;
                 const r = y * gains[j][1] * VOICE_GAIN;
+                for (const sd of sendsOut[j]) {
+                    const g = sendLevels.get(sd)[i];
+                    sd.to.input[0][i] += l * master * g;
+                    sd.to.input[1][i] += r * master * g;
+                }
                 for (const rec of recording[j]) {
                     rec.tape.input[0][i] += l * rec.gain;
                     rec.tape.input[1][i] += r * rec.gain;
@@ -1505,7 +1612,7 @@ export function createRenderer(result, shifts, options = {}) {
                 }
             }
             retiredRes.forEach((x, j) => {
-                const y = x.res.step(f, 0);
+                const y = x.fx ? outOf(x.fx, x.res.step(f, 0)) : x.res.step(f, 0);
                 loud[j] = Math.max(loud[j], Math.abs(y));
                 if (tracks === 'entries')
                     return;
@@ -1650,7 +1757,7 @@ export function createRenderer(result, shifts, options = {}) {
             for (const v of retired)
                 voiceBlock(v, '', false, from, to, blockStart);
             if (resonators.size || retiredRes.length || tapes.size)
-                resonatorBlock(from, to, blockStart, mix, stemOut);
+                resonatorBlock(from, to, blockStart, mix, stemOut, levels);
             for (const b of buses.values()) {
                 const t = blockStart / rate;
                 for (const { stage } of b.stages)
@@ -1844,7 +1951,7 @@ export function createRenderer(result, shifts, options = {}) {
     const knobbed = new Map();
     for (const c of result.cells.values())
         for (const [k, pc] of Object.entries(c.paramCells ?? {})) {
-            if (!pc.range || c.inherited?.[k] || !(FILTER.includes(k) || k === 'delay' || k === 'room'))
+            if (!pc.range || c.inherited?.[k] || !LIVE_KNOBS.has(k))
                 continue;
             for (const f of pc.factors) {
                 const w = knobNumber(result, f);
@@ -2137,6 +2244,7 @@ export function createRenderer(result, shifts, options = {}) {
         tapes: () => [...tapes.values()],
         resGains: (name) => resGains.get(name),
         retiredRes: () => retiredRes,
+        resFx: (name) => resFx.get(name),
         tapped: () => [...tapped],
         sendLevels: () => [...sendLevels],
         sendRead: () => [...sendRead],

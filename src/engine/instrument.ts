@@ -13,6 +13,7 @@
  * - **A piece's knobs** (`knobsOf`): each copy's, addressed `copy.param` (`bass.cutoff`); Keep writes the value a host
  *   holds into the `from` line's arguments (`withKnobs`), so the text stays the truth.
  */
+import { LIVE_KNOBS } from './attributes';
 import { compileSource } from './compile';
 import { knobNumber } from './render';
 import { noteOf } from './midi';
@@ -73,7 +74,6 @@ function engineOf(text: string, head: string): string | null {
 
 const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const nameOf = (midi: number) => `${NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
-const MOVED = new Set(['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'delay', 'room']);
 
 /** Whether a renderer moves a knob's cell live (decision 123), and if not, why not. */
 export function knobLive(result: CompileResult, cell: string): { live: boolean; why?: string } {
@@ -81,7 +81,7 @@ export function knobLive(result: CompileResult, cell: string): { live: boolean; 
   if (w === null) return { live: false, why: 'it is no single number' };
   const uses = [...result.cells.values()].flatMap((c) => Object.entries(c.paramCells ?? {}).flatMap(([k, pc]) => (pc.factors.includes(cell) ? [{ c, k, pc }] : [])));
   if (!uses.length) return { live: false, why: 'it multiplies no moving parameter: it is read as the piece is built, and a load moves it' };
-  const built = uses.find(({ c, k, pc }) => !MOVED.has(k) || !pc.range || c.inherited?.[k]);
+  const built = uses.find(({ c, k, pc }) => !LIVE_KNOBS.has(k) || !pc.range || c.inherited?.[k]);
   if (built) return { live: false, why: `it moves ${built.k}=, which is read as the piece is built: a load moves it` };
   return { live: true };
 }

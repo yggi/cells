@@ -170,8 +170,8 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
     'a resonator: what its exciters are — fork, bell, bar, plate, box, tine, pipe, wire, spring; its braid lists them (semitones; the twelve by default), a note plucks the nearest',
     { doc: 'physics.md', value: 'word' },
   ),
-  ring: sound('a resonator: how long it rings, in seconds', { doc: 'physics.md' }),
-  hard: sound('a resonator: the mallet — 0 felt (dark), 1 steel (bright)', { doc: 'physics.md' }),
+  ring: sound('a resonator: how long it rings, in seconds; it can move (ring=1..6 * &k), set at a block as it rings', { doc: 'physics.md', moves: true }),
+  hard: sound('a resonator: the mallet — 0 felt (dark), 1 steel (bright); it can move, each strike struck as it stands', { doc: 'physics.md', moves: true }),
   board: physics('a resonator: the body its exciters share (box by default, an octave below; none: no board)', ['resonator'], { value: 'word' }),
   couple: physics('a resonator: another it shares a table with (couple=&other) — each sets the other ringing', ['resonator'], { value: 'cell' }),
   coupling: physics('a resonator: how strongly it is coupled (.01 faint, .05 strong)', ['resonator']),
@@ -445,6 +445,11 @@ export const TIME_PARAMS: ReadonlySet<string> = new Set(Object.keys(PARAMS).filt
 
 /** Attributes that can move (given by cells): lpf=&sweep, lpf=200..3000 * &fenv, pitch=0..30 * &drop. */
 export const MOVING_PARAMS: ReadonlySet<string> = new Set(Object.keys(ATTRIBUTES).filter((k) => ATTRIBUTES[k].moves));
+/**
+ * The moving parameters a renderer turns live (decision 123): a knob that multiplies one of these is turned without a
+ * load. A voice's or an instrument's filters and sends; a resonator's ring and mallet (#1185).
+ */
+export const LIVE_KNOBS: ReadonlySet<string> = new Set(['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'delay', 'room', 'ring', 'hard']);
 
 /** Parameters that make a cell a voice; the rest are a physical cell's (motor=, write=, scope= …) and make none. */
 export const VOICE_PARAMS: ReadonlySet<string> = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].voice));

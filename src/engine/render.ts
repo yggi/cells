@@ -16,10 +16,10 @@ import { Biquad } from './biquad';
 import type { FreeSpec } from './ast';
 import { inputOf, soundOf, type Sound } from './sounds';
 import type { LiveInput } from './inputs';
-import { filterModel } from './attributes';
+import { filterModel, LIVE_KNOBS } from './attributes';
 import { cellId } from './ids';
 import { grainKeyOf, grainOffset, noise, NOISE_SECONDS } from './noise';
-import { DEFAULT_FREQ, noteFrequency, type AudioTape, type CompileResult, type MixLevels, type Output, type Shifts } from './program';
+import { DEFAULT_FREQ, noteFrequency, type AudioTape, type CompileResult, type MixLevels, type Output, type ResolvedCell, type Shifts } from './program';
 import { HELD, liveGains, outputSounds, returnGains, type Played } from './realize';
 import { flows, type Flow } from './flows';
 import { COUPLING, DRIVE, isBody, Resonator } from './resonator';
@@ -229,6 +229,11 @@ interface Knobbed {
   readonly unit: boolean;
 }
 type FilterKey = (typeof FILTER)[number];
+/** A resonator's moving parameters (#1185): how long it rings, set at a block; its mallet, read at each strike. */
+const RES = ['ring', 'hard'] as const;
+type ResKey = (typeof RES)[number];
+/** What moves on a voice or a stage's automation: its filters' parameters, and a resonator's own. */
+type Moved = FilterKey | ResKey;
 /**
  * A cell's filters, in the order its sound goes through them (decision 074, superdough's): each its cutoff's key, its
  * Q's, its Web Audio type, and where it sits when it has no cutoff written but moves (a low-pass from 2 kHz …).
@@ -921,7 +926,7 @@ function filtersOf(
 ) {
   const moves = c.paramCells ?? {};
   const start = (k: string, d: number) => (!keep(k) ? d : typeof c.params[k] === 'number' ? (c.params[k] as number) : (moves[k]?.range?.[0] ?? d));
-  const autos: Partial<Record<FilterKey, Auto>> = {};
+  const autos: Partial<Record<Moved, Auto>> = {};
   const has = Object.fromEntries(FILTERS.map(({ key }) => [key, keep(key) && (typeof c.params[key] === 'number' || !!moves[key])])) as Record<Filter, boolean>;
   for (const { key, q, from } of FILTERS)
     if (has[key]) {
@@ -960,7 +965,7 @@ interface Voice {
   readonly stages: number;
   /** Under `ftype=ladder`, its low-pass is a ladder at this drive (decision 074 §5); null otherwise. */
   readonly ladder: number | null;
-  readonly autos: Partial<Record<FilterKey, Auto>>;
+  readonly autos: Partial<Record<Moved, Auto>>;
   /** Its sends to an echo (`delay=`) and the reverb (`room=`), after its filters, each at the level it moves to. */
   readonly sends: readonly Send[];
   /** Its sound on its way to each stem: one chain, or one for each entry of the card it is heard through. */
@@ -979,7 +984,7 @@ interface Stage {
   readonly stages: number;
   /** Under `ftype=ladder`, its low-pass is a ladder at this drive (decision 074 §5); null otherwise. */
   readonly ladder: number | null;
-  readonly autos: Partial<Record<FilterKey, Auto>>;
+  readonly autos: Partial<Record<Moved, Auto>>;
   /** Its sends, for its voices' sum: each voice through it sends, as a filter of the sum is one on each (#452). */
   readonly sends: readonly Send[];
   /** Its grit, on its voices' sum (decision 067): not linear, so its voices' chains meet in a bus first. */
@@ -1078,7 +1083,7 @@ function envelopeAt(n: Note, t: number): number {
 }
 
 /** A track scheduled on a voice's filter parameter for one note, as a moving parameter does (exponential for a frequency). */
-function schedule(auto: Auto, key: FilterKey | Send['key'] | 'index', track: ParamTrack, time: number, dur: number): void {
+function schedule(auto: Auto, key: Moved | Send['key'] | 'index', track: ParamTrack, time: number, dur: number): void {
   const freq = key === 'lpf' || key === 'hpf' || key === 'bpf';
   const v = (x: number) => (freq ? Math.max(1, x) : x);
   const ramp = freq ? 'exp' : 'lin';
@@ -1334,7 +1339,20 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     }
     // (not what it takes from an instrument: that instrument's stage plays it, after the voice's own)
     const { has, autos, stages, ladder } = filtersOf(c, (k) => !c.inherited?.[k]);
-    const sends = sendsOf(name, c, (k) => !c.inherited?.[k]);
+    let sends = sendsOf(name, c, (k) => !c.inherited?.[k]);
+    if (isBody(c)) {
+      // (a resonator, #1185: its ring and mallet move as its filters do; and since it sounds between its notes, each moving
+      // parameter stands where its knobs hold it until a note lays its own, not at its range's bottom)
+      for (const k of RES) if (c.paramCells?.[k] && !c.inherited?.[k]) autos[k] = new Auto(k === 'ring' ? 4 : 0.5);
+      for (const k of Object.keys(autos) as Moved[]) {
+        const at = standing(c, k);
+        if (at !== undefined) autos[k] = new Auto(k === 'lpf' || k === 'hpf' || k === 'bpf' ? Math.max(1, at) : at);
+      }
+      sends = sends.map((sd) => {
+        const at = standing(c, sd.key);
+        return at === undefined ? sd : { ...sd, level: new Auto(at) };
+      });
+    }
     const v: Voice = {
       name,
       seed: c.seed,
@@ -1355,6 +1373,19 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     voices.set(name, v);
     options.onBuild?.(name);
     return v;
+  };
+
+  /** Where a cell's moving parameter stands when every factor is a knob, at the numbers written: undefined otherwise. */
+  const standing = (c: ResolvedCell, k: string): number | undefined => {
+    const pc = c.paramCells?.[k];
+    if (!pc || c.inherited?.[k] || !pc.factors.length) return undefined;
+    let product = 1;
+    for (const f of pc.factors) {
+      const w = knobNumber(result, f);
+      if (w === null) return undefined;
+      product *= w;
+    }
+    return pc.range ? pc.range[0] + (pc.range[1] - pc.range[0]) * product : product;
   };
 
   /**
@@ -1561,6 +1592,25 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   let retiredRes: RetiredResonator[] = [];
   /** A resonator's gains: its level the mean of its channels', its place their balance, panned as a mono sound is. */
   const resGains = new Map(wired.bodies.map((name) => [name, panned(wired.levels.get(name)!)] as const));
+  /** Each resonator's way out (#1185): its voice's filters and sends, and its instruments'. */
+  const resFx = new Map<string, ResFx>();
+  const fxOf = (name: string): ResFx | null => {
+    const v = voiceOf(name);
+    if (!v) return null;
+    const through = [...new Set(result.outputs.filter((o) => o.voice === name).flatMap((o) => o.through))]
+      .map((x) => stageOf(x))
+      .filter((st): st is Stage => !!st && (FILTERS.some(({ key }) => st.has[key]) || st.sends.length > 0 || st.grit.length > 0));
+    const sig = JSON.stringify([v.has, v.stages, v.ladder, !!v.compressor, through.map((st) => [st.name, st.has, st.stages, st.ladder, st.grit.length])]);
+    const was = prior?.resFx(name);
+    if (was && was.sig === sig) return { ...was, voice: v, stages: was.stages.map((x, i) => ({ ...x, stage: through[i]! })) };
+    return {
+      voice: v,
+      filters: biquads(v),
+      compressor: v.compressor ? new Compressor(v.compressor, rate) : null,
+      stages: through.map((stage) => ({ stage, grit: gritOf(result.cells.get(stage.name)!.params, () => true), filters: biquads(stage) })),
+      sig,
+    };
+  };
 
   // ---- sound tapes (stage R3, #1059): built once, written and read a frame at a time ----
   /** Its sound tapes, by name: a takeover goes on with one built alike (what is on it stays). */
@@ -1678,6 +1728,11 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       got.res.tune(c.freq > 0 ? c.freq : 440);
       resonators.set(name, got);
       driven.set(name, new Float64Array(BLOCK));
+      const fx = fxOf(name);
+      if (fx) resFx.set(name, fx);
+      // (its mallet as it stands at each strike: read there, so a strike is struck with the note's own)
+      const hard = fx?.voice.autos.hard;
+      got.res.hardAt = hard ? (frame) => hard.at(frame / rate) : null;
     }
     // a tape's strip (decision 117): its recordings as the host hands them in, each one missing said, one too long said
     const stripOf = (t: AudioTape) => {
@@ -1720,7 +1775,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         x.res.damp(position, false);
         x.res.bow(position, null);
       }
-      retiredRes = [...prior.retiredRes(), ...gone.map(([n, x]) => ({ res: x.res, gains: prior.resGains(n) ?? ([0, 0] as const) }))];
+      retiredRes = [...prior.retiredRes(), ...gone.map(([n, x]) => ({ res: x.res, gains: prior.resGains(n) ?? ([0, 0] as const), fx: prior.resFx(n) ?? null }))];
     }
   }
 
@@ -1738,6 +1793,36 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     open.closers.push((d) => auto.close(open, since, open.at, d, min));
   };
 
+  /**
+   * A note's moving parameters laid on its voice's automation (its filters, its sends, a resonator's ring and mallet),
+   * and on each instrument's it plays through; those instruments' stages, after the voice's own filters.
+   */
+  const lay = (e: Played, v: Voice, c: ResolvedCell, dur: number, open?: Open): Stage[] => {
+    const params = e.params ?? {};
+    for (const k of [...FILTER, ...RES]) {
+      const track = params[k];
+      const auto = v.autos[k];
+      if (track && auto && !c.inherited?.[k]) opened(open, auto, track, () => scheduled(e.voice, auto, k, track, e.at, dur, open));
+    }
+    for (const sd of v.sends)
+      if (params[sd.key] && !c.inherited?.[sd.key]) opened(open, sd.level, params[sd.key]!, () => scheduled(e.voice, sd.level, sd.key, params[sd.key]!, e.at, dur, open));
+    // the instruments it plays through, each a stage after the voice's own filters, its parameters moved by this note
+    const through: Stage[] = [];
+    for (const x of e.through ?? []) {
+      const st = stageOf(x.instrument);
+      if (!st || (!FILTERS.some(({ key }) => st.has[key]) && !st.sends.length && !st.grit.length)) continue;
+      for (const k of FILTER) {
+        const track = x.params?.[k];
+        const auto = st.autos[k];
+        if (track && auto) opened(open, auto, track, () => scheduled(x.instrument, auto, k, track, e.at, dur, open));
+      }
+      for (const sd of st.sends)
+        if (x.params?.[sd.key]) opened(open, sd.level, x.params[sd.key]!, () => scheduled(x.instrument, sd.level, sd.key, x.params![sd.key]!, e.at, dur, open));
+      through.push(st);
+    }
+    return through;
+  };
+
   const add = (events: readonly Played[], open?: Open, pressing = false) => {
     const sorted = [...events].sort((a, b) => a.at - b.at || (a.voice < b.voice ? -1 : a.voice > b.voice ? 1 : 0) || a.freq - b.freq || a.dur - b.dur);
     for (const e of sorted) {
@@ -1753,9 +1838,11 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       if (!v.sound && !v.wave && !v.noise && !v.input) continue;
       const c = result.cells.get(e.voice)!;
       if (typeof c.params.body === 'string') {
-        // (a resonator's note strikes the exciter nearest its pitch, at its middle, whatever its level: Cell studio's)
+        // (a resonator's note strikes the exciter nearest its pitch, at its middle, whatever its level: Cell studio's; its
+        // moving parameters laid as a voice's are, over the note as it is held, #1185)
         const res = resonators.get(e.voice)?.res;
         const frame = Math.ceil(e.at * rate - NOTE_SLACK);
+        lay(e, v, c, Math.max(0.02, e.held ? e.dur : e.dur * ARTICULATION), open);
         if (res && frame >= position) {
           res.strike(frame, res.nearest(e.freq), 0.5);
           const [g0, g1] = e.gains;
@@ -1813,27 +1900,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       // (a blend's share where the note starts: the wave it plays through)
       const shareOf = params.s?.kind === 'points' ? params.s.points[0]?.value : undefined;
       const blended = v.blend && shareOf !== undefined ? blendWave(v.blend.from, v.blend.to, shareOf) : undefined;
-      for (const k of FILTER) {
-        const track = params[k];
-        const auto = v.autos[k];
-        if (track && auto && !c.inherited?.[k]) opened(open, auto, track, () => scheduled(e.voice, auto, k, track, e.at, dur, open));
-      }
-      for (const sd of v.sends)
-        if (params[sd.key] && !c.inherited?.[sd.key]) opened(open, sd.level, params[sd.key]!, () => scheduled(e.voice, sd.level, sd.key, params[sd.key]!, e.at, dur, open));
-      // the instruments it plays through, each a stage after the voice's own filters, its parameters moved by this note
-      const through: Stage[] = [];
-      for (const x of e.through ?? []) {
-        const st = stageOf(x.instrument);
-        if (!st || (!FILTERS.some(({ key }) => st.has[key]) && !st.sends.length && !st.grit.length)) continue;
-        for (const k of FILTER) {
-          const track = x.params?.[k];
-          const auto = st.autos[k];
-          if (track && auto) opened(open, auto, track, () => scheduled(x.instrument, auto, k, track, e.at, dur, open));
-        }
-        for (const sd of st.sends)
-          if (x.params?.[sd.key]) opened(open, sd.level, x.params[sd.key]!, () => scheduled(x.instrument, sd.level, sd.key, x.params![sd.key]!, e.at, dur, open));
-        through.push(st);
-      }
+      const through = lay(e, v, c, dur, open);
       if (options.onOnset) {
         const frame = Math.max(position, Math.ceil(e.at * rate - NOTE_SLACK));
         if (Math.ceil(end * rate) > frame)
@@ -2028,13 +2095,50 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     }
   };
 
+  /** A resonator's sound this frame through its way out (#1185): its voice's grit, filters and compressor, then its instruments'. */
+  const outOf = (fx: ResFx, x: number): number => {
+    let y = x;
+    for (const g of fx.voice.grit) y = g.run(y);
+    for (const { key } of FILTERS) for (const bq of fx.filters[key] ?? []) y = bq.run(y, 0);
+    if (fx.compressor) y *= fx.compressor.next(Math.abs(y) * VOICE_GAIN);
+    for (const st of fx.stages) {
+      for (const g of st.grit) y = g.run(y);
+      for (const { key } of FILTERS) for (const bq of st.filters[key] ?? []) y = bq.run(y, 0);
+    }
+    return y;
+  };
+
   /**
    * Stage R3 over frames [from, to) of the block at `blockStart`, a frame at a time: each tape's heads read (what was
    * written a frame or more before), each back to the card and into the resonators they drive; each resonator driven,
    * coupled, struck, and into the tapes it records onto; then each tape written.
    */
-  const resonatorBlock = (from: number, to: number, blockStart: number, mix: [Float32Array, Float32Array], stemOut: Map<string, [Float32Array, Float32Array]>) => {
+  const resonatorBlock = (
+    from: number,
+    to: number,
+    blockStart: number,
+    mix: [Float32Array, Float32Array],
+    stemOut: Map<string, [Float32Array, Float32Array]>,
+    levels: (send: Send, from: number, to: number, blockStart: number) => void,
+  ) => {
     const list = [...resonators];
+    // (each one's way out: its filters set at the block, as a voice's are; its ring there; its sends' levels read)
+    const t = blockStart / rate;
+    const fxs = list.map(([n]) => resFx.get(n) ?? null);
+    const setFx = (fx: ResFx) => {
+      const steps = [[fx.filters, fx.voice.autos] as const, ...fx.stages.map((x) => [x.filters, x.stage.autos] as const)];
+      for (const [filters, autos] of steps) for (const { key: k } of FILTERS) for (const bq of filters[k] ?? []) bq.set(autos[k]!.at(t), autos[QOF[k]]!.at(t), rate);
+    };
+    const sendsOut = fxs.map((fx) => (fx ? [...fx.voice.sends, ...fx.stages.flatMap((x) => x.stage.sends)] : []));
+    list.forEach(([, x], j) => {
+      const fx = fxs[j];
+      if (!fx) return;
+      setFx(fx);
+      const ring = fx.voice.autos.ring;
+      if (ring) x.res.setRing(ring.at(t));
+      for (const sd of sendsOut[j]!) levels(sd, from, to, blockStart);
+    });
+    for (const x of retiredRes) if (x.fx) setFx(x.fx);
     const index = new Map(list.map(([n], j) => [n, j]));
     const ext = new Float64Array(list.length);
     const gains = list.map(([n]) => resGains.get(n)!);
@@ -2109,9 +2213,15 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       for (let j = 0; j < list.length; j++) {
         const tn = tunes[j];
         while (tn?.length && tn[0]!.frame <= f) list[j]![1].res.tune(tn.shift()!.freq);
-        const y = list[j]![1].res.step(f, ext[j]!);
+        const fx = fxs[j];
+        const y = fx ? outOf(fx, list[j]![1].res.step(f, ext[j]!)) : list[j]![1].res.step(f, ext[j]!);
         const l = y * gains[j]![0] * VOICE_GAIN;
         const r = y * gains[j]![1] * VOICE_GAIN;
+        for (const sd of sendsOut[j]!) {
+          const g = sendLevels.get(sd)![i]!;
+          sd.to.input[0][i]! += l * master * g;
+          sd.to.input[1][i]! += r * master * g;
+        }
         for (const rec of recording[j]!) {
           rec.tape.input[0][i]! += l * rec.gain;
           rec.tape.input[1][i]! += r * rec.gain;
@@ -2123,7 +2233,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         }
       }
       retiredRes.forEach((x, j) => {
-        const y = x.res.step(f, 0);
+        const y = x.fx ? outOf(x.fx, x.res.step(f, 0)) : x.res.step(f, 0);
         loud[j] = Math.max(loud[j]!, Math.abs(y));
         if (tracks === 'entries') return;
         mix[0][k]! += Math.fround(y * x.gains[0] * VOICE_GAIN * master);
@@ -2265,7 +2375,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       }
       // (the voices a takeover retired, after this piece's own: they ring out their notes, and go)
       for (const v of retired) voiceBlock(v, '', false, from, to, blockStart);
-      if (resonators.size || retiredRes.length || tapes.size) resonatorBlock(from, to, blockStart, mix, stemOut);
+      if (resonators.size || retiredRes.length || tapes.size) resonatorBlock(from, to, blockStart, mix, stemOut, levels);
       // the buses, after every voice: their instrument's grit on its voices' sum, then the filters and sends of each stage
       for (const b of buses.values()) {
         const t = blockStart / rate;
@@ -2383,7 +2493,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   /** Where each live free() goes: its cell, its parameter, its range, and whether that cell is a voice or an instrument's stage. */
   const controls = new Map<
     number,
-    { readonly cell: string; readonly param: FilterKey | Send['key']; readonly lo: number; readonly hi: number; readonly voice: boolean; readonly written: string }
+    { readonly cell: string; readonly param: Moved | Send['key']; readonly lo: number; readonly hi: number; readonly voice: boolean; readonly written: string }
   >();
   {
     // (every free() with its cell, in reading order, as `freeList` counts them)
@@ -2455,17 +2565,17 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   // ---- knobs (decision 123): a template's parameter, a cell of one number, moved where it multiplies a moving parameter ----
   /** Each knob's written number, and where it multiplies: the cell (a voice or a stage) and the parameter, its range's bottom. */
   const knobWritten = new Map<string, number>();
-  const knobUses = new Map<string, { readonly target: string; readonly voice: boolean; readonly key: FilterKey | Send['key'] }[]>();
+  const knobUses = new Map<string, { readonly target: string; readonly voice: boolean; readonly key: Moved | Send['key'] }[]>();
   /** Each moving parameter a knob multiplies: its range's bottom and its factors, by `target\0key`. */
   const knobbed = new Map<string, Knobbed>();
   for (const c of result.cells.values())
     for (const [k, pc] of Object.entries(c.paramCells ?? {})) {
-      if (!pc.range || c.inherited?.[k] || !(FILTER.includes(k as FilterKey) || k === 'delay' || k === 'room')) continue;
+      if (!pc.range || c.inherited?.[k] || !LIVE_KNOBS.has(k)) continue;
       for (const f of pc.factors) {
         const w = knobNumber(result, f);
         if (w === null) continue;
         knobWritten.set(f, w);
-        knobUses.set(f, [...(knobUses.get(f) ?? []), { target: c.name, voice: !!c.voice, key: k as FilterKey | Send['key'] }]);
+        knobUses.set(f, [...(knobUses.get(f) ?? []), { target: c.name, voice: !!c.voice, key: k as Moved | Send['key'] }]);
         // (a knob written 0 multiplies a note's track laid with it at 1, `unit`, from 0: so it stays live, #1096)
         const unit = pc.factors.some((x) => knobNumber(result, x) === 0);
         knobbed.set(`${c.name}\u0000${k}`, { lo: pc.range[0], factors: pc.factors, unit });
@@ -2499,7 +2609,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         : { ...track, peak: lo + (track.peak - lo) * r };
   };
   /** A note's track laid on a parameter, a knob turned on it applied (and kept, for a turn while it rings). */
-  function scheduled(target: string, auto: Auto, key: FilterKey | Send['key'], track: ParamTrack, at: number, dur: number, open?: Open): void {
+  function scheduled(target: string, auto: Auto, key: Moved | Send['key'], track: ParamTrack, at: number, dur: number, open?: Open): void {
     const k = `${target}\u0000${key}`;
     const kb = knobbed.get(k);
     if (!kb) return schedule(auto, key, track, at, dur);
@@ -2517,7 +2627,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     for (const t of inside) relayFrom(auto, key, kb, { track, at, dur }, t);
   }
   /** The rest of a note's points track laid again from a turn at `when`, at the knobs then. */
-  function relayFrom(auto: Auto, key: FilterKey | Send['key'], kb: Knobbed, note: { readonly track: ParamTrack; readonly at: number; readonly dur: number }, when: number): void {
+  function relayFrom(auto: Auto, key: Moved | Send['key'], kb: Knobbed, note: { readonly track: ParamTrack; readonly at: number; readonly dur: number }, when: number): void {
     if (note.track.kind !== 'points') return;
     const cut = (t: ParamTrack): ParamTrack =>
       t.kind !== 'points' ? t : { kind: 'points', points: [{ at: when, value: valueAt(t.points, when) }, ...t.points.filter((x) => x.at > when)] };
@@ -2742,6 +2852,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     tapes: () => [...tapes.values()],
     resGains: (name) => resGains.get(name),
     retiredRes: () => retiredRes,
+    resFx: (name) => resFx.get(name),
     tapped: () => [...tapped],
     sendLevels: () => [...sendLevels],
     sendRead: () => [...sendRead],
@@ -2780,6 +2891,8 @@ interface Internal {
   /** The mix cells tapped (#1165), which a takeover goes on tapping. */
   tapped(): string[];
   retiredRes(): RetiredResonator[];
+  /** A resonator's way out, by its name. */
+  resFx(name: string): ResFx | undefined;
   spare(r: Return): boolean;
   buses(): [string, Bus][];
   sendLevels(): [Send, Float64Array][];
@@ -2825,10 +2938,25 @@ interface BuiltResonator {
   readonly key: string;
 }
 
-/** A resonator a takeover let go, ringing out at the gains it had. */
+/** A resonator a takeover let go, ringing out at the gains it had, through the filters it had (into the mix alone). */
 interface RetiredResonator {
   readonly res: Resonator;
   readonly gains: readonly [number, number];
+  readonly fx: ResFx | null;
+}
+
+/**
+ * A resonator's sound on its way out (#1185), as a voice's chain takes its notes: its voice's grit, filters and
+ * compressor, then each instrument's it plays through (its grit, its filters), and the sends of each. Mono, a frame at a
+ * time (a resonator sounds one channel, panned after): an instrument's grit on its own, not on a bus its other voices share.
+ */
+interface ResFx {
+  readonly voice: Voice;
+  readonly filters: Chain['filters'];
+  readonly compressor: Compressor | null;
+  readonly stages: readonly { readonly stage: Stage; readonly grit: readonly Shaper[]; readonly filters: Chain['filters'] }[];
+  /** What it is built as, so a takeover that builds it alike goes on with its filters' state. */
+  readonly sig: string;
 }
 
 /** What an instrument's stage is built from, with no name in it: its parameters and what moves them. */

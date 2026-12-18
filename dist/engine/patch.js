@@ -105,6 +105,8 @@ export function jacksOf(source, cell, resolve) {
     jacks.push(attribute('pitch', 'cv'), attribute('env', 'cv'), attribute('fm', 'audio'));
     if (valueOf(code, 'fm'))
         jacks.push(attribute('index', 'cv'));
+    if (valueOf(code, 'body'))
+        jacks.push(attribute('ring', 'cv'), attribute('hard', 'cv'));
     return jacks;
 }
 export function patch(source, cell, port, from, resolve) {
