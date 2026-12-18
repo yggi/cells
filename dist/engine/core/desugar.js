@@ -9,6 +9,7 @@ import { noteFrequency } from "../program.js";
 import { expansion } from "../use.js";
 import { readFrom } from "../parser/use.js";
 import { declLine, declWords, deleteCell, splitComment } from "../edit.js";
+import { waveValues } from "../parser/generators.js";
 const num = (x) => String(x);
 const AREA = new RegExp(`\\b(${AXIS_NAMES.join('|')})=(-?[0-9]*\\.?[0-9]+)\\s*(?:±|\\+-)\\s*([0-9]*\\.?[0-9]+)(?![0-9.])(?!\\s*\\*)`, 'g');
 function textArguments(text, keep) {
@@ -129,6 +130,11 @@ export const FAMILIES = [
                     read.add(d.name);
             return tokenWise(text, (tok, cell) => (read.has(cell) ? tok : repeated(tok)));
         },
+    },
+    {
+        key: 'short tables',
+        rows: '`sin(n)` `saw(n)` `tri(n)` `square(n)`, `spell("text", …)`, `map=db`, `map=ed(r)` `map=edo(n)` (decision 136)',
+        rewrite: (text, options) => shortTables(text, options),
     },
     {
         key: 'scans',
@@ -545,6 +551,48 @@ function copies(text, keep = new Set()) {
     }
     return now;
 }
+function shortTables(text, options) {
+    let now = text;
+    for (const d of parse(text).cells) {
+        const i = declLine(now, d.name);
+        if (i < 0)
+            continue;
+        const lines = now.split('\n');
+        const [code, comment] = splitComment(lines[i]);
+        let next = code;
+        if (d.braid.kind === 'wave') {
+            const call = callOf(code, d.braid.shape);
+            if (call)
+                next = code.replace(call[0], waveValues(d.braid.shape, d.braid.n, d.braid.range).map(num).join(' '));
+        }
+        else if (d.braid.kind === 'list' && /\bspell\("/.test(code)) {
+            const call = callOf(code, 'spell');
+            const picks = d.braid.tokens.map((t) => (t.atom.kind === 'ref' && t.atom.pick?.kind === 'at' ? `&${t.atom.name}[$${t.atom.pick.i}]` : '~'));
+            if (call)
+                next = code.replace(call[0], picks.join(' '));
+        }
+        else if (d.map?.kind === 'db' && d.braid.kind === 'list') {
+            const plain = d.braid.tokens.every((t) => t.atom.kind === 'note' && !t.atom.alter && t.repeat === 1 && t.subdivide === 1 && t.elongate === 1);
+            const words = declWords(now, d.name);
+            if (plain && words) {
+                const values = d.braid.tokens.map((t) => (t.atom.kind === 'note' ? num(10 ** (t.atom.value / 20)) : '0'));
+                next = [...words.head, ...words.attrs.map((a) => (a === 'map=db' ? 'map=amp' : a)), ...values].join(' ');
+            }
+        }
+        else if (d.map?.kind === 'edo' && d.map.steps !== null && d.braid.kind === 'blank') {
+            const { period, steps } = d.map;
+            const ratios = Array.from({ length: steps + 1 }, (_, k) => (k === steps ? period : period ** (k / steps)));
+            next = code.replace(/\bmap=(?:edo|ed)\([^()]*\)/, `map=ratios ${ratios.map(num).join(' ')}`);
+        }
+        if (next === code)
+            continue;
+        lines[i] = comment ? `${next} ${comment.trim()}` : next;
+        const after = lines.join('\n');
+        if (soundsIdentical(now, after, undefined, options))
+            now = after;
+    }
+    return now;
+}
 function callOf(code, g) {
     const at = new RegExp(`\\b${g}\\(`).exec(code);
     if (!at)
@@ -583,21 +631,48 @@ function keys(written, options) {
         const held = mode ? decls.find((m) => m.name === mode) : undefined;
         if (held?.braid.kind === 'list' && held.braid.tokens.length > 1)
             continue;
+        if (/^\s*even\(\s*-?[0-9]+\s*,\s*[0-9]+\s*(?:,\s*-?[0-9]+\s*)?\)\s*(?:,|$)/.test(call[1]))
+            continue;
         const generated = /^\s*even\(/.test(call[1]) ? [...topLevel(call[1], ',')[0].matchAll(/&([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]) : [];
         if (generated.some((n) => !oneNumber(decls.find((m) => m.name === n), options.keep)))
             continue;
         let at = 0;
         const table = c.scan.steps.slice(0, -1).map((s) => (at += s));
+        const tonic = key?.tonic ? `, &${key.tonic.name}` : shift ? `, ${num(shift)}` : '';
+        const necklace = necklaceOf([0, ...table]);
+        if (necklace) {
+            const next = code.replace(call[0], `scale(${necklace}${tonic})`);
+            lines[i] = comment ? `${next}${comment}` : next;
+            continue;
+        }
         let name = `_m${tables.length + 1}`;
         while (taken.has(name))
             name = `_m${tables.length + taken.size + 1}`;
         taken.add(name);
         tables.push(`&${name} ${[0, ...table].map(num).join(' ')}`);
-        const tonic = key?.tonic ? `, &${key.tonic.name}` : shift ? `, ${num(shift)}` : '';
         const next = code.replace(call[0], `scale(&${name}${tonic})`);
         lines[i] = comment ? `${next}${comment}` : next;
     }
-    return tables.length ? `${lines.join('\n').replace(/\s+$/, '')}\n${tables.join('\n')}` : written;
+    const now = lines.join('\n');
+    return tables.length ? `${now.replace(/\s+$/, '')}\n${tables.join('\n')}` : now === text ? written : now;
+}
+let NECKLACES;
+function necklaceOf(table) {
+    if (!NECKLACES) {
+        NECKLACES = new Map();
+        for (const k of [7, 5])
+            for (let p = 0; p < k; p++) {
+                const form = `even(${k}, 12, ${p})`;
+                const c = compileSource(`&k scale(${form})`).cells.get('k');
+                if (!c?.scan)
+                    continue;
+                let at = 0;
+                const t = [0, ...c.scan.steps.slice(0, -1).map((x) => (at += x))];
+                if (!NECKLACES.has(t.join(' ')))
+                    NECKLACES.set(t.join(' '), form);
+            }
+    }
+    return NECKLACES.get(table.join(' '));
 }
 function named(text) {
     const keys = [];
@@ -996,6 +1071,12 @@ export const LEFT = [
         rows: '40 `scale(name)` left as written',
         test: /\bscale\((?!&|even\()/,
         why: 'a key whose mode is a name or a necklace: written as its table where it can be; one with a slider for a tonic, or a necklace whose mode is stepped, a fill or a parameter, stays',
+    },
+    {
+        key: 'short tables',
+        rows: '`sin(n)` `saw(n)` `tri(n)` `square(n)`, `spell("text", …)`, `map=db`, `map=ed(r)` `map=edo(n)` left as written',
+        test: /\b(?:sin|saw|tri|square)\([0-9]|\bspell\("|\bmap=(?:db\b|edo?\()/,
+        why: 'a generator of a short, fixed table is sugar (decision 136): written as its table where the piece plays the same so',
     },
     {
         key: 'meters',
