@@ -19,6 +19,12 @@ export interface Pressed {
     /** The key let go for it, the oldest its voice held, where it already held `KEYS` (its key; null: the voice's 0). */
     readonly stole?: number | null;
 }
+/** What a hand on a resonator did (decision 138): whether it took, why not, and the player's second it falls on. */
+export interface Handed {
+    readonly ok: boolean;
+    readonly why?: string;
+    readonly at: number | null;
+}
 export interface PlayerOptions {
     /** Hz: `DEFAULT_RATE` where left out. */
     readonly sampleRate?: number;
@@ -115,6 +121,17 @@ export interface Player {
     release(voice: string, key?: number, at?: number): boolean;
     /** The keys held now, voice by voice, in the order pressed (null: the voice's 0). */
     pressed(): ReadonlyMap<string, readonly (number | null)[]>;
+    /**
+     * A resonator of the piece playing struck at `at` seconds (decision 138; now where left out), at `x` (0 its rim, .5
+     * its middle, where a note strikes; .5 where left out), on its `exciter`th exciter (the first where left out). It falls
+     * on its frame, as a key does. Refused, with why, where `resonator` isn't one of the piece's or the exciter isn't one of
+     * its.
+     */
+    strike(resonator: string, x?: number, exciter?: number, at?: number): Handed;
+    /** A damping hand down (`on`) or lifted on a resonator at `at` seconds (decision 138): each mode's Q to 2 at most. */
+    damp(resonator: string, on: boolean, at?: number): Handed;
+    /** A resonator bowed at `at` seconds (decision 138), `amount` 0 to .6; null lifts the bow. */
+    bow(resonator: string, amount: number | null, at?: number): Handed;
     /**
      * A live input's frames (decision 118), one channel or two, heard from the player's frame `at` on: a voice that plays it
      * (`s=input(name)`) reads them as it renders. Written ahead of the frames rendered: one rendered before its frames came

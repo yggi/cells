@@ -1,0 +1,3 @@
+### Added
+
+- Hands on a resonator on the live player (decision 138, #1168): `strike(resonator, x?, exciter?, at?)`, `damp(resonator, on, at?)` and `bow(resonator, amount | null, at?)` on `createPlayer` and on the shell (`createLivePlayer`, the worker's `hand` message), each falling on its frame as a key does and answering whether it took. They sound as Cell studio's do: a strike where the finger lands, a damping hand that takes each mode's Q to at most 2 (20 ms down, 50 ms lifted), a bow of the cell's own noise at up to .6 (30 ms). A bow and a damp go on through a load that keeps the resonator, and are let go where it changed. A piece no hand touches sounds as before.

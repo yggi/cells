@@ -30,6 +30,20 @@ export interface ShellPressed {
     /** The oldest key its voice held, let go for it where the voice held 16 (null: the voice's 0). */
     readonly stole?: number | null;
 }
+/** What a hand on a resonator did (decision 138): whether it took, why not, and the player's frame it falls on. */
+export type ShellHanded = Omit<ShellPressed, 'stole'>;
+/** A hand on a resonator (decision 138): a strike at `x` on an exciter, a damping hand, a bow (null lifts it). */
+export type ShellHand = {
+    readonly kind: 'strike';
+    readonly x?: number;
+    readonly exciter?: number;
+} | {
+    readonly kind: 'damp';
+    readonly on: boolean;
+} | {
+    readonly kind: 'bow';
+    readonly amount: number | null;
+};
 /** What the shell has done so far. */
 export interface ShellStats {
     /** The player's frames rendered, and those the worklet has played. */
@@ -141,6 +155,12 @@ export type ToWorker = {
     readonly id: number;
     readonly voice: string;
     readonly key?: number;
+    readonly at?: number;
+} | {
+    readonly type: 'hand';
+    readonly id: number;
+    readonly resonator: string;
+    readonly hand: ShellHand;
     readonly at?: number;
 } | {
     readonly type: 'tap';

@@ -14,11 +14,21 @@ export declare class Delay {
 }
 /** A delay of `seconds` in a loop, at `rate`: a render quantum at least, as Web Audio's. */
 export declare const loopDelay: (seconds: number, rate: number) => Delay;
-/** A resonator's cell as it needs it: its parameters, its pitch, its exciters. */
+/** A damping hand's time constants (s): down, and lifted (Cell studio's). */
+export declare const DAMP_ON = 0.02;
+export declare const DAMP_OFF = 0.05;
+/** What a damping hand leaves: each mode's Q at most this, a spring's feedback this. */
+export declare const DAMPED_Q = 2;
+export declare const DAMPED_FEEDBACK = 0.1;
+/** A bow's level moves at this time constant (s), toward the hand's amount, at most `BOW_MAX`. */
+export declare const BOW_TAU = 0.03;
+export declare const BOW_MAX = 0.6;
+/** A resonator's cell as it needs it: its parameters, its pitch, its exciters, its seed (the bow's noise). */
 export interface ResonatorCell {
     readonly params: Readonly<Record<string, number | string>>;
     readonly freq: number;
     readonly exciters?: readonly Exciter[];
+    readonly seed?: number;
 }
 /** Is it a resonator: a voice whose `body=` is one of `BODIES`. */
 export declare const isBody: (c: {
@@ -38,6 +48,18 @@ export declare class Resonator {
     private readonly fromBoard;
     private waiting;
     private strikes;
+    private hands;
+    /** The damping hand: how far down (0 to 1), where it is going, its per-frame pull there, and what Q was last set at. */
+    private damping;
+    private dampTo;
+    private dampPull;
+    private dampSet;
+    /** The bow: its level, where it is going, its per-frame pull there, and its noise (made at the first bow). */
+    private bowing;
+    private bowTo;
+    private readonly bowPull;
+    private bowNoise;
+    private readonly seed;
     /** Its motion this frame: what a resonator coupled to it feels. */
     motion: number;
     /** Its motion as a coupled resonator reads it, a coupling's delay ago. */
@@ -49,15 +71,33 @@ export declare class Resonator {
      * 18 kHz stays out; one a retune puts above it falls silent until it comes back down.
      */
     tune(f0: number): void;
+    /** A mode's Q as the damping hand leaves it now (as Web Audio's Q moved by `setTargetAtTime`, its make-up kept). */
+    private damped;
+    /** Every mode's Q and every spring's feedback set to where the damping hand has them. */
+    private setDamping;
+    private bodies;
     private body;
     /** The exciter a note of `freq` Hz plays: the nearest by pitch. */
     nearest(freq: number): number;
     /** Strike exciter `part` at frame `frame`, at `x` (0 to 1). Strikes may come in any order; each waits for its frame. */
     strike(frame: number, part: number, x: number): void;
-    /** Is it quiet with nothing to come: no strike waiting or under way (what it still rings is the caller's to judge). */
+    /** An exciter's pitch now (Hz): its fundamental's, shifted by its place in the braid. */
+    pitchOf(part: number): number;
+    /** The number of exciters it has: what a hand's `exciter` indexes. */
+    get exciters(): number;
+    /** A damping hand down (`on`) or lifted at frame `frame`. Hands may come in any order; each waits for its frame. */
+    damp(frame: number, on: boolean): void;
+    /** A bow at frame `frame`, its amount 0 to .6 (null lifts it). */
+    bow(frame: number, amount: number | null): void;
+    /** Whether a hand holds it: down to damp it, or bowing (at any level not yet died away). */
+    get held(): boolean;
+    private hand;
+    /** Is it quiet with nothing to come: no strike or hand waiting or under way (what it still rings is the caller's to judge). */
     get idle(): boolean;
     /** One frame: `ext` what drives it from outside (a mix, a resonator coupled to it); its sound, mono. */
     step(frame: number, ext: number): number;
     /** A body's sound this frame, its motion left in `own`. */
     private run;
+    /** The bow's noise: white, from the cell's seed + 4, as Cell studio's is. */
+    private noise;
 }

@@ -103,6 +103,12 @@ export interface NoteOnset {
   readonly pressed?: true;
 }
 
+/** A hand on a resonator (decision 138): struck at `x` (0 the rim, .5 its middle) on an exciter, damped, or bowed. */
+export type BodyHand =
+  | { readonly kind: 'strike'; readonly x: number; readonly exciter: number }
+  | { readonly kind: 'damp'; readonly on: boolean }
+  | { readonly kind: 'bow'; readonly amount: number | null };
+
 /** Something the renderer couldn't sound as written: a voice's parameter of a later stage, which it renders dry. */
 export interface RenderDiagnostic {
   readonly voice: string;
@@ -175,6 +181,14 @@ export interface Renderer {
   release(id: string, at: number): boolean;
   /** The ids of the keys held now (a hit's until its length is over). */
   readonly pressed: readonly string[];
+  /** Its resonators, by name, each with how many exciters it has: what a hand on a resonator may name. */
+  readonly bodies: ReadonlyMap<string, number>;
+  /**
+   * A hand on a resonator at `at` seconds (decision 138; one already rendered is taken as `position`): a strike, a damping
+   * hand down or lifted, a bow (null lifts it). It falls on its frame. False where `body` isn't one of its resonators or
+   * the exciter isn't one of its.
+   */
+  touch(body: string, hand: BodyHand, at: number): boolean;
   /**
    * Sound tapes' speeds (`tapeSpeeds`, a window's `tapes`), at seconds of the render: each tape's distances divided by
    * its speed, ramped from point to point; a tape given none runs at 1. Given with the notes of the same window.
@@ -1686,7 +1700,15 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         list.map((r) => ({ tape: tapes.get(r.tape)!, gain: r.gain })),
       );
     const kept = new Set(resonators.values());
-    if (prior) retiredRes = [...prior.retiredRes(), ...was.filter(([, x]) => !kept.has(x)).map(([n, x]) => ({ res: x.res, gains: prior.resGains(n) ?? ([0, 0] as const) }))];
+    if (prior) {
+      const gone = was.filter(([, x]) => !kept.has(x));
+      // (a hand on one that changed is let go where the new piece takes over: decision 138 item 6)
+      for (const [, x] of gone) {
+        x.res.damp(position, false);
+        x.res.bow(position, null);
+      }
+      retiredRes = [...prior.retiredRes(), ...gone.map(([n, x]) => ({ res: x.res, gains: prior.resGains(n) ?? ([0, 0] as const) }))];
+    }
   }
 
   /** A key's note laid on a parameter's points, its end open: closed where it is let go (`Auto.close`). */
@@ -2609,6 +2631,23 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     },
     get pressed() {
       return [...keys.keys()];
+    },
+    get bodies() {
+      return new Map([...resonators].map(([n, x]) => [n, x.res.exciters]));
+    },
+    touch: (body, h, at) => {
+      live('lay a hand on');
+      const res = resonators.get(body)?.res;
+      if (!res || !Number.isFinite(at)) return false;
+      const frame = Math.max(position, Math.ceil(at * rate - 1e-6));
+      if (h.kind === 'damp') res.damp(frame, h.on);
+      else if (h.kind === 'bow') res.bow(frame, h.amount === null || !Number.isFinite(h.amount) ? null : h.amount);
+      else {
+        if (!Number.isInteger(h.exciter) || h.exciter < 0 || h.exciter >= res.exciters || !Number.isFinite(h.x)) return false;
+        res.strike(frame, h.exciter, h.x);
+        options.onOnset?.({ frame, end: frame, voice: body, freq: res.pitchOf(h.exciter), level: 1, pressed: true });
+      }
+      return true;
     },
     speed: (speeds) => {
       live('move the tapes of');

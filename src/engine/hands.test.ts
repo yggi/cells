@@ -1,0 +1,139 @@
+// Hands on a resonator on the live player (decision 138, #1168): a strike, a damping hand and a bow each fall on their
+// frame, so a scripted run renders the same in chunks of any size as whole; each sounds as Cell studio's does; a name
+// that isn't a resonator of the piece, or an exciter it hasn't, is refused with why.
+import { describe, expect, it } from 'vitest';
+import { createPlayer, type Player } from './player';
+
+const RATE = 48000;
+const peakDb = (a: Float32Array, from: number, to: number) => {
+  let p = 0;
+  for (let i = from; i < to; i++) p = Math.max(p, Math.abs(a[i]!));
+  return 20 * Math.log10(p || 1e-30);
+};
+
+type Hand =
+  | { readonly at: number; readonly strike: readonly [string, number?, number?] }
+  | { readonly at: number; readonly damp: readonly [string, boolean] }
+  | { readonly at: number; readonly bow: readonly [string, number | null] }
+  | { readonly at: number; readonly load: string };
+
+/** A piece loaded at 0, then a scripted run of hands, each made just before the chunk it falls in. */
+function play(code: string, hands: readonly Hand[], seconds: number, sizes: readonly number[], player: Player = createPlayer({ sampleRate: RATE })) {
+  expect(player.load(code, 0).ok).toBe(true);
+  const total = Math.round(seconds * RATE);
+  const out = new Float32Array(total);
+  const due = [...hands].sort((a, b) => a.at - b.at);
+  let next = 0;
+  for (let at = 0, i = 0; at < total; i++) {
+    const n = Math.min(total - at, sizes[i % sizes.length]!);
+    while (next < due.length && due[next]!.at * RATE < at + n) {
+      const h = due[next++]!;
+      if ('strike' in h) expect(player.strike(h.strike[0], h.strike[1], h.strike[2], h.at).ok).toBe(true);
+      else if ('damp' in h) expect(player.damp(h.damp[0], h.damp[1], h.at).ok).toBe(true);
+      else if ('bow' in h) expect(player.bow(h.bow[0], h.bow[1], h.at).ok).toBe(true);
+      else expect(player.load(h.load, h.at).ok).toBe(true);
+    }
+    out.set(player.render(n).mix[0], at);
+    at += n;
+  }
+  return out;
+}
+
+const PLATE = '&pl body=plate loop=D3 0 7 12\n&out loop=SAMPLE_RATE map=sample [&pl * .5]';
+const RUN: Hand[] = [
+  { at: 0.1, strike: ['pl', 0.2, 1] },
+  { at: 0.6, damp: ['pl', true] },
+  { at: 1.1, damp: ['pl', false] },
+  { at: 1.2, strike: ['pl'] },
+  { at: 1.5, bow: ['pl', 0.3] },
+  { at: 2.0, bow: ['pl', 0.5] },
+  { at: 2.5, bow: ['pl', null] },
+  { at: 2.7, damp: ['pl', true] },
+];
+
+describe('hands on a resonator (decision 138)', () => {
+  it('a scripted run of a strike, a damp and a bow renders the same at blocks of 32 to 2048 frames as whole', () => {
+    const whole = play(PLATE, RUN, 3, [3 * RATE]);
+    expect(peakDb(whole, 0.1 * RATE, 0.6 * RATE)).toBeGreaterThan(-40);
+    for (const sizes of [[32], [2048], [100, 517, 2048, 33]]) expect(play(PLATE, RUN, 3, sizes)).toEqual(whole);
+  });
+
+  it('nothing moves without hands: a piece no hand touches plays as before', () => {
+    const none = play(PLATE, [], 1, [512]);
+    expect(peakDb(none, 0, none.length)).toBe(20 * Math.log10(1e-30));
+  });
+
+  it('a damping hand chokes a struck fork: 60 dB down within the time Q = 2 gives (6.908·Q/(πf)), ±10 %, once the hand is down', () => {
+    const FORK = '&f body=fork loop=A4 0\n&out loop=SAMPLE_RATE map=sample [&f * .5]';
+    const out = play(
+      FORK,
+      [
+        { at: 0, damp: ['f', true] },
+        { at: 0.5, strike: ['f'] },
+      ],
+      1,
+      [1024],
+    );
+    const from = Math.round(0.5 * RATE);
+    const top = peakDb(out, from, from + Math.round(0.005 * RATE));
+    // (the first frame past the strike's peak after which nothing comes within 60 dB of it)
+    let last = from;
+    for (let i = from; i < out.length; i++) if (20 * Math.log10(Math.abs(out[i]!) || 1e-30) > top - 60) last = i;
+    const t60 = (last - from) / RATE;
+    const want = (6.908 * 2) / (Math.PI * 440);
+    expect(t60).toBeGreaterThan(want * 0.9);
+    expect(t60).toBeLessThan(want * 1.1);
+  });
+
+  it('a bow at .3 reaches its steady sound within 150 ms on a short body, and dies away once lifted', () => {
+    // (the noise is read at the frame, so a bow begun at 0 is the steady sound the one begun at .5 must meet)
+    const BAR = '&b body=bar loop=A3 ring=.1 0\n&out loop=SAMPLE_RATE map=sample [&b * .5]';
+    const late = play(
+      BAR,
+      [
+        { at: 0.5, bow: ['b', 0.3] },
+        { at: 2, bow: ['b', null] },
+      ],
+      3,
+      [512],
+    );
+    const early = play(BAR, [{ at: 0, bow: ['b', 0.3] }], 2, [512]);
+    const rms = (a: Float32Array, from: number, to: number) => {
+      let s = 0;
+      for (let i = Math.round(from * RATE); i < Math.round(to * RATE); i++) s += a[i]! ** 2;
+      return 10 * Math.log10(s / ((to - from) * RATE));
+    };
+    const gap = late.slice(0.65 * RATE, 2 * RATE).map((x, i) => x - early[0.65 * RATE + i]!);
+    expect(rms(gap, 0, 1.35)).toBeLessThan(rms(early, 0.65, 2) - 40);
+    expect(rms(late, 2.8, 3)).toBeLessThan(rms(early, 1, 2) - 60);
+  });
+
+  it('refuses a name that is no resonator, an exciter it has not, and nothing loaded, with why', () => {
+    const player = createPlayer({ sampleRate: RATE });
+    expect(player.strike('pl').why).toBe('nothing is loaded');
+    expect(player.load(`${PLATE}\n&v s=sine\n&n step=1 0\n&x [&n * &v]`, 0).ok).toBe(true);
+    expect(player.strike('v')).toEqual({ ok: false, why: 'v is no resonator the piece playing sounds', at: null });
+    expect(player.bow('nope', 0.2).ok).toBe(false);
+    expect(player.strike('pl', 0.5, 3).why).toBe('pl has 3 exciters: no exciter 3');
+    expect(player.damp('pl', true)).toEqual({ ok: true, at: 0 });
+  });
+
+  it('a bow goes on through a load that keeps the resonator, and is let go where the resonator changed', () => {
+    const kept = `${PLATE}\n&v s=sine\n&n step=1 0\n&x [&n * &v * .01]`;
+    const changed = PLATE.replace('loop=D3 0 7 12', 'loop=D3 0 5');
+    const bowed = (next: string) =>
+      play(
+        PLATE,
+        [
+          { at: 0.2, bow: ['pl', 0.4] },
+          { at: 1, load: next },
+        ],
+        4,
+        [1024],
+      );
+    const on = bowed(kept);
+    const off = bowed(changed);
+    const late = (a: Float32Array) => peakDb(a, Math.round(3.5 * RATE), a.length);
+    expect(late(on)).toBeGreaterThan(late(off) + 40);
+  });
+});

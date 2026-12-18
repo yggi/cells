@@ -31,7 +31,7 @@ import { eventsBetween, plan, pressedNote, type Plan, type Played } from './real
 import { retime, windowAt } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
 import { clocksBehind } from './clocking';
-import { createRenderer, DEFAULT_RATE, struckAt, type NoteOnset, type RenderDiagnostic, type Rendered, type Renderer } from './render';
+import { createRenderer, DEFAULT_RATE, struckAt, type BodyHand, type NoteOnset, type RenderDiagnostic, type Rendered, type Renderer } from './render';
 import type { Sound } from './sounds';
 import { Inputs, INPUT_REACH } from './inputs';
 import { controlsOf } from './addresses';
@@ -57,6 +57,13 @@ export interface Pressed {
   readonly at: number | null;
   /** The key let go for it, the oldest its voice held, where it already held `KEYS` (its key; null: the voice's 0). */
   readonly stole?: number | null;
+}
+
+/** What a hand on a resonator did (decision 138): whether it took, why not, and the player's second it falls on. */
+export interface Handed {
+  readonly ok: boolean;
+  readonly why?: string;
+  readonly at: number | null;
 }
 
 export interface PlayerOptions {
@@ -160,6 +167,17 @@ export interface Player {
   /** The keys held now, voice by voice, in the order pressed (null: the voice's 0). */
   pressed(): ReadonlyMap<string, readonly (number | null)[]>;
   /**
+   * A resonator of the piece playing struck at `at` seconds (decision 138; now where left out), at `x` (0 its rim, .5
+   * its middle, where a note strikes; .5 where left out), on its `exciter`th exciter (the first where left out). It falls
+   * on its frame, as a key does. Refused, with why, where `resonator` isn't one of the piece's or the exciter isn't one of
+   * its.
+   */
+  strike(resonator: string, x?: number, exciter?: number, at?: number): Handed;
+  /** A damping hand down (`on`) or lifted on a resonator at `at` seconds (decision 138): each mode's Q to 2 at most. */
+  damp(resonator: string, on: boolean, at?: number): Handed;
+  /** A resonator bowed at `at` seconds (decision 138), `amount` 0 to .6; null lifts the bow. */
+  bow(resonator: string, amount: number | null, at?: number): Handed;
+  /**
    * A live input's frames (decision 118), one channel or two, heard from the player's frame `at` on: a voice that plays it
    * (`s=input(name)`) reads them as it renders. Written ahead of the frames rendered: one rendered before its frames came
    * is silence there, counted (`stats().inputLate`).
@@ -212,8 +230,13 @@ interface Asked {
   readonly from?: number;
 }
 
-/** A key pressed (its renderer id and its note) or let go (its id and second), at the frame it is laid. */
-type Hand = ({ readonly id: string; readonly note: Played } | { readonly id: string; readonly at: number }) & { readonly frame: number };
+/**
+ * A key pressed (its renderer id and its note) or let go (its id and second), or a hand on a resonator (decision 138), at
+ * the frame it is laid.
+ */
+type Hand = (
+  { readonly id: string; readonly note: Played } | { readonly id: string; readonly at: number } | { readonly body: string; readonly hand: BodyHand; readonly at: number }
+) & { readonly frame: number };
 
 /** A piece compiled and planned, with where its seconds stand against the player's and where it took over. */
 interface Piece extends Asked {
@@ -464,7 +487,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
   const frameOf = (when: number) => Math.ceil(when * rate - 1e-6);
   const give = (h: Hand) => {
     if (!current) return;
-    if ('note' in h) current.renderer.press(h.id, h.note);
+    if ('body' in h) current.renderer.touch(h.body, h.hand, h.at);
+    else if ('note' in h) current.renderer.press(h.id, h.note);
     else current.renderer.release(h.id, h.at);
   };
   const hand = (h: Hand) => {
@@ -500,6 +524,19 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     ks.push({ key: k, id });
     hands.set(voice, ks);
     return { ok: true, at: when, ...(stole !== undefined ? { stole } : {}) };
+  };
+
+  /** A hand on a resonator of the piece in force when it falls: refused where the piece has no such resonator or exciter. */
+  const touch = (body: string, h: BodyHand, at: number | undefined): Handed => {
+    const when = Math.max(at ?? position / rate, position / rate);
+    const piece = inForce(when * rate);
+    if (!piece) return { ok: false, why: 'nothing is loaded', at: null };
+    const exciters = (piece === current ? current.renderer : piece.built).bodies.get(body);
+    if (exciters === undefined) return { ok: false, why: `${body} is no resonator the piece playing sounds`, at: null };
+    if (h.kind === 'strike' && !(Number.isInteger(h.exciter) && h.exciter >= 0 && h.exciter < exciters))
+      return { ok: false, why: `${body} has ${exciters} exciter${exciters === 1 ? '' : 's'}: no exciter ${h.exciter}`, at: null };
+    hand({ body, hand: h, at: when, frame: frameOf(when) });
+    return { ok: true, at: when };
   };
 
   const letGo = (id: string, when: number) => hand({ id, at: when, frame: frameOf(when) });
@@ -617,6 +654,9 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     press: (voice, key, velocity = 1, at) => press(voice, key, velocity, at),
     release: (voice, key, at) => release(voice, key, at),
     pressed: () => new Map([...hands].map(([v, ks]) => [v, ks.map((k) => k.key)])),
+    strike: (resonator, x = 0.5, exciter = 0, at) => touch(resonator, { kind: 'strike', x: Math.min(1, Math.max(0, x)), exciter }, at),
+    damp: (resonator, on, at) => touch(resonator, { kind: 'damp', on }, at),
+    bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),
     render,
     tapMixes: (names) => {
       if (tracks !== 'voices') throw new RangeError("a mix cell is tapped where the player renders voices ('voices')");

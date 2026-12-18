@@ -217,7 +217,9 @@ export function createPlayer(options = {}) {
     const give = (h) => {
         if (!current)
             return;
-        if ('note' in h)
+        if ('body' in h)
+            current.renderer.touch(h.body, h.hand, h.at);
+        else if ('note' in h)
             current.renderer.press(h.id, h.note);
         else
             current.renderer.release(h.id, h.at);
@@ -257,6 +259,19 @@ export function createPlayer(options = {}) {
         ks.push({ key: k, id });
         hands.set(voice, ks);
         return { ok: true, at: when, ...(stole !== undefined ? { stole } : {}) };
+    };
+    const touch = (body, h, at) => {
+        const when = Math.max(at ?? position / rate, position / rate);
+        const piece = inForce(when * rate);
+        if (!piece)
+            return { ok: false, why: 'nothing is loaded', at: null };
+        const exciters = (piece === current ? current.renderer : piece.built).bodies.get(body);
+        if (exciters === undefined)
+            return { ok: false, why: `${body} is no resonator the piece playing sounds`, at: null };
+        if (h.kind === 'strike' && !(Number.isInteger(h.exciter) && h.exciter >= 0 && h.exciter < exciters))
+            return { ok: false, why: `${body} has ${exciters} exciter${exciters === 1 ? '' : 's'}: no exciter ${h.exciter}`, at: null };
+        hand({ body, hand: h, at: when, frame: frameOf(when) });
+        return { ok: true, at: when };
     };
     const letGo = (id, when) => hand({ id, at: when, frame: frameOf(when) });
     const release = (voice, key, at) => {
@@ -381,6 +396,9 @@ export function createPlayer(options = {}) {
         press: (voice, key, velocity = 1, at) => press(voice, key, velocity, at),
         release: (voice, key, at) => release(voice, key, at),
         pressed: () => new Map([...hands].map(([v, ks]) => [v, ks.map((k) => k.key)])),
+        strike: (resonator, x = 0.5, exciter = 0, at) => touch(resonator, { kind: 'strike', x: Math.min(1, Math.max(0, x)), exciter }, at),
+        damp: (resonator, on, at) => touch(resonator, { kind: 'damp', on }, at),
+        bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),
         render,
         tapMixes: (names) => {
             if (tracks !== 'voices')

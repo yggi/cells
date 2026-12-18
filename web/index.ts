@@ -24,6 +24,7 @@ import type {
   ShellMoved,
   ShellOnset,
   ShellPressed,
+  ShellHanded,
   ShellStats,
   ShellTake,
   ShellTapAsk,
@@ -39,6 +40,7 @@ export type {
   ShellLoaded,
   ShellMoved,
   ShellPressed,
+  ShellHanded,
   ShellStats,
   ShellTake,
   ShellTapAsk,
@@ -119,6 +121,15 @@ export interface LivePlayer {
   press(voice: string, key?: number, velocity?: number, at?: number): Promise<ShellPressed>;
   /** A key let go, at `at` seconds of the player (now where left out). */
   release(voice: string, key?: number, at?: number): Promise<ShellMoved>;
+  /**
+   * A resonator of the piece playing struck at `x` (0 its rim, .5 its middle, where left out) on its `exciter`th exciter
+   * (the first where left out), at `at` seconds of the player (now where left out): decision 138, falling on its frame.
+   */
+  strike(resonator: string, x?: number, exciter?: number, at?: number): Promise<ShellHanded>;
+  /** A damping hand down (`on`) or lifted on a resonator (decision 138). */
+  damp(resonator: string, on: boolean, at?: number): Promise<ShellHanded>;
+  /** A resonator bowed, `amount` 0 to .6; null lifts the bow (decision 138). */
+  bow(resonator: string, amount: number | null, at?: number): Promise<ShellHanded>;
   /**
    * Read a source as it plays (decision 133): `mix`, or where the shell renders voices `voice:<name>` (a voice, a read head,
    * a resonator) or `mix:<name>` (a mix cell's sum, rendered from the next window once tapped, #1165); its peak and RMS on
@@ -324,6 +335,16 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     press: (voice, key, velocity, at) =>
       ask({ type: 'press', id: next++, voice, ...(key === undefined ? {} : { key }), ...(velocity === undefined ? {} : { velocity }), ...(at === undefined ? {} : { at }) }),
     release: (voice, key, at) => ask({ type: 'release', id: next++, voice, ...(key === undefined ? {} : { key }), ...(at === undefined ? {} : { at }) }),
+    strike: (resonator, x, exciter, at) =>
+      ask({
+        type: 'hand',
+        id: next++,
+        resonator,
+        hand: { kind: 'strike', ...(x === undefined ? {} : { x }), ...(exciter === undefined ? {} : { exciter }) },
+        ...(at === undefined ? {} : { at }),
+      }),
+    damp: (resonator, on, at) => ask({ type: 'hand', id: next++, resonator, hand: { kind: 'damp', on }, ...(at === undefined ? {} : { at }) }),
+    bow: (resonator, amount, at) => ask({ type: 'hand', id: next++, resonator, hand: { kind: 'bow', amount }, ...(at === undefined ? {} : { at }) }),
     tap: (source, ask_) => ask({ type: 'tap', id: next++, source, ...(ask_ ? { ask: ask_ } : {}) }),
     untap: (source) => ask({ type: 'untap', id: next++, source }),
     heard() {

@@ -105,6 +105,16 @@ export function serve(scope, options = {}) {
                     };
                     return reply({ type: 'pressed', id: m.id, pressed });
                 }
+                case 'hand': {
+                    const h = m.hand;
+                    const p = h.kind === 'strike'
+                        ? player.strike(m.resonator, h.x, h.exciter, m.at)
+                        : h.kind === 'damp'
+                            ? player.damp(m.resonator, h.on, m.at)
+                            : player.bow(m.resonator, h.amount, m.at);
+                    const pressed = { ok: p.ok, frame: p.at === null ? null : Math.round(p.at * player.sampleRate), ...(p.why ? { why: p.why } : {}) };
+                    return reply({ type: 'pressed', id: m.id, pressed });
+                }
                 case 'release': {
                     const frame = m.at === undefined ? player.position : Math.round(m.at * player.sampleRate);
                     const ok = player.release(m.voice, m.key, m.at);
