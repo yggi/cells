@@ -26,6 +26,8 @@ The note has every row.
 - **The terminals:** a cell, a number, a fraction, a rest.
 - **Amended again (decision 080):** a scan with a rate is the sugar of a meter bent, `meter("++++") bend=4n:&(27 23 26 24)`; `bend=` is soft time (§2).
 - **Amended (decision 069, 2026-11-07):** a scan with a rate (`scan(3 3 2) step=…`, a meter of uneven steps) is dilate, and a hit (`&hh:0:.5`) is a terminal, a step whose value is which drum it plays and how hard, as a pitched step's is its pitch. Both are core: the language has no other spelling of either.
+- **Amended (decision 135, 2026-12-18):** euclids and alternation where the line can't be written on its grid, a performer's gate, roles a form reads, a voice's `pitch=` in no product, a necklace whose phase is a cell, a meter scan walked as a table and a reach with a slider are core forms.
+- **Amended (decision 136, 2026-12-18):** the compact generators are core forms (`meter`, `pulse`, `beat`, `even`, `scale`, `scan` with a rate, the noises, `degree`, `inverse`, the dot, `cycle(&x)`, the figures); §5's "every generator" is now the short tables alone (a wave, a spell of a written text, `map=db`, `map=ed`, `map=edo`).
 - A later version keeps what each of these 46 forms means. A change to one is a major version after 1.0.
 
 ### 2. The ramp is the fifth primitive
@@ -68,6 +70,43 @@ The 45 forms marked sugar in the note:
 ### 7. `oneshot` retires as a line word
 
 A line holds names, attributes and a braid. `oneshot`, a voice's value, becomes a parameter of the voice. Its spelling is named on #440, and Migrate writes it before 1.0.
+
+## The core today (2026-12-18, after 069, 077, 080, 113, 121, 134, 135 and 136)
+
+The four primitives and the ramp still hold every form; the later decisions added forms inside them and moved some sugar into the core where writing it out would change what plays or lose what it reads. `toCore` writes this grammar, and `Core.left` reports nothing for any example or seed fragment (#1173). The count is 64 forms and five sources, against 46 forms when this decision was taken.
+
+```text
+piece    := cell*                                  order irrelevant (L19), names free (L1)
+cell     := &name attribute* braid
+braid    := step*
+step     := terminal
+          | shift(step)     n#  ^n  ^$n  [<<n]  degree(&x, n)  shift=  stride=  helix=
+          | dilate(step)    @n  /n  x!n  inverse  step=r  step=&x  step=&x*n/d  step=cycle(&x)  %n  %nm  loop=
+          | lookup(step)    &x  &x[i]  &x.digit  over=  map=  a role  a form over roles  <a b>
+          | combine(step*)  [a, b]  a * b  a + b  env=  laps=  pitch=  the card  a euclid  a performer's gate
+          | ramp(step)      map=lin  map=adsr  ramp  edge  mirror  hold  bend=  swing=  wow=  varispeed=  belt=  at=  wander=
+terminal := number | n/d | ~ | &name | a hit &bd:0:.5
+table    := even(k, n, p)  meter("levels")  scale(mode, tonic)  scan(…) with a rate  white | pink | brown(…)  up | down | updown | played | pick(n)
+clock    := pulse  beat  a tap of a note value on a piece's meter (in a fragment)
+source   := free(v, lo..hi, unit=)  x?  [a|b]  chance=  seed=  fill(…)
+```
+
+| Primitive | Forms | Ruled by |
+| --- | --- | --- |
+| Terminals (5) | a number, `n/d`, `~`, a cell, a hit | 068 §1, 069 |
+| Shift with carry (8) | `n#`, `^n`, `^$n`, `[<<n]`, `degree(&x, n)`, `shift=`, `stride=`, `helix=` | 068 §1, 113, 136 |
+| Dilate (12) | `@n`, `/n`, `x!n`, `inverse`, `step=r`, `step=&x`, `step=&x*n/d`, `step=cycle(&x)`, `%n`, `%nm`, `loop=`'s rate, `[a b]` where no finer tap plays | 068 §1, 069 §4, 077 §3, 113, 121, 136 |
+| Look up (8) | `&x`, `&x[i]`, the dot `&x.beat`, `over=`, `map=` (`amp`, `ratios`, a table), a role, a form over roles, `<a b>` | 068 §1, 111, 135 |
+| Combine (9) | `[a, b]`, `*`, `+`, `env=`, `laps=`, the card (`map=sample`, `map=midi`), `pitch=` on a voice in no product, a euclid, a performer's gate | 068 §1, 135 |
+| Ramp (12) | `map=lin`, `map=adsr`, `ramp`, `edge`, `mirror`, `hold`, `bend=`, `swing=`, `wow=`, `varispeed=`, a belt, a read head's `at=` and `wander=` | §2, 080, 113 |
+| Tables (6) | `even`, `meter("levels")`, `scale(mode, tonic)` (a mode its necklace where it is one, else a table), `scan` with a rate (a meter scan walked as a table too), the noises, the figures | 072, 080, 109, 120, 135, 136 |
+| Clocks (3) | `pulse`, `beat`, a note-value tap on a piece's meter | 134, 136 |
+| A reach (1) | `centre ± reach` with a slider | 079, 135 |
+| Sources (5, outside) | `free()`, `x?`, `[a\|b]`, `chance=` and `seed=`, a fill | §3, 085 |
+
+What stays sugar, written out by `toCore`: the mini-notation's time where a grid holds it (`[a b]`, `x*n`, `_`), note values and units where the text writes its meter, `meter("sig")`, a key's mode by name, `base=` and `=`, a gate that is a product, `pitch=` in a product, `from` and `( … )`, a slider's unit inline, a tempo marking, and the short tables (a wave, a spell of a written text, `map=db`, `map=ed`, `map=edo`).
+
+A voice's parameters (`s=`, filters, effects, `fm=`, `body=`, a tape's, a meter's physics) are a voice's values, not forms over steps; this grammar doesn't class them.
 
 ## Consequences
 

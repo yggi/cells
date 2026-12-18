@@ -12,9 +12,11 @@ const O = { resolve: resolveSeed, library: LIBRARY };
 
 // law L2, L3, L5
 describe('the core of every example (decision 069)', () => {
-  it.each(Object.entries(EXAMPLES))('%s: plays the same, is its own core, and is its normal form’s core', (_, p) => {
+  it.each(Object.entries(EXAMPLES))('%s: plays the same, is wholly core, is its own core, and is its normal form’s core', (_, p) => {
     const c = toCore(p.source, O);
     expect(soundsIdentical(p.source, c.source, undefined, O)).toBe(true);
+    // (#1173: wholly core, no row of the table still written, decisions 134 and 135)
+    expect(c.left).toEqual([]);
     expect(toCore(c.source, O).source).toBe(c.source);
     expect(toCore(normalise(p.source, O).source, O).source).toBe(c.source);
   });

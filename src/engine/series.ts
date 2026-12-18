@@ -3,7 +3,7 @@
  * volume stream, a voice's moving parameter), and how a stream is sampled over
  * one note. Tables are looked up as they stand at each moment (`pitchOf`).
  */
-import { entries, resolveIn, restsAt, semitones, struckTurn } from './helix';
+import { entries, isStacks, resolveIn, restsAt, semitones, struckTurn } from './helix';
 import { clocking, EPS, playing, shiftsAt } from './clocking';
 import { tapped, type StepEvent } from './flatten';
 import type { Plan } from './realize';
@@ -127,7 +127,11 @@ export function pitchOf(p: Plan, e: StepEvent, at: number): number {
   return semitones(p.result, r.root, r.position);
 }
 
-/** At most this many of its steps back a figure counts to find where the chord in force began (decision 120). */
+/**
+ * A figure counts this many of its steps back one at a time to find where the chord in force was struck (decision 120); past
+ * them, over a braid of stacks, it gallops and bisects (#1071); over any other table it walks on, to FIGURE_REACH.
+ */
+const FIGURE_WALK = 64;
 const FIGURE_REACH = 4096;
 
 /**
@@ -145,19 +149,38 @@ function figureIndex(p: Plan, e: StepEvent, reader: NonNullable<ReturnType<Plan[
   const k = es.length;
   if (k === 0) return NaN;
   const turn = struckTurn(p.result, table, shift);
-  // (the steps since the chord was struck, on the reader's clock: back a step at a time while the same chord is in force)
+  // (the steps since the chord was struck, on the reader's clock: how far back the same chord is in force. Through a braid
+  // of stacks a turn is the absolute step it was struck on, and the braid only turns forward in time, so once a step back
+  // is out of the chord, every step before it is too: the first FIGURE_WALK steps one at a time, then doubling and halving,
+  // so a chord held for hours costs a few dozen reads a note and the figure never stops moving, #1071. Any other table's
+  // turn can come back, a key whose tonic steps D F D, so it walks one step at a time, to FIGURE_REACH)
   let count = 0;
   let step = 0;
   if (reader.clock) {
     const tm = clocking(p.result, p.statics).map(reader.clock);
     const rate = reader.rate || 1;
     step = Math.floor(tm.stepAt(Math.max(0, at)) * rate + EPS);
-    for (let back = 1; back <= FIGURE_REACH && step - back >= 0; back++) {
+    const inChord = (back: number) => {
+      if (step - back < 0) return false;
       const then = tm.q((step - back) / rate);
-      if (!Number.isFinite(then) || then < 0) break;
-      const was = shiftsAt(p.result, p.statics, then + EPS)(table) + e.tableShift;
-      if (struckTurn(p.result, table, was) !== turn) break;
-      count = back;
+      if (!Number.isFinite(then) || then < 0) return false;
+      return struckTurn(p.result, table, shiftsAt(p.result, p.statics, then + EPS)(table) + e.tableShift) === turn;
+    };
+    const stacks = isStacks(p.result, table);
+    const walk = stacks ? FIGURE_WALK : FIGURE_REACH;
+    while (count < walk && inChord(count + 1)) count++;
+    if (stacks && count === FIGURE_WALK) {
+      // (count is in the chord; find the first step back that isn't, by doubling, then the edge between, by halving)
+      let out = count * 2;
+      while (inChord(out)) {
+        count = out;
+        out *= 2;
+      }
+      while (out - count > 1) {
+        const mid = Math.floor((count + out) / 2);
+        if (inChord(mid)) count = mid;
+        else out = mid;
+      }
     }
   }
   const total = fig.laps * k;

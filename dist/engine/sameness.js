@@ -39,7 +39,7 @@ const samePitch = (a, b) => a === b || (a > 0 && b > 0 && Math.abs(1200 * Math.l
 const sameLevel = (a, b) => Math.abs(a) < HEARD.silent ? Math.abs(b) < HEARD.silent : Math.abs(b) >= HEARD.silent && Math.sign(a) === Math.sign(b) && Math.abs(20 * Math.log10(a / b)) <= HEARD.db;
 const NOISES = new Set(['white', 'pink', 'brown']);
 const nine = (_, v) => (typeof v === 'number' && Number.isFinite(v) ? +v.toPrecision(9) : v);
-const IN_EVENTS = new Set(['gain', 'pan', 'legato', 'range', ...NOT_HEARD]);
+const IN_EVENTS = new Set(['gain', 'pan', 'legato', ...NOT_HEARD]);
 function soundOf(r) {
     const shifts = codeShifts(r);
     const memo = new Map();

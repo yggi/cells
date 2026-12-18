@@ -4,6 +4,7 @@ import { compileSource } from './compile';
 import { pieceMidi } from './midiexport';
 import { readMidi, writeMidi } from './midifile';
 import { codeShifts } from './program';
+import { eventsBetween, plan } from './realize';
 
 /** A text's first notes as MIDI out sends them: [key, tick] at 480 a quarter; its diagnostics where it has any. */
 function notes(text: string, count: number): number[][] | string {
@@ -91,5 +92,25 @@ describe('gaps (decision 120)', () => {
 
   it('needs over=', () => {
     expect(notes('&v s=saw loop=C4\n&arp gaps step=4n 0\n&out map=sample [&arp * &v]', 1)).toMatch(/gaps rests where the harmony it reads rests/);
+  });
+});
+
+describe('a chord held for hours (#1071)', () => {
+  // (one stack, struck once and never again: a drone, an arpeggio over it, 1,024 bars of sixteenths and more)
+  const DRONE = '&bar meter("4/4") step=120bpm\n&in [0,4,7]\n&v s=saw loop=C4\n&arp over=&in step=16n up(1)\n&out map=sample [&arp * &v]';
+  const keysAt = (bar: number, count: number) => {
+    const r = compileSource(DRONE);
+    // (a bar is 2 s at 120 a minute; a sixteenth an eighth of a second)
+    return eventsBetween(plan(r, codeShifts(r), r.off), bar * 2, bar * 2 + count / 8)
+      .map((e) => Math.round(69 + 12 * Math.log2(e.freq / 440)))
+      .slice(0, count);
+  };
+
+  it('keeps its order past 4,096 steps: at bar 1,024, its 16,384th step, it reads the tone 16,384 mod 3 steps up', () => {
+    expect(keysAt(0, 6)).toEqual([60, 64, 67, 60, 64, 67]);
+    // (16,384 mod 3 is 1: the third, then round; the old walk stopped at 4,096 and gave one tone at every step)
+    expect(keysAt(1024, 6)).toEqual([64, 67, 60, 64, 67, 60]);
+    // (and at bar 4,096, two hours and more in: 65,536 mod 3 is 1 again)
+    expect(keysAt(4096, 6)).toEqual([64, 67, 60, 64, 67, 60]);
   });
 });

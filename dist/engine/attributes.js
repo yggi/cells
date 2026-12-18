@@ -307,7 +307,7 @@ export const isHeadDecl = (d) => typeof d.params.play === 'string' && !d.gate;
 export const makesVoice = (d) => !!d && !isHeadDecl(d) && Object.keys(d.params).some((k) => VOICE_MAKERS.has(k));
 export const LINE_PARAMS = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].doc !== 'physics.md' && PARAMS[k].on?.every((r) => r === 'clock' || r === 'driven')));
 export const PLAYED_AS = new Set(['part', 'role']);
-export const NOT_HEARD = new Set(['label', 'show', 'size', 'about', 'tags', ...PLAYED_AS]);
+export const NOT_HEARD = new Set(['label', 'show', 'size', 'about', 'tags', 'range', ...PLAYED_AS]);
 export const memberParams = (params) => Object.keys(params).some((k) => !LINE_PARAMS.has(k) && !PLAYED_AS.has(k));
 export function rolesText(on) {
     const NAMES = {

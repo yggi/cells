@@ -228,17 +228,18 @@ describe('taps and subsequences, as the program reads them (decision 069 §2, §
   });
 });
 
-describe('keys in the core: the mode as its table, the tonic a cell read (decision 069, keys (a))', () => {
+describe('keys in the core: the mode as its necklace or its table, the tonic a cell read (decision 069, keys (a); 136)', () => {
   const O2 = { resolve: resolveSeed };
   const fam = FAMILIES.find((f) => f.key === 'keys')!.rewrite;
   const at = (key: string, tune = '&tune over=&key step=8n 0 2 4 5 7 6 -1 9') => `&bar meter("4/4") step=120bpm\n${key}\n${tune}\n&v s=sine loop=C4\n&out map=sample [&tune * &v]`;
   it.each([
-    ['a tonic cell', at('&key scale(minor, &tonic)\n&tonic step=1m/2 D F'), ['&key scale(&_m1, &tonic)', '&_m1 0 2 3 5 7 8 10']],
-    ['a tonic written', at('&key scale(dorian, D)'), ['&key scale(&_m1, 2)', '&_m1 0 2 3 5 7 9 10']],
-    ['a mode read from a cell', at('&mode lydian\n&key scale(&mode, &tonic)\n&tonic C'), ['&key scale(&_m1, &tonic)', '&_m1 0 2 4 6 7 9 11']],
-    ['a key after over=, unnamed', at('&x 0', '&tune over=scale(major, G) step=8n 0 2 4 5'), ['&tune over=&_k1 step=8n', '&_k1 scale(&_m1, 7)', '&_m1 0 2 4 5 7 9 11']],
-    ['a necklace its mode reads, as diatonic writes it', at('&key scale(even(7, 12, &mode), &tonic)\n&mode dorian\n&tonic D'), ['&key scale(&_m1, &tonic)', '&_m1 0 2 3 5 7 9 10']],
-    ['a necklace of numbers', at('&key scale(even(5, 12, 3), A)'), ['&key scale(&_m1, 9)', '&_m1 0 3 5 7 10']],
+    ['a tonic cell', at('&key scale(minor, &tonic)\n&tonic step=1m/2 D F'), ['&key scale(even(7, 12, 2), &tonic)']],
+    ['a tonic written', at('&key scale(dorian, D)'), ['&key scale(even(7, 12, 3), 2)']],
+    ['a mode read from a cell', at('&mode lydian\n&key scale(&mode, &tonic)\n&tonic C'), ['&key scale(even(7, 12, 6), &tonic)']],
+    ['a key after over=, unnamed', at('&x 0', '&tune over=scale(major, G) step=8n 0 2 4 5'), ['&tune over=&_k1 step=8n', '&_k1 scale(even(7, 12, 5), 7)']],
+    ['a necklace its mode reads, as diatonic writes it', at('&key scale(even(7, 12, &mode), &tonic)\n&mode dorian\n&tonic D'), ['&key scale(even(7, 12, 3), &tonic)']],
+    ['a necklace of numbers, as it is', at('&key scale(even(5, 12, 3), A)'), ['&key scale(even(5, 12, 3), A)']],
+    ['a mode that is no necklace, as its table', at('&key scale(harmonic, A)'), ['&key scale(&_m1, 9)', '&_m1 0 2 3 5 7 8 11']],
   ])('%s', (_, text, written) => {
     const after = fam(text, O2);
     for (const w of written) expect(after).toContain(w);
@@ -250,6 +251,26 @@ describe('keys in the core: the mode as its table, the tonic a cell read (decisi
     expect(fam(stepped, O2)).toBe(stepped);
     const kept = at('&key scale(even(7, 12, &mode), &tonic)\n&mode dorian\n&tonic D');
     expect(fam(kept, { ...O2, keep: new Set(['mode']) })).toBe(kept);
+  });
+});
+
+describe('the short tables written out (decision 136)', () => {
+  const fam = FAMILIES.find((f) => f.key === 'short tables')!.rewrite;
+  const B = '&bar meter("4/4") step=2\n';
+  const at = (cell: string, mix = '[&t * &v * &x]', t = '&t step=pulse 0 2 4 5') => `${B}${t}\n&v s=sine loop=C4\n${cell}\n&out map=sample ${mix}`;
+  it.each([
+    ['a wave as its values', at('&x ramp loop=.5 sin(4, 0..1)'), '&x ramp loop=.5 0.5 1 0.5 0'],
+    ['map=db as map=amp', at('&x map=db step=pulse 0 -6'), '&x map=amp step=pulse 1 0.5011872336272722'],
+    ['a grid as its ratios', at('&x map=ed(7, 3/2)', '[&t * &v]', '&t over=&x step=pulse 0 3 7 -2'), '&x map=ratios 1 1.0596340226670484'],
+    ['a spell of a written text as its picks', at('&x 0 2 4', '[&t * &v]', '&t step=pulse spell("12 3", &x, "1 2 3")'), '&t step=pulse &x[$0] ~ &x[$1] ~ ~ ~ &x[$2] ~'],
+  ])('%s', (_, text, written) => {
+    const after = fam(text, {});
+    expect(after).toContain(written);
+    expect(soundsIdentical(text, after)).toBe(true);
+  });
+  it('a spell of a free() text stays: core', () => {
+    const text = at('&x 0 2 4', '[&t * &v]', '&t step=pulse spell(free("12"), &x, "1 2 3")');
+    expect(fam(text, {})).toBe(text);
   });
 });
 
@@ -317,19 +338,26 @@ describe('gates, pitch= and what nothing reads, in the core (decision 069 §2, #
 
 describe('Core.left reports only what is left (decision 077)', () => {
   const left = (text: string) => LEFT.filter((l) => stillWritten(l, text)).map((l) => l.key);
-  it('a tape’s read head, a [ ] kept as dilate and a count are core; x*n, <a b> and a euclid are not yet', () => {
+  it('a tape’s read head, a [ ] kept as dilate and a count are core; and what decision 135 rules core: x*n, <a b>, a euclid, a gate, pitch=, a meter scan, a reach', () => {
     expect(left('&h read=&g at=.375 wander=.06')).toEqual([]);
     expect(left('&t step=pulse*2 0 [2 4] 5')).toEqual([]);
     expect(left('&t step=pulse*2 &d!2 0!3')).toEqual([]);
-    expect(left('&t step=pulse*2 0 2*2')).toEqual(['subsequences']);
-    expect(left('&t step=pulse*2 0 <2 4>')).toEqual(['subsequences']);
-    expect(left('&t step=pulse*2 [0 2(3,8)] 4')).toEqual(['subsequences']);
-    expect(left('&t step=pulse*2 euclid(5, 16)')).toEqual(['subsequences']);
-    expect(left('&g play=&t &v')).toEqual(['gates']);
+    expect(left('&t step=pulse*2 0 2*2')).toEqual([]);
+    expect(left('&t step=pulse*2 0 <2 4>')).toEqual([]);
+    expect(left('&t step=pulse*2 [0 2(3,8)] 4')).toEqual([]);
+    expect(left('&t step=pulse*2 euclid(5, 16)')).toEqual([]);
+    expect(left('&g play=&t licence=.5 &v')).toEqual([]);
+    expect(left('&v s=saw loop=C3 pitch=&vib')).toEqual([]);
+    expect(left('&e over=&d scan(2 1 2 2 1 2 2) step=cycle(&d)')).toEqual([]);
+    expect(left('&s map=style bite=free(.55, 0..1) ± free(.35, 0..0.5)')).toEqual([]);
+    expect(left('&key scale(even(7, 12, &mode), &tonic)\n&mode fill()')).toEqual([]);
+    expect(left('&key scale(minor, free(0, 0..11))')).toEqual(['keys']);
+    expect(left('&x ramp loop=.5 sin(12)')).toEqual(['short tables']);
+    expect(left('&t spell(free("12"), &x, "1 2 3")\n&k scale(even(7, 12, 5))\n&n white(16, .5..1)\n&a over=&c up(2)')).toEqual([]);
   });
   it('a tap of a note value is left where the text writes its meter, and core where the meter is its piece’s (decision 134)', () => {
     expect(left('&bar meter("4/4") step=2\n&t step=16n 0 2')).toEqual(['taps']);
-    expect(left('&bar scan(3 2 2) step=2\n&t step=8n 0 2')).toEqual(['taps', 'meter scans']);
+    expect(left('&bar scan(3 2 2) step=2\n&t step=8n 0 2')).toEqual(['taps']);
     expect(left('&t step=16n 0 2')).toEqual([]);
     expect(left('&t over=&key step=1m 0\n&u step=&bar:8n 0')).toEqual([]);
   });

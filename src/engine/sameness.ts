@@ -115,10 +115,10 @@ const nine = (_: string, v: unknown) => (typeof v === 'number' && Number.isFinit
 
 /**
  * A voice's attributes S1 doesn't read in its sound: those its events already carry (its gain and pan in their gains, its
- * legato in their lengths), what no listener hears (`NOT_HEARD`), and an instrument's `range=`, advice to a frontend that
- * sounds nothing (decision 123 item 2): a copy of an instrument that writes one sounds as its voice written out.
+ * legato in their lengths), and what no listener hears (`NOT_HEARD`, an instrument's `range=` among them): a copy of an
+ * instrument that writes one sounds as its voice written out.
  */
-const IN_EVENTS: ReadonlySet<string> = new Set(['gain', 'pan', 'legato', 'range', ...NOT_HEARD]);
+const IN_EVENTS: ReadonlySet<string> = new Set(['gain', 'pan', 'legato', ...NOT_HEARD]);
 
 /**
  * What a voice sounds like apart from the events it plays (decision 057): every attribute of its cell that shapes its
