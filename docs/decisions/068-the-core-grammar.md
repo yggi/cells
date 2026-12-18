@@ -26,6 +26,7 @@ The note has every row.
 - **The terminals:** a cell, a number, a fraction, a rest.
 - **Amended again (decision 080):** a scan with a rate is the sugar of a meter bent, `meter("++++") bend=4n:&(27 23 26 24)`; `bend=` is soft time (§2).
 - **Amended (decision 069, 2026-11-07):** a scan with a rate (`scan(3 3 2) step=…`, a meter of uneven steps) is dilate, and a hit (`&hh:0:.5`) is a terminal, a step whose value is which drum it plays and how hard, as a pitched step's is its pitch. Both are core: the language has no other spelling of either.
+- **Amended (decision 135, 2026-12-18):** euclids and alternation where the line can't be written on its grid, a performer's gate, roles a form reads, a voice's `pitch=` in no product, a necklace whose phase is a cell, a meter scan walked as a table and a reach with a slider are core forms.
 - A later version keeps what each of these 46 forms means. A change to one is a major version after 1.0.
 
 ### 2. The ramp is the fifth primitive

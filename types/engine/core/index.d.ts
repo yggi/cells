@@ -13,9 +13,8 @@
  * 077 §1). Cored up to an interface (`interface`, §2), each interface cell keeps its name, stays a cell and is a root of the
  * fold; a step that would lose one isn't taken.
  *
- * Idempotent: the core of a core is itself. It has no inverse: comments and names go. Built in rungs (#482): the rows
- * that read the compiled program (taps as `pulse*k`, a subsequence on its tap's chain, keys, meters, gates, `pitch=`)
- * are the next. Named `core`, not `compile`, beside `compile.ts` (decision 069 says `compile/`). Pure.
+ * Idempotent: the core of a core is itself. It has no inverse: comments and names go. Built in rungs (#482, #1173): what
+ * the families leave is core (decisions 134 and 135), and `left` is empty over every example and fragment. Named `core`, not `compile`, beside `compile.ts` (decision 069 says `compile/`). Pure.
  */
 import { type NormaliseOptions } from '../normalise';
 export { FAMILIES, LEFT, stillWritten, type CoreContext, type Family } from './desugar';

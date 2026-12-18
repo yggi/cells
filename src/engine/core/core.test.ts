@@ -317,19 +317,24 @@ describe('gates, pitch= and what nothing reads, in the core (decision 069 §2, #
 
 describe('Core.left reports only what is left (decision 077)', () => {
   const left = (text: string) => LEFT.filter((l) => stillWritten(l, text)).map((l) => l.key);
-  it('a tape’s read head, a [ ] kept as dilate and a count are core; x*n, <a b> and a euclid are not yet', () => {
+  it('a tape’s read head, a [ ] kept as dilate and a count are core; and what decision 135 rules core: x*n, <a b>, a euclid, a gate, pitch=, a meter scan, a reach', () => {
     expect(left('&h read=&g at=.375 wander=.06')).toEqual([]);
     expect(left('&t step=pulse*2 0 [2 4] 5')).toEqual([]);
     expect(left('&t step=pulse*2 &d!2 0!3')).toEqual([]);
-    expect(left('&t step=pulse*2 0 2*2')).toEqual(['subsequences']);
-    expect(left('&t step=pulse*2 0 <2 4>')).toEqual(['subsequences']);
-    expect(left('&t step=pulse*2 [0 2(3,8)] 4')).toEqual(['subsequences']);
-    expect(left('&t step=pulse*2 euclid(5, 16)')).toEqual(['subsequences']);
-    expect(left('&g play=&t &v')).toEqual(['gates']);
+    expect(left('&t step=pulse*2 0 2*2')).toEqual([]);
+    expect(left('&t step=pulse*2 0 <2 4>')).toEqual([]);
+    expect(left('&t step=pulse*2 [0 2(3,8)] 4')).toEqual([]);
+    expect(left('&t step=pulse*2 euclid(5, 16)')).toEqual([]);
+    expect(left('&g play=&t licence=.5 &v')).toEqual([]);
+    expect(left('&v s=saw loop=C3 pitch=&vib')).toEqual([]);
+    expect(left('&e over=&d scan(2 1 2 2 1 2 2) step=cycle(&d)')).toEqual([]);
+    expect(left('&s map=style bite=free(.55, 0..1) ± free(.35, 0..0.5)')).toEqual([]);
+    expect(left('&key scale(even(7, 12, &mode), &tonic)\n&mode fill()')).toEqual([]);
+    expect(left('&key scale(minor, free(0, 0..11))')).toEqual(['keys']);
   });
   it('a tap of a note value is left where the text writes its meter, and core where the meter is its piece’s (decision 134)', () => {
     expect(left('&bar meter("4/4") step=2\n&t step=16n 0 2')).toEqual(['taps']);
-    expect(left('&bar scan(3 2 2) step=2\n&t step=8n 0 2')).toEqual(['taps', 'meter scans']);
+    expect(left('&bar scan(3 2 2) step=2\n&t step=8n 0 2')).toEqual(['taps']);
     expect(left('&t step=16n 0 2')).toEqual([]);
     expect(left('&t over=&key step=1m 0\n&u step=&bar:8n 0')).toEqual([]);
   });

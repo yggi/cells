@@ -1151,9 +1151,6 @@ function tokenWise(text: string, f: (token: string, cell: string) => string): st
   return lines.join('\n');
 }
 
-/** A step that is sugar of a subsequence, at any depth: `x*n`, `<a b>`, `x(k,n)`. */
-const sugared = (t: Token): boolean => t.subdivide > 1 || (t.atom.kind === 'seq' && (t.atom.mode === 'alt' || !!t.atom.euclid || t.atom.layers.some((l) => l.some(sugared))));
-
 /** A text that writes a meter of its own: `meter(…)`, or a scan with a rate (a meter scan, decision 080). */
 const OWN_METER = /\bmeter\(|^\s*&[A-Za-z_]\w*\s[^\n]*\bscan\([^\n]*\b(?:step|loop)=/m;
 
@@ -1166,7 +1163,12 @@ export const stillWritten = (row: (typeof LEFT)[number], text: string): boolean 
   return typeof row.test === 'function' ? row.test(code) : row.test.test(code);
 };
 
-/** The rows that need what the text means, not its letters, with why: reported where they are still written, not rewritten (#482's next rungs). */
+/**
+ * The rows that need what the text means, not its letters, with why: reported where they are still written, not rewritten
+ * (#482's next rungs). What their families leave of a subsequence (`<a b>`, a euclid, `x*n` kept), a gate (a performer's,
+ * an interface's, one a form or a MIDI map reads), `pitch=` on a voice in no product, a meter scan walked as a table, and a
+ * reach with a slider is core, a form of its own (decision 135): not reported.
+ */
 export const LEFT: readonly { key: string; rows: string; test: RegExp | ((text: string) => boolean); why: string }[] = [
   {
     key: 'taps',
@@ -1176,54 +1178,23 @@ export const LEFT: readonly { key: string; rows: string; test: RegExp | ((text: 
     why: 'a tap of a note value is the meter’s pulse with its chain (`pulse*4`), where the line plays the same written so; one whose meter is its piece’s, not the text’s own, is core (decision 134)',
   },
   {
-    key: 'subsequences',
-    rows: '18, 22, 25 `<a b>` `x*n` `x(k,n)` `euclid(k, n)` left as written',
-    // (a `[ ]` no finer tap plays is core dilate, decision 069 §4: not reported)
-    test: (text) => /\beuclid\(/.test(text) || parse(text).cells.some((d) => d.braid.kind === 'list' && d.braid.tokens.some(sugared)),
-    why: 'n of a step within it (`x*n`, which is `[x!n]`), a step a lap (`<a b>`, which is `[a b]/2`), or a euclid, kept where a finer grid would change what the line plays: a line that draws, one spliced or read by its units, a table, a stack, a meter with legato by level',
-  },
-  {
     key: 'sliders',
     rows: '58–64 a unit in `free(…)`, or a tempo marking, left as written',
     test: /\bfree\((?:-?\d*\.?\d+(?:bpm|hz|min|h|d|wk|k)\b|[a-z]+\))/,
     why: 'a slider whose unit is written after its number, or a marking (free(andante)): its numbers in the core’s, the unit an argument',
   },
   {
-    key: 'reach',
-    rows: 'centre ± reach with a slider in it, left as written (decision 079)',
-    test: /±|\+-/,
-    why: 'a window written as its centre and reach where either is a slider: the window’s ends follow both, which two sliders of their own wouldn’t',
-  },
-  {
     key: 'keys',
     rows: '40 `scale(name)` left as written',
-    test: /\bscale\((?!&)/,
+    // (a necklace left, `even(7, 12, &mode)` with a mode a fill, stepped or a parameter, is core: decision 135 §5)
+    test: /\bscale\((?!&|even\()/,
     why: 'a key whose mode is a name or a necklace: written as its table where it can be; one with a slider for a tonic, or a necklace whose mode is stepped, a fill or a parameter, stays',
-  },
-  {
-    key: 'meter scans',
-    rows: '37 `scan(i …)` on a stepped line, left as written',
-    test: /\bscan\(.*\bstep=|\bstep=.*\bscan\(/,
-    why: 'a meter scan is a meter bent (decision 080): left where it is walked as a table too (`step=cycle(&key)`, its positions both its pitches and its times), or read but as a meter or a table',
   },
   {
     key: 'meters',
     rows: '42 `meter("sig")` left as written',
     test: /\bmeter\("[^"]*[0-9/][^"]*"/,
     why: 'a signature’s levels are the grouping rule (#17): written out where the piece plays the same so',
-  },
-  {
-    key: 'gates',
-    rows: '111–113 `play=` `level=` `[&a, &b]`',
-    // (a tape's read head, `read=&tape at=`, is the ramp's: core, 068 §2)
-    test: (text) => text.split('\n').some((l) => /\b(?:play|level)=/.test(l) && !/\bat=/.test(l)),
-    why: 'a gate is a set of products, each receiver times its notes and levels, written into the card’s mix (over a kit, its notes read through it); left where the interface keeps it, it is read but in a mix, or it moves a kit’s notes',
-  },
-  {
-    key: 'pitch',
-    rows: '88 `pitch=&x`',
-    test: /pitch=&[\w(]/,
-    why: 'a voice’s pitch= joins every product the voice is in, a sum in each: left where the voice is read but in a mix (a gate, a kit), in a sum, or its pitch written in place',
   },
   {
     key: 'copies',
