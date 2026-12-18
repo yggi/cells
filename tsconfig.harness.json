@@ -4,6 +4,6 @@
   // DOM's for what runs in the page.
   "extends": "./tsconfig.json",
   "compilerOptions": { "lib": ["ES2022", "DOM", "DOM.Iterable"], "allowJs": true, "checkJs": true },
-  "include": ["tools/shell-browser.ts", "tools/latency.ts", "tools/latency/measure.js", "tools/latency/report.js"],
+  "include": ["tools/shell-browser.ts", "tools/site-browser.ts", "tools/latency.ts", "tools/latency/measure.js", "tools/latency/report.js"],
   "exclude": []
 }

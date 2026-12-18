@@ -1,0 +1,8 @@
+{
+  // The docs site (site/, decision 137): a page and a worker, so the DOM's types and Vite's (its `?raw` imports and
+  // `import.meta.glob`). It reads src/ and web/ as any host does; neither reads it, and the purity gate leaves it out.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["vite/client"] },
+  "include": ["site/**/*.ts"],
+  "exclude": ["site/**/*.test.ts"]
+}

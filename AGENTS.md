@@ -14,13 +14,14 @@ The cells language as a package: a minimal music language where everything is a 
 - `npm run structure -- [--cells] <input>...`: a text's structure, decision 049's measure (each leaf a braid writes, one per attribute value, one per cell, over the normal form; names, labels and comments free), for a change that claims a piece more compact; an input is `example:<key>`, a `.md` piece or fragment, or a `.cells` text (`tools/structure.ts`; Shorten ranks by the same measure, `engine/measure.ts`, #157).
 - `npm run coverage -- [--facet <f>] [--k <n>] [--between] [--place <json>] [--distance today|window|hinge|whole]`: what each style of `styles` finds, facet by facet: the first fragment's distance (`=` where the second ties it), or with `--facet` the first `k` with their distances; `--place` tries a fragment's points before they are written, `--distance` a change to how a query measures (`tools/coverage.ts`, #540, #644).
 - `npm run radio -- [--hours 3] [--seeds 5] [--reach 3.5]`: E30's columns for Jambot's radio walk and for the radio as cells writes it, read through `styleAt` (`tools/radio.ts`, #571, #576; a measurement, it decides no language).
+- `npm run site`: the docs site (decision 137) served while writing; `npm run site:build` writes it to `.site/`, which `.github/workflows/pages.yml` publishes on a tag; `tools/site-browser.ts` plays every page of it in Chromium.
 - `npm run sync`: `origin/main` merged into your branch, the generated files (`dist/`, `types/`, the generated modules, the reference, `docs/api.md`) written again rather than merged by hand; `npm run batch`: several approved pull requests on one verify (the `land` skill).
 - One file while iterating: `npx vitest run src/engine/parser/parser.test.ts`.
 
 ## Rules
 
 Enforced (a failing check says so):
-- **Pure.** `src/` typechecks with no host types at all (`tsconfig.pure.json`: no DOM, no Node, no bundler); the host globals it may use are the three in `src/host.d.ts`. Nothing here imports a frontend. The one folder with a host's types is `web/`, the host shell (decision 124): it reads `src/`, `src/` never reads it (`tsconfig.web.json`).
+- **Pure.** `src/` typechecks with no host types at all (`tsconfig.pure.json`: no DOM, no Node, no bundler); the host globals it may use are the three in `src/host.d.ts`. Nothing here imports a frontend. The folders with a host's types are `web/`, the host shell (decision 124), and `site/`, the docs site (decision 137): each reads `src/`, `src/` never reads them (`tsconfig.web.json`, `tsconfig.site.json`).
 - Docs' ```` ```cells ```` blocks compile, `docs/INDEX.md` lists every page, relative links resolve, every decision is in `docs/decisions/README.md`'s list.
 - Every example compiles with no diagnostics, a title, tags from the vocabulary, and its card.
 - The folder's ratchets: no fold taken is lost, a set's score doesn't grow by more than 1 % (`src/engine/fold/ratchet.*.json`).
