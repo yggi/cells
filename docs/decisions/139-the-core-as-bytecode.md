@@ -1,6 +1,6 @@
 # 139 · The core as bytecode: a spelling of the core text, token by token, that reads back as it byte for byte
 
-**Date:** 2026-12-18 · **Status:** accepted (the owner on the project thread, 2026-12-18: "oneshot and range move to the instrument interface. go ahead", on [the core syntax overview](https://claude.ai/artifact/QhDrBbTehveNH8PRxuK1pS)), built · Issues: #1174, yggi/microcell#61
+**Date:** 2026-12-18 · **Status:** accepted (the owner on the project thread, 2026-12-18: "oneshot and range move to the instrument interface. go ahead", and "Keep tokens" over a prefix tree; on [the core syntax overview](https://claude.ai/artifact/QhDrBbTehveNH8PRxuK1pS)), built · Issues: #1174, yggi/microcell#61
 
 *Reads with [068](068-the-core-grammar.md) (the forms, and *The core today*), [069](069-compile-writes-the-core.md) (`toCore` writes it), [077](077-the-core-is-sound-up-to-an-interface.md) §2 (an interface the core keeps), [123](123-the-instrument-interface.md) (an instrument's interface), [135](135-the-forms-the-core-keeps.md) and [136](136-generators-in-the-core.md) (the forms an opcode stands for).*
 
