@@ -251,7 +251,11 @@ function mainOn(bench, id, heads, args, compiled, stand, resolve) {
         byResolve.set(key, paths);
         return paths;
     };
-    const meets = (cell) => readAsItIs(kind(cell.slice(1)), alone.cells.get(cell.slice(1))?.steps ?? 0, readsOfMain) && compiles(cell);
+    const stack = (name) => {
+        const b = written.get(name)?.braid;
+        return b?.kind === 'list' && b.tokens.length === 1 && b.tokens[0].atom.kind === 'chord';
+    };
+    const meets = (cell) => readAsItIs(kind(cell.slice(1)), alone.cells.get(cell.slice(1))?.steps ?? 0, stack(cell.slice(1)), readsOfMain) && compiles(cell);
     const offers = parse(bench).offers;
     const named = offers?.length ? offers.map((n) => `&${n}`) : declarations(bench).map((l) => `&${l.name}`);
     const meeting = [];
@@ -288,7 +292,7 @@ function mainReads(text, resolve) {
     ]);
 }
 const HELD = '#held';
-function readAsItIs(kind, steps, paths) {
+function readAsItIs(kind, steps, stack, paths) {
     if (kind === 'text')
         return false;
     if (kind === 'table' || kind === 'line' || kind === 'blank' || (kind === 'steps' && steps > 1))
@@ -297,7 +301,7 @@ function readAsItIs(kind, steps, paths) {
     if (kind === 'meter')
         return read.length > 0 && read.every((p) => CLOCK.test(p) || (p.includes('.exprs.') && !p.endsWith(HELD)));
     if (kind === 'steps' && steps === 1)
-        return read.every((p) => p === 'tonic');
+        return read.every((p) => p === 'tonic' || (stack && TABLE.test(p)));
     return read.every((p) => !TABLE.test(p) && p !== 'play');
 }
 function clearOf(bench, name) {
