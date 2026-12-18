@@ -124,7 +124,7 @@ describe('the worker', () => {
     port1.close();
   });
 
-  it('plays hands on a resonator and a reel as the player replaying them headless does, block for block, to the bit (decision 138)', async () => {
+  it('plays hands on a resonator and a reel, and a pause, as the player replaying them headless does, block for block, to the bit (decision 138)', async () => {
     const BODY =
       '&pl body=plate loop=D3 0 7 12\n&tune step=8 0 4 7 ~\n&v s=saw loop=C4\n&mix [&tune * &v]\n&tape write=&mix length=2\n&near read=&tape at=.375\n&out loop=SAMPLE_RATE map=sample [&pl * .5, &near * .3]';
     const w = scope();
@@ -139,6 +139,9 @@ describe('the worker', () => {
       { after: 30, hand: (id) => ({ type: 'hand', id, cell: 'pl', hand: { kind: 'damp', on: true } }), replay: (p) => p.damp('pl', true) },
       { after: 40, hand: (id) => ({ type: 'hand', id, cell: 'pl', hand: { kind: 'bow', amount: null } }), replay: (p) => p.bow('pl', null) },
       { after: 50, hand: (id) => ({ type: 'hand', id, cell: 'tape', hand: { kind: 'scrub', u: null } }), replay: (p) => p.scrub('tape', null) },
+      { after: 55, hand: (id) => ({ type: 'pause', id, on: true }), replay: (p) => p.pause() },
+      { after: 60, hand: (id) => ({ type: 'hand', id, cell: 'pl', hand: { kind: 'strike' } }), replay: (p) => p.strike('pl') },
+      { after: 65, hand: (id) => ({ type: 'pause', id, on: false }), replay: (p) => p.play() },
     ];
     const got: ToWorklet[] = [];
     let id = 2;
@@ -146,9 +149,9 @@ describe('the worker', () => {
       got.push(...(await blocks(port2, s.after - got.length)));
       w.send(s.hand(id));
       const a = w.answer(id++);
-      expect(a?.type === 'pressed' && a.pressed.ok).toBe(true);
+      expect(a?.type === 'pressed' ? a.pressed.ok : a?.type === 'moved' && a.moved.ok).toBe(true);
     }
-    got.push(...(await blocks(port2, 70 - got.length)));
+    got.push(...(await blocks(port2, 80 - got.length)));
 
     const reference = createPlayer({ sampleRate: RATE, compile: { resolve: resolveSeed } });
     reference.load(BODY);

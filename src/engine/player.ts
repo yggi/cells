@@ -94,6 +94,8 @@ export interface LoadOptions {
    * load keeps the beat (or waits for the bar line), and the first piece starts at its own 0.
    */
   readonly from?: number;
+  /** Loaded paused (decision 138): it stands at its start until `play`. */
+  readonly paused?: boolean;
 }
 
 /** What a load did: compiled or not (a piece that doesn't compile changes nothing), and where it takes over (seconds). */
@@ -192,6 +194,16 @@ export interface Player {
    */
   grab(cell: string, speed: number | null, at?: number): Handed;
   /**
+   * Paused at `at` seconds (decision 138; now where left out): the piece's root clock, and every clock it drives, stands
+   * still there. No note is laid while it stands; the notes sounding are let go there and ring out; resonators ring and
+   * take hands, and keys sound, for the player renders on. False where it is paused already.
+   */
+  pause(at?: number): boolean;
+  /** Playing again from `at` seconds: the piece goes on from where it stood. False where it isn't paused. */
+  play(at?: number): boolean;
+  /** Whether it is paused (or will be, by a pause given and not yet fallen), as the last `pause` or `play` left it. */
+  readonly paused: boolean;
+  /**
    * A live input's frames (decision 118), one channel or two, heard from the player's frame `at` on: a voice that plays it
    * (`s=input(name)`) reads them as it renders. Written ahead of the frames rendered: one rendered before its frames came
    * is silence there, counted (`stats().inputLate`).
@@ -254,6 +266,7 @@ type Hand = (
   | { readonly body: string; readonly hand: BodyHand; readonly at: number }
   | { readonly tape: string; readonly delays: ((at: number) => number) | null; readonly at: number }
   | { readonly clock: string; readonly speed: number | null; readonly at: number }
+  | { readonly pause: boolean }
 ) & { readonly frame: number };
 
 /** A piece compiled and planned, with where its seconds stand against the player's and where it took over. */
@@ -276,17 +289,6 @@ interface Piece extends Asked {
   /** A seek's `from`, within the piece. */
   readonly heardFrom?: number;
 }
-
-/** Whether a text has a physical clock (a meter with a motor, a belted cell): a hand on one moves what is laid after it. */
-const physicalTexts = new WeakMap<CompileResult, boolean>();
-const physical = (r: CompileResult): boolean => {
-  let got = physicalTexts.get(r);
-  if (got === undefined) {
-    got = [...r.cells.values()].some((c) => typeof c.params.motor === 'number' || (typeof c.params.belt === 'number' && !!r.clocks.get(c.name)?.belt));
-    physicalTexts.set(r, got);
-  }
-  return got;
-};
 
 const patchable = (m: Moves | undefined): m is Extract<Moves, { patch: unknown }> => !!m && 'patch' in m;
 
@@ -434,6 +436,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     const ready = createRenderer(r, codeShifts(r), { ...made, ready: true });
     const seek = how.from !== undefined ? { from: how.from } : {};
     const piece = place({ text: textOf(code, r, ready.live), own: new Map(), want: windowFrom(at), sets: [], turns: [], ready, ...seek });
+    if (how.paused) pauseAt(true, piece.start / rate);
     return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate, ...(piece.heardFrom !== undefined ? { from: piece.heardFrom } : {}) };
   };
 
@@ -492,6 +495,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
         })();
     current = { ...next, renderer };
     begins = next.start / rate;
+    // (a piece taking over while paused stands at where it takes over)
+    if (standing !== null) standing = Math.max(standing, next.start);
     // (the mix cells asked for, tapped on each piece that has them)
     if (mixTaps.length) renderer.tapMixes(mixTaps);
     if (next.strike.length) renderer.add(next.strike);
@@ -515,6 +520,25 @@ export function createPlayer(options: PlayerOptions = {}): Player {
   const queue: Hand[] = [];
   const frameOf = (when: number) => Math.ceil(when * rate - 1e-6);
   const give = (h: Hand) => {
+    if ('pause' in h) {
+      const at = h.frame / rate;
+      if (h.pause) {
+        standing = h.frame;
+        if (current) {
+          current.renderer.hush(at);
+          // (each tape stands where its clock stopped it: a reel held still, as a hand holds it)
+          for (const tape of current.renderer.soundTapes) current.renderer.scrub(tape, reelHeld(current, tape, at), at);
+        }
+      } else if (standing !== null) {
+        // (the piece goes on from where it stood: its seconds behind the player's by as long as it stood)
+        if (current) {
+          current = { ...current, offset: current.offset - (h.frame - standing) / rate };
+          for (const tape of current.renderer.soundTapes) current.renderer.scrub(tape, null, at);
+        }
+        standing = null;
+      }
+      return;
+    }
     if (!current) return;
     if ('body' in h) current.renderer.touch(h.body, h.hand, h.at);
     else if ('tape' in h) current.renderer.scrub(h.tape, h.delays, h.at);
@@ -573,6 +597,17 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     return { ok: true, at: when };
   };
 
+  /** Where the piece stands still from (a frame), while paused (decision 138); and whether the last pause or play asked it to. */
+  let standing: number | null = null;
+  let asked = false;
+  const pauseAt = (on: boolean, at: number | undefined): boolean => {
+    if (on === asked) return false;
+    asked = on;
+    const when = Math.max(at ?? position / rate, position / rate);
+    hand({ pause: on, frame: frameOf(when) });
+    return true;
+  };
+
   /** A hand on a physical clock of the piece in force when it falls. */
   const grab = (cell: string, speed: number | null, at: number | undefined): Handed => {
     const when = Math.max(at ?? position / rate, position / rate);
@@ -585,6 +620,15 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     return { ok: true, at: when };
   };
 
+  /** Each read's distance where a tape's reel is held at `u` tape-seconds (by default where its clock has it) at `when`. */
+  const reelHeld = (piece: Piece, tape: string, when: number, u?: number) => {
+    // (what sits under a read at distance a was written when the tape stood at u − a: now less then)
+    const motion = tapeMotion(piece.plan.result, clocking(piece.plan.result, piece.plan.statics), tape);
+    const now = when + piece.offset;
+    const at = u ?? motion.pos(now);
+    return (a: number) => now - motion.real(at - a);
+  };
+
   /** A hand on a sound tape's reel, its distances worked out on the piece in force when it falls. */
   const scrub = (tape: string, u: number | null, at: number | undefined): Handed => {
     const when = Math.max(at ?? position / rate, position / rate);
@@ -592,14 +636,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     if (!piece) return { ok: false, why: 'nothing is loaded', at: null };
     if (!(piece === current ? current.renderer : piece.built).soundTapes.includes(tape)) return { ok: false, why: `${tape} is no sound tape the piece playing sounds`, at: null };
     if (u !== null && !Number.isFinite(u)) return { ok: false, why: `a reel is held at a tape-second, not ${u}`, at: null };
-    let delays: ((a: number) => number) | null = null;
-    if (u !== null) {
-      // (what sits under a read at distance a was written when the tape stood at u − a: now less then)
-      const motion = tapeMotion(piece.plan.result, clocking(piece.plan.result, piece.plan.statics), tape);
-      const now = when + piece.offset;
-      delays = (a) => now - motion.real(u - a);
-    }
-    hand({ tape, delays, at: when, frame: frameOf(when) });
+    hand({ tape, delays: u === null ? null : reelHeld(piece, tape, when, u), at: when, frame: frameOf(when) });
     return { ok: true, at: when };
   };
 
@@ -620,7 +657,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
 
   /** Lay the notes of [laid, to) of the piece playing now, on the player's seconds. */
   const lay = (to: number) => {
-    if (!current || to <= laid) {
+    if (!current || to <= laid || standing !== null) {
       laid = Math.max(laid, to);
       return;
     }
@@ -649,8 +686,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
           let to = (Math.floor(laid / W) + 1) * W;
           if (pending[0] && pending[0].start > laid) to = Math.min(to, pending[0].start);
           if (queue[0] && queue[0].frame > laid) to = Math.min(to, queue[0].frame);
-          // (a piece with a physical clock is laid no further than asked: a hand on it next moves what comes after)
-          if (current && physical(current.plan.result)) to = Math.min(to, end);
+          // (laid no further than asked: a hand made before the next call, a grab or a pause, falls before what it moves)
+          to = Math.min(to, end);
           lay(to);
         }
         let stop = Math.min(end, laid);
@@ -725,6 +762,11 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),
     scrub: (tape, u, at) => scrub(tape, u, at),
     grab: (cell, speed, at) => grab(cell, speed, at),
+    pause: (at) => pauseAt(true, at),
+    play: (at) => pauseAt(false, at),
+    get paused() {
+      return asked;
+    },
     render,
     tapMixes: (names) => {
       if (tracks !== 'voices') throw new RangeError("a mix cell is tapped where the player renders voices ('voices')");

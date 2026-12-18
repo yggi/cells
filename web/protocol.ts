@@ -136,7 +136,9 @@ export type ToWorker =
       /** The worklet's end of their channel, a MessagePort: blocks go straight to it, the page out of the way. */
       readonly port: unknown;
     }
-  | { readonly type: 'load'; readonly id: number; readonly code: string; readonly at?: number; readonly from?: number }
+  | { readonly type: 'load'; readonly id: number; readonly code: string; readonly at?: number; readonly from?: number; readonly paused?: boolean }
+  /** Paused (`on`) or playing again (decision 138): the piece's root clock stands still or steps; the player renders on. */
+  | { readonly type: 'pause'; readonly id: number; readonly on: boolean; readonly at?: number }
   | { readonly type: 'set'; readonly id: number; readonly free: number; readonly value: number; readonly at?: number }
   | { readonly type: 'knob'; readonly id: number; readonly cell: string; readonly value: number; readonly at?: number }
   | { readonly type: 'press'; readonly id: number; readonly voice: string; readonly key?: number; readonly velocity?: number; readonly at?: number }

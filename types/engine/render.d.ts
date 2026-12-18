@@ -169,6 +169,11 @@ export interface Renderer {
      * the exciter isn't one of its.
      */
     touch(body: string, hand: BodyHand, at: number): boolean;
+    /**
+     * Every note of the piece sounding at `at` seconds let go there (decision 138: a pause), its gate closed and its release
+     * rung out; a key held goes on. Notes laid after it are laid as before.
+     */
+    hush(at: number): void;
     /** Its sound tapes, by name: what a hand on a reel may name. */
     readonly soundTapes: readonly string[];
     /**

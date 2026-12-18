@@ -2026,6 +2026,15 @@ export function createRenderer(result, shifts, options = {}) {
         get pressed() {
             return [...keys.keys()];
         },
+        hush: (at) => {
+            live('pause');
+            if (!Number.isFinite(at))
+                return;
+            const t = Math.max(at, position / rate);
+            for (const v of [...voices.values(), ...retired])
+                for (const ch of v.chains)
+                    ch.notes = ch.notes.map((n) => (!n.press && n.gateEnd > t ? { ...n, gateEnd: Math.max(n.at, t), end: Math.max(n.at, t) + n.env.release * 4 + 0.05 } : n));
+        },
         get soundTapes() {
             return [...tapes.keys()];
         },

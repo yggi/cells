@@ -51,6 +51,8 @@ export interface LoadOptions {
      * load keeps the beat (or waits for the bar line), and the first piece starts at its own 0.
      */
     readonly from?: number;
+    /** Loaded paused (decision 138): it stands at its start until `play`. */
+    readonly paused?: boolean;
 }
 /** What a load did: compiled or not (a piece that doesn't compile changes nothing), and where it takes over (seconds). */
 export interface Loaded {
@@ -145,6 +147,16 @@ export interface Player {
      * drives follow from its frame. Refused, with why, where `cell` isn't a physical clock of the piece playing.
      */
     grab(cell: string, speed: number | null, at?: number): Handed;
+    /**
+     * Paused at `at` seconds (decision 138; now where left out): the piece's root clock, and every clock it drives, stands
+     * still there. No note is laid while it stands; the notes sounding are let go there and ring out; resonators ring and
+     * take hands, and keys sound, for the player renders on. False where it is paused already.
+     */
+    pause(at?: number): boolean;
+    /** Playing again from `at` seconds: the piece goes on from where it stood. False where it isn't paused. */
+    play(at?: number): boolean;
+    /** Whether it is paused (or will be, by a pause given and not yet fallen), as the last `pause` or `play` left it. */
+    readonly paused: boolean;
     /**
      * A live input's frames (decision 118), one channel or two, heard from the player's frame `at` on: a voice that plays it
      * (`s=input(name)`) reads them as it renders. Written ahead of the frames rendered: one rendered before its frames came

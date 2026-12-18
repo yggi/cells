@@ -13,15 +13,6 @@ import { movesOf } from "./moves.js";
 export const DEFAULT_WINDOW = 2048;
 export const REACH_BACK = 60;
 export const KEYS = 16;
-const physicalTexts = new WeakMap();
-const physical = (r) => {
-    let got = physicalTexts.get(r);
-    if (got === undefined) {
-        got = [...r.cells.values()].some((c) => typeof c.params.motor === 'number' || (typeof c.params.belt === 'number' && !!r.clocks.get(c.name)?.belt));
-        physicalTexts.set(r, got);
-    }
-    return got;
-};
 const patchable = (m) => !!m && 'patch' in m;
 export function createPlayer(options = {}) {
     const rate = options.sampleRate ?? DEFAULT_RATE;
@@ -157,6 +148,8 @@ export function createPlayer(options = {}) {
         const ready = createRenderer(r, codeShifts(r), { ...made, ready: true });
         const seek = how.from !== undefined ? { from: how.from } : {};
         const piece = place({ text: textOf(code, r, ready.live), own: new Map(), want: windowFrom(at), sets: [], turns: [], ready, ...seek });
+        if (how.paused)
+            pauseAt(true, piece.start / rate);
         return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate, ...(piece.heardFrom !== undefined ? { from: piece.heardFrom } : {}) };
     };
     const setStart = (free, value, when) => {
@@ -204,6 +197,8 @@ export function createPlayer(options = {}) {
             })();
         current = { ...next, renderer };
         begins = next.start / rate;
+        if (standing !== null)
+            standing = Math.max(standing, next.start);
         if (mixTaps.length)
             renderer.tapMixes(mixTaps);
         if (next.strike.length)
@@ -225,6 +220,26 @@ export function createPlayer(options = {}) {
     const queue = [];
     const frameOf = (when) => Math.ceil(when * rate - 1e-6);
     const give = (h) => {
+        if ('pause' in h) {
+            const at = h.frame / rate;
+            if (h.pause) {
+                standing = h.frame;
+                if (current) {
+                    current.renderer.hush(at);
+                    for (const tape of current.renderer.soundTapes)
+                        current.renderer.scrub(tape, reelHeld(current, tape, at), at);
+                }
+            }
+            else if (standing !== null) {
+                if (current) {
+                    current = { ...current, offset: current.offset - (h.frame - standing) / rate };
+                    for (const tape of current.renderer.soundTapes)
+                        current.renderer.scrub(tape, null, at);
+                }
+                standing = null;
+            }
+            return;
+        }
         if (!current)
             return;
         if ('body' in h)
@@ -290,6 +305,16 @@ export function createPlayer(options = {}) {
         hand({ body, hand: h, at: when, frame: frameOf(when) });
         return { ok: true, at: when };
     };
+    let standing = null;
+    let asked = false;
+    const pauseAt = (on, at) => {
+        if (on === asked)
+            return false;
+        asked = on;
+        const when = Math.max(at ?? position / rate, position / rate);
+        hand({ pause: on, frame: frameOf(when) });
+        return true;
+    };
     const grab = (cell, speed, at) => {
         const when = Math.max(at ?? position / rate, position / rate);
         const piece = inForce(when * rate);
@@ -302,6 +327,12 @@ export function createPlayer(options = {}) {
         hand({ clock: cell, speed, at: when, frame: frameOf(when) });
         return { ok: true, at: when };
     };
+    const reelHeld = (piece, tape, when, u) => {
+        const motion = tapeMotion(piece.plan.result, clocking(piece.plan.result, piece.plan.statics), tape);
+        const now = when + piece.offset;
+        const at = u ?? motion.pos(now);
+        return (a) => now - motion.real(at - a);
+    };
     const scrub = (tape, u, at) => {
         const when = Math.max(at ?? position / rate, position / rate);
         const piece = inForce(when * rate);
@@ -311,13 +342,7 @@ export function createPlayer(options = {}) {
             return { ok: false, why: `${tape} is no sound tape the piece playing sounds`, at: null };
         if (u !== null && !Number.isFinite(u))
             return { ok: false, why: `a reel is held at a tape-second, not ${u}`, at: null };
-        let delays = null;
-        if (u !== null) {
-            const motion = tapeMotion(piece.plan.result, clocking(piece.plan.result, piece.plan.statics), tape);
-            const now = when + piece.offset;
-            delays = (a) => now - motion.real(u - a);
-        }
-        hand({ tape, delays, at: when, frame: frameOf(when) });
+        hand({ tape, delays: u === null ? null : reelHeld(piece, tape, when, u), at: when, frame: frameOf(when) });
         return { ok: true, at: when };
     };
     const letGo = (id, when) => hand({ id, at: when, frame: frameOf(when) });
@@ -337,7 +362,7 @@ export function createPlayer(options = {}) {
         return true;
     };
     const lay = (to) => {
-        if (!current || to <= laid) {
+        if (!current || to <= laid || standing !== null) {
             laid = Math.max(laid, to);
             return;
         }
@@ -369,8 +394,7 @@ export function createPlayer(options = {}) {
                         to = Math.min(to, pending[0].start);
                     if (queue[0] && queue[0].frame > laid)
                         to = Math.min(to, queue[0].frame);
-                    if (current && physical(current.plan.result))
-                        to = Math.min(to, end);
+                    to = Math.min(to, end);
                     lay(to);
                 }
                 let stop = Math.min(end, laid);
@@ -450,6 +474,11 @@ export function createPlayer(options = {}) {
         bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),
         scrub: (tape, u, at) => scrub(tape, u, at),
         grab: (cell, speed, at) => grab(cell, speed, at),
+        pause: (at) => pauseAt(true, at),
+        play: (at) => pauseAt(false, at),
+        get paused() {
+            return asked;
+        },
         render,
         tapMixes: (names) => {
             if (tracks !== 'voices')

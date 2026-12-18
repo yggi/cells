@@ -17,6 +17,7 @@ type Hand =
   | { readonly at: number; readonly bow: readonly [string, number | null] }
   | { readonly at: number; readonly scrub: readonly [string, number | null] }
   | { readonly at: number; readonly grab: readonly [string, number | null] }
+  | { readonly at: number; readonly pause: boolean }
   | { readonly at: number; readonly load: string };
 
 /** A piece loaded at 0, then a scripted run of hands, each made just before the chunk it falls in. */
@@ -35,6 +36,7 @@ function play(code: string, hands: readonly Hand[], seconds: number, sizes: read
       else if ('bow' in h) expect(player.bow(h.bow[0], h.bow[1], h.at).ok).toBe(true);
       else if ('scrub' in h) expect(player.scrub(h.scrub[0], h.scrub[1], h.at).ok).toBe(true);
       else if ('grab' in h) expect(player.grab(h.grab[0], h.grab[1], h.at).ok).toBe(true);
+      else if ('pause' in h) expect(h.pause ? player.pause(h.at) : player.play(h.at)).toBe(true);
       else expect(player.load(h.load, h.at).ok).toBe(true);
     }
     out.set(player.render(n).mix[0], at);
@@ -231,5 +233,90 @@ describe('a hand on a physical clock (decision 138)', () => {
     expect(player.grab('n', 0).why).toBe('n is no physical clock of the piece playing (a meter with a motor, a belted cell)');
     expect(player.grab('disc', Number.NaN).ok).toBe(false);
     expect(player.grab('disc', 0.5).ok).toBe(true);
+  });
+});
+
+// (a tune, a plate it doesn't play, and a long note that is still sounding where it pauses)
+const SONG =
+  '&pl body=plate loop=D3 0 7 12\n&tune step=8 0 4 7 ~ 0 4 7 12\n&v s=tri loop=C4 env=&(map=adsr .005 .05 .6 .1)\n&out loop=SAMPLE_RATE map=sample [&pl * .5, &tune * &v * .3]';
+
+describe('paused: the root clock held still while the player renders on (decision 138)', () => {
+  const RUN: Hand[] = [
+    { at: 1, pause: true },
+    { at: 1.3, strike: ['pl', 0.3] },
+    { at: 1.5, bow: ['pl', 0.2] },
+    { at: 1.8, bow: ['pl', null] },
+    { at: 2, pause: false },
+  ];
+
+  it('a run that pauses for 1 s, is struck and bowed, and plays again renders the same at blocks of 32 to 2048 frames as whole', () => {
+    const whole = play(SONG, RUN, 3.5, [3.5 * RATE]);
+    for (const sizes of [[32], [2048], [100, 517, 2048, 33]]) expect(play(SONG, RUN, 3.5, sizes)).toEqual(whole);
+  });
+
+  it('paused, no note is laid; played again, it goes on from where it stood, every note as late as it stood still', () => {
+    const notes = (hands: Hand[]) => {
+      const player = createPlayer({ sampleRate: RATE, probe: true });
+      play(SONG, hands, 4, [512], player);
+      return player
+        .onsets()
+        .filter((o) => !o.pressed)
+        .map((o) => o.frame);
+    };
+    const alone = notes([]);
+    const paused = notes(RUN);
+    expect(alone.length).toBeGreaterThan(20);
+    expect(paused.filter((f) => f >= RATE && f < 2 * RATE)).toEqual([]);
+    expect(paused.filter((f) => f < RATE)).toEqual(alone.filter((f) => f < RATE));
+    expect(paused.filter((f) => f >= 2 * RATE)).toEqual(alone.filter((f) => f >= RATE && f < 3 * RATE).map((f) => f + RATE));
+  });
+
+  it('the notes sounding where it pauses are let go and ring out; a resonator struck while paused rings', () => {
+    const out = play(SONG, RUN.slice(0, 2), 2, [512]);
+    // (a note's release of .1 s rings out within .5 s: then silence, until the strike)
+    expect(peakDb(out, 1.12 * RATE, 1.3 * RATE)).toBeLessThan(-80);
+    expect(peakDb(out, 1.3 * RATE, 1.5 * RATE)).toBeGreaterThan(-40);
+  });
+
+  it('paused, a tape stands where its clock stopped it: nothing moves under its heads; played again, they play on', () => {
+    const free = play(TAPE, [], 3, [1024]);
+    const out = play(
+      TAPE,
+      [
+        { at: 1, pause: true },
+        { at: 2, pause: false },
+      ],
+      3,
+      [1024],
+    );
+    const moves = (a: Float32Array, from: number, to: number) => {
+      let p = 0;
+      for (let i = Math.round(from * RATE) + 1; i < Math.round(to * RATE); i++) p = Math.max(p, Math.abs(a[i]! - a[i - 1]!));
+      return 20 * Math.log10(p || 1e-30);
+    };
+    expect(moves(out, 1.05, 2)).toBeLessThan(moves(free, 1.05, 2) - 60);
+    expect(moves(out, 2.05, 3)).toBeGreaterThan(moves(free, 1.05, 2) - 20);
+  });
+
+  it('says whether it is paused; a pause while paused, or a play while playing, changes nothing', () => {
+    const player = createPlayer({ sampleRate: RATE });
+    player.load(SONG, 0);
+    expect(player.paused).toBe(false);
+    expect(player.play()).toBe(false);
+    expect(player.pause()).toBe(true);
+    expect(player.pause()).toBe(false);
+    expect(player.paused).toBe(true);
+    expect(player.play(0.5)).toBe(true);
+    expect(player.paused).toBe(false);
+  });
+
+  it('a piece loaded paused stands at its start until played', () => {
+    const player = createPlayer({ sampleRate: RATE, probe: true });
+    expect(player.load(SONG, 0, { paused: true }).ok).toBe(true);
+    expect(peakDb(player.render(RATE).mix[0], 0, RATE)).toBe(20 * Math.log10(1e-30));
+    expect(player.onsets()).toEqual([]);
+    player.play();
+    player.render(RATE);
+    expect(player.onsets()[0]!.frame).toBe(RATE);
   });
 });

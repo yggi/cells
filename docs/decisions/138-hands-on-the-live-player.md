@@ -67,9 +67,13 @@ The owner, 2026-12-17, on #1168: hands work while stopped, and "play state is ju
 - `src/engine/hands.test.ts`: a scripted run with every hand (a strike, a damp of 0.5 s, a bow swell of 1 s, a grab braking a disc for 2 s, a scrub back 1 s and let go, a pause of 1 s struck and scrubbed) renders the same at blocks of 32 to 2048 frames, within −100 dB; each hand alone against its bound (#1168's bounds); a name that isn't one refused.
   `web/shell.test.ts`: the same run through the worker, block for block.
 - No event or audio snapshot of an existing example moves: with no hands, nothing here sounds.
+- The player lays a window no further than the frames asked of it (a render call), so a hand made between two calls, a grab or a pause, falls before anything it moves is laid, in chunks of any size as whole.
+- A pause holds each sound tape's reel where its clock stopped it, as `scrub` holds it, and play lets it go.
 - Cell studio routes its hands to the shell as part of its switch (yggi/cell-studio#755), and `HeldTapes` goes there.
 
 ## Open
 
-- The latency and cost of a grab renewed every 30 ms at `HANDS_RING` are measured when step 4 of #1168 lands, and written here.
+- The latency and cost of a grab renewed every 30 ms at `HANDS_RING`, on the shell in a browser, are not measured yet.
+- While paused, a tape's loop still goes round, losing what `erase=` and its wear take, where Cell studio's `HeldTapes` freezes it losslessly. Whether a paused loop freezes is open.
+- A scrub after a pause reaches back over what was written before it on the player's seconds, not the piece's: a reel scrubbed back past the pause hears the pause's length later than the tape stood.
 - Several pieces in one file, each with a play state of its own, is #1171; this decision gives one piece one.

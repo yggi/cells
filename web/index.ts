@@ -107,9 +107,17 @@ export interface LivePlayer {
   take(input: string, from: number, to?: number): Promise<ShellTake>;
   /**
    * Compile a piece in the worker and swap it in at the first window at or after `at` seconds of the player, or now;
-   * with `from`, heard from that second of the piece (a seek, #1140: the player's `load`).
+   * with `from`, heard from that second of the piece (a seek, #1140: the player's `load`); `paused`, standing at its start
+   * until `play` (decision 138).
    */
-  load(code: string, at?: number, options?: { readonly from?: number }): Promise<ShellLoaded>;
+  load(code: string, at?: number, options?: { readonly from?: number; readonly paused?: boolean }): Promise<ShellLoaded>;
+  /**
+   * Paused at `at` seconds of the player (now where left out; decision 138): the piece's root clock stands still, its
+   * notes sounding let go, while resonators ring, hands work and keys sound. False where it is paused already.
+   */
+  pause(at?: number): Promise<ShellMoved>;
+  /** Playing again from `at` seconds: the piece goes on from where it stood. False where it isn't paused. */
+  play(at?: number): Promise<ShellMoved>;
   /** A played free() of the piece playing holds `value` from `at` seconds (now where left out). */
   set(free: number, value: number, at?: number): Promise<ShellMoved>;
   /** A knob of the piece playing holds `value` from `at` seconds (now where left out). */
@@ -334,7 +342,17 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
       connectInput(j, source);
     },
     take: (input, from, to) => ask({ type: 'take', id: next++, name: input, from, ...(to === undefined ? {} : { to }) }),
-    load: (code, at, options) => ask({ type: 'load', id: next++, code, ...(at === undefined ? {} : { at }), ...(options?.from === undefined ? {} : { from: options.from }) }),
+    load: (code, at, options) =>
+      ask({
+        type: 'load',
+        id: next++,
+        code,
+        ...(at === undefined ? {} : { at }),
+        ...(options?.from === undefined ? {} : { from: options.from }),
+        ...(options?.paused ? { paused: true } : {}),
+      }),
+    pause: (at) => ask({ type: 'pause', id: next++, on: true, ...(at === undefined ? {} : { at }) }),
+    play: (at) => ask({ type: 'pause', id: next++, on: false, ...(at === undefined ? {} : { at }) }),
     set: (free, value, at) => ask({ type: 'set', id: next++, free, value, ...(at === undefined ? {} : { at }) }),
     knob: (cell, value, at) => ask({ type: 'knob', id: next++, cell, value, ...(at === undefined ? {} : { at }) }),
     press: (voice, key, velocity, at) =>

@@ -140,6 +140,14 @@ export type ToWorker = {
     readonly code: string;
     readonly at?: number;
     readonly from?: number;
+    readonly paused?: boolean;
+}
+/** Paused (`on`) or playing again (decision 138): the piece's root clock stands still or steps; the player renders on. */
+ | {
+    readonly type: 'pause';
+    readonly id: number;
+    readonly on: boolean;
+    readonly at?: number;
 } | {
     readonly type: 'set';
     readonly id: number;
