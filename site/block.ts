@@ -5,8 +5,9 @@
  */
 import type { Played } from '../src/engine/realize';
 import { tokenize } from './highlight';
-import type { Said } from './pages';
+import type { Said, Slider } from './pages';
 import { drawRoll } from './roll';
+import { encodeText, SHARED, STUDIO } from './share';
 
 export interface Block {
   readonly el: HTMLElement;
@@ -15,7 +16,19 @@ export interface Block {
   /** What it plays: its notes for the roll, what was said, and how it is heard (a note under the bar); null text: nothing. */
   show(heard: { readonly events: readonly Played[] | null; readonly said: readonly Said[]; readonly note: string; readonly playable: boolean }): void;
   playing(on: boolean, at?: number | null): void;
+  /** Its sliders, rebuilt (at their written values) when the text heard changes; `moved` as one is moved. */
+  sliders(list: readonly Slider[], moved: (slider: Slider, value: number) => void): void;
 }
+
+/** What a block shares: the text a link carries (a piece's blocks joined, a sample as edited). */
+export interface BlockOptions {
+  readonly shared?: () => string;
+}
+
+/** A slider's position (0 to 1000 on a log scale) as its value, and back. */
+const fromPosition = (s: Slider, p: number) => (s.log ? s.lo * (s.hi / s.lo) ** (p / 1000) : p);
+const toPosition = (s: Slider, v: number) => (s.log ? (1000 * Math.log(v / s.lo)) / Math.log(s.hi / s.lo) : v);
+const shown = (v: number) => String(+v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2));
 
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -34,12 +47,13 @@ function paint(text: string, marked: ReadonlyMap<number, Said['severity']>): str
 }
 
 /** A block for `code`; `edited` is called (debounced) with the text as it is edited, `toggle` on ▶/■. */
-export function createBlock(code: string, edited: () => void, toggle: () => void): Block {
+export function createBlock(code: string, edited: () => void, toggle: () => void, options: BlockOptions = {}): Block {
   const el = document.createElement('figure');
   el.className = 'cell';
   el.innerHTML = `
-    <div class="bar"><button class="play" type="button">▶ play</button><button class="reset" type="button" hidden>reset</button><span class="note"></span></div>
+    <div class="bar"><button class="play" type="button">▶ play</button><button class="reset" type="button" hidden>reset</button><span class="note"></span><button class="link" type="button" title="a link to this text, as edited">link</button><a class="studio" target="_blank" rel="noopener" title="open this text in Cell studio">Cell studio ↗</a></div>
     <div class="code"><pre aria-hidden="true"></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="cells code"></textarea></div>
+    <div class="sliders" hidden></div>
     <canvas class="roll" hidden></canvas>
     <ul class="said"></ul>`;
   const area = el.querySelector('textarea')!;
@@ -49,6 +63,23 @@ export function createBlock(code: string, edited: () => void, toggle: () => void
   const note = el.querySelector<HTMLElement>('.note')!;
   const canvas = el.querySelector('canvas')!;
   const list = el.querySelector('ul')!;
+  const panel = el.querySelector<HTMLElement>('.sliders')!;
+  const link = el.querySelector<HTMLButtonElement>('.link')!;
+  const studio = el.querySelector<HTMLAnchorElement>('.studio')!;
+  const shared = options.shared ?? (() => area.value);
+  link.addEventListener('click', async () => {
+    const url = new URL(`${SHARED}${await encodeText(shared())}`, location.href).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      link.textContent = 'copied';
+      setTimeout(() => (link.textContent = 'link'), 1500);
+    } catch {
+      // (no clipboard here: the link's own page, whose address is the link)
+      location.href = url;
+    }
+  });
+  // (Cell studio's address for the text, written again a moment after each edit)
+  const aim = async () => void (studio.href = `${STUDIO}#cells=${await encodeText(shared())}`);
   let marked = new Map<number, Said['severity']>();
   let events: readonly Played[] = [];
 
@@ -61,12 +92,14 @@ export function createBlock(code: string, edited: () => void, toggle: () => void
   };
   area.value = code;
   fit();
+  void aim();
+  studio.addEventListener('pointerenter', () => void aim());
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   area.addEventListener('input', () => {
     fit();
     clearTimeout(timer);
-    timer = setTimeout(edited, 250);
+    timer = setTimeout(() => (edited(), void aim()), 250);
   });
   area.addEventListener('keydown', (e) => {
     // (Tab indents rather than leaving the block; Escape leaves it)
@@ -103,6 +136,35 @@ export function createBlock(code: string, edited: () => void, toggle: () => void
         events = heard.events;
         canvas.hidden = events.length === 0;
         if (events.length) drawRoll(canvas, events);
+      }
+    },
+    sliders(sliders, moved) {
+      panel.hidden = sliders.length === 0;
+      panel.innerHTML = '';
+      for (const s of sliders) {
+        const row = document.createElement('label');
+        const out = document.createElement('output');
+        if (s.choices) {
+          const select = document.createElement('select');
+          s.choices.forEach((c, i) => select.add(new Option(c, String(s.lo + i), false, s.lo + i === s.value)));
+          select.addEventListener('change', () => moved(s, Number(select.value)));
+          row.append(s.label, select);
+        } else {
+          const input = document.createElement('input');
+          input.type = 'range';
+          input.min = String(s.log ? 0 : s.lo);
+          input.max = String(s.log ? 1000 : s.hi);
+          input.step = s.log ? '1' : String(s.step || 'any');
+          input.value = String(toPosition(s, s.value));
+          out.textContent = shown(s.value);
+          input.addEventListener('input', () => {
+            const v = fromPosition(s, Number(input.value));
+            out.textContent = shown(v);
+            moved(s, v);
+          });
+          row.append(s.label, input, out);
+        }
+        panel.append(row);
       }
     },
     playing(on, at = null) {

@@ -7,14 +7,30 @@ import { EXAMPLE_FILES } from '../src/engine/examples.generated';
 import { SEED_FILES } from '../src/repository/seed.generated';
 import { createBlock, type Block } from './block';
 import { escape, render } from './markdown';
-import { fragmentsByFacet, hearFragment, hearPiece, hearSample, listed, pieces, tagsOf, tutorial, blocksOf, type Heard, type Listed } from './pages';
-import { heardAt, play, stats, stop, swap } from './player';
+import { fragmentsByFacet, hearFragment, hearPiece, hearSample, listed, pieces, tagsOf, tutorial, blocksOf, type Heard, type Listed, type Slider } from './pages';
+import { heardAt, move, play, stats, stop, swap } from './player';
 
 const TUTORIAL = tutorial(EXAMPLE_FILES);
 const PIECES = pieces(EXAMPLE_FILES);
 
 /** The block playing now, and how to hear the text it plays as edited. */
 let current: { readonly block: Block; readonly text: () => string | null } | null = null;
+
+/** Each block's sliders moved from where the text writes them: held into its next ▶, until its text changes. */
+const held = new WeakMap<Block, Map<string, { readonly slider: Slider; readonly value: number }>>();
+const keyOf = (s: Slider) => `${s.kind}:${s.target}`;
+/** The block whose sliders a block's piece has (a piece's last block, for every block of it); a sample's its own. */
+const owner = new WeakMap<Block, Block>();
+const ownerOf = (b: Block) => owner.get(b) ?? b;
+
+/** A block's sliders, at the text's values; a move heard where it plays, held where it doesn't yet. */
+function sliders(block: Block, list: readonly Slider[]): void {
+  held.set(block, new Map());
+  block.sliders(list, (slider, value) => {
+    held.get(block)!.set(keyOf(slider), { slider, value });
+    if (current && ownerOf(current.block) === block) void move(slider.kind, slider.target, value);
+  });
+}
 let frame = 0;
 
 function follow(): void {
@@ -34,6 +50,7 @@ async function toggle(block: Block, text: () => string | null): Promise<void> {
   const failed = await play(t);
   if (failed) return void block.show({ events: null, said: [{ severity: 'error', message: failed, line: 0 }], note: '', playable: true });
   current = { block, text };
+  for (const { slider, value } of held.get(ownerOf(block))?.values() ?? []) void move(slider.kind, slider.target, value);
   follow();
 }
 
@@ -53,13 +70,15 @@ export function samples(main: HTMLElement, markdown: string, hear: (code: string
   blocksOf(markdown).forEach((code, i) => {
     let heard = hear(code);
     const text = () => heard.text;
-    const show = () =>
+    const show = () => {
       block.show({
         events: heard.events,
         said: heard.said,
         note: heard.note ?? (heard.via ? NOTE[heard.via] : 'shows a form; plays nothing alone'),
         playable: heard.text !== null,
       });
+      sliders(block, heard.sliders);
+    };
     const block: Block = createBlock(
       code,
       () => {
@@ -96,10 +115,12 @@ export function piece(main: HTMLElement, key: string): boolean {
   const blocks: Block[] = [];
   let heard = hearPiece(codes);
   const text = () => heard.text;
+  // (the piece's sliders under its last block, whichever block plays it)
   const showAll = () =>
-    blocks.forEach((b, i) =>
-      b.show({ events: i === 0 ? heard.events : null, said: heard.said[i] ?? [], note: i === 0 && codes.length > 1 ? `one piece in ${codes.length} blocks` : '', playable: true }),
-    );
+    blocks.forEach((b, i) => {
+      b.show({ events: i === 0 ? heard.events : null, said: heard.said[i] ?? [], note: i === 0 && codes.length > 1 ? `one piece in ${codes.length} blocks` : '', playable: true });
+      sliders(b, i === blocks.length - 1 ? heard.sliders : []);
+    });
   codes.forEach((code, i) => {
     const block: Block = createBlock(
       code,
@@ -109,10 +130,12 @@ export function piece(main: HTMLElement, key: string): boolean {
         if (current && blocks.includes(current.block)) void swap(heard.text);
       },
       () => void toggle(block, text),
+      { shared: () => blocks.map((b) => b.value()).join('\n') },
     );
     blocks.push(block);
     slots[i]?.replaceWith(block.el);
   });
+  for (const b of blocks) owner.set(b, blocks[blocks.length - 1]!);
   showAll();
   return true;
 }
@@ -183,4 +206,37 @@ export function fragment(main: HTMLElement, path: string): boolean {
     return { ...h, note };
   });
   return true;
+}
+
+/** A text a link carried (`#/shared/…`): one block, heard as a sample is; its own link the same text again. */
+export function sharedPage(main: HTMLElement, text: string): void {
+  main.innerHTML = '<h1>A shared text</h1><p class="lede">Carried in its link: edit it, play it, pass it on.</p><div class="cell-slot"></div>';
+  samples(main, '```cells\n' + text + '\n```\n');
+}
+
+/**
+ * The reference's examples (`docs/language/reference.md`, each form's example the code that ends its line): a ▶ beside
+ * each, which opens it in place as a block, heard as a sample is, and plays it.
+ */
+export function examples(main: HTMLElement): void {
+  for (const code of main.querySelectorAll<HTMLElement>('li > code:last-child')) {
+    const text = code.textContent ?? '';
+    if (!text.startsWith('&') || code.nextSibling) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'try';
+    button.title = 'open it as a block, and play it';
+    button.textContent = '▶';
+    button.addEventListener('click', () => {
+      const slot = document.createElement('div');
+      slot.className = 'cell-slot';
+      button.remove();
+      code.after(slot);
+      const before = new Set(main.querySelectorAll('figure.cell'));
+      samples(slot.parentElement!, '```cells\n' + text + '\n```\n');
+      const block = [...main.querySelectorAll<HTMLElement>('figure.cell')].find((f) => !before.has(f));
+      block?.querySelector<HTMLButtonElement>('button.play:not(:disabled)')?.click();
+    });
+    code.after(' ', button);
+  }
 }

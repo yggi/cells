@@ -5,13 +5,15 @@
  * (§1). A sample that doesn't sound alone is heard through `audition`, which gives it the tempo, key, voice and card it
  * lacks, as a fragment is heard alone.
  */
+import { controlsOf } from '../src/engine/addresses';
 import { compileSource } from '../src/engine/compile';
-import { planOf } from '../src/engine/host';
+import { knobsOf } from '../src/engine/instrument';
 import { TIERS } from '../src/engine/ladder';
 import { ORDER } from '../src/engine/order';
 import { readPiece, type PieceFrontmatter } from '../src/engine/piecefile';
 import { canonicalTag, parseTag, VOCABULARY, type TagKind } from '../src/engine/tags';
-import type { Played } from '../src/engine/realize';
+import { codeShifts, type CompileResult } from '../src/engine/program';
+import { plan, type Played } from '../src/engine/realize';
 import { windowAt } from '../src/engine/schedule';
 import { audition } from '../src/repository/audition';
 import { resolveSeed } from '../src/repository/library';
@@ -19,7 +21,20 @@ import { resolveSeed } from '../src/repository/library';
 /** The seconds a block's roll draws, from the piece's start. */
 export const ROLL_SECONDS = 8;
 
-const OPTIONS = { resolve: resolveSeed };
+/**
+ * Every text a `from` line has read on this page, by its id: the page compiles each text before the worker plays it, so
+ * these are all the worker needs, and it is handed them (`player.ts`) rather than holding the seed library and the
+ * examples itself.
+ */
+export const RESOLVED = new Map<string, string>();
+
+const OPTIONS = {
+  resolve: (id: string) => {
+    const text = resolveSeed(id);
+    if (text !== null) RESOLVED.set(id, text);
+    return text;
+  },
+};
 
 /** A page's ```cells fences, in order. */
 export function blocksOf(markdown: string): string[] {
@@ -33,6 +48,26 @@ export interface Said {
   readonly line: number;
 }
 
+/**
+ * A number a block's reader can move while it plays, with no compile: a played `free()` the text writes (decision
+ * 122, moved by the shell's `set`) or a live knob of an instrument's copy (decision 123, a share from 0 to 1, moved by
+ * `knob`).
+ */
+export interface Slider {
+  readonly kind: 'free' | 'knob';
+  /** The free()'s place among the text's, or the knob's cell. */
+  readonly target: number | string;
+  readonly label: string;
+  readonly value: number;
+  readonly lo: number;
+  readonly hi: number;
+  /** A step of the slider; 0 where it is read on a log scale (a rate over a wide range). */
+  readonly step: number;
+  readonly log: boolean;
+  /** The words a choice's numbers name, where it is one. */
+  readonly choices?: readonly string[];
+}
+
 /** What a block plays: the text loaded, how, the notes of its first seconds, and what the compiler said about it. */
 export interface Heard {
   /** The text the player loads; null where nothing sounds, alone or through `audition`. */
@@ -42,18 +77,45 @@ export interface Heard {
   /** The notes of its first `ROLL_SECONDS`. */
   readonly events: readonly Played[];
   readonly said: readonly Said[];
+  /** What the reader can move while it plays (of the text heard). */
+  readonly sliders: readonly Slider[];
 }
 
-function eventsOf(text: string): Played[] {
+/** A text compiled once: what the compiler said, the notes of its first seconds, and its sliders. */
+function compiled(text: string): { readonly result: CompileResult; readonly events: Played[]; readonly sliders: Slider[] } {
+  const result = compileSource(text, undefined, OPTIONS);
+  let events: Played[];
   try {
-    return [...windowAt(planOf(text, undefined, OPTIONS), 0, ROLL_SECONDS).events];
+    events = [...windowAt(plan(result, codeShifts(result), result.off), 0, ROLL_SECONDS).events];
   } catch {
-    return [];
+    events = [];
   }
+  return { result, events, sliders: result.diagnostics.some((d) => d.severity === 'error') ? [] : slidersOf(result, text) };
 }
 
-function saidOf(text: string, from: number, lines: number): Said[] {
-  return compileSource(text, undefined, OPTIONS).diagnostics.map((d) => {
+/** The played free()s a text writes and its copies' live knobs, as sliders. */
+function slidersOf(result: CompileResult, text: string): Slider[] {
+  const frees = controlsOf(result, text)
+    .filter((c) => c.played && c.written && c.scale !== 'text')
+    .map((c): Slider => ({
+      kind: 'free',
+      target: c.index,
+      label: `${c.cell} ${c.label}`,
+      value: c.value,
+      lo: c.lo,
+      hi: c.hi,
+      step: c.scale === 'log' ? 0 : c.step,
+      log: c.scale === 'log',
+      ...(c.choices ? { choices: c.choices } : {}),
+    }));
+  const knobs = knobsOf(result)
+    .filter((k) => k.live)
+    .map((k): Slider => ({ kind: 'knob', target: k.cell, label: k.address, value: k.value, lo: 0, hi: 1, step: 0.01, log: false }));
+  return [...frees, ...knobs];
+}
+
+function saidOf(text: string, from: number, lines: number, result = compileSource(text, undefined, OPTIONS)): Said[] {
+  return result.diagnostics.map((d) => {
     const line = d.span.line - from;
     return { severity: d.severity, message: d.message, line: line >= 1 && line <= lines ? line : 0 };
   });
@@ -62,30 +124,45 @@ function saidOf(text: string, from: number, lines: number): Said[] {
 /** A sample heard: alone where it sounds, else through `audition`. */
 export function hearSample(block: string): Heard {
   const lines = block.split('\n').length;
-  const said = saidOf(block, 0, lines);
-  const alone = eventsOf(block);
-  if (alone.length) return { text: block, via: 'alone', events: alone, said };
+  const alone = compiled(block);
+  const said = saidOf(block, 0, lines, alone.result);
+  if (alone.events.length) return { text: block, via: 'alone', events: alone.events, said, sliders: alone.sliders };
   const hosted = audition(block, OPTIONS).text;
-  const events = hosted !== block ? eventsOf(hosted) : [];
-  if (events.length) return { text: hosted, via: 'audition', events, said: said.filter((s) => s.severity === 'error') };
-  return { text: null, via: null, events: [], said };
+  const heard = hosted !== block ? compiled(hosted) : null;
+  if (heard?.events.length) return { text: hosted, via: 'audition', events: heard.events, said: said.filter((s) => s.severity === 'error'), sliders: heard.sliders };
+  return { text: null, via: null, events: [], said, sliders: [] };
 }
 
 /** A fragment heard alone, through `audition`: the stand-ins it was given said in the note. */
 export function hearFragment(block: string): Heard & { readonly fills: readonly string[]; readonly why?: string } {
   const a = audition(block, OPTIONS);
   const lines = block.split('\n').length;
+  const heard = compiled(a.text);
   // (what the compiler said of the text heard, the fragment and its host: a hole a fragment leaves is no error)
-  const said = saidOf(a.text, 0, lines).filter((s) => s.severity === 'error');
-  const events = eventsOf(a.text);
+  const said = saidOf(a.text, 0, lines, heard.result).filter((s) => s.severity === 'error');
   const fills = a.host.flatMap((h) => (h.fills ? [h.fills] : []));
-  return { text: events.length ? a.text : null, via: events.length ? 'audition' : null, events, said, fills, ...(a.why ? { why: a.why } : {}) };
+  const sounds = heard.events.length > 0;
+  return {
+    text: sounds ? a.text : null,
+    via: sounds ? 'audition' : null,
+    events: heard.events,
+    said,
+    sliders: sounds ? heard.sliders : [],
+    fills,
+    ...(a.why ? { why: a.why } : {}),
+  };
 }
 
 /** A piece's blocks heard as one text; each block's own diagnostics by its lines in the join. */
-export function hearPiece(blocks: readonly string[]): { readonly text: string; readonly events: readonly Played[]; readonly said: readonly Said[][] } {
+export function hearPiece(blocks: readonly string[]): {
+  readonly text: string;
+  readonly events: readonly Played[];
+  readonly said: readonly Said[][];
+  readonly sliders: readonly Slider[];
+} {
   const text = blocks.join('\n');
-  const all = compileSource(text, undefined, OPTIONS).diagnostics;
+  const heard = compiled(text);
+  const all = heard.result.diagnostics;
   let from = 0;
   const said = blocks.map((b) => {
     const lines = b.split('\n').length;
@@ -93,7 +170,7 @@ export function hearPiece(blocks: readonly string[]): { readonly text: string; r
     from += lines;
     return own;
   });
-  return { text, events: eventsOf(text), said };
+  return { text, events: heard.events, said, sliders: heard.sliders };
 }
 
 /** A piece of the library, as the site lists it. */

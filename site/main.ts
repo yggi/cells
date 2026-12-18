@@ -7,11 +7,15 @@
 import titles from 'virtual:titles';
 import { languagePages } from './links';
 import { escape, render } from './markdown';
+import { decodeText } from './share';
 import readme from '../README.md?raw';
 import index from '../docs/INDEX.md?raw';
 
 const LANGUAGE = Object.fromEntries(
   Object.entries(import.meta.glob<string>('../docs/language/*.md', { query: '?raw', import: 'default' })).map(([p, load]) => [/([\w-]+)\.md$/.exec(p)![1]!, load]),
+);
+const DECISIONS = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('../docs/decisions/*.md', { query: '?raw', import: 'default' })).map(([p, load]) => [/([\w-]+)\.md$/.exec(p)![1]!, load]),
 );
 const PAGES = languagePages(index, titles);
 
@@ -34,13 +38,22 @@ async function route(): Promise<void> {
   const page = /^\/language\/([\w-]+)$/.exec(path)?.[1];
   const example = /^\/piece\/([\w-]+)$/.exec(path)?.[1];
   const fragment = /^\/fragment\/([\w-]+\/[\w-]+)$/.exec(path)?.[1];
+  const shared = /^\/shared\/([\w-]+)$/.exec(path)?.[1];
+  const decision = path === '/decisions' ? 'README' : /^\/decision\/(\d{3}-[\w-]+)$/.exec(path)?.[1];
   let found = true;
-  if (path === '/' || path === '' || (page && LANGUAGE[page])) {
-    const [markdown, file] = page ? [await LANGUAGE[page]!(), `docs/language/${page}.md`] : [readme, 'README.md'];
+  if (path === '/' || path === '' || (page && LANGUAGE[page]) || (decision && DECISIONS[decision])) {
+    const [markdown, file] = page
+      ? [await LANGUAGE[page]!(), `docs/language/${page}.md`]
+      : decision
+        ? [await DECISIONS[decision]!(), `docs/decisions/${decision}.md`]
+        : [readme, 'README.md'];
     if (me !== shown) return;
     main.innerHTML = render(markdown, file);
     const l = await language();
-    if (me === shown) l.samples(main, markdown);
+    if (me !== shown) return;
+    l.samples(main, markdown);
+    // (the reference's examples, each a line of code: ▶ beside each opens it as a block, playing)
+    if (page === 'reference') l.examples(main);
   } else {
     main.innerHTML = '<p class="loading">loading the language…</p>';
     const l = await language();
@@ -50,7 +63,12 @@ async function route(): Promise<void> {
     else if (path === '/fragments') l.fragmentsPage(main);
     else if (example) found = l.piece(main, example);
     else if (fragment) found = l.fragment(main, fragment);
-    else found = false;
+    else if (shared) {
+      const text = await decodeText(shared);
+      if (me !== shown) return;
+      if (text === null) found = false;
+      else l.sharedPage(main, text);
+    } else found = false;
   }
   if (!found) main.innerHTML = '<h1>Not here</h1><p><a href="#/">Back to the start</a>.</p>';
   for (const a of nav.querySelectorAll('a')) a.classList.toggle('here', a.getAttribute('href') === `#${path}`);
@@ -60,8 +78,10 @@ async function route(): Promise<void> {
 }
 
 nav.innerHTML =
-  '<a href="#/tutorial">Tutorial</a><a href="#/pieces">Pieces</a><a href="#/fragments">Fragments</a><span class="heading">The language</span>' +
-  PAGES.map((p) => `<a href="#/language/${p.slug}">${escape(p.title)}</a>`).join('');
+  '<a href="#/tutorial">Tutorial</a><a href="#/pieces">Pieces</a><a href="#/fragments">Fragments</a><a href="#/language/reference">Reference</a><a href="#/decisions">Decisions</a><span class="heading">The language</span>' +
+  PAGES.filter((p) => p.slug !== 'reference')
+    .map((p) => `<a href="#/language/${p.slug}">${escape(p.title)}</a>`)
+    .join('');
 menu.addEventListener('click', () => document.body.classList.toggle('menu-open'));
 window.addEventListener('hashchange', () => void route());
 void route();

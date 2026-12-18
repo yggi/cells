@@ -32,6 +32,9 @@ export function routeOf(path: string): string | null {
   if (language) return `#/language/${language[1]}`;
   const example = /^examples\/([\w-]+)\.md$/.exec(path);
   if (example) return `#/piece/${example[1]}`;
+  if (path === 'docs/decisions/README.md') return '#/decisions';
+  const decision = /^docs\/decisions\/(\d{3}-[\w-]+)\.md$/.exec(path);
+  if (decision) return `#/decision/${decision[1]}`;
   const fragment = /^fragments\/([\w-]+\/[\w-]+)\.md$/.exec(path);
   if (fragment) return `#/fragment/${fragment[1]}`;
   return null;
