@@ -52,15 +52,17 @@ The keys of the parser's tables in their order: the attributes (`CORE`, then `PA
 
 ## Profiles
 
-The least a reader must play, by the first word or mark that needs it (yggi/microcell#61):
+The least a reader must play, by the first word or mark that needs it: yggi/microcell#61's steps (#62 to #66). A signature (`from (&a, &b)`, `from style=…`) is the interface and its place in style space, and needs nothing. `profileNeeds(core)` gives the profile and the word or mark that set it.
 
 | Profile | Needs |
 | --- | --- |
-| 0 | patterns: numbers, rests, holds, names, lists |
-| 1 | time: `step=`, `over=`, `meter`, `scale`, `even`, `euclid`, `pulse`, `@`, `/`, `!` |
-| 2 | chance and moves: `free`, `seed=`, the noises, `?`, `\|`, `^`, `^$`, `<<`, `>>`, `<…>` |
-| 3 | ramps and envelopes: `ramp`, `adsr`, `bend=`, `swing=` |
-| 4 | bodies and sources: physical bodies, tape, `sound`, `input` |
+| 0 | instruments played by hand: voices (`s=` a wave or a noise), envelopes (`map=adsr`), levels, pan, filters, the effects, FM; numbers, rests, holds, names, lists |
+| 1 | stepped braids: `step=`, `over=`, `meter`, `scale`, `even`, `euclid`, `pulse`, `beat`, `laps`, `@`, `/`, `!`, `<…>` |
+| 2 | shifts, picks and sources: `free`, `chance=`, `cycle`, `stride=`, `shift=`, a noise read as a braid, `?`, `\|`, `^`, `^$`, `<<`, `>>` |
+| 3 | ramps and soft time: `ramp` and its modes, `map=lin`, `bend=`, `swing=`, `wow=`, `varispeed=` |
+| 4 | physics and recordings: bodies, tapes, `sound`, `input` |
+
+Over the vectors (2026-12-18): of the 52 seed instruments, 39 need profile 0, 5 profile 1, 7 profile 3, 1 profile 4; of the 106 examples, 1, 9, 32, 54 and 10.
 
 ## Sizes
 
