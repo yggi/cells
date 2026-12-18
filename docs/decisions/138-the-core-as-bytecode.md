@@ -1,4 +1,4 @@
-# 137 · The core as bytecode: a spelling of the core text, token by token, that reads back as it byte for byte
+# 138 · The core as bytecode: a spelling of the core text, token by token, that reads back as it byte for byte
 
 **Date:** 2026-12-18 · **Status:** accepted (the owner on the project thread, 2026-12-18: "oneshot and range move to the instrument interface. go ahead", on [the core syntax overview](https://claude.ai/artifact/QhDrBbTehveNH8PRxuK1pS)), built · Issues: #1174, yggi/microcell#61
 

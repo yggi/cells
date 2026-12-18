@@ -1,5 +1,5 @@
 /**
- * The core as bytecode (decision 137, #1174): a spelling of a core text (decision 069, `toCore`) for a native reader on a
+ * The core as bytecode (decision 138, #1174): a spelling of a core text (decision 069, `toCore`) for a native reader on a
  * microcontroller (yggi/microcell#61), not a new language and not a lowering of the compiled program. `decode(encode(core))`
  * is the core text, byte for byte. Pure.
  *
@@ -478,7 +478,7 @@ function pool(ts: readonly Token[], op: number): string[] {
   return [...new Set(ts.filter((t) => t.op === op).map((t) => t.arg as string))];
 }
 
-/** A core text as bytecode (decision 137). */
+/** A core text as bytecode (decision 138). */
 export function encode(core: string, options: EncodeOptions = {}): Uint8Array {
   const ts = tokens(core);
   const names = pool(ts, OP.NAME!);
@@ -582,7 +582,7 @@ function read(bytes: Uint8Array): { header: BytecodeHeader; pools: string[][]; b
   return { header: { version, dictionary, profile, cells, instruments, frees }, pools, body: r };
 }
 
-/** A bytecode as its core text (decision 137): `decode(encode(core)) === core`. An opcode this reader lacks is refused by its number. */
+/** A bytecode as its core text (decision 138): `decode(encode(core)) === core`. An opcode this reader lacks is refused by its number. */
 export function decode(bytes: Uint8Array): string {
   const { pools, body: r } = read(bytes);
   const [names, words, numbers, texts] = pools as [string[], string[], string[], string[]];

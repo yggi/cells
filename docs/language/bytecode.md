@@ -1,6 +1,6 @@
 # The core as bytecode
 
-A core text (decision 068, written by `toCore`, decision 069) spelled for a native reader: `encode(core)`, and `decode(bytes)` gives the text back byte for byte (decision 137). Version 1. The code: `src/engine/core/bytecode.ts`, exported as `encodeCore`, `decodeCore` and `coreHeader`.
+A core text (decision 068, written by `toCore`, decision 069) spelled for a native reader: `encode(core)`, and `decode(bytes)` gives the text back byte for byte (decision 138). Version 1. The code: `src/engine/core/bytecode.ts`, exported as `encodeCore`, `decodeCore` and `coreHeader`.
 
 ## Layout
 
