@@ -99,7 +99,8 @@ export declare const LINE_PARAMS: ReadonlySet<string>;
 export declare const PLAYED_AS: ReadonlySet<string>;
 /**
  * The attributes no listener hears, and no identity reads (#945, decisions 098, 106): how a cell is drawn (`label=` `show=` `size=`
- * `about=` `tags=`) and what it is played as (`part=` `role=`). One list: the core cuts them (`toCore`), a measure of structure
+ * `about=` `tags=`), what it is played as (`part=` `role=`), and an instrument's `range=` (advice to a frontend, decision 123
+ * item 2; `instrumentOf` reads it from the text). One list: the core cuts them (`toCore`), a measure of structure
  * counts them free, and a cell's identity (its draws, its fragment's hash) leaves them out.
  */
 export declare const NOT_HEARD: ReadonlySet<string>;
