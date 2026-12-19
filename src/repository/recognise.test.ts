@@ -134,9 +134,13 @@ describe('a variation is recognised as its source’s, by its operator, at dista
     'four_chord_pop, substitute &harm 2 1': ['montuno', ['substitute &harm 1 2'], 0],
     // (bebop's ii7 given the tonic's chord: I V I I in sevenths, a window of the twelve-bar's)
     'bebop_ii_v_i, substitute &harm 0 2': ['twelve_bar', [], 0],
+    // (three play four bars of an eight- or twelve-bar seed's variation, since #948 freed their bar 4: found as that window)
+    'montuno, third &harm 2 2': ['fifths_sequence', ['substitute &harm 3 1'], 0],
+    'authentic_cadence, third &harm 2 2': ['fifths_sequence', ['third &harm 3 -2'], 0],
+    'bebop_ii_v_i, third &harm 0 2': ['twelve_bar', ['reverse &harm'], 0],
   };
 
-  it('each of the seed progressions’ 979 (489 in C major, 490 in C minor), by its operator asked, at distance 0; thirteen are another seed or its variation', () => {
+  it('each of the seed progressions’ 1082 (540 in C major, 542 in C minor), by its operator asked, at distance 0; sixteen are another seed or its variation', () => {
     let n = 0;
     for (const mode of ['major', 'minor']) {
       const workbench = `&bar meter("4/4") step=120bpm\n&key scale(${mode}, C)`;
@@ -144,13 +148,13 @@ describe('a variation is recognised as its source’s, by its operator, at dista
         for (const v of variations(f.text, { workbench, operators: HARMONY_OPERATORS })) {
           const [first] = recogniser.recognise(v.apply(f.text), LIBRARY, { workbench, operators: HARMONY_OPERATORS });
           // (the montuno's third bar given its second's chord is the vamp to the fourth, a seed: recognised as that seed; and
-          // twelve of #947's play what an older seed plays, or its variation, the same in both modes, below)
+          // twelve of #947's play what an older seed plays, or its variation, and three a window of another's, the same in both modes, below)
           const as = ALSO[`${f.id}, ${v.by}`] ?? [f.id, [v.by], 0];
           expect([first?.fragment.id, first?.path.map((s) => s.by), first?.distance], `${mode}: ${f.id}, ${v.by}`).toEqual(as);
           n++;
         }
     }
-    expect(n).toBe(979);
+    expect(n).toBe(1082);
   });
 
   it('a fragment itself by no operator, and a variation of a variation only at depth 2', () => {
@@ -233,8 +237,8 @@ describe('a pitched voice by its place, a bar of a longer fragment, and the lear
       'korobeiniki_changes [third &harm 2 2] bar 2 at 0',
       'montuno [third &harm 2 2] bar 2 at 0',
       'authentic_cadence [third &harm 2 2] bar 2 at 0',
+      'haunted_progression [third &harm 3 2] bar 3 at 0',
       'vamp_to_the_fifth [third &harm 4 2] bar 4 at 0',
-      'haunted_progression [third &harm 6 2] bar 6 at 0',
     ]);
   });
 

@@ -4,7 +4,8 @@ import { codeShifts } from "../program.js";
 import { tapWhole } from "./lines.js";
 import { shiftMoves, SLOT_OPERATORS, slotMoves, slotReference } from "./slots.js";
 export const THIRDS = [-2, 2];
-export const PHRASE_BARS = 4;
+const near = (a, b) => Math.abs(a - b) < 1e-6;
+const samePitchClass = (a, b) => near((((a - b + 0.5) % 12) + 12) % 12, 0.5);
 const TONE = /^(-?\d+)([#b])?$/;
 const STACK = /^\[(-?\d+[#b]?(?:,-?\d+[#b]?)+)\]$/;
 const HALVES = /^\[(\[[^[\]]+\])\s+(\[[^[\]]+\])\]$/;
@@ -68,19 +69,40 @@ export function progressionsOf(text, result, own, played) {
         }
         if (!read || !slots.length || slots.length !== cell.steps)
             continue;
-        out.push({ name: `&${name}`, table: over, slots, stepWhole, meter, cadence: cadenceOf(slots.length, stepWhole, meter) });
+        const shifts = codeShifts(result);
+        const at = (degree, alter) => resolveIn(result, over, 0, degree, alter, shifts).position;
+        out.push({ name: `&${name}`, table: over, slots, stepWhole, meter, cadence: cadenceOf(slots, stepWhole, meter, at) });
     }
     return out;
 }
-function cadenceOf(steps, stepWhole, meter) {
+function cadenceOf(slots, stepWhole, meter, at) {
+    const steps = slots.length;
     const bar = meter ? meter.pulses / meter.unit : 1;
-    const lap = (steps * stepWhole) / bar;
-    const whole = Math.abs(lap - Math.round(lap)) < 1e-9 ? Math.round(lap) : null;
-    const bars = whole !== null && whole % PHRASE_BARS === 0 ? Array.from({ length: whole / PHRASE_BARS }, (_, k) => (k + 1) * PHRASE_BARS - 1) : [Math.ceil(lap) - 1];
     const eps = 1e-9;
+    const barOf = (end) => Math.ceil((end * stepWhole) / bar - eps) - 1;
+    const tonic = at(0, 0);
+    const root = (c) => at(c[0].degree, c[0].alter);
+    const isTonic = (c) => samePitchClass(root(c), tonic);
+    const isDominant = (c) => samePitchClass(root(c), tonic + 7);
+    const runs = [];
+    for (let s = 0; s < steps; s++)
+        if (s > 0 && slotText(slots[s]) === slotText(slots[s - 1]))
+            runs[runs.length - 1].to = s + 1;
+        else
+            runs.push({ from: s, to: s + 1 });
+    const first = (r) => slots[r.from][0];
+    const last = (r) => slots[r.from].at(-1);
+    const bars = new Set([barOf(steps)]);
+    runs.forEach((r, k) => {
+        if (k > 0 && isTonic(first(r)) && isDominant(last(runs[k - 1])))
+            bars.add(barOf(r.to));
+    });
+    const end = runs.at(-1);
+    if (runs.length > 1 && isDominant(first(end)) && isTonic(last(runs.at(-2))))
+        bars.add(barOf(runs.at(-2).to));
     return Array.from({ length: steps }, (_, s) => s).filter((s) => {
         const [from, to] = [(s * stepWhole) / bar, ((s + 1) * stepWhole) / bar];
-        return bars.some((b) => from < b + 1 - eps && to > b + eps);
+        return [...bars].some((b) => from < b + 1 - eps && to > b + eps);
     });
 }
 export function progressionNotes(p, slots, k) {
@@ -125,8 +147,6 @@ export function progressionCandidates(p, operators, result, fixed = p.cadence, d
     }
     return out;
 }
-const near = (a, b) => Math.abs(a - b) < 1e-6;
-const samePitchClass = (a, b) => near((((a - b + 0.5) % 12) + 12) % 12, 0.5);
 function dominantOf(target, here, at) {
     const [root, third, fifth] = target;
     if (!root || !third || !fifth)

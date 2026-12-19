@@ -26,7 +26,7 @@
  *    onset), where the line keeps `TRIM_FEWEST` notes (the lead's drop: a rhythm `drop` leaves any one note out).
  *
  * Rung 3 has a progression's operators (`progression.ts`, decision 052, point 8): a harmony the fragment defines, varied
- * as a line one level up around its cadence (the last bar of each four-bar phrase): rotate and reverse each phrase, a
+ * as a line one level up around its cadence (read from its chords, decision 140): rotate and reverse each phrase, a
  * chord moved a third (`third`), a secondary dominant on a step's second half (`dominant`), two adjacent chords swapped
  * (`swap`), a chord replaced by another it holds (`substitute`); only where a frontend asks
  * for one of the slot levels' own, after every line. `variationBy` gives back one variation from its `by:` (point 9).
@@ -65,7 +65,7 @@ import { progressionBraid, progressionCandidates, progressionNotes, progressionR
 
 export { backbeatOf, type Anchor } from './anchors';
 export type { Reference } from './reference';
-export { THIRDS, PHRASE_BARS } from './progression';
+export { THIRDS } from './progression';
 
 /** The operators: the rhythm ones (rung 1), the pitched ones (rung 2) and the harmony's own (rung 3). */
 export type Operator = 'rotate' | 'drop' | 'add' | 'transpose' | 'invert' | 'reverse' | 'bend' | 'trim' | 'third' | 'dominant' | 'swap' | 'substitute' | 'shift' | 'split';
@@ -205,7 +205,7 @@ const playedBy = (lines: readonly Line[]): ReadonlySet<string> => new Set(lines.
 
 /**
  * A fragment's anchors on its workbench, derived from its text (decision 052, point 3): the kick's line, the backbeat's,
- * the roots on chord changes, and a progression's cadence (each step in the last bar of a four-bar phrase, point 8).
+ * the roots on chord changes, and a progression's cadence (each step in a cadence bar read from its chords, point 8, decision 140).
  */
 export const anchorsOf = (fragment: string, workbench?: string, resolve?: Resolve): readonly Anchor[] => read(fragment, workbench, resolve).anchors;
 

@@ -6,8 +6,9 @@
  * accidental (`6#`, `1b`). A progression written any other way (a rest, a splice, a hold, a choice) is not read, and so
  * not varied.
  *
- * Its anchor is the cadence: every step that sounds in the last bar of a four-bar phrase (bars 4, 8, 12 … of a lap that
- * is a multiple of four bars), else in the lap's last bar; a frontend's mask (`VaryOptions.fixed`) fixes others instead.
+ * Its anchor is the cadence, read from the progression (`cadenceOf`, #948): every step that sounds in the lap's last bar,
+ * in the last bar of a tonic reached from its dominant, or in a closing dominant's tonic; a frontend's mask
+ * (`VaryOptions.fixed`) fixes others instead.
  * Around it, the slot operators every level shares (`slots.ts`: rotate and reverse each span between two cadence steps,
  * swap two adjacent chords, substitute a chord by another the progression holds), and two of its own:
  *
@@ -63,8 +64,9 @@ export interface Candidate {
 /** A third's amounts, in degrees of the table read: a third down, a third up. */
 export const THIRDS: readonly number[] = [-2, 2];
 
-/** The bars of a phrase whose last bar cadences. */
-export const PHRASE_BARS = 4;
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+/** Whether two pitches, in semitones, are one pitch class. */
+const samePitchClass = (a: number, b: number) => near((((a - b + 0.5) % 12) + 12) % 12, 0.5);
 
 const TONE = /^(-?\d+)([#b])?$/;
 const STACK = /^\[(-?\d+[#b]?(?:,-?\d+[#b]?)+)\]$/;
@@ -133,21 +135,47 @@ export function progressionsOf(text: string, result: CompileResult, own: Readonl
       for (let k = 0; k < s.run; k++) slots.push(s.slot);
     }
     if (!read || !slots.length || slots.length !== cell.steps) continue;
-    out.push({ name: `&${name}`, table: over, slots, stepWhole, meter, cadence: cadenceOf(slots.length, stepWhole, meter) });
+    const shifts = codeShifts(result);
+    const at = (degree: number, alter: number) => resolveIn(result, over, 0, degree, alter, shifts).position;
+    out.push({ name: `&${name}`, table: over, slots, stepWhole, meter, cadence: cadenceOf(slots, stepWhole, meter, at) });
   }
   return out;
 }
 
-/** The steps that sound in a cadence bar: the last of each four-bar phrase in a lap of 4k bars, else the lap's last. */
-function cadenceOf(steps: number, stepWhole: number, meter: Meter | null): number[] {
+/**
+ * The steps that sound in a cadence bar, read from the progression (#948, decision 140): the lap's last bar; the last bar
+ * of each tonic reached straight from its dominant (an authentic cadence: `[4,6,8] [0,2,4]`), held as long as it is
+ * written (`!n`), but for the lap's first step, which the lap's last bar already cadences into; and, where the lap ends
+ * on its dominant reached straight from its tonic (the turnaround, a twelve-bar blues' bars 11 and 12), the tonic's last
+ * bar. A chord's root is its first tone, a tonic a root on the table's first degree's pitch class and its dominant one a
+ * fifth above it, read by pitch (`at`), so a table without that fifth has none. A step's halves arrive by their first
+ * chord and leave by their last.
+ */
+function cadenceOf(slots: readonly Slot[], stepWhole: number, meter: Meter | null, at: (degree: number, alter: number) => number): number[] {
+  const steps = slots.length;
   const bar = meter ? meter.pulses / meter.unit : 1;
-  const lap = (steps * stepWhole) / bar;
-  const whole = Math.abs(lap - Math.round(lap)) < 1e-9 ? Math.round(lap) : null;
-  const bars = whole !== null && whole % PHRASE_BARS === 0 ? Array.from({ length: whole / PHRASE_BARS }, (_, k) => (k + 1) * PHRASE_BARS - 1) : [Math.ceil(lap) - 1];
   const eps = 1e-9;
+  const barOf = (end: number) => Math.ceil((end * stepWhole) / bar - eps) - 1;
+  const tonic = at(0, 0);
+  const root = (c: Chord) => at(c[0]!.degree, c[0]!.alter);
+  const isTonic = (c: Chord) => samePitchClass(root(c), tonic);
+  const isDominant = (c: Chord) => samePitchClass(root(c), tonic + 7);
+  // (the runs of one slot: the step each starts on and the step after its last)
+  const runs: { from: number; to: number }[] = [];
+  for (let s = 0; s < steps; s++)
+    if (s > 0 && slotText(slots[s]!) === slotText(slots[s - 1]!)) runs[runs.length - 1]!.to = s + 1;
+    else runs.push({ from: s, to: s + 1 });
+  const first = (r: { from: number }) => slots[r.from]![0]!;
+  const last = (r: { from: number }) => slots[r.from]!.at(-1)!;
+  const bars = new Set([barOf(steps)]);
+  runs.forEach((r, k) => {
+    if (k > 0 && isTonic(first(r)) && isDominant(last(runs[k - 1]!))) bars.add(barOf(r.to));
+  });
+  const end = runs.at(-1)!;
+  if (runs.length > 1 && isDominant(first(end)) && isTonic(last(runs.at(-2)!))) bars.add(barOf(runs.at(-2)!.to));
   return Array.from({ length: steps }, (_, s) => s).filter((s) => {
     const [from, to] = [(s * stepWhole) / bar, ((s + 1) * stepWhole) / bar];
-    return bars.some((b) => from < b + 1 - eps && to > b + eps);
+    return [...bars].some((b) => from < b + 1 - eps && to > b + eps);
   });
 }
 
@@ -211,10 +239,6 @@ export function progressionCandidates(
   }
   return out;
 }
-
-const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
-/** Whether two pitches, in semitones, are one pitch class. */
-const samePitchClass = (a: number, b: number) => near((((a - b + 0.5) % 12) + 12) % 12, 0.5);
 
 /**
  * The secondary dominant of `target`: the stack on the degree a fifth above its root (root + 4) or a fourth below it
