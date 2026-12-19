@@ -4,7 +4,7 @@
 //   node --experimental-strip-types --no-warnings tools/site-browser.ts [--seconds 2] [--shots <dir>] [route…]
 //
 // For each route (every page of the site where none is given: the README, the tutorial, the pieces, the fragments, the
-// decisions, each piece, each fragment, each decision and each language page; on the reference, an example opened), it opens the page and counts its blocks, those that play and those that don't, and what the compiler
+// decisions, each piece, each fragment, each decision, each language page and each section of the reference), it opens the page and counts its blocks, those that play and those that don't, and what the compiler
 // said; then it plays the first block that plays for `--seconds`, edits it while it plays, moves a slider of it, and reads the shell's counts
 // (frames played, late quanta). A page error, a page whose first block plays nothing, or a late quantum is a failure.
 // With `--shots`, a screenshot of each page's top goes there. It serves .site/ from localhost (a worklet needs it).
@@ -71,7 +71,9 @@ const routes = given.length
         await page.waitForFunction(() => !document.querySelector('.loading') && !document.querySelector('.cell-slot'));
         found.push(
           ...(await page.evaluate(() =>
-            [...document.querySelectorAll('a[href^="#/piece/"], a[href^="#/fragment/"], a[href^="#/decision/"], nav a[href^="#/language/"]')].map((a) => a.getAttribute('href')!),
+            [...document.querySelectorAll('a[href^="#/piece/"], a[href^="#/fragment/"], a[href^="#/decision/"], nav a[href^="#/language/"], nav a[href^="#/reference"]')].map((a) =>
+              a.getAttribute('href')!,
+            ),
           )),
         );
       }
@@ -92,16 +94,6 @@ for (const route of [...new Set(routes)]) {
   const before = errors.length;
   await page.goto(`http://localhost:${port}/${route}`);
   await page.waitForFunction(() => !document.querySelector('.loading') && !document.querySelector('.cell-slot'));
-  // (the reference's examples are lines of code until one is opened: the first opened, and stopped, to be a block)
-  if (route === '#/language/reference') await page.waitForFunction(() => !!document.querySelector('button.try'));
-  if (await page.evaluate(() => !!document.querySelector('button.try'))) {
-    // (examples opened until one plays: some show a form that reads a cell the line doesn't write)
-    for (let i = 0; i < 10 && !(await page.evaluate(() => !!document.querySelector('figure.cell.playing'))); i++) {
-      await page.click('button.try');
-      await page.waitForTimeout(1000);
-    }
-    if (await page.evaluate(() => !!document.querySelector('figure.cell.playing'))) await page.click('figure.cell.playing button.play');
-  }
   const counts = await page.evaluate(() => ({
     blocks: document.querySelectorAll('figure.cell').length,
     silent: document.querySelectorAll('figure.cell button.play:disabled').length,

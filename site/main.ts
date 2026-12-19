@@ -4,9 +4,11 @@
  * ```cells fence a block that plays. This is the shell: the navigation, the routes (the URL's hash, so the site is
  * static files) and the prose, at once; the language (`live.ts`) loads after it and fills the blocks in.
  */
+import outline from 'virtual:outline';
 import titles from 'virtual:titles';
 import { languagePages } from './links';
 import { escape, render } from './markdown';
+import { referenceIndex, referenceOf, sectionAt, sectionPage } from './reference';
 import { decodeText } from './share';
 import { THEME_KEY, themeOf, type Theme } from './theme';
 import readme from '../README.md?raw';
@@ -18,7 +20,8 @@ const LANGUAGE = Object.fromEntries(
 const DECISIONS = Object.fromEntries(
   Object.entries(import.meta.glob<string>('../docs/decisions/*.md', { query: '?raw', import: 'default' })).map(([p, load]) => [/([\w-]+)\.md$/.exec(p)![1]!, load]),
 );
-const PAGES = languagePages(index, titles);
+const PAGES = languagePages(index, titles).filter((p) => p.slug !== 'reference');
+const REFERENCE = LANGUAGE['reference']!;
 
 const main = document.querySelector<HTMLElement>('main')!;
 const nav = document.querySelector<HTMLElement>('nav.pages')!;
@@ -40,9 +43,25 @@ async function route(): Promise<void> {
   const example = /^\/piece\/([\w-]+)$/.exec(path)?.[1];
   const fragment = /^\/fragment\/([\w-]+\/[\w-]+)$/.exec(path)?.[1];
   const shared = /^\/shared\/([\w-]+)$/.exec(path)?.[1];
+  const section = /^\/reference(?:\/([\w-]+))?$/.exec(path);
+  // (the reference was one page: its old address lands on its front page)
+  if (path === '/language/reference') return void location.replace('#/reference');
   const decision = path === '/decisions' ? 'README' : /^\/decision\/(\d{3}-[\w-]+)$/.exec(path)?.[1];
   let found = true;
-  if (path === '/' || path === '' || (page && LANGUAGE[page]) || (decision && DECISIONS[decision])) {
+  if (section) {
+    const ref = referenceOf(await REFERENCE());
+    if (me !== shown) return;
+    const at = section[1] ? sectionAt(ref.sections, section[1]) : undefined;
+    const markdown = at ? sectionPage(at, ref.sections, titles) : referenceIndex(ref);
+    main.innerHTML = render(markdown, 'docs/language/reference.md');
+    if (at) {
+      // (its examples are blocks: the language fills them in)
+      const l = await language();
+      if (me !== shown) return;
+      l.examples(main, markdown);
+    }
+    found = !section[1] || !!at;
+  } else if (path === '/' || path === '' || (page && LANGUAGE[page] && page !== 'reference') || (decision && DECISIONS[decision])) {
     const [markdown, file] = page
       ? [await LANGUAGE[page]!(), `docs/language/${page}.md`]
       : decision
@@ -53,8 +72,6 @@ async function route(): Promise<void> {
     const l = await language();
     if (me !== shown) return;
     l.samples(main, markdown);
-    // (the reference's examples, each a line of code: ▶ beside each opens it as a block, playing)
-    if (page === 'reference') l.examples(main);
   } else {
     main.innerHTML = '<p class="loading">loading the language…</p>';
     const l = await language();
@@ -72,17 +89,39 @@ async function route(): Promise<void> {
     } else found = false;
   }
   if (!found) main.innerHTML = '<h1>Not here</h1><p><a href="#/">Back to the start</a>.</p>';
-  for (const a of nav.querySelectorAll('a')) a.classList.toggle('here', a.getAttribute('href') === `#${path}`);
+  const here = `#${navOf(path)}`;
+  for (const a of nav.querySelectorAll('a')) {
+    a.classList.toggle('here', a.getAttribute('href') === here);
+    if (a.getAttribute('href') === here) a.scrollIntoView({ block: 'nearest' });
+  }
   document.title = `${main.querySelector('h1')?.textContent ?? 'cells'} · cells`;
   if (anchor) document.getElementById(anchor)?.scrollIntoView();
   else window.scrollTo(0, 0);
 }
 
+/** The navigation's entry for a route: its own, or the list it is one of (a piece's, a fragment's, a decision's). */
+function navOf(path: string): string {
+  const piece = /^\/piece\/([\w-]+)$/.exec(path)?.[1];
+  if (piece) return TUTORIAL_PIECES.has(piece) ? '/tutorial' : '/pieces';
+  if (path.startsWith('/fragment/')) return '/fragments';
+  if (path.startsWith('/decision/')) return '/decisions';
+  return path === '' ? '/' : path;
+}
+/** The examples that are the tutorial's pieces. */
+const TUTORIAL_PIECES = new Set(outline.tutorial);
+
+const link = (href: string, title: string) => `<a href="#${href}">${escape(title)}</a>`;
+const group = (title: string, links: readonly string[]) => `<section><h2>${escape(title)}</h2>${links.join('')}</section>`;
+// (the outline: the introduction, the language, the examples, the reference)
 nav.innerHTML =
-  '<a href="#/tutorial">Tutorial</a><a href="#/pieces">Pieces</a><a href="#/fragments">Fragments</a><a href="#/language/reference">Reference</a><a href="#/decisions">Decisions</a><span class="heading">The language</span>' +
-  PAGES.filter((p) => p.slug !== 'reference')
-    .map((p) => `<a href="#/language/${p.slug}">${escape(p.title)}</a>`)
-    .join('');
+  link('/', 'Introduction') +
+  group(
+    'Language',
+    PAGES.map((p) => link(`/language/${p.slug}`, p.title)),
+  ) +
+  group('Examples', [link('/tutorial', 'Tutorial'), link('/pieces', 'Pieces'), link('/fragments', 'Fragments')]) +
+  group('Reference', [link('/reference', 'Syntax reference'), ...outline.reference.map((s) => link(`/reference/${s.slug}`, s.title)), link('/decisions', 'Decisions')]);
+
 /** Wire the header's switch: it shows the theme it switches to, and keeps the choice. */
 function themeSwitch(button: HTMLButtonElement): void {
   const system = matchMedia('(prefers-color-scheme: dark)');
@@ -112,7 +151,12 @@ function themeSwitch(button: HTMLButtonElement): void {
   label();
 }
 
+// (on a phone the navigation is a drawer: the menu opens it, the scrim, Escape or a page chosen closes it)
 menu.addEventListener('click', () => document.body.classList.toggle('menu-open'));
+document.querySelector('.scrim')!.addEventListener('click', () => document.body.classList.remove('menu-open'));
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') document.body.classList.remove('menu-open');
+});
 themeSwitch(document.querySelector<HTMLButtonElement>('button.theme')!);
 window.addEventListener('hashchange', () => void route());
 void route();

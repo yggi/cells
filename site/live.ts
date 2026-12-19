@@ -7,7 +7,7 @@ import { EXAMPLE_FILES } from '../src/engine/examples.generated';
 import { SEED_FILES } from '../src/repository/seed.generated';
 import { createBlock, type Block } from './block';
 import { escape, render } from './markdown';
-import { fragmentsByFacet, hearFragment, hearPiece, hearSample, listed, pieces, tagsOf, tutorial, blocksOf, type Heard, type Listed, type Slider } from './pages';
+import { fragmentsByFacet, hearExample, hearFragment, hearPiece, hearSample, listed, pieces, tagsOf, tutorial, blocksOf, type Heard, type Listed, type Slider } from './pages';
 import { heardAt, move, play, stats, stop, swap } from './player';
 
 const TUTORIAL = tutorial(EXAMPLE_FILES);
@@ -221,29 +221,7 @@ export function sharedPage(main: HTMLElement, text: string): void {
   samples(main, '```cells\n' + text + '\n```\n');
 }
 
-/**
- * The reference's examples (`docs/language/reference.md`, each form's example the code that ends its line): a ▶ beside
- * each, which opens it in place as a block, heard as a sample is, and plays it.
- */
-export function examples(main: HTMLElement): void {
-  for (const code of main.querySelectorAll<HTMLElement>('li > code:last-child')) {
-    const text = code.textContent ?? '';
-    if (!text.startsWith('&') || code.nextSibling) continue;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'try';
-    button.title = 'open it as a block, and play it';
-    button.textContent = '▶';
-    button.addEventListener('click', () => {
-      const slot = document.createElement('div');
-      slot.className = 'cell-slot';
-      button.remove();
-      code.after(slot);
-      const before = new Set(main.querySelectorAll('figure.cell'));
-      samples(slot.parentElement!, '```cells\n' + text + '\n```\n');
-      const block = [...main.querySelectorAll<HTMLElement>('figure.cell')].find((f) => !before.has(f));
-      block?.querySelector<HTMLButtonElement>('button.play:not(:disabled)')?.click();
-    });
-    code.after(' ', button);
-  }
+/** A section of the reference: each example a block, heard as a fragment is where alone it says more than it plays. */
+export function examples(main: HTMLElement, markdown: string): void {
+  samples(main, markdown, hearExample);
 }

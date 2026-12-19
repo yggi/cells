@@ -5,6 +5,9 @@
 /** The repository's address, where a link the site doesn't render goes. */
 const REPOSITORY = 'https://github.com/yggi/cells/blob/main/';
 
+/** The syntax reference, a page of the site for each of its sections (`reference.ts`). */
+const REFERENCE = 'docs/language/reference.md';
+
 /**
  * Where a link on a page goes: a language page, an example or the README is a page of the site (`#/…`); anything else
  * in the repository is its file on GitHub; a link off the repository is left as it is. `page` is the linking file's
@@ -20,6 +23,7 @@ export function linkTo(href: string, page: string): string {
     else if (p !== '.' && p !== '') parts.push(p);
   }
   const target = parts.join('/');
+  if (target === REFERENCE) return anchor ? `#/reference/${anchor}` : '#/reference';
   const route = routeOf(target);
   if (route) return anchor ? `${route}#${anchor}` : route;
   return `${REPOSITORY}${target}${anchor ? `#${anchor}` : ''}`;
@@ -28,6 +32,7 @@ export function linkTo(href: string, page: string): string {
 /** A repository file's page on the site, or null where the site doesn't render it. */
 export function routeOf(path: string): string | null {
   if (path === 'README.md') return '#/';
+  if (path === REFERENCE) return '#/reference';
   const language = /^docs\/language\/([\w-]+)\.md$/.exec(path);
   if (language) return `#/language/${language[1]}`;
   const example = /^examples\/([\w-]+)\.md$/.exec(path);

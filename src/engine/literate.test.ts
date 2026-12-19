@@ -160,8 +160,23 @@ describe('putting a rewritten code back', () => {
   });
 });
 
-/** The examples written as literate cells (decision 051): prose between their blocks. */
-const LITERATE_EXAMPLES = new Set(['electroswing', 'spooky', 'kinderlied', 'radio', 'song', 'swing', 'funk', 'aksak', 'twelve']);
+/** The examples written as literate cells (decision 051): prose between their blocks (tier 1 of the tutorial among them, decision 137). */
+const LITERATE_EXAMPLES = new Set([
+  'electroswing',
+  'spooky',
+  'kinderlied',
+  'radio',
+  'song',
+  'swing',
+  'funk',
+  'aksak',
+  'twelve',
+  'tone',
+  'rests',
+  'semitones',
+  'twovoices',
+  'steps',
+]);
 
 describe('every example and fragment reads as before', () => {
   it('an example is its blocks joined, its prose between and after them; all but the literate ones are one block', () => {

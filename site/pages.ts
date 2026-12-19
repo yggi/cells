@@ -168,6 +168,20 @@ export function hearFragment(block: string): Heard & { readonly fills: readonly 
   };
 }
 
+/**
+ * A reference's example, heard as a sample is, or where that says more than it plays (an error, or nothing heard) as a
+ * fragment is: a line that reads cells it doesn't write is heard with stand-ins for them, as `audition` gives a
+ * fragment, where that says no more. The note says which.
+ */
+export function hearExample(block: string): Heard & { readonly note?: string } {
+  const sample = hearSample(block);
+  const errors = (h: Heard) => h.said.filter((s) => s.severity === 'error').length;
+  if (sample.via === 'alone' && errors(sample) === 0) return sample;
+  const fragment = hearFragment(block);
+  if (fragment.text === null || errors(fragment) > errors(sample)) return sample;
+  return { ...fragment, note: fragment.fills.length ? `heard with stand-ins for ${fragment.fills.join(', ')}` : 'heard with a tempo, a key and a voice added' };
+}
+
 /** A piece's blocks heard as one text; each block's own diagnostics by its lines in the join. */
 export function hearPiece(blocks: readonly string[]): {
   readonly text: string;

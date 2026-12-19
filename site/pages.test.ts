@@ -6,7 +6,8 @@ import { ORDER } from '../src/engine/order';
 import { TIERS } from '../src/engine/ladder';
 import { SEED_FILES } from '../src/repository/seed.generated';
 import { languagePages, linkTo, routeOf, slug, titleOf } from './links';
-import { blocksOf, fragmentsByFacet, hearFragment, hearPiece, hearSample, pieces, ROLL_SECONDS, tagsOf, tutorial } from './pages';
+import { referenceIndex, referenceOf, sectionAt, sectionPage } from './reference';
+import { blocksOf, fragmentsByFacet, hearExample, hearFragment, hearPiece, hearSample, pieces, ROLL_SECONDS, tagsOf, tutorial } from './pages';
 
 const language = Object.fromEntries(readdirSync('docs/language').map((f) => [f.replace(/\.md$/, ''), readFileSync(`docs/language/${f}`, 'utf8')]));
 
@@ -139,6 +140,8 @@ describe('a link', () => {
     expect(linkTo('../decisions/051-literate-cells.md#decision', 'docs/language/cell.md')).toBe('#/decision/051-literate-cells#decision');
     expect(linkTo('124-the-host-shell.md', 'docs/decisions/137-cells-documents-itself.md')).toBe('#/decision/124-the-host-shell');
     expect(routeOf('docs/testing.md')).toBeNull();
+    expect(linkTo('reference.md', 'docs/language/mix.md')).toBe('#/reference');
+    expect(linkTo('docs/language/reference.md#step--and-loop-', 'README.md')).toBe('#/reference/step--and-loop-');
   });
 
   it('lands on a heading by GitHub’s anchor', () => {
@@ -151,5 +154,39 @@ describe('a link', () => {
     const pages = languagePages(readFileSync('docs/INDEX.md', 'utf8'), titles);
     expect(pages[0]).toEqual({ slug: 'overview', title: 'The language' });
     expect(new Set(pages.map((p) => p.slug))).toEqual(new Set(Object.keys(language)));
+  });
+});
+
+describe('the reference', () => {
+  const markdown = readFileSync('docs/language/reference.md', 'utf8');
+  const reference = referenceOf(markdown);
+
+  it('is a page for each section, every form of the page on one of them', () => {
+    expect(reference.sections.map((s) => s.title)).toEqual([...markdown.matchAll(/^## (.+)$/gm)].map((m) => m[1]));
+    expect(reference.sections.flatMap((s) => s.entries).length).toBe([...markdown.matchAll(/^- /gm)].length);
+    for (const s of reference.sections) expect(new Set(s.entries.map((e) => e.id)).size, s.title).toBe(s.entries.length);
+    expect(reference.lede).toMatch(/^Every form the parser reads/);
+  });
+
+  it('makes every example of a section a block of its page, and links each form from the front page', () => {
+    const titles = Object.fromEntries(Object.entries(language).map(([k, v]) => [k, titleOf(v) ?? k]));
+    for (const s of reference.sections) expect(blocksOf(sectionPage(s, reference.sections, titles)), s.title).toEqual(s.entries.flatMap((e) => e.examples));
+    const index = referenceIndex(reference);
+    for (const s of reference.sections) for (const e of s.entries) expect(index).toContain(`#/reference/${s.slug}#${e.id}`);
+  });
+
+  // Each example heard as a sample, or as a fragment where alone it says more than it plays (2026-12-19: 172 of 217
+  // sound; 43 say an error, 69 errors in all, where heard as samples alone 145). A floor and a ceiling that only tighten.
+  it('hears its examples, saying as few errors as it can', () => {
+    const heard = reference.sections.flatMap((s) => s.entries.flatMap((e) => e.examples)).map(hearExample);
+    expect(heard.filter((h) => h.text !== null).length).toBeGreaterThanOrEqual(172);
+    expect(heard.flatMap((h) => h.said).filter((s) => s.severity === 'error').length).toBeLessThanOrEqual(69);
+  });
+
+  it('finds a section by its own slug or the README’s anchor for it', () => {
+    const readme = [...readFileSync('README.md', 'utf8').matchAll(/docs\/language\/reference\.md#([\w-]+)/g)].map((m) => m[1]!);
+    expect(readme.length).toBe(reference.sections.length);
+    for (const anchor of readme) expect(sectionAt(reference.sections, anchor), anchor).toBeDefined();
+    expect(sectionAt(reference.sections, 'step-and-loop')?.title).toBe('step= and loop=');
   });
 });
