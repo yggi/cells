@@ -97,7 +97,7 @@ export interface LoadOptions {
   /** Loaded paused (decision 138): it stands at its start until `play`. */
   readonly paused?: boolean;
   /**
-   * Fed (decision 140): its voices, mixes and effects sound only the notes laid from outside (`lay`), none of its own: a
+   * Fed (decision 141): its voices, mixes and effects sound only the notes laid from outside (`lay`), none of its own: a
    * followed session's text, whose notes another clock lays. It takes over at the frame asked, keeping no beat and waiting
    * for no bar line.
    */
@@ -124,7 +124,7 @@ export interface PlayerStats {
   /** A live input's frames heard before they were written (silence, decision 118), and skipped between two writes. */
   readonly inputLate: number;
   readonly inputLost: number;
-  /** Notes laid (`lay`) to start before the frame playing when they were laid: each heard from there on (decision 140). */
+  /** Notes laid (`lay`) to start before the frame playing when they were laid: each heard from there on (decision 141). */
   readonly laidLate: number;
 }
 
@@ -214,7 +214,7 @@ export interface Player {
    * take hands, and keys sound, for the player renders on. False where it is paused already.
    */
   /**
-   * Notes laid from outside (decision 140): a window of a plan (its notes, its moving tapes' speeds, its bodies'
+   * Notes laid from outside (decision 141): a window of a plan (its notes, its moving tapes' speeds, its bodies'
    * tunings), its start heard at `at` seconds of the player (now where left out) and its times and lengths stretched by
    * `scale`, as `retime` puts it. Sounded by the piece in force there, whether it is fed or plays its own notes, and
    * while paused too (a turntable turned by hand); a voice that piece doesn't sound is silent. A note that starts before
@@ -688,7 +688,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     return { ok: true, at: when };
   };
 
-  /** Notes laid from outside that started before the frame playing (decision 140). */
+  /** Notes laid from outside that started before the frame playing (decision 141). */
   let laidLate = 0;
   const layWindow = (w: Window, at: number | undefined, scale: number): Laid => {
     const when = at ?? position / rate;

@@ -1,4 +1,4 @@
-# 140 · Notes laid from outside: a fed text sounds the windows another clock lays into it
+# 141 · Notes laid from outside: a fed text sounds the windows another clock lays into it
 
 **Date:** 2026-12-19 · **Status:** accepted (the owner, 2026-12-19, on yggi/cell-studio#755's switch: "cells' player plays the laid notes") · Issues: #1208, #1074 (rung 7), yggi/cell-studio#755
 

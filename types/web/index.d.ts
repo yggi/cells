@@ -56,7 +56,7 @@ export interface LivePlayer {
     /**
      * Compile a piece in the worker and swap it in at the first window at or after `at` seconds of the player, or now;
      * with `from`, heard from that second of the piece (a seek, #1140: the player's `load`); `paused`, standing at its start
-     * until `play` (decision 138); `fed`, sounding only the notes laid into it (`lay`, decision 140), at the very frame `at` asks.
+     * until `play` (decision 138); `fed`, sounding only the notes laid into it (`lay`, decision 141), at the very frame `at` asks.
      */
     load(code: string, at?: number, options?: {
         readonly from?: number;
@@ -64,7 +64,7 @@ export interface LivePlayer {
         readonly fed?: boolean;
     }): Promise<ShellLoaded>;
     /**
-     * Notes laid from outside (decision 140): a window of a plan (`windowAt`, `eventsBetween`: plain data), its start heard at
+     * Notes laid from outside (decision 141): a window of a plan (`windowAt`, `eventsBetween`: plain data), its start heard at
      * `at` seconds of the player (now where left out), its times and lengths stretched by `scale` (1). Sounded by the piece
      * in force there, fed or not, and while paused too; the frame is where its window starts. Lay it ahead of the frames
      * it falls in, as the blocks are rendered `latency` ahead: a note laid late is heard from the frame rendering, and

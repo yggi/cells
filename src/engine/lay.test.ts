@@ -1,4 +1,4 @@
-// Notes laid from outside on the live player (decision 140, #1208): a fed text sounds the windows laid into it as it
+// Notes laid from outside on the live player (decision 141, #1208): a fed text sounds the windows laid into it as it
 // plays its own, sample for sample; stretched, they start where `scale` puts them; laid while paused they sound (a
 // turntable turned by hand); one laid too late is heard from the frame playing and counted; a fed text lays none of its own.
 import { describe, expect, it } from 'vitest';
@@ -45,7 +45,7 @@ const run = (p: ReturnType<typeof createPlayer>, seconds: number, size: number, 
   return out;
 };
 
-describe('notes laid from outside (decision 140)', () => {
+describe('notes laid from outside (decision 141)', () => {
   it('a fed text sounds the windows laid into it as it plays its own notes, within −100 dB, in chunks of any size', () => {
     const own = createPlayer({ sampleRate: RATE, compile: { resolve: resolveSeed } });
     expect(own.load(A, 0).ok).toBe(true);

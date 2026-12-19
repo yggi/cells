@@ -128,7 +128,7 @@ describe('the worker', () => {
     port1.close();
   });
 
-  it('plays a fed text the notes laid into it, as the player given them headless does, block for block, to the bit (decision 140)', async () => {
+  it('plays a fed text the notes laid into it, as the player given them headless does, block for block, to the bit (decision 141)', async () => {
     const w = scope();
     serve(w.scope, { resolve: resolveSeed });
     const { port1, port2 } = new MessageChannel();

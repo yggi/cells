@@ -4,7 +4,7 @@
  * cross-origin isolation (GitHub Pages sends none).
  */
 /**
- * A window of a plan, as cells' `windowAt` gives it (decision 140): plain data the worker hands the player as it is. Its
+ * A window of a plan, as cells' `windowAt` gives it (decision 141): plain data the worker hands the player as it is. Its
  * notes (`Played`), tapes' speeds and bodies' tunings are cells' own types; a `Window` is one of these.
  */
 export interface ShellWindow {
@@ -83,7 +83,7 @@ export interface ShellStats {
     readonly builtWhilePlaying: number;
     /** A live input's frames rendered before they came (decision 118): heard as silence, each named, none invented. */
     readonly inputLate: number;
-    /** Notes laid (decision 140) to start before the frame playing when they came: each heard from there on. */
+    /** Notes laid (decision 141) to start before the frame playing when they came: each heard from there on. */
     readonly laidLate: number;
 }
 /** What a tap reads besides its levels (decision 133): the player's `TapAsk`, by the shell's own name. */
@@ -156,7 +156,7 @@ export type ToWorker = {
     readonly paused?: boolean;
     readonly fed?: boolean;
 }
-/** Notes laid from outside (decision 140): a window of a plan, its start heard at `at` seconds of the player, stretched by `scale`. */
+/** Notes laid from outside (decision 141): a window of a plan, its start heard at `at` seconds of the player, stretched by `scale`. */
  | {
     readonly type: 'lay';
     readonly id: number;
