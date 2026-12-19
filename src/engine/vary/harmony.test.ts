@@ -1,7 +1,7 @@
 // Vary's harmony operators (decision 052, point 8, rung 3; #208, yggi/jambot#425): on the 17 seed progressions
 // (`fragments/harmony/`), each on a workbench of 4/4 and a key in C, major and minor, every variation compiles, plays
-// other chords than its source and than the others, keeps every cadence step's chords (the last bar of each four-bar
-// phrase) and does what its operator says: rotate and reverse each phrase between its cadences, a third moves one
+// other chords than its source and than the others, keeps every cadence step's chords (read from the progression,
+// decision 140) and does what its operator says: rotate and reverse each phrase between its cadences, a third moves one
 // chord's every tone 2 degrees, a dominant is a major triad (a dominant seventh over a chord of four tones) a fifth above
 // the next chord's root, on a step's second half. `variationBy` gives back each one from its `by:` alone; the line
 // operators asked alone leave a progression be.
@@ -43,8 +43,9 @@ const sounding = (text: string, mode: string) =>
     .sort()
     .join(' ');
 
-// Each seed's variations, in major and minor: 979 in all (489 and 490): 392 thirds, 392 substitutions, 74 swaps, 32
-// rotations, 26 retrogrades and 63 dominants (#947's four give 34, 42, 82 and 32 of them: Pop's two, Pachelbel's and bebop's). A vamp of one or two chords varies by its thirds and its substitutions
+// Each seed's variations, in major and minor: 1082 in all (540 and 542): 424 thirds, 422 substitutions, 94 swaps, 38
+// rotations, 34 retrogrades and 70 dominants (#947's four give 34, 42, 96 and 32 of them: Pop's two, Pachelbel's and bebop's;
+// #948's cadences read from the progression free bar 4 of the eight- and twelve-bar seeds, 103 more than at every 4 bars). A vamp of one or two chords varies by its thirds and its substitutions
 // alone: no rotation, retrograde or swap of a run of one chord changes it, and no dominant leads into a chord the same as
 // the one before it. The minor key gives one dominant more, the axis progression's into its VII (B♭), which in major is
 // a diminished triad (B D F). A move that plays what one before it played is left out (I vi IV V's `substitute &harm 1 2`
@@ -68,7 +69,7 @@ describe('Vary on a progression (decision 052, point 8)', () => {
           }
         });
 
-        it(`${id}: keeps its cadence, the last bar of each four-bar phrase`, () => {
+        it(`${id}: keeps its cadence, read from the progression`, () => {
           const cadence = anchorsOf(text, BENCH(mode)).filter((a) => a.reason === 'cadence');
           expect(cadence.length).toBeGreaterThan(0);
           const at = (t: string) => chordsOf(t, mode).filter((e) => cadence.some((a) => Math.floor(e.step) === a.step));
@@ -84,9 +85,9 @@ describe('Vary on a progression (decision 052, point 8)', () => {
       }
     });
 
-  it('gives 979 variations of the 21 seeds, 489 in C major and 490 in C minor', () => {
+  it('gives 1082 variations of the 21 seeds, 540 in C major and 542 in C minor', () => {
     const total = (mode: (typeof MODES)[number]) => Object.values(COUNTS).reduce((sum, c) => sum + c[mode], 0);
-    expect([total('major'), total('minor')]).toEqual([489, 490]);
+    expect([total('major'), total('minor')]).toEqual([540, 542]);
   });
 
   it('leaves a progression be where only the line operators are asked', () => {
@@ -121,7 +122,7 @@ describe("a progression's variation by reference (point 7)", () => {
       .join(' ');
   };
 
-  it('plays what its variation plays, read beside its source: each of the 979', () => {
+  it('plays what its variation plays, read beside its source: each of the 1076 with a reference, of 1082', () => {
     let n = 0;
     let referred = 0;
     for (const mode of MODES)
@@ -133,7 +134,8 @@ describe("a progression's variation by reference (point 7)", () => {
           expect(v.reference.form, `${id} ${v.by}`).toMatch(/^base=&harm /);
           expect(cellChords(`${text}\n${v.reference.line('varied')}`, mode, 'varied'), `${id} ${v.by}`).toBe(cellChords(v.apply(text), mode, 'harm'));
         }
-    expect([n, referred]).toEqual([979, 979]);
+    // (three vamps' retrogrades, in both modes, have none: `[6,8,10]!3 [0,2,4]!4 [6,8,10]` written out is shorter than its form)
+    expect([n, referred]).toEqual([1082, 1076]);
   });
 
   it('writes only the steps it changes', () => {

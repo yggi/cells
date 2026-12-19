@@ -4,7 +4,7 @@ import { type Anchor } from './anchors';
 import { type Reference } from './reference';
 export { backbeatOf, type Anchor } from './anchors';
 export type { Reference } from './reference';
-export { THIRDS, PHRASE_BARS } from './progression';
+export { THIRDS } from './progression';
 /** The operators: the rhythm ones (rung 1), the pitched ones (rung 2) and the harmony's own (rung 3). */
 export type Operator = 'rotate' | 'drop' | 'add' | 'transpose' | 'invert' | 'reverse' | 'bend' | 'trim' | 'third' | 'dominant' | 'swap' | 'substitute' | 'shift' | 'split';
 /** The operators a frontend gets where it names none, in their order: the rhythm ones. */
@@ -90,7 +90,7 @@ export interface VaryOptions {
 }
 /**
  * A fragment's anchors on its workbench, derived from its text (decision 052, point 3): the kick's line, the backbeat's,
- * the roots on chord changes, and a progression's cadence (each step in the last bar of a four-bar phrase, point 8).
+ * the roots on chord changes, and a progression's cadence (each step in a cadence bar read from its chords, point 8, decision 140).
  */
 export declare const anchorsOf: (fragment: string, workbench?: string, resolve?: Resolve) => readonly Anchor[];
 /**
