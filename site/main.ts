@@ -8,6 +8,7 @@ import titles from 'virtual:titles';
 import { languagePages } from './links';
 import { escape, render } from './markdown';
 import { decodeText } from './share';
+import { THEME_KEY, themeOf, type Theme } from './theme';
 import readme from '../README.md?raw';
 import index from '../docs/INDEX.md?raw';
 
@@ -82,7 +83,37 @@ nav.innerHTML =
   PAGES.filter((p) => p.slug !== 'reference')
     .map((p) => `<a href="#/language/${p.slug}">${escape(p.title)}</a>`)
     .join('');
+/** Wire the header's switch: it shows the theme it switches to, and keeps the choice. */
+function themeSwitch(button: HTMLButtonElement): void {
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const saved = (): string | null => {
+    try {
+      return localStorage.getItem(THEME_KEY);
+    } catch {
+      return null;
+    }
+  };
+  const label = () => {
+    const next = themeOf(saved(), system.matches) === 'dark' ? 'light' : 'dark';
+    button.textContent = next === 'dark' ? '☾' : '☀';
+    button.title = button.ariaLabel = `${next} theme`;
+  };
+  button.addEventListener('click', () => {
+    const next: Theme = themeOf(saved(), system.matches) === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // (a browser that keeps nothing switches for this page only)
+    }
+    label();
+  });
+  system.addEventListener('change', label);
+  label();
+}
+
 menu.addEventListener('click', () => document.body.classList.toggle('menu-open'));
+themeSwitch(document.querySelector<HTMLButtonElement>('button.theme')!);
 window.addEventListener('hashchange', () => void route());
 void route();
 // (for a check in a browser: what the shell has played; tools/site-browser.ts reads it)

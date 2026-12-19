@@ -34,7 +34,7 @@ Each step of the plan moves a count in the ledger: the symbols a frontend reache
 | `@yggi/cells/midi` | language | text to MIDI notes and hits, MIDI files, keys, the performer | 29 |
 | `@yggi/cells/time` | language | analysis of what plays: scalograms, structure, motifs | 11 |
 | `@yggi/cells/repository` | repository | query, fit and learn; a fragment read as cells means it | 25 |
-| `@yggi/cells/library` | library | the seed, styles, kit, roles, modes, the band; every vocabulary as values | 15 |
+| `@yggi/cells/library` | library | the seed, styles, kit, roles, modes, the band; every vocabulary as values | 16 |
 | (leaves for Cell studio, decision 086) | | the view: drawing only | 0 |
 | (internal) | | named by no entry point | 65 |
 
@@ -86,7 +86,7 @@ On the root index today (81): `ALL_OPERATORS`, `Audition`, `AuditionOptions`, `B
 
 #### `@yggi/cells/library`
 
-Planned modules: `engine/compiler/declare`, `engine/dough-params`, `engine/examples`, `engine/fixtures`, `engine/ladder`, `engine/order`, `engine/parser/generators`, `engine/style`, `engine/tags`, `repository/band`, `repository/library`, `repository/seed`, `repository/styles`, `theory/modes`, `theory/tonal`.
+Planned modules: `engine/compiler/declare`, `engine/dough-params`, `engine/examples`, `engine/fixtures`, `engine/ladder`, `engine/order`, `engine/parser/generators`, `engine/style`, `engine/tags`, `repository/band`, `repository/library`, `repository/seed`, `repository/styles`, `theory/modes`, `theory/pitchcolour`, `theory/tonal`.
 
 Exported by its entry point, `src/library.ts` (76): `AMBIENT`, `AXES`, `AXIS_NAMES`, `Axis`, `BOSSA_NOVA`, `CENTRE`, `DEEP_HOUSE`, `DOUGH_PARAMS`, `DOUGH_SOURCES`, `DRUM_ROLES`, `ELECTRO_SWING`, `EXAMPLES`, `Example`, `ExampleKey`, `FACETS`, `FEEL_PARTS`, `FUNK`, `FoundInstrument`, `GM_KIT`, `INSTRUMENT_REACH`, `KINDERLIED`, `LIBRARY`, `LO_FI`, `MIDI_FILE`, `NOTE_NAMES`, `NearStyle`, `ORDER`, `PARTS`, `PERFORMER_VOICES`, `POP`, `PartUse`, `SAILOR_WITH_KIT`, `SCALES`, `SECTION_KINDS`, `SECTION_TYPES`, `SEED`, `SEED_FILES`, `SLOTS`, `SPOOKY`, `STYLES`, `SWING_JAZZ`, `SYNTH_POP`, `Style`, `TECHNO`, `TIERS`, `TONAL_SCALES`, `TUTORIAL`, `TagKind`, `VOICE_KIT`, `VoicedPart`, `backbeatOf`, `bandAt`, `bandLine`, `bjorklund`, `canonicalTags`, `fragmentsOf`, `fromId`, `headOf`, `instrumentsAt`, `isLibraryFragment`, `kitVoiceOf`, `midiOf`, `mod`, `modeBrightness`, `modeName`, `nearestStyle`, `noteName`, `parseTag`, `pitchHue`, `resolveBand`, `resolveSeed`, `resolverOf`, `scoreStyle`, `tagKind`, `tagName`, `usesOf`.
 

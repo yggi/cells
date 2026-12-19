@@ -5,9 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>cells</title>
     <link rel="stylesheet" href="./style.css" />
+    <script>
+      // (the reader's choice of theme before the first paint; theme.ts keeps it)
+      try {
+        const theme = localStorage.getItem('cells-site-theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
   </head>
   <body>
-    <header><button class="menu" type="button" aria-label="pages">☰</button><a class="home" href="#/">cells</a><a href="https://github.com/yggi/cells">GitHub</a></header>
+    <header>
+      <button class="menu" type="button" aria-label="pages">☰</button><a class="home" href="#/">cells</a><a href="https://github.com/yggi/cells">GitHub</a
+      ><button class="theme" type="button"></button>
+    </header>
     <div class="layout">
       <nav class="pages" aria-label="pages"></nav>
       <main></main>

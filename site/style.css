@@ -1,10 +1,16 @@
-/* The site's look: prose on paper, code on Cell studio's dark, its tokens in Cell studio's colours (src/app.css). */
+/*
+ * The site's look: prose on paper, code on Cell studio's dark, its tokens in Cell studio's colours (src/app.css).
+ * Light or dark as the reader's system is, unless the header's switch chose one (`data-theme` on the root, kept in
+ * localStorage by theme.ts): each colour of the prose is `light-dark(light, dark)`.
+ */
 :root {
-  --paper: #fbfaf7;
-  --ink: #22242a;
-  --muted: #6b6f7a;
-  --rule: #e3e0d8;
-  --link: #2f5fb3;
+  color-scheme: light dark;
+  --paper: light-dark(#fbfaf7, #15171c);
+  --ink: light-dark(#22242a, #e3e5ea);
+  --muted: light-dark(#6b6f7a, #9aa0ac);
+  --rule: light-dark(#e3e0d8, #2c303b);
+  --link: light-dark(#2f5fb3, #8fb4ff);
+  --surface: light-dark(#efece4, #23262e);
   --bg: #1f222b;
   --accent: #f4c04e;
   --tok-comment: #6f7484;
@@ -18,6 +24,12 @@
   --tok-mod: #c3a4ee;
   --tok-word: #d7dbe6;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
 }
 * {
   box-sizing: border-box;
@@ -93,14 +105,14 @@ main th {
 }
 main code {
   font: 0.88em var(--mono);
-  background: #efece4;
+  background: var(--surface);
   padding: 0 0.2em;
   border-radius: 3px;
 }
 main pre {
   overflow-x: auto;
   padding: 0.6rem 0.8rem;
-  background: #efece4;
+  background: var(--surface);
   border-radius: 6px;
 }
 main pre code {
@@ -200,6 +212,7 @@ figure.cell.playing {
   width: 100%;
   height: 5rem;
   background: #171a21;
+  color: rgba(255, 255, 255, 0.7); /* the playhead's */
 }
 .cell ul.said {
   margin: 0;
@@ -312,7 +325,7 @@ a.tag {
   margin: 0 0.3rem 0.3rem 0;
   padding: 0 0.5rem;
   border-radius: 999px;
-  background: #efece4;
+  background: var(--surface);
   color: var(--ink);
   font-size: 0.82rem;
   text-decoration: none;
@@ -356,8 +369,17 @@ ul.gallery .tags,
 p.tags {
   margin: 0.3rem 0 0;
 }
+button.theme {
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0 0.3rem;
+  color: var(--ink);
+  cursor: pointer;
+}
 button.menu {
   display: none;
+  color: var(--ink);
   font: inherit;
   font-size: 1.2rem;
   background: none;
