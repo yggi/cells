@@ -2,6 +2,7 @@
 title: One more Cell
 tags: [genre:electronic, genre:dance, artist:Daft Punk, diatonic]
 description: "French filter house, an original: maj7 chords chopped in a funky rhythm under one long filter sweep."
+trim: 1.1
 ---
 
 ```cells
@@ -37,7 +38,7 @@ description: "French filter house, an original: maj7 chords chopped in a funky r
 &sections step=4n &grooveBar &choppyBar &discBar &robBar
 &song over=&sections step=1m/8 label="filtered · groove · lead · breakdown" [0,1] [0,1,2] [0,1,2,3] [1,3]
 
-&out postgain=1.03 map=sample [&beat, &shake * &sh * .1,
+&out map=sample [&beat, &shake * &sh * .1,
                             (&chop + &prog) * &pump * &keys * .07,
                             (&disco + &prog) * &bass * .35,
                             &robot * &lead * .1]

@@ -2,6 +2,7 @@
 title: "Funk: the sixteenths lean"
 tags: [rhythm, modal]
 description: "A funk vamp in E dorian, its sixteenths leaning a little and its eighths straight: swing a level finer than jazz's, from the library's band."
+trim: 1.09
 ---
 
 Jazz swings the eighths, hard, near two thirds ([Swing: the long and the short](swing.md)); funk swings the sixteenths, lightly, and keeps its eighths straight.
@@ -39,5 +40,5 @@ A chord scratched on the sixteenths, its third and its fifth: most of its stroke
 &chankNote label="Swing the eighths instead (&swing swing=8n:2/3) and this is a shuffle: the sixteenths then fall even within each long and short eighth, and the funk is gone." about=&chank
 &bassV from upright_bass
 &guitar s=square loop=C4 lpf=2200 env=&(map=adsr .002 .06 0 .03)
-&out map=sample postgain=1.09 [&groove, &bassline * &bassV * .6, &chank * &guitar * .25]
+&out map=sample [&groove, &bassline * &bassV * .6, &chank * &guitar * .25]
 ```

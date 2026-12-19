@@ -2,6 +2,7 @@
 title: Cell Phase
 tags: [genre:experimental, genre:minimal, artist:Steve Reich, modal, rhythm, stereo]
 description: "After Steve Reich's Piano Phase, an original: two pianos, one pattern of twelve, slowly slipping apart."
+trim: 0.897
 ---
 
 ```cells
@@ -24,5 +25,5 @@ description: "After Steve Reich's Piano Phase, an original: two pianos, one patt
 &pianoR pan=.85 s=sine loop=E4 fm=&mR index=.2..1.6 * &(map=adsr .001 .3 .1 .2) room=.25 env=&(map=adsr .002 .6 .2 .2)
 &woodv s=sine loop=E2 pitch=0..12 * &(map=adsr 0 .03 0 0) env=&tap
 
-&out postgain=1.43 map=sample [&left * &pianoL * .2, &right * &pianoR * .2, &wood * &woodv * .1]
+&out map=sample [&left * &pianoL * .2, &right * &pianoR * .2, &wood * &woodv * .1]
 ```

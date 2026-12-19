@@ -2,6 +2,7 @@
 title: Cell Tines
 tags: [genre:electronic, diatonic, FM, sound, stereo]
 description: "FM, after the DX7: an electric piano, bells and a punchy bass, all made by frequency modulation."
+trim: 1.47
 ---
 
 ```cells
@@ -30,5 +31,5 @@ description: "FM, after the DX7: an electric piano, bells and a punchy bass, all
 &bell oneshot=1 pan=.38 s=sine loop=C5 fm=&m3 index=.8..6 * &(map=adsr .001 1.4 .15 1.2) room=.5 delaytime=&bar*4/3 delay=.3 delayfeedback=.35 env=&(map=adsr .002 3 0 2.5)
 &fmbass s=sine loop=C2 fm=&m4 index=.6..5 * &(map=adsr .001 .18 .15 .1) env=&(map=adsr .003 .4 .5 .1)
 
-&out postgain=1.79 map=sample [&comp * &body * .055, &comp * &tine * .03, &tune * &bell * .12, &low * &fmbass * .35]
+&out map=sample [&comp * &body * .055, &comp * &tine * .03, &tune * &bell * .12, &low * &fmbass * .35]
 ```

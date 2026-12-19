@@ -152,6 +152,20 @@ describe('the renderer', () => {
     expect(bits(wet.mix)).toEqual(bits(dry.mix));
   });
 
+  it('a trim (#1215) multiplies the master and changes nothing else: twice the trim, twice every sample, the same events', () => {
+    const text = '&v s=saw loop=A3\n&n step=4 0 2 4 5\n&out map=sample postgain=.4 [&n * &v * .5]';
+    const r = compiled(text);
+    const twice = compileSource(text, undefined, { resolve: resolveSeed, trim: 2 });
+    expect(r.trim).toBeUndefined();
+    expect(twice.trim).toBe(2);
+    expect(compileSource(text, undefined, { trim: 1 }).trim).toBeUndefined();
+    const a = pieceAudio(r, codeShifts(r), { seconds: 1 }).mix[0];
+    const b = pieceAudio(twice, codeShifts(twice), { seconds: 1 }).mix[0];
+    expect(b.every((x, i) => x === Math.fround(a[i]! * 2) || Math.abs(x - a[i]! * 2) < 1e-6)).toBe(true);
+    expect(eventsBetween(plan(twice, codeShifts(twice)), 0, 1)).toEqual(eventsBetween(plan(r, codeShifts(r)), 0, 1));
+    expect(() => compileSource(text, undefined, { trim: 0 })).toThrow(/above 0/);
+  });
+
   it("a voice on a MIDI card alone is heard as well as sent (decision 064): it renders as it would on a sound card at its entry's gain", () => {
     const midi = audio('&v s=saw loop=A3\n&n step=4 0 2 4 5\n&out map=midi [&n * &v * .5]', { seconds: 1 });
     const sound = audio('&v s=saw loop=A3\n&n step=4 0 2 4 5\n&out map=sample postgain=1 [&n * &v * .5]', { seconds: 1 });

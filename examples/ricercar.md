@@ -2,6 +2,7 @@
 title: "Ricercar: a study in counterpoint"
 tags: [genre:classical, artist:Bach, tonal, counterpoint, stereo]
 description: A study in counterpoint on the King's theme, from strict to free, in six passes.
+trim: 1.09
 ---
 
 ```cells
@@ -29,5 +30,5 @@ description: A study in counterpoint on the King's theme, from strict to free, i
 &flute pan=.28 s=sine loop=C4 env=&(map=adsr .03 .1 .8 .2) pitch=&vibrato
 &bourdon pan=.7 s=tri loop=C4 lpf=900 env=&(map=adsr .02 .15 .8 .3)
 
-&out postgain=.88 map=sample [&theme * &organ * .5, &upper * &flute * .45, &lower * &bourdon * .5]
+&out map=sample [&theme * &organ * .5, &upper * &flute * .45, &lower * &bourdon * .5]
 ```

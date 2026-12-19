@@ -2,6 +2,7 @@
 title: Two Tuning Forks
 tags: [genre:experimental, sound, stereo, physics]
 description: Two tuning forks on one table, one struck now and then, the other set singing by the table.
+trim: 0.159
 ---
 
 ```cells
@@ -17,5 +18,5 @@ description: Two tuning forks on one table, one struck now and then, the other s
 &forkA pan=.35 body=fork loop=A4 ring=10 hard=.35 board=none couple=&forkB coupling=.1 label="fork A: struck" 0
 &forkB pan=.65 body=fork loop=free(440hz, 434..446) ring=10 hard=.35 board=none label="fork B: only the table rings it" 0
 
-&out postgain=.179 map=sample [&hits * &forkA * .5, &forkB * .5]
+&out map=sample [&hits * &forkA * .5, &forkB * .5]
 ```

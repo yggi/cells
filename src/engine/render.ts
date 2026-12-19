@@ -1293,13 +1293,14 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     throw new Error('a renderer built ahead is one of this compiled piece, at its rate and tracks, never played');
   const heard = heardVoices(result, muted);
   const wired = resonatorWiring(result, muted);
-  // the sound card's master: postgain= on the (first) sound card, linear, at the card's scale; below 0 it inverts what the card plays
+  // the sound card's master: postgain= on the (first) sound card, linear, at the card's scale, and the piece's trim (#1215);
+  // below 0 it inverts what the card plays
   const card = [...result.cells.values()].find((c) => c.sink);
   // (where a noise note starts in its noise is keyed on the seed its voice writes, else on its place among the noise voices, not on
   // its name: a text renamed or respelled starts every noise where it did, and an edit that adds a noise voice leaves the others',
   // #481, #932; S1 hears a noise by its colour and level, not its samples, decision 070)
   const grainKey = grainKeyOf(result);
-  const master = (typeof card?.params.postgain === 'number' ? card.params.postgain : 1) * CARD_SCALE;
+  const master = (typeof card?.params.postgain === 'number' ? card.params.postgain : 1) * CARD_SCALE * (result.trim ?? 1);
   const diagnostics: RenderDiagnostic[] = [];
   const said = new Set<string>();
   const say = (voice: string, param: string, message: string) => {

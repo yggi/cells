@@ -151,6 +151,11 @@ export interface PieceMeta {
   readonly tier: number | null;
   /** The note it's on (in a file, its text's `&piece`), or null for none: a file says it all in its frontmatter. */
   readonly cell: string | null;
+  /**
+   * Its trim (`trim:`, #1215): the loudness check's gain, linear, that brings it to the library's loudness, after its card's
+   * master; 1 where the file gives none. A host hands it to the compile (`CompileOptions.trim`) or the load that plays it.
+   */
+  readonly trim: number;
 }
 
 /** A label as plain text: fields dropped, formatting stripped, \n a space. */
@@ -163,7 +168,7 @@ export const plainLabel = (label: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
-function card(title: string, label: string, tagList: readonly string[], tier: number | null, cell: string | null): PieceMeta {
+function card(title: string, label: string, tagList: readonly string[], tier: number | null, cell: string | null, trim: number): PieceMeta {
   const plain = plainLabel(label);
   const tags = tagList
     .map((t) => t.trim()) // (as written: names keep their capitals — Bach, Wendy Carlos)
@@ -172,7 +177,7 @@ function card(title: string, label: string, tagList: readonly string[], tier: nu
     .filter((t, i, all) => all.findIndex((u) => u.toLowerCase() === t.toLowerCase()) === i);
   // (a description that opens with the title doesn't need to say it twice)
   const description = plain.toLowerCase().startsWith(title.toLowerCase()) ? plain.slice(title.length).replace(/^[\s,.:;—–-]+/, '') : plain;
-  return { title, description, tags, tier, cell };
+  return { title, description, tags, tier, cell, trim };
 }
 
 /** The name of the card a text keeps when its file's frontmatter doesn't say what the piece is yet (display.md). */
@@ -183,12 +188,19 @@ export function pieceMeta(source: string): PieceMeta | null {
   if (isPieceFile(source)) {
     const file = readPiece(source);
     if ('problems' in file) return null;
-    const { title, tags, tier, description } = file.frontmatter;
+    const { title, tags, tier, description, trim } = file.frontmatter;
     if (typeof title !== 'string') return null;
     const note = parse(file.text).cells.find((c) => c.name === CARD && isNote(c));
     const tagList = Array.isArray(tags) ? tags.filter((t): t is string => typeof t === 'string') : [];
     // (the frontmatter's description, else the label of the card the text still has)
-    return card(title, typeof description === 'string' ? description : (note?.label ?? ''), tagList, typeof tier === 'number' ? tier : null, note?.name ?? null);
+    return card(
+      title,
+      typeof description === 'string' ? description : (note?.label ?? ''),
+      tagList,
+      typeof tier === 'number' ? tier : null,
+      note?.name ?? null,
+      typeof trim === 'number' ? trim : 1,
+    );
   }
   return null;
 }

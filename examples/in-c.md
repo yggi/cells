@@ -2,6 +2,7 @@
 title: In C, a sketch
 tags: [genre:minimal, genre:experimental, arrangement, motifs, rhythm]
 description: "After Terry Riley's In C: four of its fifty-three cells, each player repeating a cell until moving on, and a player who sits out comes back where they left off."
+trim: 1.52
 ---
 
 ```cells
@@ -30,5 +31,5 @@ description: "After Terry Riley's In C: four of its fifty-three cells, each play
 &marimba s=tri loop=C4 env=&(map=adsr .005 .25 0 .15)
 &vibes s=sine loop=C5 env=&(map=adsr .005 .5 .1 .3)
 &bell s=sine loop=C3 env=&(map=adsr .005 .8 0 .4)
-&out map=sample postgain=1.52 [&alice * &marimba * .35, &bob * &vibes * .3, &carol * &bell * .35]
+&out map=sample [&alice * &marimba * .35, &bob * &vibes * .3, &carol * &bell * .35]
 ```

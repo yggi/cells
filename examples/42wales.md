@@ -2,6 +2,7 @@
 title: 42 Wales
 tags: [genre:electronic, artist:Aphex Twin, chromatic, arrangement]
 description: "Drill'n'bass, an original in the manner of Aphex Twin's 54 Cymru Beats: a break that chops and stutters, an acid line, bleeps with echoes, about two minutes forty, then it ends."
+trim: 0.82
 ---
 
 In the manner of Aphex Twin's *54 Cymru Beats*, an original. Everything plays on the seed's engines and their patches (decision 131): the kit crushed and driven (`wales_kit`), the acid engine as it is, the lead engine as a plucked triangle (`wales_bleep`), the pad, the stab and the riser engines turned by their knobs on the copy's line. Each part's head writes its `loop=` alone. D minor, at 168.
@@ -51,7 +52,7 @@ In the manner of Aphex Twin's *54 Cymru Beats*, an original. Everything plays on
 &song over=&sections step=1m/8 laps=1 label="pad · bleeps · break · acid · stabs · breakdown · rise · drop · drop · acid · break · rise · all · out" [
       3] [2,3] [0,2,3] [0,1,2] [0,1,4] [2,3] [0,5] [0,1,2,4] [0,1,2,3,4] [0,1] [0,3] [0,5] [0,1,2,3,4] [3]
 
-&out postgain=.54 map=sample [&break * .7, &ticks * .6,
+&out map=sample [&break * .7, &ticks * .6,
                        &acid * &accent * &acidV * .4,
                        &bleeps * &bleepV * .75,
                        &held * &padV * .22,

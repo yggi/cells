@@ -3,6 +3,7 @@ title: "Swing: the long and the short"
 tags: [tutorial, rhythm]
 tier: 4
 description: "A jazz swing in F: the meter leans its eighths, a slider from straight to hard, and every line that taps it swings."
+trim: 0.852
 ---
 
 Swing is the meter's: `swing=8n:2/3` leans one level of it, the eighths, and every line that taps the meter plays through it.
@@ -50,7 +51,7 @@ The head is in quarters, a pair of eighths in a beat as `[a b]` and a triplet as
 &bassV from upright_bass
 &keys s=sine loop=C4 env=&(map=adsr .005 .3 .2 .2)
 &horn s=saw loop=C4 lpf=1600 room=.3 env=&(map=adsr .02 .15 .6 .12)
-&out map=sample postgain=.852 [&groove, &bassline * &bassV * .6, &comp * &keys * .3, &head * &horn * .4]
+&out map=sample [&groove, &bassline * &bassV * .6, &comp * &keys * .3, &head * &horn * .4]
 ```
 
 Swing a level finer and it is funk's: [Funk: the sixteenths lean](funk.md) leans the sixteenths, lightly, and leaves the eighths straight.

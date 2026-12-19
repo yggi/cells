@@ -21,7 +21,7 @@ The full hierarchy of `docs/`. Start with [MEMORY.md](MEMORY.md).
 - [language/sound.md](language/sound.md) — voices, envelopes, volumes
 - [language/midi.md](language/midi.md) — MIDI cards: `map=midi`, a piece's MIDI channels
 - [language/physics.md](language/physics.md) — motors, belts, tape, resonators, FM
-- [language/display.md](language/display.md) — titles, tags, labels, `show=`, loudness (the card's `postgain=`)
+- [language/display.md](language/display.md) — titles, tags, labels, `show=`, loudness (the loudness check's `trim:`)
 - [language/plugins.md](language/plugins.md) — a piece's own `show=`: a block of code in the piece
 - [language/plugin-wire.md](language/plugin-wire.md) — what a plugin-fragment's code is handed for its arguments: the wire grammar, version 1
 - [language/kinds.md](language/kinds.md) — what a cell is: every cell's one kind, the ordered rules that decide it, and the relations that are not kinds

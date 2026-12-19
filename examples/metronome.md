@@ -3,6 +3,7 @@ title: "Metronome: any meter"
 tags: [tutorial, genre:electronic, rhythm]
 tier: 6
 description: A bar and the clicks it plays, in a meter you choose.
+trim: 4.04
 ---
 
 ```cells
@@ -21,5 +22,5 @@ description: A bar and the clicks it plays, in a meter you choose.
 &half s=sine loop=A5 pitch=0..3 * &(map=adsr 0 .005 0 0) env=&click
 &sub s=sine loop=E5 env=&click
 &fine s=sine loop=B4 env=&(map=adsr 0 .018 0 .01)
-&mix postgain=4.52 map=sample [&bar * free(.8, 0..1)]
+&mix map=sample [&bar * free(.8, 0..1)]
 ```

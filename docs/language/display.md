@@ -1,6 +1,6 @@
 # Display and description
 
-How a cell is shown and described: names, labels, notes, the piece's file and its card, `show=`, `size=`, scopes, and how loud an example is (the sound card's `postgain=`, from a loudness check). Apart from that last, none of it changes how a piece sounds.
+How a cell is shown and described: names, labels, notes, the piece's file and its card, `show=`, `size=`, scopes, and how loud an example is (the loudness check's `trim:`, in its file). Apart from that last, none of it changes how a piece sounds.
 
 ## Names and notes
 
@@ -19,7 +19,7 @@ Label templates fill from the cell as it is now, so a key that turns renames its
 &tuneNote label="A **12-bar** blues sketch.\nSwung, in C." about=&tune
 &tune over=&major step=8n show=notes:flats size=1.5 label="the tune" 0 2 4 5
 &v s=sine loop=C4
-&out postgain=.2 loop=SAMPLE_RATE map=sample [&tune * &v * .3]
+&out loop=SAMPLE_RATE map=sample [&tune * &v * .3]
 ```
 
 ## A piece's file and its card
@@ -38,7 +38,7 @@ description: A blues riff, in C.
 &tempo step=100bpm
 &riff step=8n 0 3 5 6 7 ~ 10 7
 &v s=tri loop=C4
-&out postgain=.2 map=sample [&riff * &v * .3]
+&out map=sample [&riff * &v * .3]
 ```
 
 Anything else about the piece, in prose.
@@ -92,11 +92,19 @@ One form the language does read: **`show=mix:&grid`** names the grid whose colou
 
 The detail sheet describes a cell in one sentence with its cells as links ("Plays 20 steps through &scale, stepped by &bar, on &lead."), then its connections by relation: reads, stepped by, made of, plays on, played by, shaped by, goes to, picks, moves, steps, used by.
 
-## Loudness: the card's postgain=
+## Loudness: the loudness check's trim
 
-The sound card's **`postgain=`** is its master, a linear gain (1 as it is, .5 about −6 dB): [mix.md](mix.md#the-sound-card).
-The renderer hears it at the **card's scale**, 2.5, after everything ([decision 062](https://github.com/yggi/cells/blob/main/docs/decisions/062-cells-renders-audio.md), amended on #359), which sets the library's `postgain=` about 1: their median is .96.
-Examples set it from a loudness check (the convention: about −24 dB average, the median of the library, and a peak under −1 dB; a piece that can't have both, like a crushed big beat, keeps the peak): render to WAV (it reports the average and peak), or in the console `await cellStudio.measure(seconds?)` returns `{rms, peak, clipped}` in dB below full scale. A check that finds 1 leaves it out; a piece with no card written is heard through the built-in card, at .32. To turn a dB figure into it: `10^(dB/20)` (+6 dB is 2, −6 dB .5). Gains belong to the mix: [mix.md](mix.md); a voice's own gain (`gain=.8` on a voice: linear, a kit member's balance) is in [sound.md](sound.md); a gate's intensity (`level=`, linear) is in [mix.md](mix.md#a-gate-a-product-with-a-name).
+How loud a piece is beside the others in the library is the **loudness check's**, not the text's ([decision 142](https://github.com/yggi/cells/blob/main/docs/decisions/142-the-loudness-checks-trim.md)).
+`npm run loudness` measures each example's first 30 s at its own level (the convention: about −24 dB average, the median of the library, and a peak under −1 dB; a piece that can't have both, like a crushed big beat, keeps the peak), and `--write` writes the gain that brings it there into its file's frontmatter as **`trim:`** (linear: 0.5 is about −6 dB), as a music player stores a track's gain beside it.
+A host reads it (`pieceMeta(file).trim`) and hands it to the compile or the load that plays the piece (`CompileOptions.trim`); the renderer multiplies the master by it, and nothing else changes: no note, no velocity.
+A file the check leaves at 1 writes none, and a text with no file has none.
+
+The sound card's **`postgain=`** is the piece's own master, a choice (1 as it is, .5 about −6 dB): [mix.md](mix.md#the-sound-card).
+An edit to it is heard at once; the trim is the check's until it measures the piece again.
+The renderer hears both at the **card's scale**, 2.5, after everything ([decision 062](https://github.com/yggi/cells/blob/main/docs/decisions/062-cells-renders-audio.md), amended on #359).
+A piece with no card written is heard through the built-in card, at .32.
+In the console, `await cellStudio.measure(seconds?)` returns `{rms, peak, clipped}` in dB below full scale.
+Gains belong to the mix: [mix.md](mix.md); a voice's own gain (`gain=.8` on a voice: linear, a kit member's balance) is in [sound.md](sound.md); a gate's intensity (`level=`, linear) is in [mix.md](mix.md#a-gate-a-product-with-a-name).
 
 ## Limits
 

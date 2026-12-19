@@ -102,6 +102,8 @@ export interface LoadOptions {
    * for no bar line.
    */
   readonly fed?: boolean;
+  /** Its trim (#1215, `CompileOptions.trim`): the loudness check's gain from its file (`pieceMeta(file).trim`); 1 left out. */
+  readonly trim?: number;
 }
 
 /** What a load did: compiled or not (a piece that doesn't compile changes nothing), and where it takes over (seconds). */
@@ -458,7 +460,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
   };
 
   const load = (code: string, at?: number, how: LoadOptions = {}): Loaded => {
-    const r = compileSource(code, options.env, options.compile);
+    const r = compileSource(code, options.env, how.trim === undefined ? options.compile : { ...options.compile, trim: how.trim });
     compiles++;
     if (!r.ok) return { ok: false, diagnostics: r.diagnostics, at: null };
     if (how.from !== undefined && !Number.isFinite(how.from)) throw new RangeError(`a seek's from is a second of the piece, not ${how.from}`);

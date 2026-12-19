@@ -2,6 +2,7 @@
 title: "Viennese waltz: oom-pah-pah"
 tags: [genre:classical, tonal, rhythm]
 description: "A waltz in G: oom on one, pah-pah on two and three, a flute above."
+trim: 0.536
 ---
 
 ```cells
@@ -22,6 +23,6 @@ description: "A waltz in G: oom on one, pah-pah on two and three, a flute above.
 &flute s=tri loop=C4 room=.4 env=&(map=adsr .03 .2 .6 .3)
 &tuba s=sine loop=C2 env=&(map=adsr .005 .4 0 .1)
 &strings s=square loop=C4 lpf=1200 room=.5 env=&(map=adsr .02 .15 .3 .2)
-&mix postgain=.504 map=sample [&tune * &flute, &oom * &tuba, &pah * &strings * free(.4, 0..1)]
+&mix map=sample [&tune * &flute, &oom * &tuba, &pah * &strings * free(.4, 0..1)]
 &oompah scope=spectrum label="oom-pah: the bass and the chords, one tonal spectrum" &oom &pah
 ```

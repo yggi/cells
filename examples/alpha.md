@@ -2,6 +2,7 @@
 title: "Alpha: Carlos' scale without octaves"
 tags: [genre:experimental, artist:Wendy Carlos, microtonal, tuning]
 description: "Wendy Carlos' alpha scale: nine equal steps to a pure fifth, and no octave at all."
+trim: 0.948
 ---
 
 ```cells
@@ -19,5 +20,5 @@ description: "Wendy Carlos' alpha scale: nine equal steps to a pure fifth, and n
 &brass s=saw loop=C4 lpf=2200 lpq=3 env=&(map=adsr .04 .2 .7 .3) pitch=&vibrato
 &pad s=tri loop=C3 env=&(map=adsr .4 .3 .8 .8)
 
-&mix postgain=.948 map=sample [&tune * &brass * .35, &chords * &pad * .3]
+&mix map=sample [&tune * &brass * .35, &chords * &pad * .3]
 ```

@@ -33,7 +33,13 @@ function scopeOf(result) {
     return Math.abs(bars - Math.round(bars)) < 1e-6 && Math.round(bars) > 0 ? { bars: Math.round(bars) } : { seconds };
 }
 export function compileSource(written, env = DEFAULT_ENV, options = {}) {
-    return said(options.reading ? withReading(written, env, options, options.reading) : compiled(written, env, options));
+    const result = said(options.reading ? withReading(written, env, options, options.reading) : compiled(written, env, options));
+    const trim = options.trim;
+    if (trim === undefined || trim === 1)
+        return result;
+    if (!(Number.isFinite(trim) && trim > 0))
+        throw new RangeError(`a trim is the loudness check's gain, a number above 0, not ${trim}`);
+    return { ...result, trim };
 }
 function withReading(written, env, options, reading) {
     const go = (readChord) => {

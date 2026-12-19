@@ -3,6 +3,7 @@ title: "A table that turns: the circle of fifths"
 tags: [tutorial, genre:classical, tonal, chromatic, harmony]
 tier: 5
 description: "A key that turns a fifth each pass: round the circle of fifths and home."
+trim: 0.948
 ---
 
 ```cells
@@ -15,5 +16,5 @@ description: "A key that turns a fifth each pass: round the circle of fifths and
 &tune over=&twelve step=4n 0 4 7 12 7 4 0@2       # chromatic numbers: a major arpeggio
 
 &pluck s=tri loop=C4 env=&(map=adsr .01 .4 .3 .3)
-&mix postgain=.948 map=sample [&tune * &pluck]
+&mix map=sample [&tune * &pluck]
 ```

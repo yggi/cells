@@ -127,14 +127,14 @@ export const plainLabel = (label) => label
     .replace(/\\n/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-function card(title, label, tagList, tier, cell) {
+function card(title, label, tagList, tier, cell, trim) {
     const plain = plainLabel(label);
     const tags = tagList
         .map((t) => t.trim())
         .filter(Boolean)
         .filter((t, i, all) => all.findIndex((u) => u.toLowerCase() === t.toLowerCase()) === i);
     const description = plain.toLowerCase().startsWith(title.toLowerCase()) ? plain.slice(title.length).replace(/^[\s,.:;—–-]+/, '') : plain;
-    return { title, description, tags, tier, cell };
+    return { title, description, tags, tier, cell, trim };
 }
 export const CARD = 'piece';
 export function pieceMeta(source) {
@@ -142,12 +142,12 @@ export function pieceMeta(source) {
         const file = readPiece(source);
         if ('problems' in file)
             return null;
-        const { title, tags, tier, description } = file.frontmatter;
+        const { title, tags, tier, description, trim } = file.frontmatter;
         if (typeof title !== 'string')
             return null;
         const note = parse(file.text).cells.find((c) => c.name === CARD && isNote(c));
         const tagList = Array.isArray(tags) ? tags.filter((t) => typeof t === 'string') : [];
-        return card(title, typeof description === 'string' ? description : (note?.label ?? ''), tagList, typeof tier === 'number' ? tier : null, note?.name ?? null);
+        return card(title, typeof description === 'string' ? description : (note?.label ?? ''), tagList, typeof tier === 'number' ? tier : null, note?.name ?? null, typeof trim === 'number' ? trim : 1);
     }
     return null;
 }

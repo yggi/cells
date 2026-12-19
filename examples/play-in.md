@@ -3,6 +3,7 @@ title: "Play in: a braid left to the performer"
 tags: [tutorial, diatonic]
 tier: 9
 description: "A riff left to the performer: free(…) around a braid. It plays as written until you play in."
+trim: 0.822
 ---
 
 ```cells

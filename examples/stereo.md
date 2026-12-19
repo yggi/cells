@@ -3,6 +3,7 @@ title: "Stereo: Mary Had a Little Lamb"
 tags: [tutorial, genre:world, genre:folk, pentatonic, stereo]
 tier: 6
 description: "Mary Had a Little Lamb across two channels: the bell on the left, the cello on the right."
+trim: 0.588
 ---
 
 ```cells
@@ -16,5 +17,5 @@ description: "Mary Had a Little Lamb across two channels: the bell on the left, 
 
 &bell s=sine loop=C5 pan=.15 env=&(map=adsr .01 .6 .2 .6)
 &cello glide=.12 s=saw loop=C3 lpf=900 pan=.85 env=&(map=adsr .03 .4 .6 .4)
-&out postgain=.628 map=sample [&high * &bell, &low * &cello]
+&out map=sample [&high * &bell, &low * &cello]
 ```

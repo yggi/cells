@@ -544,6 +544,8 @@ export interface UnknownCell {
 
 export interface CompileResult {
   readonly ok: boolean;
+  /** The trim it was compiled with (`CompileOptions.trim`), where one other than 1 was given: the renderer multiplies its master by it. */
+  readonly trim?: number;
   readonly tapes: readonly AudioTape[];
   readonly returns: readonly TapeReturn[];
   readonly resonances: readonly Resonance[];
@@ -655,6 +657,12 @@ export interface CompileOptions {
    * sound output no card sends, so `readOf` reads the plan's bar starts and chords. The text's own notes are as they were.
    */
   readonly reading?: ReadingOption;
+  /**
+   * Its trim (#1215): the loudness check's gain for the piece, linear, after its card's master (the frontmatter's `trim:`,
+   * `pieceMeta(file).trim`), as a player normalises a track to a library's loudness. 1 where left out. It changes how loud
+   * the piece is rendered and nothing else: no note, no event, no MIDI.
+   */
+  readonly trim?: number;
 }
 
 /**

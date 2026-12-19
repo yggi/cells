@@ -2,6 +2,7 @@
 title: "Swing blues: 12 bars in C"
 tags: [genre:jazz, genre:blues, rhythm]
 description: "A 12-bar blues with swung eighths: the blues scale and the minor pentatonic as scans."
+trim: 0.812
 ---
 
 ```cells
@@ -32,7 +33,7 @@ description: "A 12-bar blues with swung eighths: the blues scale and the minor p
 &keys s=sine loop=C4 env=&(map=adsr .005 .3 .2 .2)
 &cym seed=0 gain=.25 s=white hpf=8000 env=&snap
 
-&mix postgain=.812 map=sample [&lick * &horn * .5,
+&mix map=sample [&lick * &horn * .5,
                                   (&walk + &changes) * &bass * .8,
                                   (&comp + &changes) * &keys * .35,
                                   &ride]

@@ -3,6 +3,7 @@ title: "Variations: a subject and its copies"
 tags: [tutorial, motifs, counterpoint]
 tier: 5
 description: "One subject entered three times, as a fugue begins: as it is, a fifth up with its leap bent (a tonal answer), and an octave down with its last note held. Each entry after the first is a copy of the subject, written as what changes."
+trim: 2.35
 ---
 
 ```cells
@@ -22,5 +23,5 @@ description: "One subject entered three times, as a fugue begins: as it is, a fi
 &flute s=tri loop=C5 env=&swell
 &reed s=tri loop=C4 env=&swell
 &cello s=saw loop=C3 lpf=1200 env=&swell
-&out map=sample postgain=2.6 [&soprano * &flute * .3, &alto * &reed * .3, &bass * &cello * .25]
+&out map=sample [&soprano * &flute * .3, &alto * &reed * .3, &bass * &cello * .25]
 ```

@@ -2,6 +2,7 @@
 title: "Twelve-eight: the lean of three"
 tags: [genre:blues, rhythm]
 description: "A slow blues in 12/8, four beats of three eighths: swing leans nothing here, so a bend leans each three, long, short, short."
+trim: 1.04
 ---
 
 12/8 is a compound meter: four beats a bar, each a dotted quarter of three eighths, and its bpm counts the beats.
@@ -39,5 +40,5 @@ The piano plays the chord on every eighth, the slow blues' triplets, and leans w
 ```cells
 &bassV from upright_bass
 &keys s=tri loop=C4 env=&(map=adsr .005 .25 .2 .2)
-&out map=sample postgain=1.04 [&groove, &bassline * &bassV * .6, &comp * &keys * .2]
+&out map=sample [&groove, &bassline * &bassV * .6, &comp * &keys * .2]
 ```

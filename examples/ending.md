@@ -2,6 +2,7 @@
 title: "A song that ends: eight bars and a finale"
 tags: [genre:electronic, harmony, arrangement]
 description: "Eight bars of a minor song, then its ending, found by style: the dominant seventh, everyone landing on the tonic at the half bar, and the tonic left to ring."
+trim: 1.12
 ---
 
 A song that ends (#720): eight bars of a progression in D minor, then two bars of its ending, `finale`, the ending Synth-pop's style finds (`npm run coverage -- --facet ending`): the dominant seventh for half a bar, then the bass, the pad, the lead and the drums landing together on the tonic, which rings a bar.
@@ -31,7 +32,7 @@ The song and its ending are two sections of one plan (decision 016): `&parts` na
 &padV s=saw loop=C3 lpf=900 gain=.5 env=&(map=adsr .2 .4 .7 .8)
 &leadV s=square loop=C4 lpf=2000 env=&(map=adsr .01 .2 .6 .3)
 
-&out map=sample postgain=.56 [&bassline * &bassV * .6, &finaleBass * &bassV * .6, &padline * &padV * .25, &finalePad * &padV * .25, &tune * &leadV * .3, &finaleLead * &leadV * .3, &beat * &playing * .5, &land * .5]
+&out map=sample [&bassline * &bassV * .6, &finaleBass * &bassV * .6, &padline * &padV * .25, &finalePad * &padV * .25, &tune * &leadV * .3, &finaleLead * &leadV * .3, &beat * &playing * .5, &land * .5]
 ```
 
 Change the ending's name and the song ends another way, its clock and its parts the same: `stop` on the one, `plagal`'s amen, `picardy`'s major tonic, `blues_ending`'s seventh left hanging, `drone_out`'s held tonic.

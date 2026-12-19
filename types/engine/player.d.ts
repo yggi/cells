@@ -60,6 +60,8 @@ export interface LoadOptions {
      * for no bar line.
      */
     readonly fed?: boolean;
+    /** Its trim (#1215, `CompileOptions.trim`): the loudness check's gain from its file (`pieceMeta(file).trim`); 1 left out. */
+    readonly trim?: number;
 }
 /** What a load did: compiled or not (a piece that doesn't compile changes nothing), and where it takes over (seconds). */
 export interface Loaded {

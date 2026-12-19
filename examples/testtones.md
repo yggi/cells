@@ -2,6 +2,7 @@
 title: Test Tones on Tape
 tags: [genre:experimental, genre:electronic, genre:ambient, sound, tape]
 description: "For the test bench, in the spirit of Hainbach: old sine generators, a beeping oscillator and a noise sweep, all onto worn tape."
+trim: 8
 ---
 
 ```cells
@@ -37,6 +38,6 @@ description: "For the test bench, in the spirit of Hainbach: old sine generators
 &second read=&loop at=2.9 wander=.06 wanderhz=.13 label="head 2, wandering"
 &third read=&loop at=5.3 wander=.15 wanderhz=.07 label="head 3, wandering further"
 
-&out postgain=8 map=sample [&bench * .35, &first * .5, &third * .45] [
+&out map=sample [&bench * .35, &first * .5, &third * .45] [
                                   &bench * .35, &second * .5, &third * .45]
 ```

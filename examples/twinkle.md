@@ -3,6 +3,7 @@ title: "Motifs and reuse: Twinkle Twinkle"
 tags: [tutorial, genre:classical, genre:folk, diatonic, motifs]
 tier: 3
 description: Twinkle Twinkle from three motifs, one of them read a step up the scale, in solfège.
+trim: 0.568
 ---
 
 ```cells
@@ -24,5 +25,5 @@ description: Twinkle Twinkle from three motifs, one of them read a step up the s
 
 &lead s=tri loop=C5 env=&swell
 &bass s=sine loop=C3 env=&(map=adsr .005 .5 .5 .1)
-&mix postgain=.632 map=sample [&tune * &lead, &roots * &bass * 0.8]
+&mix map=sample [&tune * &lead, &roots * &bass * 0.8]
 ```

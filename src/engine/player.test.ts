@@ -134,6 +134,17 @@ describe('the live player (#1079)', () => {
     expect(apart(cut.subarray(at, at + 4800), still.subarray(at, at + 4800))).toBeLessThan(-100);
   });
 
+  it("a load's trim (#1215) is the piece's loudness check's gain: it multiplies what the piece plays", () => {
+    const piece = '&v s=saw loop=A2\n&n step=.125 0 3 5 7\n&out map=sample [&n * &v]';
+    const level = (trim?: number) => {
+      const p = createPlayer();
+      expect(p.load(piece, 0, trim === undefined ? {} : { trim }).ok).toBe(true);
+      const mix = p.render(RATE).mix[0];
+      return Math.sqrt(mix.reduce((s, x) => s + x * x, 0));
+    };
+    expect(level(0.5) / level()).toBeCloseTo(0.5, 5);
+  });
+
   it('a load waits for the next window, or for the bar line where a swing moves', () => {
     const p = createPlayer();
     const bar = (share: string) => `&bar meter("4/4") step=120bpm swing=8n:${share}\n&v s=saw loop=A2\n&n step=8n 0 3 5 7\n&out map=sample [&n * &v]`;

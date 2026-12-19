@@ -3,6 +3,7 @@ title: "Clock time: a minute, an hour, a day"
 tags: [tutorial, modal, stereo]
 tier: 8
 description: "Music on the clock on the wall: a tick each second, a chime each minute, a day of music anchored to the time."
+trim: 1.32
 ---
 
 ```cells
@@ -22,5 +23,5 @@ description: "Music on the clock on the wall: a tick each second, a chime each m
 &click s=sine loop=C6 env=&(map=adsr 0 .01 0 .01)
 &bell s=sine loop=C5 env=&(map=adsr .002 2 0 1.5)
 &glass s=tri loop=C4 lpf=3200 env=&(map=adsr .004 .9 .25 1.2)
-&out map=sample postgain=1.2 [&cycle * &glass * .3, &tick * &click * .05, (&chime + &daily) * &bell * .2]
+&out map=sample [&cycle * &glass * .3, &tick * &click * .05, (&chime + &daily) * &bell * .2]
 ```

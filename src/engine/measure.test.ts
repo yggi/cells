@@ -29,8 +29,8 @@ describe("the structure measure: decision 049's (leaves, attribute values, cells
     const piece = (lpf: string) => `&bar meter("4/4") step=120bpm\n&tune step=8n 0 2\n&v s=saw loop=C4 ${lpf}\n&out map=sample [&tune * &v]`;
     expect(structureOf(piece('cutoff=800'))).toEqual(structureOf(piece('lpf=800')));
   });
-  it('BWV 847: the generator wrote 1,395, by hand 1,114 (#181, #182; 1,396 while its ramps were map=lin, #782; its vibrato and its envelopes the library’s since #196; 1,397 while Migrate wrote its bass’s part= from its name, #560, which it no longer does, #643)', () => {
+  it('BWV 847: the generator wrote 1,395, by hand 1,114 (#181, #182; 1,396 while its ramps were map=lin, #782; its vibrato and its envelopes the library’s since #196; 1,397 while Migrate wrote its bass’s part= from its name, #560, which it no longer does, #643; 1,112 since its card’s master moved to its file’s trim:, #1215)', () => {
     expect(structureOf(readFileSync('fixtures/bwv847-generated.cells', 'utf8')).total).toBe(1395);
-    expect(structureOf(EXAMPLES.bwv847!.source).total).toBe(1113);
+    expect(structureOf(EXAMPLES.bwv847!.source).total).toBe(1112);
   });
 });

@@ -24,7 +24,7 @@ The name is lower-case letters (not one of the shows or the built-in plugins). T
 &tempo step=90bpm
 &v s=sine loop=C4
 &tune step=4n 0 4 7 4
-&out postgain=.1 loop=SAMPLE_RATE map=sample [&tune * &v * .3]
+&out loop=SAMPLE_RATE map=sample [&tune * &v * .3]
 === plugin ring ===
 { "fits": ["meter"], "size": 160, "tokens": { "ring": "#e3a25a" } }
 function draw(view, h) {

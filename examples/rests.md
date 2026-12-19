@@ -3,6 +3,7 @@ title: "Rests, holds and repeats: a rhythm on one note"
 tags: [tutorial, rhythm]
 tier: 1
 description: "One note, played as a rhythm: some steps rest, some are held, some are played twice."
+trim: 1.18
 ---
 
 A rhythm is time cut into steps, each the same length, and a choice on each step: a note starts, or nothing does.
@@ -29,7 +30,7 @@ When the braid ends it starts again, so the rhythm loops.
 
 ```cells
 &voice s=tri loop=C3
-&out map=sample postgain=1.39 [&rhythm * &voice * .5]
+&out map=sample [&rhythm * &voice * .5]
 ```
 
 The voice is a triangle wave, `s=tri`, a little brighter than a sine, on C3.

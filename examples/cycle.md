@@ -3,6 +3,7 @@ title: "A table that comes round: % on its clock"
 tags: [tutorial, tonal, chromatic]
 tier: 5
 description: "The same tune over two keys that each rise a whole tone a pass: one comes round after an octave, the other after two, so they part and meet again."
+trim: 1.35
 ---
 
 A turning table, `step=cycle(&theme) stride=2`, moves two steps each pass of the tune it turns for. It comes round after its own length: a table of twelve, after twelve turns.
@@ -23,5 +24,5 @@ Here two voices play one tune, each over a key of its own, and the shorter wheel
 
 &bell s=tri loop=C5 env=&(map=adsr .005 .4 .2 .3)
 &drone s=sine loop=C3 env=&(map=adsr .01 .4 .5 .3)
-&out map=sample postgain=1.2 [&high * &bell * .3, &low * &drone * .4]
+&out map=sample [&high * &bell * .3, &low * &drone * .4]
 ```

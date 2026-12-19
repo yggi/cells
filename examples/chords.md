@@ -3,6 +3,7 @@ title: Chords and a progression
 tags: [tutorial, harmony, diatonic]
 tier: 3
 description: Four chords in A minor, struck on the beat, and the bass that follows them.
+trim: 1.13
 ---
 
 ```cells
@@ -20,5 +21,5 @@ description: Four chords in A minor, struck on the beat, and the bass that follo
 
 &keys s=tri loop=C3 env=&(map=adsr .01 .5 .3 .3)
 &bass s=sine loop=C3 env=&(map=adsr .01 .6 .6 .2)
-&out map=sample postgain=1.2 [(&chords + &strike) * &keys * .15, (&roots - 24) * &bass * .5]
+&out map=sample [(&chords + &strike) * &keys * .15, (&roots - 24) * &bass * .5]
 ```

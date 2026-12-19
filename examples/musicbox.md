@@ -3,6 +3,7 @@ title: Music Box
 tags: [tutorial, genre:classical, sound, stereo]
 tier: 7
 description: "A clockwork music box: wound, it spins up from rest, plays its tune, and as the spring runs down it slows and stops."
+trim: 2.01
 ---
 
 ```cells
@@ -23,5 +24,5 @@ description: "A clockwork music box: wound, it spins up from rest, plays its tun
 &combLow oneshot=1 pan=.61 s=sine loop=C5 fm=&m index=.1...8 * &(map=adsr .001 .06 .1 .1) env=&(map=adsr .001 1.4 0 1.2)
 &tickv seed=0 s=white hpf=6500 env=&(map=adsr 0 .012 0 .01)
 
-&out postgain=2.19 map=sample [&tune * &comb * .22, &low * &combLow * .18, &tick * &tickv * .05]
+&out map=sample [&tune * &comb * .22, &low * &combLow * .18, &tick * &tickv * .05]
 ```

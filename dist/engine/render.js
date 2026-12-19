@@ -717,7 +717,7 @@ export function createRenderer(result, shifts, options = {}) {
     const wired = resonatorWiring(result, muted);
     const card = [...result.cells.values()].find((c) => c.sink);
     const grainKey = grainKeyOf(result);
-    const master = (typeof card?.params.postgain === 'number' ? card.params.postgain : 1) * CARD_SCALE;
+    const master = (typeof card?.params.postgain === 'number' ? card.params.postgain : 1) * CARD_SCALE * (result.trim ?? 1);
     const diagnostics = [];
     const said = new Set();
     const say = (voice, param, message) => {

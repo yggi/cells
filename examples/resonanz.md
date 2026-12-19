@@ -2,6 +2,7 @@
 title: "Baustelle II: Resonanz"
 tags: [genre:experimental, genre:electronic, genre:industrial, artist:Neubauten, sound, physics, tape]
 description: "The building site again, now the metal itself rings: struck plate, beam, wire and spring, and pipes driven by a tape of the site."
+trim: 0.142
 ---
 
 ```cells
@@ -31,5 +32,5 @@ description: "The building site again, now the metal itself rings: struck plate,
 &pipeA body=pipe loop=D2 ring=4 board=none excite=&echo label="a pipe, driven by the tape" 0
 &pipeB body=pipe loop=A2 ring=4 board=none excite=&echo label="another" 0
 
-&out postgain=.142 map=sample [&site, &pipeA * .4, &h1 * .2] [&site, &pipeB * .4, &h2 * .2]
+&out map=sample [&site, &pipeA * .4, &h1 * .2] [&site, &pipeB * .4, &h2 * .2]
 ```

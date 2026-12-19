@@ -76,6 +76,9 @@ describe('a piece file', () => {
     expect(problems(withLine(2, 'description: [a]'))).toEqual([{ line: 2, message: expect.stringMatching(/the description is \["a"\], not a text/) }]);
     expect(problems(withLine(4, 'tier: 1.5'))).toEqual([{ line: 4, message: expect.stringMatching(/whole number, 1 to 9999/) }]);
     expect(problems(withLine(4, 'tier: 0'))).toEqual([{ line: 4, message: expect.stringMatching(/whole number, 1 to 9999/) }]);
+    expect(problems(withLine(5, 'trim: 0'))).toEqual([{ line: 5, message: expect.stringMatching(/the loudness check's gain is a number above 0/) }]);
+    expect(problems(withLine(5, 'trim: loud'))).toEqual([{ line: 5, message: expect.stringMatching(/the loudness check's gain/) }]);
+    expect(problems(withLine(5, 'trim: .5'))).toEqual([]);
     expect(problems(withLine(8, '```js'))).toEqual([{ line: 6, message: expect.stringMatching(/no ```cells block/) }]);
     expect(problems(withLine(13, 'more'))).toEqual([{ line: 8, message: expect.stringMatching(/never closed/) }]);
     expect(problems(withLine(15, '```cells'))).toEqual([{ line: 15, message: expect.stringMatching(/never closed/) }]);
@@ -86,7 +89,9 @@ describe('a piece file', () => {
 
 describe("pieceMeta: a piece's card", () => {
   it('from a file: the frontmatter, and the label of a card its text still has', () => {
-    expect(pieceMeta(good)).toEqual({ title: 'Steps: a tune on one line', description: 'Numbers, rests, holds.', tags: ['tutorial', 'rhythm'], tier: 1, cell: 'piece' });
+    expect(pieceMeta(good)).toEqual({ title: 'Steps: a tune on one line', description: 'Numbers, rests, holds.', tags: ['tutorial', 'rhythm'], tier: 1, cell: 'piece', trim: 1 });
+    // (its trim, the loudness check's gain: 1 where it gives none, #1215)
+    expect(pieceMeta(withLine(5, 'trim: .412'))).toMatchObject({ trim: 0.412 });
     // (the frontmatter's description wins; a file with no card and none has no description, whatever its notes say;
     // one with no title has no card)
     expect(pieceMeta(withLine(5, 'description: "Said here."'))).toMatchObject({ description: 'Said here.', cell: 'piece' });

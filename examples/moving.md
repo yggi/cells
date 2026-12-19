@@ -3,6 +3,7 @@ title: "Moving parameters: a filter that opens"
 tags: [tutorial, sound]
 tier: 6
 description: A bass line whose filter opens on every note and swells over four bars, with accents and a fade.
+trim: 3.18
 ---
 
 ```cells
@@ -18,5 +19,5 @@ description: A bass line whose filter opens on every note and swells over four b
 &fade map=db step=1m 0 -3 -6 -3
 
 &acid s=saw loop=C2 lpf=150..2800 * &(map=adsr .002 .15 .1 .05) * &swell lpq=10 env=&strike
-&out map=sample postgain=3.65 [&line * &acid * &accent * &fade * .4]
+&out map=sample [&line * &acid * &accent * &fade * .4]
 ```

@@ -2,6 +2,7 @@
 title: "Pop song: four chords, arranged"
 tags: [genre:electronic, diatonic, harmony, arrangement]
 description: "I – V – vi – IV, arranged by a selector: intro, verses, choruses, a break, an outro, an end."
+trim: 1.02
 ---
 
 ```cells
@@ -38,7 +39,7 @@ description: "I – V – vi – IV, arranged by a selector: intro, verses, chor
 &sections step=4n &bassBar &keysBar &hookBar &hatsBar &beatBar &endBar
 &song over=&sections step=1m/4 laps=1 label="intro · verse · verse · chorus · chorus · break · chorus · chorus · outro · end" [1,3] [0,1,3,4]!2 [0,1,2,3,4]!2 [1,2] [0,1,2,3,4]!2 [1] 5
 
-&out postgain=.924 map=sample [&hats,
+&out map=sample [&hats,
                          &beat,
                          &roots * &bass * .5,
                          &chords * &keys * .15,

@@ -2,6 +2,7 @@
 title: "Just intonation: pure and tempered"
 tags: [genre:experimental, microtonal, tuning, harmony, stereo]
 description: "Just intonation: the same four chords twice, pure on the left and tempered on the right."
+trim: 0.867
 ---
 
 The same chords twice: on the left in just intonation (thirds 5/4, fifths 3/2: pure), on the right in equal temperament. Listen to the right one beat. And in ii (D F A) the just fifth, 40/27, is out of tune, the price of purity.
@@ -20,5 +21,5 @@ The same chords twice: on the left in just intonation (thirds 5/4, fifths 3/2: p
 &tempered over=&equal step=1m &chords
 
 &organ s=saw loop=C3 lpf=1800 env=&(map=adsr .3 .3 .9 .8)
-&out postgain=.8 map=sample [&pure * &organ * .3] [&tempered * &organ * .3]
+&out map=sample [&pure * &organ * .3] [&tempered * &organ * .3]
 ```

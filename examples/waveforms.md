@@ -3,6 +3,7 @@ title: "Sound: voices, waveforms, envelopes"
 tags: [tutorial, genre:electronic, sound]
 tier: 6
 description: "Voices made of braids: square, triangle, saw and sine, with envelopes and a vibrato."
+trim: 0.424
 ---
 
 ```cells
@@ -28,6 +29,6 @@ description: "Voices made of braids: square, triangle, saw and sine, with envelo
 # an instrument: a mix used like a voice — the saw, and a sine an octave below
 &bass [&saw, &(loop=C1 sin(12)) * 0.6]
 
-&mix postgain=.424 map=sample [(&tune + &vibrato) * &pluck * &square,                    # try &tri or &sine
+&mix map=sample [(&tune + &vibrato) * &pluck * &square,                    # try &tri or &sine
                                   &roots * &bass]
 ```

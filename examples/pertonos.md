@@ -2,6 +2,7 @@
 title: "Canon per tonos: rising a tone a pass"
 tags: [genre:classical, artist:Bach, tonal, canon, stereo]
 description: A canon on the royal theme that rises a whole tone each pass, as in the Musical Offering.
+trim: 0.632
 ---
 
 ```cells
@@ -26,5 +27,5 @@ description: A canon on the royal theme that rises a whole tone each pass, as in
 &cello pan=.81 s=tri loop=C2 env=&(map=adsr .01 .5 .6 .3)
 
 # stereo: each voice placed with its own pan= (the reed and the viola left, the cello right)
-&out postgain=.632 map=sample [&theme * &reed * 0.45, &alto * &viola * 0.3, (&alto[<<] - 7) * &cello * 0.9]   # the cello a bar behind, a fifth below
+&out map=sample [&theme * &reed * 0.45, &alto * &viola * 0.3, (&alto[<<] - 7) * &cello * 0.9]   # the cello a bar behind, a fifth below
 ```
