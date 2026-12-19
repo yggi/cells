@@ -32,7 +32,7 @@ A number in a melody is a pitch measured from the voice's own note, so `0` is th
 A sound parameter such as `s=` is what makes a cell a voice, and a voice's `loop=` is its pitch, A4, as the oscillator's was.
 
 ```cells
-&out map=sample postgain=1.64 [&note * &voice]
+&out map=sample postgain=.656 [&note * &voice]
 ```
 
 `map=sample` makes `&out` the sound card: what it holds is turned into samples for the speakers.

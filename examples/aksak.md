@@ -40,5 +40,5 @@ The bass plays the tonic on the first beat and the fifth on the long one.
 ```cells
 &bassV from upright_bass
 &leadV from clarinet
-&out map=sample postgain=1.93 [&groove, &bassline * &bassV * .6, &phrase * &leadV * .45]
+&out map=sample postgain=.772 [&groove, &bassline * &bassV * .6, &phrase * &leadV * .45]
 ```

@@ -31,7 +31,7 @@ The song and its ending are two sections of one plan (decision 016): `&parts` na
 &padV s=saw loop=C3 lpf=900 gain=.5 env=&(map=adsr .2 .4 .7 .8)
 &leadV s=square loop=C4 lpf=2000 env=&(map=adsr .01 .2 .6 .3)
 
-&out map=sample postgain=1.4 [&bassline * &bassV * .6, &finaleBass * &bassV * .6, &padline * &padV * .25, &finalePad * &padV * .25, &tune * &leadV * .3, &finaleLead * &leadV * .3, &beat * &playing * .5, &land * .5]
+&out map=sample postgain=.56 [&bassline * &bassV * .6, &finaleBass * &bassV * .6, &padline * &padV * .25, &finalePad * &padV * .25, &tune * &leadV * .3, &finaleLead * &leadV * .3, &beat * &playing * .5, &land * .5]
 ```
 
 Change the ending's name and the song ends another way, its clock and its parts the same: `stop` on the one, `plagal`'s amen, `picardy`'s major tonic, `blues_ending`'s seventh left hanging, `drone_out`'s held tonic.

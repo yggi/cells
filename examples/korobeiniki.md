@@ -43,7 +43,7 @@ The Russian folk song a famous puzzle game made its own, as a 1980s console woul
 &sections step=4n &leadABar &leadBBar &bassABar &bassBBar &chordsABar &chordsBBar &drumsBar
 &tetris over=&sections step=1m/8 label="A · A · B · B · A" [0,2] [0,2,4,6] [1,3,5] [1,3,5,6] [0,2,4,6]
 
-&out postgain=1.78 map=sample [&tune * &pulse * .3,
+&out postgain=.712 map=sample [&tune * &pulse * .3,
                          &chorale * &pulse50 * .28,
                          (&bassAOctaves + &changes) * &tri * .6,
                          (&bassBOctaves + &changesB) * &tri * .6,

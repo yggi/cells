@@ -19,5 +19,5 @@ description: One theme, read through a mode and a key.
 &theme label="the theme: {notes}" show=notes over=&mode step=4n 0 2 4 7 4 2 0@2
 
 &flute s=tri loop=C4 room=.3 env=&swell
-&mix postgain=2.11 map=sample [&theme * &flute]
+&mix postgain=.844 map=sample [&theme * &flute]
 ```

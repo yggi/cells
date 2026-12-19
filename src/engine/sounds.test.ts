@@ -22,7 +22,7 @@ function recording(frames: number, rate = 48000, channels = 1): Sound {
   const next = () => ((x = (x * 1103515245 + 12345) >>> 0) / 2 ** 32) * 1.6 - 0.8;
   return { rate, channels: Array.from({ length: channels }, () => Float32Array.from({ length: frames }, next)) };
 }
-const once = (voice: string, step = '.5', braid = '0') => `&in ${voice}\n&n step=${step} ${braid}\n&out map=sample postgain=1 [&n * &in]`;
+const once = (voice: string, step = '.5', braid = '0') => `&in ${voice}\n&n step=${step} ${braid}\n&out map=sample postgain=.4 [&n * &in]`;
 const play = (text: string, sound: Sound, options: { seconds?: number; sampleRate?: number } = {}) =>
   pieceAudio(ok(text), codeShifts(ok(text)), { seconds: options.seconds ?? 1, tail: 0, sampleRate: options.sampleRate, sounds: new Map([[HASH, sound]]) });
 
@@ -113,9 +113,9 @@ describe('a recording played', () => {
   it('at its note’s pitch over its root: an octave up is twice as fast; root= names what it was made at', () => {
     const rec = recording(24000);
     const sounding = (c: Float32Array) => c.reduce((n, v) => n + (v !== 0 ? 1 : 0), 0);
-    const up = play(`&in s=sound(${HASH}) loop=C4\n&n step=.5 12\n&out map=sample postgain=1 [&n * &in]`, rec);
+    const up = play(`&in s=sound(${HASH}) loop=C4\n&n step=.5 12\n&out map=sample postgain=.4 [&n * &in]`, rec);
     expect(sounding(up.mix[0])).toBe(12000);
-    const rooted = play(`&in s=sound(${HASH}) loop=C4 root=C3\n&n step=.5 0\n&out map=sample postgain=1 [&n * &in]`, rec);
+    const rooted = play(`&in s=sound(${HASH}) loop=C4 root=C3\n&n step=.5 0\n&out map=sample postgain=.4 [&n * &in]`, rec);
     expect(sounding(rooted.mix[0])).toBe(12000);
   });
 
@@ -146,7 +146,7 @@ describe('a recording played', () => {
       return e;
     };
     const dry = play(once(`s=sound(${HASH})`), rec);
-    const wet = play(`&in s=sound(${HASH})\n&f from lowpass(cutoff=0) [&in]\n&n step=.5 0\n&out map=sample postgain=1 [&n * &f]`, rec);
+    const wet = play(`&in s=sound(${HASH})\n&f from lowpass(cutoff=0) [&in]\n&n step=.5 0\n&out map=sample postgain=.4 [&n * &f]`, rec);
     expect(10 * Math.log10(energyAbove(wet.mix[0], 2000) / energyAbove(dry.mix[0], 2000))).toBeLessThan(-24);
   });
 

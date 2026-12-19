@@ -19,5 +19,5 @@ description: "Four voices, each a source and an envelope: a pluck, a swell, a ba
 &pad s=saw loop=C4 env=&(map=adsr .5 .3 .6 .8)            # slow in, held, slow out: a swell
 &low s=square loop=C2 env=&(map=adsr .005 .25 .5 .1)
 &air s=pink env=&(map=adsr .3 .2 .5 .6)                   # a noise: no note of its own
-&out map=sample postgain=7.72 [&tune * &pluck * .3, &line * &pad * .06, &bass * &low * .12, &line * &air * .04]
+&out map=sample postgain=3.09 [&tune * &pluck * .3, &line * &pad * .06, &bass * &low * .12, &line * &air * .04]
 ```

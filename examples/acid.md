@@ -33,5 +33,5 @@ An original acid line: a saw through a resonant low-pass whose envelope opens on
 &hh seed=1 note=42 gain=.25 s=white hpf=8000 env=&click
 &oh seed=2 note=46 gain=.2 oneshot=1 s=white hpf=7000 env=&(map=adsr 0 .2 0 .1)
 
-&mix postgain=2.83 map=sample [&line * &accent * &tb303 * .45, &beat]
+&mix postgain=1.13 map=sample [&line * &accent * &tb303 * .45, &beat]
 ```

@@ -51,7 +51,7 @@ In the manner of Aphex Twin's *54 Cymru Beats*, an original. Everything plays on
 &song over=&sections step=1m/8 laps=1 label="pad · bleeps · break · acid · stabs · breakdown · rise · drop · drop · acid · break · rise · all · out" [
       3] [2,3] [0,2,3] [0,1,2] [0,1,4] [2,3] [0,5] [0,1,2,4] [0,1,2,3,4] [0,1] [0,3] [0,5] [0,1,2,3,4] [3]
 
-&out postgain=1.35 map=sample [&break * .7, &ticks * .6,
+&out postgain=.54 map=sample [&break * .7, &ticks * .6,
                        &acid * &accent * &acidV * .4,
                        &bleeps * &bleepV * .75,
                        &held * &padV * .22,

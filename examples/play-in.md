@@ -17,5 +17,5 @@ description: "A riff left to the performer: free(…) around a braid. It plays a
 
 &lead s=tri loop=C4 env=&(map=adsr .01 .2 .4 .15)
 &bass s=sine loop=C2 env=&(map=adsr .01 .3 .6 .2)
-&out map=sample postgain=2.51 [&riff * &lead * .5, &bassline * &bass * .6]
+&out map=sample [&riff * &lead * .5, &bassline * &bass * .6]
 ```

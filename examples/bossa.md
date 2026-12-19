@@ -26,6 +26,6 @@ description: A bossa nova whose guitar strums on the clave's five strokes, over 
 &click seed=0 gain=.3 s=white hpf=2500 env=&(map=adsr 0 .03 0 .02)
 &shh seed=1 gain=.12 s=white hpf=6000 env=&(map=adsr 0 .03 0 .02)
 
-&mix postgain=1.58 map=sample [&strum * &guitar * .25, &bassline * &bass * .7, &melody * &flute * .4,
+&mix postgain=.632 map=sample [&strum * &guitar * .25, &bassline * &bass * .7, &melody * &flute * .4,
                                   &rim, &shaker]
 ```

@@ -16,7 +16,7 @@ description: "The voice tells the synth what to be: the patch to recall before t
 
 &lead s=saw loop=A2 program=12 bank=1 cc74=&open cc71=.4 env=&(map=adsr .01 .2 .6 .2)
 
-&out map=sample postgain=1 [&tune * &lead * .5]
+&out map=sample postgain=.4 [&tune * &lead * .5]
 &synth map=midi [&tune * &lead]
 ```
 

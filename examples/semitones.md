@@ -25,7 +25,7 @@ After climbing back down, `-5` is the G five semitones below C, and `0@2` comes 
 
 ```cells
 &voice s=sine loop=C4
-&out map=sample postgain=2.42 [&climb * &voice * .5]
+&out map=sample postgain=.968 [&climb * &voice * .5]
 ```
 
 Change the voice to `loop=D4` and the same numbers play D major.

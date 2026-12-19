@@ -1,7 +1,8 @@
 /**
  * Phase 1b: the built-in card (decision 028). A piece that writes no card (neither `map=sample` nor `map=midi`) is heard
- * through one of its own: every sound that nothing else reads goes to it, a fader each (at 1), and its master, postgain=,
- * Strudel's default gain, 0.8, applied where a written card's is (in the audio, after the mix).
+ * through one of its own: every sound that nothing else reads goes to it, a fader each (at 1), and its master, postgain=
+ * 0.32, applied where a written card's is (in the audio, after the mix): at the card's scale (2.5, `render.ts`), Strudel's
+ * default gain, 0.8.
  * It is a declaration the parser never saw, under a name no line can write, implicit (not drawn, never edited): the
  * phases after this one route, wire and play it as any card.
  */

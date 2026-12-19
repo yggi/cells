@@ -100,10 +100,10 @@ function voicesOf(core: string): string[] {
  * The piece a key is pressed into: the core, and a card playing the voice under a line that rests, as a host plays an
  * instrument by hand. Loaded alone, a core plays each of its voices as a drone (decision 028), so every member of a kit
  * would sound at 0 under the key; on the card it is silent until the key, which sounds as the card's line plays the
- * voice, at its own level.
+ * voice, at its own level (`postgain=.4`: a master of 1 at the card’s scale).
  */
 export function pressedPiece(core: string, voice: string): string {
-  return `${core}\n&pressRest step=1 ~\n&pressOut map=sample [&pressRest * &${voice}]`;
+  return `${core}\n&pressRest step=1 ~\n&pressOut map=sample postgain=.4 [&pressRest * &${voice}]`;
 }
 
 /** An instrument's render: its first voice that takes a key, the key (the voice's 0) pressed at 0 into `pressedPiece` and let go at `RELEASE`. */

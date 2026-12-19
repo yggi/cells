@@ -39,5 +39,5 @@ The piano plays the chord on every eighth, the slow blues' triplets, and leans w
 ```cells
 &bassV from upright_bass
 &keys s=tri loop=C4 env=&(map=adsr .005 .25 .2 .2)
-&out map=sample postgain=2.59 [&groove, &bassline * &bassV * .6, &comp * &keys * .2]
+&out map=sample postgain=1.04 [&groove, &bassline * &bassV * .6, &comp * &keys * .2]
 ```

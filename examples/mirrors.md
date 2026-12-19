@@ -23,5 +23,5 @@ description: One motif heard forwards, backwards, higher, upside down, and taken
 &flute s=tri loop=C4 env=&swell
 &cello s=saw loop=C3 lpf=1200 env=&swell
 &bass s=tri loop=C3 env=&swell
-&out map=sample postgain=4.22 [&tune * &flute * .35, &answer * &cello * .25, &arch * &bass * .3]
+&out map=sample postgain=1.69 [&tune * &flute * .35, &answer * &cello * .25, &arch * &bass * .3]
 ```

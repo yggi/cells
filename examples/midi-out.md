@@ -19,7 +19,7 @@ description: "The piece names where its notes go: a melody and a bass on a synth
 &sub loop=C2
 &bd, &sd, &hh from gm_kit
 
-&out map=sample postgain=1.375 [&theme * &reed * .5, &groove * .6]
+&out map=sample postgain=.55 [&theme * &reed * .5, &groove * .6]
 &synth map=midi [&theme * &reed] [&bass * &sub]
 &drums map=midi(10) &groove
 ```

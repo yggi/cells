@@ -26,5 +26,5 @@ description: "Sound, on a tape loop: a plucked tune and a soft pad go to the spe
 &right read=&tape at=1.5 label="head 2"
 &far read=&tape at=2.75 label="head 3"
 
-&out postgain=12.6 map=sample [&dry, &left * .5, &far * .35] [&dry, &right * .5, &far * .35]
+&out postgain=5.04 map=sample [&dry, &left * .5, &far * .35] [&dry, &right * .5, &far * .35]
 ```

@@ -199,6 +199,11 @@ export interface Renderer {
      */
     tapMixes(names: readonly string[]): string[];
 }
+/**
+ * The card's scale: what its `postgain=` of 1 hears, a linear gain after everything, every voice's own level and stage left as
+ * they are (decision 062 §5, #359). It sets the examples' `postgain=`, from a loudness check, about 1: their median is .96.
+ */
+export declare const CARD_SCALE = 2.5;
 /** A compressor's settings (#1055): Web Audio's DynamicsCompressorNode's, superdough's compressor, its defaults theirs. */
 export interface CompressorSettings {
     /** The level above which it compresses, dB below full scale at the voice's level into the mix (`compressor=`). */

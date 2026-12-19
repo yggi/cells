@@ -22,5 +22,5 @@ Strudel's mini-notation is cells' step language (decision 027): a spelling the t
 
 &bd, &hh from gm_kit
 &pluck s=tri loop=C4 env=&(map=adsr .005 .3 .1 .2)
-&out map=sample postgain=3 [&tune * &pluck * .3, &beat * .5]
+&out map=sample postgain=1.2 [&tune * &pluck * .3, &beat * .5]
 ```

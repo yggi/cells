@@ -21,5 +21,5 @@ Here the centre moves, `bpf=300..3000 * &sweep`: the range, scaled by a cell tha
 
 &wah s=saw loop=C3 bpf=300..3000 * &sweep bpq=4 env=&(map=adsr .005 .2 .5 .15)
 &wah24 s=saw loop=C3 bpf=300..3000 * &sweep bpq=4 ftype=24db env=&(map=adsr .01 .3 .6 .3)
-&out map=sample postgain=3 [&tune * &wah * .3, &line * &wah24 * .3]
+&out map=sample postgain=1.2 [&tune * &wah * .3, &line * &wah24 * .3]
 ```

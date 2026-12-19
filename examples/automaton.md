@@ -27,5 +27,5 @@ description: "A mechanical band on belts, all turned by one drum: bells, a drumm
 &sd seed=0 note=38 s=white hpf=1200 env=&tap
 &blk pan=.64 s=square loop=C6 hpf=900 lpf=3000 env=&click
 
-&out postgain=3.14 map=sample [&bells * &bell * .14, &drums * .6, &wood * &blk * .07]
+&out postgain=1.26 map=sample [&bells * &bell * .14, &drums * .6, &wood * &blk * .07]
 ```

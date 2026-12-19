@@ -19,5 +19,5 @@ description: "Wendy Carlos' alpha scale: nine equal steps to a pure fifth, and n
 &brass s=saw loop=C4 lpf=2200 lpq=3 env=&(map=adsr .04 .2 .7 .3) pitch=&vibrato
 &pad s=tri loop=C3 env=&(map=adsr .4 .3 .8 .8)
 
-&mix postgain=2.37 map=sample [&tune * &brass * .35, &chords * &pad * .3]
+&mix postgain=.948 map=sample [&tune * &brass * .35, &chords * &pad * .3]
 ```

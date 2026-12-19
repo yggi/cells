@@ -15,13 +15,13 @@ const messages = (r: CompileResult) => r.diagnostics.map((d) => d.message);
 const brief = (e: Played) => ({ at: e.at, dur: e.dur, voice: e.voice, freq: +e.freq.toFixed(3), gains: e.gains, held: e.held });
 
 describe('the smallest piece: &a loop=A4', () => {
-  it('compiles clean and holds one note at 440 Hz, through the built-in card: a fader at 1 on both sides, its master postgain .8', () => {
+  it('compiles clean and holds one note at 440 Hz, through the built-in card: a fader at 1 on both sides, its master postgain .32 (.8 at the card’s scale)', () => {
     const r = compileSource('&a loop=A4');
     expect(r.ok).toBe(true);
     expect(r.diagnostics).toEqual([]);
     expect(r.builtinCard).toBeDefined();
     // (the master is the card's, applied after the mix as a written card's postgain= is: not in the notes' gains)
-    expect(r.cells.get(r.builtinCard!)?.params.postgain).toBe(0.8);
+    expect(r.cells.get(r.builtinCard!)?.params.postgain).toBe(0.32);
     const all = notes(r);
     expect(all.map(brief)).toEqual([{ at: 0, dur: HELD, voice: 'a', freq: 440, gains: [1, 1], held: true }]);
     // (its own pitch, held: no bends, no levels that move, no envelope but the voice's own)

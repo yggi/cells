@@ -25,7 +25,7 @@ The tune is four phrases, each played twice, as the song sings each line twice:
 
 ```cells
 &voice s=sine loop=C4                           # a voice: a sine, on C4
-&out loop=SAMPLE_RATE map=sample postgain=2 [&tune * &voice * .5]
+&out loop=SAMPLE_RATE map=sample postgain=.8 [&tune * &voice * .5]
 ```
 
 `loop=SAMPLE_RATE` writes out what the other pieces leave unsaid: the sound card turns once for every sample, at the rate the computer plays them (48,000 a second, usually).

@@ -33,5 +33,5 @@ description: "A day of music, anchored to the clock: it begins at 11:55 and play
 &strings body=wire loop=C2 ring=5 hard=.4 board=none excite=&present label="the strings: reflection (tap them: inspiration)"
 &light scope=spectrum label="the tonal spectrum: the mode, the key, the harmony" &glass
 
-&out postgain=2 map=sample [&present, &recall * .35, &strings * .3] [&present, &message * .35, &strings * .3]
+&out postgain=.8 map=sample [&present, &recall * .35, &strings * .3] [&present, &message * .35, &strings * .3]
 ```

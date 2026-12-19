@@ -24,5 +24,5 @@ description: Twinkle Twinkle from three motifs, one of them read a step up the s
 
 &lead s=tri loop=C5 env=&swell
 &bass s=sine loop=C3 env=&(map=adsr .005 .5 .5 .1)
-&mix postgain=1.58 map=sample [&tune * &lead, &roots * &bass * 0.8]
+&mix postgain=.632 map=sample [&tune * &lead, &roots * &bass * 0.8]
 ```

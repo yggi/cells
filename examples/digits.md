@@ -21,5 +21,5 @@ Each is a cell that holds its value: it starts no note, and it moves the notes t
 &bell s=sine loop=C5 env=&(map=adsr 0 .25 0 .1)
 &tick s=sine loop=C6 env=&click
 &bass s=saw loop=C2 lpf=400 env=&(map=adsr .01 .4 .5 .2)
-&out map=sample postgain=2 [(&beats + &bar.beat + &walk.step) * &bell * .4, (&pulses + &bar.pulse + &walk.step) * &tick * .15, &walk * &bass * .3]
+&out map=sample postgain=.8 [(&beats + &bar.beat + &walk.step) * &bell * .4, (&pulses + &bar.pulse + &walk.step) * &tick * .15, &walk * &bass * .3]
 ```

@@ -19,7 +19,7 @@ const peak = (c: Float32Array, from = 0) => c.subarray(from).reduce((m, v) => Ma
 const db = (x: number) => 20 * Math.log10(x);
 
 /** A saw held a second, its compressor's settings written after `s=saw`. */
-const held = (settings: string) => `&v s=saw loop=A3 ${settings}\n&n step=1 0\n&out map=sample postgain=1 [&n * &v]`;
+const held = (settings: string) => `&v s=saw loop=A3 ${settings}\n&n step=1 0\n&out map=sample postgain=.4 [&n * &v]`;
 
 function inChunks(r: CompileResult, seconds: number, sizes: readonly number[]) {
   const rr = createRenderer(r, codeShifts(r), { tracks: 'voices' });
@@ -49,7 +49,7 @@ describe('a compressor (#1055)', () => {
   it('takes a loud voice down by its ratio, once its attack has passed', () => {
     const dry = audio(held(''), { seconds: 1, tail: 0 });
     const wet = audio(held('compressor=-40 compressorRatio=4 compressorKnee=0 compressorAttack=.001 compressorRelease=.1'), { seconds: 1, tail: 0 });
-    // its level into the mix (postgain=1) is the mix's; past the attack, its excess over -40 dB is a quarter, then the
+    // its level into the mix (postgain=.4) is the mix's; past the attack, its excess over -40 dB is a quarter, then the
     // make-up gain: full scale's 40 dB over cut to 10, 30 dB taken, .6 of it given back
     const want = -40 + (db(peak(dry.mix[0], 24000)) + 40) / 4 + 0.6 * 30;
     expect(db(peak(wet.mix[0], 24000))).toBeCloseTo(want, 0);

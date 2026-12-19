@@ -24,5 +24,5 @@ An original study in the system of Stockhausen's Studie II (1954): sine tones on
 &swell pan=.14 s=sine loop=100 env=&(map=adsr 1.5 .5 .8 1.5)            # 100 Hz: the scale's first tone
 &fade pan=.86 s=sine loop=100 env=&(map=adsr .01 1.5 .3 1.5)
 
-&out postgain=11.3 map=sample [&forward * &dyn * &swell * .07, &backward * &fade * .07]
+&out postgain=4.52 map=sample [&forward * &dyn * &swell * .07, &backward * &fade * .07]
 ```

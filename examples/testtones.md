@@ -37,6 +37,6 @@ description: "For the test bench, in the spirit of Hainbach: old sine generators
 &second read=&loop at=2.9 wander=.06 wanderhz=.13 label="head 2, wandering"
 &third read=&loop at=5.3 wander=.15 wanderhz=.07 label="head 3, wandering further"
 
-&out postgain=20 map=sample [&bench * .35, &first * .5, &third * .45] [
+&out postgain=8 map=sample [&bench * .35, &first * .5, &third * .45] [
                                   &bench * .35, &second * .5, &third * .45]
 ```

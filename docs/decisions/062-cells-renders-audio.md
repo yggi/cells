@@ -59,7 +59,7 @@ So:
 - **A note's peak is .35 times its level,** a noise's 2.8 times that. A voice's sum is taken at .4, then the master.
 - **A note's gate is open for 90 % of its length,** a drone's for all of it. It rings out over four release times after the gate.
 - **Its place comes from the balance of its two gains,** panned as Web Audio's stereo panner pans a mono note: equal power, the same loudness at every `pan=`.
-- **These numbers are Cell studio's** (`src/audio/voice/voice.ts` @ f18aa7a). Kept, an example's `postgain=` keeps its meaning. Moving to superdough's own level and articulation, with every example's `postgain=` rewritten in the same change, is evaluated in #359.
+- **These numbers are Cell studio's** (`src/audio/voice/voice.ts` @ f18aa7a). Kept, an example's `postgain=` keeps its meaning. The card's scale (amended below, #359) multiplies its master, and leaves them as they are.
 - **Measured over 10 s of each of the 46 examples R1 renders with no diagnostic:**
   - 26 are within 1 dB of Cell studio’s render, 18 within .1 dB;
   - every larger difference has cells' render the quieter one;
@@ -123,3 +123,14 @@ What realize says is heard: on a sound card, or on a MIDI card alone at its entr
 - **Superdough itself, in cells:** it is AGPL, and it needs Web Audio, which a pure package has no access to.
 - **Cell studio's sound as the reference:** it is a frontend's, and it has the two errors above. The owner ruled superdough.
 - **Its levels left to each frontend:** an example's `postgain=` would then mean a different loudness in each.
+
+## Amended (owner, 2026-12-19, #359)
+
+The level scale moves; the articulation stays.
+The owner chose to rescale the level only, before 1.0, over a move to superdough's level, gate and envelope, and over keeping the numbers.
+
+- **The card's scale is 2.5** (`CARD_SCALE`, `render.ts`): the master is the card's `postgain=` times 2.5, after everything, so every voice's own level and every stage before the master (a distortion, a crusher, a compressor) hear what they heard.
+- **Every `postgain=` written was divided by 2.5** in the same change (to three figures; one that came to 1 is left out), and a card that wrote none got `.4`; the built-in card's master is .32, at the scale Strudel's default gain, .8.
+  So no piece changes loudness: over 30 s of each of the 106 examples, the largest change is under 0.05 dB.
+- **Why 2.5:** the examples' `postgain=` from the −24 dB loudness check had a median of 2.41 (99 cards, 70 of them at 2 or more), so a piece written with gain 1 sat about 8 dB under the convention. Their median is now .96.
+- **Why not superdough's level:** cells' `gain=` is linear and superdough's is not, so the same numbers would agree at 1 alone; and its gate and envelope would change how pieces sound, not how loud.

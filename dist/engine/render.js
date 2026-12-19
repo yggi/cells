@@ -26,6 +26,7 @@ const BLOCK = 32;
 const NOTE_PEAK = 0.35;
 const NOISE_PEAK = 2.8;
 const VOICE_GAIN = 0.4;
+export const CARD_SCALE = 2.5;
 const ARTICULATION = 0.9;
 const DEFAULT_ENV = { attack: 0.005, decay: 0.1, sustain: 1, release: 0.05 };
 const SOUND_ENV = { attack: 0, decay: 0, sustain: 1, release: 0.05 };
@@ -716,7 +717,7 @@ export function createRenderer(result, shifts, options = {}) {
     const wired = resonatorWiring(result, muted);
     const card = [...result.cells.values()].find((c) => c.sink);
     const grainKey = grainKeyOf(result);
-    const master = typeof card?.params.postgain === 'number' ? card.params.postgain : 1;
+    const master = (typeof card?.params.postgain === 'number' ? card.params.postgain : 1) * CARD_SCALE;
     const diagnostics = [];
     const said = new Set();
     const say = (voice, param, message) => {

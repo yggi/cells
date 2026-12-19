@@ -22,5 +22,5 @@ description: A flute recorded onto a worn tape loop and played back by two heads
 &near read=&tape at=1
 &far read=&tape at=2.5 wander=.08 wanderhz=.15
 
-&out map=sample postgain=10 [&dry, &near * .5] [&dry, &far * .5]
+&out map=sample postgain=4 [&dry, &near * .5] [&dry, &far * .5]
 ```

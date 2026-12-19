@@ -1,7 +1,8 @@
 /**
  * Phase 1b: the built-in card (decision 028). A piece that writes no card (neither `map=sample` nor `map=midi`) is heard
- * through one of its own: every sound that nothing else reads goes to it, a fader each (at 1), and its master, postgain=,
- * Strudel's default gain, 0.8, applied where a written card's is (in the audio, after the mix).
+ * through one of its own: every sound that nothing else reads goes to it, a fader each (at 1), and its master, postgain=
+ * 0.32, applied where a written card's is (in the audio, after the mix): at the card's scale (2.5, `render.ts`), Strudel's
+ * default gain, 0.8.
  * It is a declaration the parser never saw, under a name no line can write, implicit (not drawn, never edited): the
  * phases after this one route, wire and play it as any card.
  */
@@ -14,8 +15,8 @@ import type { Ctx } from './context';
 
 /** The built-in card's name: with a colon, which no cell's name can have, so it never meets one. */
 const BUILTIN_CARD = 'card:builtin';
-/** Its master, its postgain=: Strudel's default gain (superdough's `gain`, 0.8). */
-const BUILTIN_POSTGAIN = 0.8;
+/** Its master, its postgain=: at the card's scale (2.5), Strudel's default gain (superdough's `gain`, 0.8). */
+const BUILTIN_POSTGAIN = 0.32;
 
 /** The cells an expression in a mix names. */
 const exprRefs = (e: Expr): string[] => (e.k === 'ref' ? [e.ref.name] : e.k === 'sum' ? e.items.flatMap((x) => exprRefs(x.e)) : e.k === 'prod' ? e.factors.flatMap(exprRefs) : []);

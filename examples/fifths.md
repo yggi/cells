@@ -15,5 +15,5 @@ description: "A key that turns a fifth each pass: round the circle of fifths and
 &tune over=&twelve step=4n 0 4 7 12 7 4 0@2       # chromatic numbers: a major arpeggio
 
 &pluck s=tri loop=C4 env=&(map=adsr .01 .4 .3 .3)
-&mix postgain=2.37 map=sample [&tune * &pluck]
+&mix postgain=.948 map=sample [&tune * &pluck]
 ```

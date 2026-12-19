@@ -29,7 +29,7 @@ When the braid ends it starts again, so the rhythm loops.
 
 ```cells
 &voice s=tri loop=C3
-&out map=sample postgain=3.48 [&rhythm * &voice * .5]
+&out map=sample postgain=1.39 [&rhythm * &voice * .5]
 ```
 
 The voice is a triangle wave, `s=tri`, a little brighter than a sine, on C3.

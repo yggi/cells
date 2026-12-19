@@ -28,5 +28,5 @@ description: Drunken Sailor in D Dorian, with a fiddle, a bass and a drum kit.
 &sd from gm_kit
 &thump, &click from envelopes
 &hh seed=0 note=42 s=white hpf=7000 env=&click
-&mix postgain=2.03 map=sample [&tune * &fiddle * 0.6, &bassline * &bass * 0.8, &drums * 0.6]
+&mix postgain=.812 map=sample [&tune * &fiddle * 0.6, &bassline * &bass * 0.8, &drums * 0.6]
 ```
