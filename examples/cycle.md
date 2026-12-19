@@ -23,5 +23,5 @@ Here two voices play one tune, each over a key of its own, and the shorter wheel
 
 &bell s=tri loop=C5 env=&(map=adsr .005 .4 .2 .3)
 &drone s=sine loop=C3 env=&(map=adsr .01 .4 .5 .3)
-&out map=sample postgain=3 [&high * &bell * .3, &low * &drone * .4]
+&out map=sample postgain=1.2 [&high * &bell * .3, &low * &drone * .4]
 ```

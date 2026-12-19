@@ -32,5 +32,5 @@ description: "Where notes become sound, named: a gate plays its voices with each
 &drumOut play=&beat level=.5 &kit
 &drums map=role &drumOut
 &bassLine [&roots * .5]
-&out map=sample postgain=2.54 [&leadOut, &drumOut, &bassLine * &bass]
+&out map=sample postgain=1.02 [&leadOut, &drumOut, &bassLine * &bass]
 ```

@@ -37,7 +37,7 @@ function played(text: string, input: Float32Array[], frames: number, sizes: read
   return { player: p, out };
 }
 
-const ALONE = '&ep s=input(mic)\n&out map=sample postgain=1 [&ep]';
+const ALONE = '&ep s=input(mic)\n&out map=sample postgain=.4 [&ep]';
 
 describe('a live input, named (decision 118)', () => {
   it('s=input(name) is a voice’s source; a malformed name is an error that says the form', () => {
@@ -121,7 +121,7 @@ describe('a live input, played', () => {
   });
 
   it('in chunks of any size as whole', () => {
-    const text = '&ep s=input(mic) lpf=2000\n&m [&ep]\n&t write=&m length=1\n&h read=&t at=.1\n&out map=sample postgain=1 [&ep * .5, &h * .5]';
+    const text = '&ep s=input(mic) lpf=2000\n&m [&ep]\n&t write=&m length=1\n&h read=&t at=.1\n&out map=sample postgain=.4 [&ep * .5, &h * .5]';
     const input = noise(RATE);
     const whole = played(text, input, RATE, [RATE]).out;
     const chunked = played(text, input, RATE, [32, 128, 777, 2048]).out;
@@ -135,7 +135,7 @@ describe('a live input, played', () => {
   });
 
   it('onto a tape through a mix: a head reads it at= behind', () => {
-    const text = '&ep s=input(mic)\n&m [&ep]\n&t write=&m length=0\n&h read=&t at=.25\n&out map=sample postgain=1 [&h]';
+    const text = '&ep s=input(mic)\n&m [&ep]\n&t write=&m length=0\n&h read=&t at=.25\n&out map=sample postgain=.4 [&h]';
     const input = noise(RATE / 4);
     const { out } = played(text, input, RATE);
     const energy = (a: number, b: number) => out[0].subarray(a, b).reduce((e, v) => e + v * v, 0);
@@ -147,7 +147,7 @@ describe('a live input, played', () => {
   it('through a module: white noise through lowpass at its lowest cutoff loses at least 24 dB above 2 kHz', () => {
     const input = noise(RATE, 1);
     const dry = played(ALONE, input, RATE).out[0];
-    const wet = played('&ep s=input(mic)\n&f from lowpass(cutoff=0) [&ep]\n&out map=sample postgain=1 [&f]', input, RATE).out[0];
+    const wet = played('&ep s=input(mic)\n&f from lowpass(cutoff=0) [&ep]\n&out map=sample postgain=.4 [&f]', input, RATE).out[0];
     const energyAbove = (x: Float32Array, hz: number) => {
       // (a DFT of 2048 frames from the middle, its bins above hz summed)
       const N = 2048;
@@ -177,7 +177,7 @@ describe('a take kept (decision 118)', () => {
   });
 
   it('a performance is its take written (L27): the kept text plays what the input played, to the bit', () => {
-    const text = '&ep s=input(mic) lpf=3000\n&m [&ep]\n&t write=&m length=.5\n&h read=&t at=.2\n&out map=sample postgain=1 [&ep * .6, &h * .4]';
+    const text = '&ep s=input(mic) lpf=3000\n&m [&ep]\n&t write=&m length=.5\n&h read=&t at=.2\n&out map=sample postgain=.4 [&ep * .6, &h * .4]';
     const input = noise(RATE);
     const live = played(text, input, RATE);
     const take = live.player.take('mic', 0, 1);

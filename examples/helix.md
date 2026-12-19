@@ -23,5 +23,5 @@ A wave ramped on a helix of 12, `ramp helix=12` over the twelve of its grid, ris
 
 &saw loop=C3 ramp helix=12 lpf=1800 env=&(map=adsr .01 .2 .5 .2)
 &bass s=tri loop=C3 env=&(map=adsr .01 .4 .6 .3)
-&out map=sample [&seq * &saw * .3, (&root + &count) * &bass * .4]
+&out map=sample postgain=.4 [&seq * &saw * .3, (&root + &count) * &bass * .4]
 ```

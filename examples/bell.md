@@ -23,5 +23,5 @@ description: "The bell, x.x.xx.x.x.x, has the major scale's intervals: 2 2 1 2 2
 &dundun gain=.7 oneshot=1 s=sine loop=C2 pitch=0..12 * &(map=adsr 0 .04 0 0) env=&(map=adsr 0 .25 0 .1)
 &shekere seed=0 gain=.15 s=white hpf=6000 env=&click
 
-&mix postgain=3.9 map=sample [&strokes, &song * &voice * .45, &drums]
+&mix postgain=1.56 map=sample [&strokes, &song * &voice * .45, &drums]
 ```

@@ -24,5 +24,5 @@ description: "The changes of Giant Steps: three keys a major third apart, B, G a
 &keys s=sine loop=C4 env=&(map=adsr .005 .3 .3 .2)
 &cym seed=0 gain=.22 s=white hpf=8000 env=&snap
 
-&mix postgain=2.16 map=sample [&line * &sax * .4, &walk * &bass * .8, &comp * &keys * .3, &ride]
+&mix postgain=.864 map=sample [&line * &sax * .4, &walk * &bass * .8, &comp * &keys * .3, &ride]
 ```

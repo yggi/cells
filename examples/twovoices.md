@@ -28,7 +28,7 @@ A saw is rich where a sine is plain: above its note it carries every whole multi
 `tags=` groups cells in the graph: the two voices sit in one group, the tune in another.
 
 ```cells
-&out map=sample postgain=2 [&tune * &lead * .5, &tune * &bass * .25]
+&out map=sample postgain=.8 [&tune * &lead * .5, &tune * &bass * .25]
 ```
 
 The comma in the brackets separates the mix's members: `&tune * &lead * .5` and `&tune * &bass * .25` sound at once, the saw at half the sine's gain: its harmonics lie where the ear is keenest, so it sounds louder than its gain says.

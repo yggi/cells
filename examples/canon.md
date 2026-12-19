@@ -24,5 +24,5 @@ description: "Frère Jacques as a round: four voices, each two bars behind the l
 
 &left  [&john * &v1 * 0.6, &john[<<] * &v2 * 0.4, &john[<<2] * &v3 * 0.1, &john[<<3] * &v4 * 0.8]
 &right [&john * &v1 * 0.6, &john[<<] * &v2 * 0.1, &john[<<2] * &v3 * 0.4, &john[<<3] * &v4 * 0.8]
-&out postgain=1.33 map=sample &left &right
+&out postgain=.532 map=sample &left &right
 ```

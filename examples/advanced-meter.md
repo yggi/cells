@@ -23,5 +23,5 @@ Its depth, after a second colon, is a slider: 0 is even, 1 is as written, 2 the 
 &bd, &hh from gm_kit
 &pluck s=tri loop=C4 env=&(map=adsr .005 .3 .1 .2)
 &bass s=saw loop=C2 lpf=500 env=&(map=adsr .01 .25 .4 .15)
-&out map=sample postgain=3 [&line * &pluck * .3, &roots * &bass * .4, &beat * .5]
+&out map=sample postgain=1.2 [&line * &pluck * .3, &roots * &bass * .4, &beat * .5]
 ```

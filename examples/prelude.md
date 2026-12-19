@@ -17,5 +17,5 @@ J. S. Bach, Prelude in C major (Well-Tempered Clavier I), bars 1–19, on an old
 &sub s=square loop=C3 lpf=900 env=&(map=adsr .002 .3 .4 .25)       # … and a square an octave down
 &moog [&saw, &sub * .35]
 
-&mix postgain=2.99 map=sample [&figure * &moog * .5]
+&mix postgain=1.2 map=sample [&figure * &moog * .5]
 ```

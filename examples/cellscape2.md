@@ -36,6 +36,6 @@ description: "No octaves, no beat, no instruments: sines and noise on Stockhause
 &droneB s=sine loop=100 env=&(map=adsr 8 1 1 8) pitch=&(ramp loop=.0435 0 -.3 0 .3 0)
 &noise seed=0 s=white lpf=300..3000 * &tideA hpf=150..1500 * &tideB lpq=4 env=&(map=adsr 12 4 .8 12)
 
-&out postgain=5.62 map=sample [&constellations * &sine * .05, &glints * &glint * .05, &ripples * &ripple * .03, &lowA * &droneA * .12, &surf * &noise * .03] [
+&out postgain=2.25 map=sample [&constellations * &sine * .05, &glints * &glint * .05, &ripples * &ripple * .03, &lowA * &droneA * .12, &surf * &noise * .03] [
                                   &mirror * &sine * .05, &glints * &glint * .03, &ripples * &ripple * .05, &lowB * &droneB * .12, &surf * &noise * .03]
 ```

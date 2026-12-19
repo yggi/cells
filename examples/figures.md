@@ -19,5 +19,5 @@ description: Four chords in A minor, each played one note at a time, up two octa
 
 &keys s=tri loop=C4 env=&(map=adsr .005 .2 .3 .2)
 &low s=sine loop=C3 env=&(map=adsr .01 .3 .5 .2)
-&out map=sample postgain=2.99 [&arp * &keys * .12, &pulse * &low * .3]
+&out map=sample postgain=1.2 [&arp * &keys * .12, &pulse * &low * .3]
 ```

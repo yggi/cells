@@ -24,7 +24,7 @@ The instrument interface's own piece (decision 123, #1086). The parts are absolu
 &keys loop=C4 from ensemble_keys
 &lead loop=C5 from ensemble_lead
 
-&out map=sample postgain=2.1 [&beat, &bassline * &bass * .5, &chords * &keys * .3, &melody * &lead * .25]
+&out map=sample postgain=.84 [&beat, &bassline * &bass * .5, &chords * &keys * .3, &melody * &lead * .25]
 ```
 
 A knob is live where it multiplies a filter or a send (decision 123 item 3): all eight here are. The keys are an instrument of two voices (item 4), a triangle and a saw an octave above it, and their copy's `loop=C4` moves both.

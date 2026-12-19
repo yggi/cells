@@ -21,7 +21,7 @@ description: "One tune on three grids in turn: nineteen equal steps to the octav
 &pluck s=tri loop=C4 env=&(map=adsr .01 .4 .3 .3)
 &grids step=4n &edoBar &fifthsBar &justBar
 &turns over=&grids step=2n 0 1 2                      # a grid every two bars, in turn
-&out map=sample postgain=6.31 [&a * &pluck * .3,
+&out map=sample postgain=2.52 [&a * &pluck * .3,
                           &b * &pluck * .3,
                           &c * &pluck * .3]
 ```

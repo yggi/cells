@@ -24,7 +24,7 @@ source: seed
 &drumsDrive [&intensity * .35 + .65]
 &bassDrive [&intensity * .25 + .75]
 &stabDrive [&intensity * .2222 + .7778]
-&sound map=sample [&drumsOut, &bassOut * .8, &padOut * .35, &stabOut * .4, &leadOut * .45]
+&sound map=sample postgain=.4 [&drumsOut, &bassOut * .8, &padOut * .35, &stabOut * .4, &leadOut * .45]
 &midi map=midi &leadOut &bassOut [&padOut, &stabOut] ~!6 &drumsOut ~!5 &clickOut
 &drumlines step=1m ~
 &bassline step=1m ~

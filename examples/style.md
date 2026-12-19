@@ -27,5 +27,5 @@ The tune turns the minor scale's i, VI, III and VII, a bar each, and the bass pl
 &leadV s=tri loop=A3 lpf=500..4000 * &style[mood] env=&(map=adsr .01 .2 .6 .2)
 &leadLevel .4
 &bassLevel [&leadLevel + .1]
-&out map=sample postgain=2 [&tune * &leadV * &leadLevel, &root * &bassV * &bassLevel]
+&out map=sample postgain=.8 [&tune * &leadV * &leadLevel, &root * &bassV * &bassLevel]
 ```

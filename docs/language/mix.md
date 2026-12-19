@@ -284,7 +284,7 @@ Two mixes, one for each channel:
 &out map=sample postgain=free(.8, 0..1) [&theme * &reed * .5]
 ```
 
-**No card written: the built-in card** ([decision 028](https://github.com/yggi/cells/blob/main/docs/decisions/028-the-smallest-piece.md)). A piece that writes no card (neither `map=sample` nor a MIDI card) is heard through one of its own: every sound that nothing else reads (a voice, a waveform, a mix, a gate, a pattern read through a kit, a tape's read head that no mix, splice, `over=`, `env=`, `pitch=`, `fm=`, `play=`, `write=`, `excite=` … names; a note's `about=` is not a read) goes to it, a fader each (at 1, on both sides), and its master, its `postgain=`, is Strudel's default gain, **0.8**. It is in no line and the graph draws no node for it; a piece that writes its card keeps exactly that card, and one that writes only MIDI cards sends what they name and sounds nothing else ([midi.md](midi.md)). So two voices alone are both heard, each held at its own pitch ([sound.md](sound.md)), and a mix nothing reads is heard as it is:
+**No card written: the built-in card** ([decision 028](https://github.com/yggi/cells/blob/main/docs/decisions/028-the-smallest-piece.md)). A piece that writes no card (neither `map=sample` nor a MIDI card) is heard through one of its own: every sound that nothing else reads (a voice, a waveform, a mix, a gate, a pattern read through a kit, a tape's read head that no mix, splice, `over=`, `env=`, `pitch=`, `fm=`, `play=`, `write=`, `excite=` … names; a note's `about=` is not a read) goes to it, a fader each (at 1, on both sides), and its master, its `postgain=`, is **0.32**: at the card's scale ([display.md](display.md#loudness-the-cards-postgain)), Strudel's default gain, .8. It is in no line and the graph draws no node for it; a piece that writes its card keeps exactly that card, and one that writes only MIDI cards sends what they name and sounds nothing else ([midi.md](midi.md)). So two voices alone are both heard, each held at its own pitch ([sound.md](sound.md)), and a mix nothing reads is heard as it is:
 
 ```cells
 &tune step=2 0 2 4 7
@@ -293,7 +293,7 @@ Two mixes, one for each channel:
 &melody [&tune * &lead * .5]
 ```
 
-Here `&melody` (and `&lead` through it) and `&drone` go to the built-in card, each on a fader at 1 (`&melody`'s voice at .5), all of it through the master at .8. A note that explains its oscillator (`&oscNote label="…" about=&a`) leaves it heard: `about=` is annotation.
+Here `&melody` (and `&lead` through it) and `&drone` go to the built-in card, each on a fader at 1 (`&melody`'s voice at .5), all of it through the master at .32. A note that explains its oscillator (`&oscNote label="…" about=&a`) leaves it heard: `about=` is annotation.
 
 ## Instruments
 

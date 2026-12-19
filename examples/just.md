@@ -20,5 +20,5 @@ The same chords twice: on the left in just intonation (thirds 5/4, fifths 3/2: p
 &tempered over=&equal step=1m &chords
 
 &organ s=saw loop=C3 lpf=1800 env=&(map=adsr .3 .3 .9 .8)
-&out postgain=2 map=sample [&pure * &organ * .3] [&tempered * &organ * .3]
+&out postgain=.8 map=sample [&pure * &organ * .3] [&tempered * &organ * .3]
 ```

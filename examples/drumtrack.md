@@ -21,7 +21,7 @@ A drum track is layers, each a line by its role, and the form places them by the
 &playing map=amp step=1m 0 1!8
 &fillAt map=amp step=1m 0 0!3 1 0!3 1
 
-&drums map=sample [&count * &countIn, &beat * &playing, &fill * &fillAt]
+&drums map=sample postgain=.4 [&count * &countIn, &beat * &playing, &fill * &fillAt]
 ```
 
 The groove under the fill keeps playing: a fill is one more layer, not a bar in place of the groove's. Change a fragment's name and its layer changes, the bars it plays on stay: `&fill from build_run` runs from the half bar, `&count from click &bar` counts on a metronome, its accents the meter's grouping, `&count from hat_count &bar` on the hi-hat's pedal.

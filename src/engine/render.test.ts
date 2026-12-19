@@ -40,8 +40,8 @@ function inChunks(r: CompileResult, seconds: number, sizes: readonly number[]) {
 }
 
 describe('the renderer', () => {
-  it('a note sounds at its pitch, at the level the examples’ postgain= assume: .35 × .4 a unit, panned to the middle', () => {
-    const a = audio('&v s=sine loop=440hz\n&n step=1 0\n&out map=sample postgain=1 [&n * &v]', { seconds: 1, tail: 0 });
+  it('a note sounds at its pitch, at the renderer’s level: .35 × .4 a unit at a master of 1 (postgain=.4 at the card’s scale), panned to the middle', () => {
+    const a = audio('&v s=sine loop=440hz\n&n step=1 0\n&out map=sample postgain=.4 [&n * &v]', { seconds: 1, tail: 0 });
     const left = a.mix[0];
     let peak = 0;
     for (const v of left) peak = Math.max(peak, Math.abs(v));
@@ -109,10 +109,10 @@ describe('the renderer', () => {
   });
 
   it('a voice in two entries is split between their stems at the levels the card gives it, each filtered as the mix is', () => {
-    const text = '&v s=saw loop=A3 lpf=800\n&a step=4 0 2 4 5\n&b step=4 7 ~ 9 ~\n&out map=sample postgain=1 [&a * &v, &b * &v * .5, &a * &v * .25]';
+    const text = '&v s=saw loop=A3 lpf=800\n&a step=4 0 2 4 5\n&b step=4 7 ~ 9 ~\n&out map=sample postgain=.4 [&a * &v, &b * &v * .5, &a * &v * .25]';
     const a = audio(text, { seconds: 1, tracks: 'entries' });
     expect(a.stems.map((s) => s.name)).toEqual(['a*v', 'b*v', 'a*v#2']);
-    const one = audio('&v s=saw loop=A3 lpf=800\n&a step=4 0 2 4 5\n&out map=sample postgain=1 [&a * &v]', { seconds: 1 });
+    const one = audio('&v s=saw loop=A3 lpf=800\n&a step=4 0 2 4 5\n&out map=sample postgain=.4 [&a * &v]', { seconds: 1 });
     // the first entry's stem is &a on &v at 1, as that piece alone; the third its quarter
     for (let i = 0; i < one.mix[0].length; i++) {
       expect(a.stems[0]!.channels[0][i]).toBeCloseTo(one.mix[0][i]!, 6);
@@ -163,7 +163,7 @@ describe('the renderer', () => {
   });
 
   it('a note is articulated: its gate open for 90 % of its length, then it falls away over its release', () => {
-    const a = audio('&v s=sine loop=A3\n&n step=1 0\n&out map=sample postgain=1 [&n * &v]', { seconds: 1, tail: 0 });
+    const a = audio('&v s=sine loop=A3\n&n step=1 0\n&out map=sample postgain=.4 [&n * &v]', { seconds: 1, tail: 0 });
     const level = (from: number, to: number) => loudness([a.mix[0].subarray(Math.round(from * 48000), Math.round(to * 48000))]).rms;
     // open at .85 s; .05 s after its gate shuts at .9 s, three of its release's time constants down (about -26 dB)
     expect(Math.abs(level(0.84, 0.86) - level(0.4, 0.6))).toBeLessThan(0.2);
@@ -194,7 +194,7 @@ describe('the renderer', () => {
 
 /** A short click on a voice, the echo's parameters `echo` on it, as the mix and its stems by voice. */
 function click(echo: string, seconds = 2) {
-  const r = compiled(`&v s=sine loop=440hz ${echo} env=&(map=adsr 0 .01 0 .005)\n&n step=1 0\n&out map=sample postgain=1 [&n * &v]`);
+  const r = compiled(`&v s=sine loop=440hz ${echo} env=&(map=adsr 0 .01 0 .005)\n&n step=1 0\n&out map=sample postgain=.4 [&n * &v]`);
   expect(r.ok, r.diagnostics.map((d) => d.message).join('; ')).toBe(true);
   const rr = createRenderer(r, codeShifts(r), { tracks: 'voices' });
   rr.add(eventsBetween(plan(r, codeShifts(r)), 0, seconds, true, { until: 0.5 }));
@@ -257,7 +257,7 @@ describe('the echo (decision 062 R2, #452)', () => {
   });
 
   it('a moving delay= moves the send, note by note', () => {
-    const r = compiled('&v s=sine loop=440hz delay=0..1 * &d delaytime=.25 env=&(map=adsr 0 .01 0 .005)\n&d ramp step=1 0 1\n&n step=1 0 0\n&out map=sample postgain=1 [&n * &v]');
+    const r = compiled('&v s=sine loop=440hz delay=0..1 * &d delaytime=.25 env=&(map=adsr 0 .01 0 .005)\n&d ramp step=1 0 1\n&n step=1 0 0\n&out map=sample postgain=.4 [&n * &v]');
     const rr = createRenderer(r, codeShifts(r));
     rr.add(eventsBetween(plan(r, codeShifts(r)), 0, 3, true, { until: 2 }));
     const m = rr.render(3 * RATE).mix[0];
@@ -284,7 +284,7 @@ describe('the reverb (decision 062 R2, #452)', () => {
   // (a seed pinned: the two sends throw the same grain, though their cells differ, #945)
   const room = (rate: number, params = 'room=1') => {
     const r = compileSource(
-      `&v seed=1 s=white ${params} env=&(map=adsr 0 .002 0 .001)\n&n step=1 0\n&out map=sample postgain=1 [&n * &v]`,
+      `&v seed=1 s=white ${params} env=&(map=adsr 0 .002 0 .001)\n&n step=1 0\n&out map=sample postgain=.4 [&n * &v]`,
       { ...DEFAULT_ENV, SAMPLE_RATE: rate },
       { resolve: resolveSeed },
     );
@@ -337,7 +337,7 @@ describe('grit (decision 062 R2, #452)', () => {
   const RATE = 48000;
   /** A sine's peak and its first samples, through the grit `params`. */
   const sine = (params: string) => {
-    const r = compiled(`&v s=sine loop=110hz ${params}\n&n step=1 0\n&out map=sample postgain=1 [&n * &v]`);
+    const r = compiled(`&v s=sine loop=110hz ${params}\n&n step=1 0\n&out map=sample postgain=.4 [&n * &v]`);
     const a = pieceAudio(r, codeShifts(r), { seconds: 0.5, tail: 0 });
     return { left: a.mix[0], diagnostics: a.diagnostics };
   };
@@ -381,7 +381,7 @@ describe('FM (decision 062 R2, #452)', () => {
   const RATE = 48000;
   /** A held carrier at 440 Hz under the modulator `op`, its own `carrier` parameters: the left channel. */
   const fm = (carrier: string, op = '&op s=sine ratio=1') => {
-    const r = compiled(`&v s=sine loop=440hz ${carrier} env=&(map=adsr .001 .01 1 .01)\n${op}\n&n step=1 0\n&out map=sample postgain=1 [&n * &v]`);
+    const r = compiled(`&v s=sine loop=440hz ${carrier} env=&(map=adsr .001 .01 1 .01)\n${op}\n&n step=1 0\n&out map=sample postgain=.4 [&n * &v]`);
     expect(r.ok, r.diagnostics.map((d) => d.message).join('; ')).toBe(true);
     const a = pieceAudio(r, codeShifts(r), { seconds: 0.5, tail: 0 });
     return { left: a.mix[0], diagnostics: a.diagnostics };
@@ -437,8 +437,8 @@ describe("an instrument's grit, on its voices' sum (decision 067, #452)", () => 
   const curve = (x: number) => (Math.abs(x) < 0.001 ? 0 : ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x)));
 
   it("is its curve on what its voices play into it, summed: not each voice's alone", () => {
-    const dry = stems(`${VOICES}&out map=sample postgain=1 [&n * &a, &n * &b]`);
-    const box = stems(`${VOICES}&box distort=.6 [&a, &b]\n&out map=sample postgain=1 [&n * &box]`);
+    const dry = stems(`${VOICES}&out map=sample postgain=.4 [&n * &a, &n * &b]`);
+    const box = stems(`${VOICES}&box distort=.6 [&a, &b]\n&out map=sample postgain=.4 [&n * &box]`);
     expect([box.names, box.diagnostics]).toEqual([['a', 'b', 'box'], []]);
     let far = 0;
     let apart = 0;
@@ -455,7 +455,7 @@ describe("an instrument's grit, on its voices' sum (decision 067, #452)", () => 
   });
 
   it('its stems sum to the mix, its filters and sends after its grit', () => {
-    const box = stems(`${VOICES}&box crush=6 distort=.3 lpf=900 delay=.3 room=.2 [&a, &b]\n&out map=sample postgain=1 [&n * &box]`);
+    const box = stems(`${VOICES}&box crush=6 distort=.3 lpf=900 delay=.3 room=.2 [&a, &b]\n&out map=sample postgain=.4 [&n * &box]`);
     expect([box.names, box.diagnostics]).toEqual([['a', 'b', 'echo', 'reverb', 'box'], []]);
     for (const ch of [0, 1] as const)
       for (let i = 0; i < RATE; i++) {
@@ -471,7 +471,7 @@ describe('the band-pass, and a 24 dB low-pass as two stages (decision 074)', () 
   /** A held sine at `hz` through `filter`, after its first quarter second (one note, its attack soft: no onset's click): its level in dB against the same sine dry. */
   const through = (hz: number, filter: string, setup = '') => {
     const level = (f: string) => {
-      const r = compiled(`${setup}&v s=sine loop=${hz}hz ${f} env=&(map=adsr .05 0 1 .05)\n&n step=.5 0\n&out map=sample postgain=1 [&n * &v]`);
+      const r = compiled(`${setup}&v s=sine loop=${hz}hz ${f} env=&(map=adsr .05 0 1 .05)\n&n step=.5 0\n&out map=sample postgain=.4 [&n * &v]`);
       expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
       const x = pieceAudio(r, codeShifts(r), { seconds: 1, tail: 0 }).mix[0];
       let e = 0;
@@ -513,8 +513,8 @@ describe('the band-pass, and a 24 dB low-pass as two stages (decision 074)', () 
       return pieceAudio(r, codeShifts(r), { seconds: 1, tail: 0 }).mix[0];
     };
     const V = '&v s=saw loop=220hz env=&(map=adsr .05 0 1 .05)\n&n step=.5 0\n';
-    expect(bits([mix(`${V}&bp bpf=1000 bpq=3 [&v]\n&out map=sample postgain=1 [&n * &bp]`)])).toEqual(
-      bits([mix(V.replace('&v s=saw', '&v bpf=1000 bpq=3 s=saw') + '&out map=sample postgain=1 [&n * &v]')]),
+    expect(bits([mix(`${V}&bp bpf=1000 bpq=3 [&v]\n&out map=sample postgain=.4 [&n * &bp]`)])).toEqual(
+      bits([mix(V.replace('&v s=saw', '&v bpf=1000 bpq=3 s=saw') + '&out map=sample postgain=.4 [&n * &v]')]),
     );
   });
 
@@ -522,7 +522,7 @@ describe('the band-pass, and a 24 dB low-pass as two stages (decision 074)', () 
     const LP = '&lp lpf=500 lpq=0 [&v]\n';
     const LP24 = '&lp lpf=500 lpq=0 [&lp2]\n&lp2 lpf=500 lpq=0 [&v]\n';
     const at = (hz: number, chain: string) => {
-      const r = compiled(`&v s=sine loop=${hz}hz env=&(map=adsr .05 0 1 .05)\n${chain}&n step=.5 0\n&out map=sample postgain=1 [&n * &lp]`);
+      const r = compiled(`&v s=sine loop=${hz}hz env=&(map=adsr .05 0 1 .05)\n${chain}&n step=.5 0\n&out map=sample postgain=.4 [&n * &lp]`);
       const x = pieceAudio(r, codeShifts(r), { seconds: 1, tail: 0 }).mix[0];
       let e = 0;
       for (let i = RATE / 4; i < RATE; i++) e += x[i]! * x[i]!;
@@ -543,7 +543,7 @@ describe("ftype=: the filters' model (decision 074)", () => {
     const a = pieceAudio(r, codeShifts(r), { seconds: 1, tail: 0 });
     return { bits: bits(a.mix), diagnostics: a.diagnostics.map((d) => `${d.voice} ${d.param}`) };
   };
-  const OUT = (cell: string) => `&out map=sample postgain=1 [&n * ${cell}]`;
+  const OUT = (cell: string) => `&out map=sample postgain=.4 [&n * ${cell}]`;
 
   it("24db is two identical biquads in series: the voice's filter, then an instrument's at the same cutoff and Q, sample for sample", () => {
     const word = render(V('ftype=24db lpf=500 lpq=6') + OUT('&v'));
@@ -579,7 +579,7 @@ describe("ftype=: the filters' model (decision 074)", () => {
 describe('the ladder (decision 074 §5)', () => {
   const RATE = 48000;
   const V = (filters: string) => `&v s=saw loop=110hz ${filters} env=&(map=adsr .01 0 1 .05)\n&n step=1 0\n`;
-  const OUT = (cell: string) => `&out map=sample postgain=1 [&n * ${cell}]`;
+  const OUT = (cell: string) => `&out map=sample postgain=.4 [&n * ${cell}]`;
   const mix = (text: string, seconds = 1) => {
     const r = compiled(text);
     expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
@@ -650,12 +650,12 @@ describe('the ladder (decision 074 §5)', () => {
 
   it("on an instrument it is on its voices' sum, as grit is (decision 067): a stem of its own", () => {
     const VOICES = '&a s=saw loop=110hz env=&(map=adsr .01 0 1 .05)\n&b s=square loop=165hz env=&(map=adsr .01 0 1 .05)\n&n step=1 0\n';
-    const r = compiled(`${VOICES}&box ftype=ladder lpf=700 lpq=12 [&a, &b]\n&out map=sample postgain=1 [&n * &box]`);
+    const r = compiled(`${VOICES}&box ftype=ladder lpf=700 lpq=12 [&a, &b]\n&out map=sample postgain=.4 [&n * &box]`);
     const rr = createRenderer(r, codeShifts(r), { tracks: 'voices' });
     rr.add(eventsBetween(plan(r, codeShifts(r)), 0, 1, true, { until: 1 }));
     const out = rr.render(RATE);
     expect([rr.stems, rr.diagnostics]).toEqual([['a', 'b', 'box'], []]);
-    const dry = compiled(`${VOICES}&out map=sample postgain=1 [&n * &a, &n * &b]`);
+    const dry = compiled(`${VOICES}&out map=sample postgain=.4 [&n * &a, &n * &b]`);
     const rd = createRenderer(dry, codeShifts(dry), { tracks: 'voices' });
     rd.add(eventsBetween(plan(dry, codeShifts(dry)), 0, 1, true, { until: 1 }));
     const d = rd.render(RATE);
@@ -711,7 +711,7 @@ describe('a note under way, struck (#1140)', () => {
 });
 
 describe('a render from a second past 0 (#1141)', () => {
-  const text = '&v s=sine loop=A3\n&n step=.5 0\n&out map=sample postgain=1 [&n * &v]';
+  const text = '&v s=sine loop=A3\n&n step=.5 0\n&out map=sample postgain=.4 [&n * &v]';
   const peak = (c: Float32Array, n: number) => c.subarray(0, n).reduce((m, x) => Math.max(m, Math.abs(x)), 0);
 
   it('strikes the notes under way at its start: two-second notes rendered from 1 s are not silent in their first 50 ms', () => {

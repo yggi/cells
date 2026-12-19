@@ -81,7 +81,7 @@ describe('a frontend’s guides beside the score it is given (decision 112)', ()
     const alone = played(bare, 4).map(key).sort();
     expect(alone.length).toBeGreaterThan(2);
     const guided = withGuides(bare, [TONIC]);
-    expect(guided.split('\n')).toContain('&guidesSound map=sample postgain=0.8 [&out, &drone]');
+    expect(guided.split('\n')).toContain('&guidesSound map=sample postgain=0.32 [&out, &drone]');
     expect(
       played(guided, 4)
         .filter((e) => !guideOf(e, [TONIC]))
@@ -101,7 +101,7 @@ describe('a frontend’s guides beside the score it is given (decision 112)', ()
         .some((l) => l.includes('map=sample') && !BAND_SCORE.includes(l)),
     ).toBe(false);
     const bare = '&a loop=A4\n&guidesSound loop=A3\n&key scale(major, C)';
-    expect(withGuides(bare, [TONIC]).split('\n')).toContain('&guidesSound2 map=sample postgain=0.8 [&a, &guidesSound]');
+    expect(withGuides(bare, [TONIC]).split('\n')).toContain('&guidesSound2 map=sample postgain=0.32 [&a, &guidesSound]');
   });
 
   it('reads each note back by its guide, not its channel: two guides on one channel, and one on the click’s 16, told apart', () => {

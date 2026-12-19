@@ -55,5 +55,5 @@ A music box for the tune, a soft round bass, and the general MIDI kit for the dr
 ```cells
 &bassV s=sine loop=C3 env=&(map=adsr .005 .4 .4 .1)
 &leadV s=tri loop=C5 env=&(map=adsr .005 .3 .3 .2)
-&out map=sample postgain=1.6 [&drumsOut * .7, &bassOut * .8, &leadOut * .6]
+&out map=sample postgain=.64 [&drumsOut * .7, &bassOut * .8, &leadOut * .6]
 ```
