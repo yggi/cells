@@ -2,6 +2,7 @@
  * The family's contracts (yggi/music-commons `contracts/`), run against the parts of them cells implements: `euclid`
  * (Bjorklund's set, the turn, and the canonical set behind `scale(tonic, phase)`), `notes` (C4 = 60, A4 = 440 Hz),
  * `meter` (what each signature names, and the levels of its steps) and `swing` (where a swung meter's steps play).
+ * And `pitch-colour` (a pitch's colour, version 2), which cells writes and its frontends read.
  * The vectors are copied into `fixtures/contracts/`, each with a `lifted` line naming the hub and the commit it came
  * from; the hub's README for each contract is the rule. A vector that disagrees with cells is recorded here as what
  * cells does, not changed in cells: a change to what the language means is a decision, not a test's.
@@ -16,6 +17,7 @@ import { eventsBetween, plan } from './engine/realize';
 import { noteOf } from './engine/midi';
 import { keyName, keyOf } from './engine/miditext';
 import { even, midiOf, noteName, pitchOfName, scan as scanOf } from './theory/modes';
+import { pitchColour } from './theory/pitchcolour';
 
 interface Contract<V> {
   readonly lifted: string;
@@ -300,5 +302,42 @@ describe('the swing contract (music-commons contracts/swing, version 1)', () => 
 
   it('swing=<level>:<share> on meter(…) places every step within 1e-9 of the contract, for every vector: a group of three straight (decision 071)', () => {
     for (const v of swing.vectors) expect(meets(v, played(v)), `${v.name} ${JSON.stringify(v.swing)}`).toBe(true);
+  });
+});
+
+interface PitchColourVector {
+  readonly midi: number;
+  readonly hue: number;
+  readonly L: number;
+  readonly C: number;
+  readonly hex: string;
+  readonly smoothL: number;
+  readonly smoothC: number;
+  readonly smoothHex: string;
+}
+
+describe('the pitch-colour contract (music-commons contracts/pitch-colour, version 2)', () => {
+  const colours = contract<PitchColourVector>('pitch-colour');
+  const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const near = (a: string, b: string) => channels(a).every((c, i) => Math.abs(c - channels(b)[i]!) <= 1);
+
+  it('is the version cells passes, the 128 note numbers and the 36 quarter tones of the fourth octave, lifted with its source named', () => {
+    expect([colours.contract, colours.version]).toEqual(['pitch-colour', 2]);
+    expect(colours.lifted).toMatch(/^Lifted from yggi\/music-commons contracts\/pitch-colour\/vectors\.json @ [0-9a-f]{7,40}$/);
+    expect(colours.vectors.length).toBe(164);
+  });
+
+  it('a pitch is its hue exactly, its L within 0.001, its C within 0.002 and each channel within 1 (pitchColour), stepped and smooth', () => {
+    for (const v of colours.vectors) {
+      const c = pitchColour(v.midi);
+      expect(c.hue, `${v.midi}`).toBe(v.hue);
+      expect(Math.abs(c.L - v.L), `${v.midi} L`).toBeLessThan(0.001);
+      expect(Math.abs(c.C - v.C), `${v.midi} C`).toBeLessThan(0.002);
+      expect(near(c.hex, v.hex), `${v.midi} ${c.hex} ${v.hex}`).toBe(true);
+      const s = pitchColour(v.midi, true);
+      expect(Math.abs(s.L - v.smoothL), `${v.midi} smooth L`).toBeLessThan(0.001);
+      expect(Math.abs(s.C - v.smoothC), `${v.midi} smooth C`).toBeLessThan(0.002);
+      expect(near(s.hex, v.smoothHex), `${v.midi} smooth ${s.hex} ${v.smoothHex}`).toBe(true);
+    }
   });
 });

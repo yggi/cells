@@ -6,7 +6,7 @@ import { ORDER } from '../src/engine/order';
 import { TIERS } from '../src/engine/ladder';
 import { SEED_FILES } from '../src/repository/seed.generated';
 import { languagePages, linkTo, routeOf, slug, titleOf } from './links';
-import { blocksOf, fragmentsByFacet, hearFragment, hearPiece, hearSample, pieces, tagsOf, tutorial } from './pages';
+import { blocksOf, fragmentsByFacet, hearFragment, hearPiece, hearSample, pieces, ROLL_SECONDS, tagsOf, tutorial } from './pages';
 
 const language = Object.fromEntries(readdirSync('docs/language').map((f) => [f.replace(/\.md$/, ''), readFileSync(`docs/language/${f}`, 'utf8')]));
 
@@ -19,6 +19,19 @@ describe('a block', () => {
     expect(hosted.via).toBe('audition');
     expect(hosted.text).toContain('&tune step=8n 0 2 4 7');
     expect(hosted.events.length).toBeGreaterThan(0);
+  });
+
+  it('gives the roll any later page, so its playhead follows a piece that does not come round in ROLL_SECONDS', () => {
+    const heard = hearSample(`&tune step=4n ${Array.from({ length: 40 }, (_, i) => i).join(' ')}`);
+    const first = heard.events;
+    const later = heard.page(ROLL_SECONDS);
+    expect(first.length).toBeGreaterThan(0);
+    expect(later.length).toBeGreaterThan(0);
+    expect(first.every((e) => e.at >= 0 && e.at < ROLL_SECONDS)).toBe(true);
+    expect(later.every((e) => e.at >= ROLL_SECONDS && e.at < 2 * ROLL_SECONDS)).toBe(true);
+    // (the later page plays the run's later, higher notes: not the first page again)
+    expect(Math.min(...later.map((e) => e.freq))).toBeGreaterThan(Math.max(...first.map((e) => e.freq)));
+    expect(heard.page(0)).toEqual(first);
   });
 
   it('says what the compiler said on the line it said it of', () => {

@@ -48,7 +48,7 @@ async function toggle(block: Block, text: () => string | null): Promise<void> {
   const t = text();
   if (t === null) return;
   const failed = await play(t);
-  if (failed) return void block.show({ events: null, said: [{ severity: 'error', message: failed, line: 0 }], note: '', playable: true });
+  if (failed) return void block.show({ events: null, page: null, said: [{ severity: 'error', message: failed, line: 0 }], note: '', playable: true });
   current = { block, text };
   for (const { slider, value } of held.get(ownerOf(block))?.values() ?? []) void move(slider.kind, slider.target, value);
   follow();
@@ -73,6 +73,7 @@ export function samples(main: HTMLElement, markdown: string, hear: (code: string
     const show = () => {
       block.show({
         events: heard.events,
+        page: heard.page,
         said: heard.said,
         note: heard.note ?? (heard.via ? NOTE[heard.via] : 'shows a form; plays nothing alone'),
         playable: heard.text !== null,
@@ -118,7 +119,13 @@ export function piece(main: HTMLElement, key: string): boolean {
   // (the piece's sliders under its last block, whichever block plays it)
   const showAll = () =>
     blocks.forEach((b, i) => {
-      b.show({ events: i === 0 ? heard.events : null, said: heard.said[i] ?? [], note: i === 0 && codes.length > 1 ? `one piece in ${codes.length} blocks` : '', playable: true });
+      b.show({
+        events: i === 0 ? heard.events : null,
+        page: i === 0 ? heard.page : null,
+        said: heard.said[i] ?? [],
+        note: i === 0 && codes.length > 1 ? `one piece in ${codes.length} blocks` : '',
+        playable: true,
+      });
       sliders(b, i === blocks.length - 1 ? heard.sliders : []);
     });
   codes.forEach((code, i) => {

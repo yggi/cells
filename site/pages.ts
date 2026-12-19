@@ -76,21 +76,34 @@ export interface Heard {
   readonly via: 'alone' | 'audition' | 'piece' | null;
   /** The notes of its first `ROLL_SECONDS`. */
   readonly events: readonly Played[];
+  /** The notes of the `ROLL_SECONDS` from `from` (s), for the roll to follow what plays past its first page. */
+  readonly page: Page;
   readonly said: readonly Said[];
   /** What the reader can move while it plays (of the text heard). */
   readonly sliders: readonly Slider[];
 }
 
-/** A text compiled once: what the compiler said, the notes of its first seconds, and its sliders. */
-function compiled(text: string): { readonly result: CompileResult; readonly events: Played[]; readonly sliders: Slider[] } {
+/** The notes of a roll's page: the `ROLL_SECONDS` from `from`. */
+export type Page = (from: number) => readonly Played[];
+const NOTHING: Page = () => [];
+
+/** A text compiled once: what the compiler said, the notes of its first seconds and of any page later, and its sliders. */
+function compiled(text: string): { readonly result: CompileResult; readonly events: readonly Played[]; readonly page: Page; readonly sliders: Slider[] } {
   const result = compileSource(text, undefined, OPTIONS);
-  let events: Played[];
+  let page: Page;
   try {
-    events = [...windowAt(plan(result, codeShifts(result), result.off), 0, ROLL_SECONDS).events];
+    const planned = plan(result, codeShifts(result), result.off);
+    page = (from) => {
+      try {
+        return windowAt(planned, from, ROLL_SECONDS).events;
+      } catch {
+        return [];
+      }
+    };
   } catch {
-    events = [];
+    page = NOTHING;
   }
-  return { result, events, sliders: result.diagnostics.some((d) => d.severity === 'error') ? [] : slidersOf(result, text) };
+  return { result, events: page(0), page, sliders: result.diagnostics.some((d) => d.severity === 'error') ? [] : slidersOf(result, text) };
 }
 
 /** The played free()s a text writes and its copies' live knobs, as sliders. */
@@ -126,11 +139,12 @@ export function hearSample(block: string): Heard {
   const lines = block.split('\n').length;
   const alone = compiled(block);
   const said = saidOf(block, 0, lines, alone.result);
-  if (alone.events.length) return { text: block, via: 'alone', events: alone.events, said, sliders: alone.sliders };
+  if (alone.events.length) return { text: block, via: 'alone', events: alone.events, page: alone.page, said, sliders: alone.sliders };
   const hosted = audition(block, OPTIONS).text;
   const heard = hosted !== block ? compiled(hosted) : null;
-  if (heard?.events.length) return { text: hosted, via: 'audition', events: heard.events, said: said.filter((s) => s.severity === 'error'), sliders: heard.sliders };
-  return { text: null, via: null, events: [], said, sliders: [] };
+  if (heard?.events.length)
+    return { text: hosted, via: 'audition', events: heard.events, page: heard.page, said: said.filter((s) => s.severity === 'error'), sliders: heard.sliders };
+  return { text: null, via: null, events: [], page: NOTHING, said, sliders: [] };
 }
 
 /** A fragment heard alone, through `audition`: the stand-ins it was given said in the note. */
@@ -146,6 +160,7 @@ export function hearFragment(block: string): Heard & { readonly fills: readonly 
     text: sounds ? a.text : null,
     via: sounds ? 'audition' : null,
     events: heard.events,
+    page: heard.page,
     said,
     sliders: sounds ? heard.sliders : [],
     fills,
@@ -157,6 +172,7 @@ export function hearFragment(block: string): Heard & { readonly fills: readonly 
 export function hearPiece(blocks: readonly string[]): {
   readonly text: string;
   readonly events: readonly Played[];
+  readonly page: Page;
   readonly said: readonly Said[][];
   readonly sliders: readonly Slider[];
 } {
@@ -170,7 +186,7 @@ export function hearPiece(blocks: readonly string[]): {
     from += lines;
     return own;
   });
-  return { text, events: heard.events, said, sliders: heard.sliders };
+  return { text, events: heard.events, page: heard.page, said, sliders: heard.sliders };
 }
 
 /** A piece of the library, as the site lists it. */

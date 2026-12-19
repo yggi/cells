@@ -5,7 +5,7 @@
  */
 import type { Played } from '../src/engine/realize';
 import { tokenize } from '../src/engine/highlight';
-import type { Said, Slider } from './pages';
+import { ROLL_SECONDS, type Page, type Said, type Slider } from './pages';
 import { drawRoll } from './roll';
 import { encodeText, SHARED, STUDIO } from './share';
 
@@ -13,8 +13,11 @@ export interface Block {
   readonly el: HTMLElement;
   /** The text as edited now. */
   value(): string;
-  /** What it plays: its notes for the roll, what was said, and how it is heard (a note under the bar); null text: nothing. */
-  show(heard: { readonly events: readonly Played[] | null; readonly said: readonly Said[]; readonly note: string; readonly playable: boolean }): void;
+  /**
+   * What it plays: its notes for the roll (its first page, and any later page by `page`; null keeps the roll as it is),
+   * what was said, and how it is heard (a note under the bar).
+   */
+  show(heard: { readonly events: readonly Played[] | null; readonly page: Page | null; readonly said: readonly Said[]; readonly note: string; readonly playable: boolean }): void;
   playing(on: boolean, at?: number | null): void;
   /** Its sliders, rebuilt (at their written values) when the text heard changes; `moved` as one is moved. */
   sliders(list: readonly Slider[], moved: (slider: Slider, value: number) => void): void;
@@ -82,6 +85,9 @@ export function createBlock(code: string, edited: () => void, toggle: () => void
   const aim = async () => void (studio.href = `${STUDIO}#cells=${await encodeText(shared())}`);
   let marked = new Map<number, Said['severity']>();
   let events: readonly Played[] = [];
+  let page: Page | null = null;
+  // (the page the roll shows while it plays: its start in the piece's seconds, and its notes)
+  let turned = { from: 0, events };
 
   const fit = () => {
     const lines = area.value.split('\n');
@@ -134,6 +140,8 @@ export function createBlock(code: string, edited: () => void, toggle: () => void
       button.disabled = !heard.playable;
       if (heard.events) {
         events = heard.events;
+        page = heard.page;
+        turned = { from: 0, events };
         canvas.hidden = events.length === 0;
         if (events.length) drawRoll(canvas, events);
       }
@@ -170,7 +178,11 @@ export function createBlock(code: string, edited: () => void, toggle: () => void
     playing(on, at = null) {
       el.classList.toggle('playing', on);
       button.textContent = on ? '■ stop' : '▶ play';
-      if (!canvas.hidden) drawRoll(canvas, events, on ? at : null);
+      if (canvas.hidden) return;
+      // (past its first page the roll turns to the page that plays now: a piece seldom comes round in ROLL_SECONDS)
+      const from = on && at !== null && page ? Math.floor(at / ROLL_SECONDS) * ROLL_SECONDS : 0;
+      if (from !== turned.from) turned = { from, events: from === 0 ? events : page!(from) };
+      drawRoll(canvas, turned.events, on ? at : null, turned.from);
     },
   };
 }
