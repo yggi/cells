@@ -54,7 +54,8 @@ describe('the onset probe (#1161)', () => {
     expect(onsets.find((o) => o.voice === 'b')!.level).toBeCloseTo(0.5, 6);
   });
 
-  it('a render in chunks of 32 to 2048 frames gives the onsets of the render whole', () => {
+  // Three pieces rendered five times each: about 7 s on four cores and 12 s on CI, 21 s on a loaded runner (#1202), so 60 s.
+  it('a render in chunks of 32 to 2048 frames gives the onsets of the render whole', { timeout: 60_000 }, () => {
     for (const key of ['electroswing', 'acid', 'musicbox']) {
       const source = (EXAMPLES as Record<string, { source: string }>)[key]!.source;
       const whole = probe(source, 3, [3 * RATE]).onsets;
