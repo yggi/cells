@@ -3,7 +3,8 @@
  * them (`createRepository`, `fragmentDistance`, `pointDistance`), learn from a player's filing (`fileFragment`,
  * `useFragments`), fit a template onto a text (`fitsAs`, `useOn`, `cachedFit`), read what a fragment
  * uses and defines (`holesOf`, `partsOf`, `signatureOf`), read it as cells means it (the chords, the voice, the style
- * and the point of a text: `readHarm`, `readVoice`, `readStyle`, `readPoint`), take it apart and recognise it
+ * and the point of a text: `readHarm`, `readVoice`, `readStyle`, `readPoint`), read a hand's phrases as meant
+ * (`readHeard`, `withoutMissteps`, lifted from Jambot's Muse), take it apart and recognise it
  * (`decompose`, `createRecogniser`), and write a score's `from` lines (`fromLine`, `takeIn`). Nothing here is new: each
  * name is what a frontend reached by a module path (`docs/api.md` lists them), now from one place.
  */
@@ -31,3 +32,6 @@ export { chordOf, QUALITY_STACKS, readChords, readHarm, type HarmReading, type R
 export { readPoint } from './engine/reading/point';
 export { BAR_4_4, readStyle, readTiming, type Bar, type StyleReading, type TimingReading } from './engine/reading/style';
 export { partDistance, readVoice, VOICES, voiceOf, type Voice, type VoiceLandmark, type VoiceReading } from './engine/reading/voice';
+export { LOOSENESS_FLOOR, MERGE_LIMIT, VALUES, leastCost, snapToValues, valueOf } from './engine/reading/lattice';
+export { A_HAND, ARTICULATION_CEILING, BEAT_EVIDENCE, CLOCK_4_4, clockOf, EARLIEST, EMPTY_BAR, LATENCY_MEAN, LATENCY_SPREAD, LATEST, offsetOf, PHASED_FEWEST, PHASES, phaseReadings, phrasesOf, readHeard, readHeardWithMargins, readPhrase, readPhraseWithMargins, REST_MARGIN, REST_VALUES, type Clock, type HandPrior, type HeardNote, type PhaseReading, type PhraseReading, } from './engine/reading/phrase';
+export { CORRECTION_REACH, CORRECTION_STEPS, inClasses, withoutMissteps, type PitchClassesAt } from './engine/reading/missteps';
