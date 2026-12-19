@@ -30,6 +30,7 @@ import type {
   ShellTapAsk,
   ShellTapFrame,
   ShellTapped,
+  ShellWindow,
   ToWorker,
 } from './protocol';
 
@@ -47,6 +48,7 @@ export type {
   ShellTapAsk,
   ShellTapFrame,
   ShellTapped,
+  ShellWindow,
   ShellTapReading,
 } from './protocol';
 
@@ -108,9 +110,17 @@ export interface LivePlayer {
   /**
    * Compile a piece in the worker and swap it in at the first window at or after `at` seconds of the player, or now;
    * with `from`, heard from that second of the piece (a seek, #1140: the player's `load`); `paused`, standing at its start
-   * until `play` (decision 138).
+   * until `play` (decision 138); `fed`, sounding only the notes laid into it (`lay`, decision 140), at the very frame `at` asks.
    */
-  load(code: string, at?: number, options?: { readonly from?: number; readonly paused?: boolean }): Promise<ShellLoaded>;
+  load(code: string, at?: number, options?: { readonly from?: number; readonly paused?: boolean; readonly fed?: boolean }): Promise<ShellLoaded>;
+  /**
+   * Notes laid from outside (decision 140): a window of a plan (`windowAt`, `eventsBetween`: plain data), its start heard at
+   * `at` seconds of the player (now where left out), its times and lengths stretched by `scale` (1). Sounded by the piece
+   * in force there, fed or not, and while paused too; the frame is where its window starts. Lay it ahead of the frames
+   * it falls in, as the blocks are rendered `latency` ahead: a note laid late is heard from the frame rendering, and
+   * counted (`stats().laidLate`).
+   */
+  lay(window: ShellWindow, at?: number, scale?: number): Promise<ShellHanded>;
   /**
    * Paused at `at` seconds of the player (now where left out; decision 138): the piece's root clock stands still, its
    * notes sounding let go, while resonators ring, hands work and keys sound. False where it is paused already.
@@ -350,7 +360,9 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
         ...(at === undefined ? {} : { at }),
         ...(options?.from === undefined ? {} : { from: options.from }),
         ...(options?.paused ? { paused: true } : {}),
+        ...(options?.fed ? { fed: true } : {}),
       }),
+    lay: (window, at, scale) => ask({ type: 'lay', id: next++, window, ...(at === undefined ? {} : { at }), ...(scale === undefined ? {} : { scale }) }),
     pause: (at) => ask({ type: 'pause', id: next++, on: true, ...(at === undefined ? {} : { at }) }),
     play: (at) => ask({ type: 'pause', id: next++, on: false, ...(at === undefined ? {} : { at }) }),
     set: (free, value, at) => ask({ type: 'set', id: next++, free, value, ...(at === undefined ? {} : { at }) }),

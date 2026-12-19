@@ -74,7 +74,7 @@ export function serve(scope, options = {}) {
                     return;
                 }
                 case 'load': {
-                    const l = player.load(m.code, m.at, { ...(m.from === undefined ? {} : { from: m.from }), ...(m.paused ? { paused: true } : {}) });
+                    const l = player.load(m.code, m.at, { ...(m.from === undefined ? {} : { from: m.from }), ...(m.paused ? { paused: true } : {}), ...(m.fed ? { fed: true } : {}) });
                     reply({
                         type: 'loaded',
                         id: m.id,
@@ -117,6 +117,11 @@ export function serve(scope, options = {}) {
                                     ? player.scrub(m.cell, h.u, m.at)
                                     : player.grab(m.cell, h.speed, m.at);
                     const pressed = { ok: p.ok, frame: p.at === null ? null : Math.round(p.at * player.sampleRate), ...(p.why ? { why: p.why } : {}) };
+                    return reply({ type: 'pressed', id: m.id, pressed });
+                }
+                case 'lay': {
+                    const l = player.lay(m.window, m.at, m.scale ?? 1);
+                    const pressed = { ok: l.ok, frame: l.at === null ? null : Math.round(l.at * player.sampleRate), ...(l.why ? { why: l.why } : {}) };
                     return reply({ type: 'pressed', id: m.id, pressed });
                 }
                 case 'pause': {
@@ -173,6 +178,7 @@ export function serve(scope, options = {}) {
                             compiles: s.compiles,
                             builtWhilePlaying: s.builtWhilePlaying,
                             inputLate: s.inputLate,
+                            laidLate: s.laidLate,
                         },
                     });
                 }

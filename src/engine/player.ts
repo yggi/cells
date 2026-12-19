@@ -28,7 +28,7 @@ import { compileSource } from './compile';
 import { codeShifts, type CompileOptions, type CompileResult, type Env } from './program';
 import type { Diagnostic } from './ast';
 import { eventsBetween, plan, pressedNote, type Plan, type Played } from './realize';
-import { retime, windowAt } from './schedule';
+import { retime, windowAt, type Window } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
 import { clocking, clocksBehind, physicsOf, tapeMotion } from './clocking';
 import { grab as grabWarp } from './physics';
@@ -96,6 +96,12 @@ export interface LoadOptions {
   readonly from?: number;
   /** Loaded paused (decision 138): it stands at its start until `play`. */
   readonly paused?: boolean;
+  /**
+   * Fed (decision 140): its voices, mixes and effects sound only the notes laid from outside (`lay`), none of its own: a
+   * followed session's text, whose notes another clock lays. It takes over at the frame asked, keeping no beat and waiting
+   * for no bar line.
+   */
+  readonly fed?: boolean;
 }
 
 /** What a load did: compiled or not (a piece that doesn't compile changes nothing), and where it takes over (seconds). */
@@ -118,6 +124,15 @@ export interface PlayerStats {
   /** A live input's frames heard before they were written (silence, decision 118), and skipped between two writes. */
   readonly inputLate: number;
   readonly inputLost: number;
+  /** Notes laid (`lay`) to start before the frame playing when they were laid: each heard from there on (decision 140). */
+  readonly laidLate: number;
+}
+
+/** What a lay did: taken or not (and why not), and the player's second its window starts at. */
+export interface Laid {
+  readonly ok: boolean;
+  readonly why?: string;
+  readonly at: number | null;
 }
 
 export interface Player {
@@ -198,6 +213,14 @@ export interface Player {
    * still there. No note is laid while it stands; the notes sounding are let go there and ring out; resonators ring and
    * take hands, and keys sound, for the player renders on. False where it is paused already.
    */
+  /**
+   * Notes laid from outside (decision 140): a window of a plan (its notes, its moving tapes' speeds, its bodies'
+   * tunings), its start heard at `at` seconds of the player (now where left out) and its times and lengths stretched by
+   * `scale`, as `retime` puts it. Sounded by the piece in force there, whether it is fed or plays its own notes, and
+   * while paused too (a turntable turned by hand); a voice that piece doesn't sound is silent. A note that starts before
+   * the frame playing is heard from there on, and counted (`laidLate`).
+   */
+  lay(window: Window, at?: number, scale?: number): Laid;
   pause(at?: number): boolean;
   /** Playing again from `at` seconds: the piece goes on from where it stood. False where it isn't paused. */
   play(at?: number): boolean;
@@ -254,6 +277,8 @@ interface Asked {
   readonly ready?: Renderer;
   /** A seek's: the piece's second it is heard from (`LoadOptions.from`). */
   readonly from?: number;
+  /** Fed (`LoadOptions.fed`): it lays none of its own notes. */
+  readonly fed?: boolean;
 }
 
 /**
@@ -267,6 +292,7 @@ type Hand = (
   | { readonly tape: string; readonly delays: ((at: number) => number) | null; readonly at: number }
   | { readonly clock: string; readonly speed: number | null; readonly at: number }
   | { readonly pause: boolean }
+  | { readonly laid: ReturnType<typeof retime> }
 ) & { readonly frame: number };
 
 /** A piece compiled and planned, with where its seconds stand against the player's and where it took over. */
@@ -328,6 +354,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
 
   const silence = (n: number): Rendered => ({ mix: [new Float32Array(n), new Float32Array(n)], stems: new Map() });
 
+  /** The frame at or after `at` seconds (now where left out): where a fed piece takes over, the feed's clock its own. */
+  const frameAt = (at?: number) => Math.max(0, Math.ceil((at ?? position / rate) * rate - 1e-6));
   /** The first window's start at or after `at` seconds (now where left out). */
   const windowFrom = (at?: number) => Math.max(0, Math.ceil(((at ?? position / rate) * rate - 1e-6) / W) * W);
 
@@ -396,7 +424,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     // (a seek: its second `from` at the window, within the piece where it ends; no beat kept)
     const seek = asked.from === undefined ? undefined : Number.isFinite(p.end) && p.end > 0 ? ((asked.from % p.end) + p.end) % p.end : Math.max(0, asked.from);
     if (seek !== undefined) offset = seek - T / rate;
-    else if (heard) {
+    // (a fed piece keeps no beat and waits for no bar line: what is laid is in time, and it takes over where it is asked to)
+    else if (heard && !asked.fed) {
       const anchor = T / rate;
       const bar = keepBar(heard.plan, p, anchor + heard.offset);
       if (bar) {
@@ -418,7 +447,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     }
     // (a seek's notes under way at `from`, found now, not while playing)
     let strike: Played[] = [];
-    if (seek !== undefined && seek > 0) {
+    // (a fed piece's notes are laid from outside: none of its own struck)
+    if (seek !== undefined && seek > 0 && !asked.fed) {
       const under = struckAt(eventsBetween(p, Math.max(0, seek - REACH_BACK), seek, true, { begins: seek }), seek);
       if (under.length) strike = retime({ from: seek, to: seek, events: under, tapes: [], clock: null }, T / rate, 1).events;
     }
@@ -435,7 +465,16 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     // (built now, not while playing: the takeover takes its voices)
     const ready = createRenderer(r, codeShifts(r), { ...made, ready: true });
     const seek = how.from !== undefined ? { from: how.from } : {};
-    const piece = place({ text: textOf(code, r, ready.live), own: new Map(), want: windowFrom(at), sets: [], turns: [], ready, ...seek });
+    const piece = place({
+      text: textOf(code, r, ready.live),
+      own: new Map(),
+      want: how.fed ? frameAt(at) : windowFrom(at),
+      sets: [],
+      turns: [],
+      ready,
+      ...seek,
+      ...(how.fed ? { fed: true } : {}),
+    });
     if (how.paused) pauseAt(true, piece.start / rate);
     return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate, ...(piece.heardFrom !== undefined ? { from: piece.heardFrom } : {}) };
   };
@@ -460,7 +499,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     const own = new Map(replaces ? from.own : []).set(free, Math.min(spec.hi, Math.max(spec.lo, value)));
     // (a seek replaced is a seek still: it is heard from its second, a set's value in it)
     const seek = replaces && from.from !== undefined ? { from: from.from } : {};
-    let last = place({ text: from.text, own, want: replaces ? from.want : T, sets: replaces ? from.sets : [], turns: replaces ? from.turns : [], ...seek });
+    const fed = from.fed ? { fed: true } : {};
+    let last = place({ text: from.text, own, want: replaces ? from.want : T, sets: replaces ? from.sets : [], turns: replaces ? from.turns : [], ...seek, ...fed });
     // (each after the one before it: no earlier than the next window, where one waiting for a bar line asked for less)
     for (const x of later) {
       const after = (Math.floor(last.start / W) + 1) * W;
@@ -474,6 +514,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
         turns: x.turns,
         ...(x.ready ? { ready: x.ready } : {}),
         ...(x.from !== undefined ? { from: x.from } : {}),
+        ...(x.fed ? { fed: true } : {}),
       });
     }
     return true;
@@ -540,7 +581,14 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       return;
     }
     if (!current) return;
-    if ('body' in h) current.renderer.touch(h.body, h.hand, h.at);
+    if ('laid' in h) {
+      const w = h.laid;
+      const late = w.events.filter((e) => Math.ceil(e.at * rate - 1e-6) < position).length;
+      laidLate += late;
+      current.renderer.add(w.events);
+      if (w.tapes.length) current.renderer.speed(w.tapes);
+      if (w.tunings?.length) current.renderer.tune(w.tunings);
+    } else if ('body' in h) current.renderer.touch(h.body, h.hand, h.at);
     else if ('tape' in h) current.renderer.scrub(h.tape, h.delays, h.at);
     else if ('clock' in h) {
       // (on the piece's own seconds; its warps are this player's, its result compiled by it)
@@ -640,6 +688,20 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     return { ok: true, at: when };
   };
 
+  /** Notes laid from outside that started before the frame playing (decision 140). */
+  let laidLate = 0;
+  const layWindow = (w: Window, at: number | undefined, scale: number): Laid => {
+    const when = at ?? position / rate;
+    if (!Number.isFinite(when) || !Number.isFinite(scale) || scale <= 0)
+      return { ok: false, why: `a window is laid at a second, stretched by more than 0, not at ${at} by ${scale}`, at: null };
+    if (!inForce(Math.max(when, position / rate) * rate)) return { ok: false, why: 'nothing is loaded', at: null };
+    const laidThere = retime(w, when, scale);
+    // (where its first note starts, or its start: a window of no notes still moves its tapes and bodies there)
+    const first = laidThere.events.reduce((t, e) => Math.min(t, e.at), when);
+    hand({ laid: laidThere, frame: Math.max(position, frameOf(first)) });
+    return { ok: true, at: when };
+  };
+
   const letGo = (id: string, when: number) => hand({ id, at: when, frame: frameOf(when) });
 
   const release = (voice: string, key: number | undefined, at: number | undefined): boolean => {
@@ -657,7 +719,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
 
   /** Lay the notes of [laid, to) of the piece playing now, on the player's seconds. */
   const lay = (to: number) => {
-    if (!current || to <= laid || standing !== null) {
+    if (!current || to <= laid || standing !== null || current.fed) {
       laid = Math.max(laid, to);
       return;
     }
@@ -762,6 +824,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),
     scrub: (tape, u, at) => scrub(tape, u, at),
     grab: (cell, speed, at) => grab(cell, speed, at),
+    lay: (window, at, scale = 1) => layWindow(window, at, scale),
     pause: (at) => pauseAt(true, at),
     play: (at) => pauseAt(false, at),
     get paused() {
@@ -792,7 +855,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       if (!(b >= a && a >= 0)) throw new RangeError(`a take is seconds from ≤ to, not ${from} to ${to}`);
       return { rate, channels: [new Float32Array(b - a)] };
     },
-    stats: () => ({ compiles, builtWhilePlaying, inputLate: inputs.stats().late, inputLost: inputs.stats().lost }),
+    stats: () => ({ compiles, builtWhilePlaying, inputLate: inputs.stats().late, inputLost: inputs.stats().lost, laidLate }),
   };
 }
 
