@@ -1,5 +1,6 @@
 import { type CompileOptions, type CompileResult, type Env } from './program';
 import type { Diagnostic } from './ast';
+import { type Window } from './schedule';
 import { type NoteOnset, type RenderDiagnostic, type Rendered } from './render';
 import type { Sound } from './sounds';
 /** A window's length when none is given (frames): 2048, 43 ms at 48 kHz, the longest a set at a note's start waits (#1081). */
@@ -53,6 +54,12 @@ export interface LoadOptions {
     readonly from?: number;
     /** Loaded paused (decision 138): it stands at its start until `play`. */
     readonly paused?: boolean;
+    /**
+     * Fed (decision 141): its voices, mixes and effects sound only the notes laid from outside (`lay`), none of its own: a
+     * followed session's text, whose notes another clock lays. It takes over at the frame asked, keeping no beat and waiting
+     * for no bar line.
+     */
+    readonly fed?: boolean;
 }
 /** What a load did: compiled or not (a piece that doesn't compile changes nothing), and where it takes over (seconds). */
 export interface Loaded {
@@ -73,6 +80,14 @@ export interface PlayerStats {
     /** A live input's frames heard before they were written (silence, decision 118), and skipped between two writes. */
     readonly inputLate: number;
     readonly inputLost: number;
+    /** Notes laid (`lay`) to start before the frame playing when they were laid: each heard from there on (decision 141). */
+    readonly laidLate: number;
+}
+/** What a lay did: taken or not (and why not), and the player's second its window starts at. */
+export interface Laid {
+    readonly ok: boolean;
+    readonly why?: string;
+    readonly at: number | null;
 }
 export interface Player {
     readonly sampleRate: number;
@@ -152,6 +167,14 @@ export interface Player {
      * still there. No note is laid while it stands; the notes sounding are let go there and ring out; resonators ring and
      * take hands, and keys sound, for the player renders on. False where it is paused already.
      */
+    /**
+     * Notes laid from outside (decision 141): a window of a plan (its notes, its moving tapes' speeds, its bodies'
+     * tunings), its start heard at `at` seconds of the player (now where left out) and its times and lengths stretched by
+     * `scale`, as `retime` puts it. Sounded by the piece in force there, whether it is fed or plays its own notes, and
+     * while paused too (a turntable turned by hand); a voice that piece doesn't sound is silent. A note that starts before
+     * the frame playing is heard from there on, and counted (`laidLate`).
+     */
+    lay(window: Window, at?: number, scale?: number): Laid;
     pause(at?: number): boolean;
     /** Playing again from `at` seconds: the piece goes on from where it stood. False where it isn't paused. */
     play(at?: number): boolean;

@@ -5,6 +5,10 @@ import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { createPlayer } from '../src/engine/player';
 import { createTaps, type TapFrame } from '../src/engine/taps';
+import { compileSource } from '../src/engine/compile';
+import { codeShifts } from '../src/engine/program';
+import { plan } from '../src/engine/realize';
+import { windowAt } from '../src/engine/schedule';
 import { resolveSeed } from '../src/repository/library';
 import { PROCESSOR, PROCESSOR_NAME } from './processor';
 import type { FromWorker, ShellTapFrame, ToWorklet } from './protocol';
@@ -121,6 +125,39 @@ describe('the worker', () => {
       const r = reference.render(CHUNK);
       expect(b.left).toEqual(r.mix[0]);
     }
+    port1.close();
+  });
+
+  it('plays a fed text the notes laid into it, as the player given them headless does, block for block, to the bit (decision 141)', async () => {
+    const w = scope();
+    serve(w.scope, { resolve: resolveSeed });
+    const { port1, port2 } = new MessageChannel();
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1 });
+    w.send({ type: 'load', id: 1, code: PIECE, at: 0, fed: true });
+    const r = compileSource(PIECE, undefined, { resolve: resolveSeed });
+    const p = plan(r, codeShifts(r), r.off);
+    // (a window laid ahead of the blocks it falls in, stretched, as a feed lays them on another clock)
+    const script = [0, 1, 2].map((k) => ({ after: 1 + k * 20, window: windowAt(p, k * 4, 4, { begins: 0 }), at: (k * 20 + 5) * (CHUNK / RATE), scale: 0.05 }));
+    const got: ToWorklet[] = [];
+    let id = 2;
+    for (const s of script) {
+      got.push(...(await blocks(port2, s.after - got.length)));
+      w.send({ type: 'lay', id, window: s.window, at: s.at, scale: s.scale });
+      const a = w.answer(id++);
+      expect(a?.type === 'pressed' && a.pressed.ok).toBe(true);
+    }
+    got.push(...(await blocks(port2, 70 - got.length)));
+
+    const reference = createPlayer({ sampleRate: RATE, compile: { resolve: resolveSeed } });
+    reference.load(PIECE, 0, { fed: true });
+    let loud = 0;
+    for (const [i, b] of got.entries()) {
+      for (const s of script) if (s.after === i) reference.lay(s.window, s.at, s.scale);
+      const out = reference.render(CHUNK);
+      expect(b.left).toEqual(out.mix[0]);
+      loud = Math.max(loud, ...b.left.map(Math.abs));
+    }
+    expect(loud).toBeGreaterThan(0.01);
     port1.close();
   });
 

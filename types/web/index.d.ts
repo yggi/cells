@@ -1,5 +1,5 @@
-import type { ShellHeardOnset, ShellLoaded, ShellMoved, ShellPressed, ShellHanded, ShellStats, ShellTake, ShellTapAsk, ShellTapFrame, ShellTapped } from './protocol';
-export type { ShellDiagnostic, ShellHeardOnset, ShellOnset, ShellLoaded, ShellMoved, ShellPressed, ShellHand, ShellHanded, ShellStats, ShellTake, ShellTapAsk, ShellTapFrame, ShellTapped, ShellTapReading, } from './protocol';
+import type { ShellHeardOnset, ShellLoaded, ShellMoved, ShellPressed, ShellHanded, ShellStats, ShellTake, ShellTapAsk, ShellTapFrame, ShellTapped, ShellWindow } from './protocol';
+export type { ShellDiagnostic, ShellHeardOnset, ShellOnset, ShellLoaded, ShellMoved, ShellPressed, ShellHand, ShellHanded, ShellStats, ShellTake, ShellTapAsk, ShellTapFrame, ShellTapped, ShellWindow, ShellTapReading, } from './protocol';
 /** The frames of a block the worker renders at a time: four render quanta. */
 export declare const DEFAULT_CHUNK = 512;
 /** The ring's depth in frames: 3072 at 48 kHz is 64 ms, what a set waits to be heard. */
@@ -56,12 +56,21 @@ export interface LivePlayer {
     /**
      * Compile a piece in the worker and swap it in at the first window at or after `at` seconds of the player, or now;
      * with `from`, heard from that second of the piece (a seek, #1140: the player's `load`); `paused`, standing at its start
-     * until `play` (decision 138).
+     * until `play` (decision 138); `fed`, sounding only the notes laid into it (`lay`, decision 141), at the very frame `at` asks.
      */
     load(code: string, at?: number, options?: {
         readonly from?: number;
         readonly paused?: boolean;
+        readonly fed?: boolean;
     }): Promise<ShellLoaded>;
+    /**
+     * Notes laid from outside (decision 141): a window of a plan (`windowAt`, `eventsBetween`: plain data), its start heard at
+     * `at` seconds of the player (now where left out), its times and lengths stretched by `scale` (1). Sounded by the piece
+     * in force there, fed or not, and while paused too; the frame is where its window starts. Lay it ahead of the frames
+     * it falls in, as the blocks are rendered `latency` ahead: a note laid late is heard from the frame rendering, and
+     * counted (`stats().laidLate`).
+     */
+    lay(window: ShellWindow, at?: number, scale?: number): Promise<ShellHanded>;
     /**
      * Paused at `at` seconds of the player (now where left out; decision 138): the piece's root clock stands still, its
      * notes sounding let go, while resonators ring, hands work and keys sound. False where it is paused already.

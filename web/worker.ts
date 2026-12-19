@@ -9,6 +9,7 @@
  * comes on the worklet's channel, before the blocks it is heard in are asked for, and goes to the player as it comes.
  */
 import { createPlayer, type Player } from '../src/engine/player';
+import type { Window } from '../src/engine/schedule';
 import { createTaps, MIX, type Taps } from '../src/engine/taps';
 import type { FromWorker, FromWorklet, ShellOnset, ShellStats, ToWorker, ToWorklet } from './protocol';
 
@@ -114,7 +115,7 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
           return;
         }
         case 'load': {
-          const l = player!.load(m.code, m.at, { ...(m.from === undefined ? {} : { from: m.from }), ...(m.paused ? { paused: true } : {}) });
+          const l = player!.load(m.code, m.at, { ...(m.from === undefined ? {} : { from: m.from }), ...(m.paused ? { paused: true } : {}), ...(m.fed ? { fed: true } : {}) });
           reply({
             type: 'loaded',
             id: m.id,
@@ -157,6 +158,12 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
                     ? player!.scrub(m.cell, h.u, m.at)
                     : player!.grab(m.cell, h.speed, m.at);
           const pressed = { ok: p.ok, frame: p.at === null ? null : Math.round(p.at * player!.sampleRate), ...(p.why ? { why: p.why } : {}) };
+          return reply({ type: 'pressed', id: m.id, pressed });
+        }
+        case 'lay': {
+          // (a cells Window, as the page took it from windowAt: the shell's own type only names its shape)
+          const l = player!.lay(m.window as Window, m.at, m.scale ?? 1);
+          const pressed = { ok: l.ok, frame: l.at === null ? null : Math.round(l.at * player!.sampleRate), ...(l.why ? { why: l.why } : {}) };
           return reply({ type: 'pressed', id: m.id, pressed });
         }
         case 'pause': {
@@ -213,6 +220,7 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
               compiles: s.compiles,
               builtWhilePlaying: s.builtWhilePlaying,
               inputLate: s.inputLate,
+              laidLate: s.laidLate,
             },
           });
         }

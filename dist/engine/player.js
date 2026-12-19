@@ -44,6 +44,7 @@ export function createPlayer(options = {}) {
     let pending = [];
     let begins = 0;
     const silence = (n) => ({ mix: [new Float32Array(n), new Float32Array(n)], stems: new Map() });
+    const frameAt = (at) => Math.max(0, Math.ceil((at ?? position / rate) * rate - 1e-6));
     const windowFrom = (at) => Math.max(0, Math.ceil(((at ?? position / rate) * rate - 1e-6) / W) * W);
     const textOf = (code, r, live) => {
         const moves = new Map();
@@ -107,7 +108,7 @@ export function createPlayer(options = {}) {
         const seek = asked.from === undefined ? undefined : Number.isFinite(p.end) && p.end > 0 ? ((asked.from % p.end) + p.end) % p.end : Math.max(0, asked.from);
         if (seek !== undefined)
             offset = seek - T / rate;
-        else if (heard) {
+        else if (heard && !asked.fed) {
             const anchor = T / rate;
             const bar = keepBar(heard.plan, p, anchor + heard.offset);
             if (bar) {
@@ -129,7 +130,7 @@ export function createPlayer(options = {}) {
                 clocksBehind(result, shifts, behind);
         }
         let strike = [];
-        if (seek !== undefined && seek > 0) {
+        if (seek !== undefined && seek > 0 && !asked.fed) {
             const under = struckAt(eventsBetween(p, Math.max(0, seek - REACH_BACK), seek, true, { begins: seek }), seek);
             if (under.length)
                 strike = retime({ from: seek, to: seek, events: under, tapes: [], clock: null }, T / rate, 1).events;
@@ -147,7 +148,16 @@ export function createPlayer(options = {}) {
             throw new RangeError(`a seek's from is a second of the piece, not ${how.from}`);
         const ready = createRenderer(r, codeShifts(r), { ...made, ready: true });
         const seek = how.from !== undefined ? { from: how.from } : {};
-        const piece = place({ text: textOf(code, r, ready.live), own: new Map(), want: windowFrom(at), sets: [], turns: [], ready, ...seek });
+        const piece = place({
+            text: textOf(code, r, ready.live),
+            own: new Map(),
+            want: how.fed ? frameAt(at) : windowFrom(at),
+            sets: [],
+            turns: [],
+            ready,
+            ...seek,
+            ...(how.fed ? { fed: true } : {}),
+        });
         if (how.paused)
             pauseAt(true, piece.start / rate);
         return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate, ...(piece.heardFrom !== undefined ? { from: piece.heardFrom } : {}) };
@@ -166,7 +176,8 @@ export function createPlayer(options = {}) {
         const replaces = from !== current && from.start >= T;
         const own = new Map(replaces ? from.own : []).set(free, Math.min(spec.hi, Math.max(spec.lo, value)));
         const seek = replaces && from.from !== undefined ? { from: from.from } : {};
-        let last = place({ text: from.text, own, want: replaces ? from.want : T, sets: replaces ? from.sets : [], turns: replaces ? from.turns : [], ...seek });
+        const fed = from.fed ? { fed: true } : {};
+        let last = place({ text: from.text, own, want: replaces ? from.want : T, sets: replaces ? from.sets : [], turns: replaces ? from.turns : [], ...seek, ...fed });
         for (const x of later) {
             const after = (Math.floor(last.start / W) + 1) * W;
             const own = new Map([...x.own].filter(([i]) => x.text.addresses[i] !== from.text.addresses[free]));
@@ -178,6 +189,7 @@ export function createPlayer(options = {}) {
                 turns: x.turns,
                 ...(x.ready ? { ready: x.ready } : {}),
                 ...(x.from !== undefined ? { from: x.from } : {}),
+                ...(x.fed ? { fed: true } : {}),
             });
         }
         return true;
@@ -242,7 +254,17 @@ export function createPlayer(options = {}) {
         }
         if (!current)
             return;
-        if ('body' in h)
+        if ('laid' in h) {
+            const w = h.laid;
+            const late = w.events.filter((e) => Math.ceil(e.at * rate - 1e-6) < position).length;
+            laidLate += late;
+            current.renderer.add(w.events);
+            if (w.tapes.length)
+                current.renderer.speed(w.tapes);
+            if (w.tunings?.length)
+                current.renderer.tune(w.tunings);
+        }
+        else if ('body' in h)
             current.renderer.touch(h.body, h.hand, h.at);
         else if ('tape' in h)
             current.renderer.scrub(h.tape, h.delays, h.at);
@@ -345,6 +367,18 @@ export function createPlayer(options = {}) {
         hand({ tape, delays: u === null ? null : reelHeld(piece, tape, when, u), at: when, frame: frameOf(when) });
         return { ok: true, at: when };
     };
+    let laidLate = 0;
+    const layWindow = (w, at, scale) => {
+        const when = at ?? position / rate;
+        if (!Number.isFinite(when) || !Number.isFinite(scale) || scale <= 0)
+            return { ok: false, why: `a window is laid at a second, stretched by more than 0, not at ${at} by ${scale}`, at: null };
+        if (!inForce(Math.max(when, position / rate) * rate))
+            return { ok: false, why: 'nothing is loaded', at: null };
+        const laidThere = retime(w, when, scale);
+        const first = laidThere.events.reduce((t, e) => Math.min(t, e.at), when);
+        hand({ laid: laidThere, frame: Math.max(position, frameOf(first)) });
+        return { ok: true, at: when };
+    };
     const letGo = (id, when) => hand({ id, at: when, frame: frameOf(when) });
     const release = (voice, key, at) => {
         const id = idOf(voice, key ?? null);
@@ -362,7 +396,7 @@ export function createPlayer(options = {}) {
         return true;
     };
     const lay = (to) => {
-        if (!current || to <= laid || standing !== null) {
+        if (!current || to <= laid || standing !== null || current.fed) {
             laid = Math.max(laid, to);
             return;
         }
@@ -474,6 +508,7 @@ export function createPlayer(options = {}) {
         bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),
         scrub: (tape, u, at) => scrub(tape, u, at),
         grab: (cell, speed, at) => grab(cell, speed, at),
+        lay: (window, at, scale = 1) => layWindow(window, at, scale),
         pause: (at) => pauseAt(true, at),
         play: (at) => pauseAt(false, at),
         get paused() {
@@ -507,7 +542,7 @@ export function createPlayer(options = {}) {
                 throw new RangeError(`a take is seconds from ≤ to, not ${from} to ${to}`);
             return { rate, channels: [new Float32Array(b - a)] };
         },
-        stats: () => ({ compiles, builtWhilePlaying, inputLate: inputs.stats().late, inputLost: inputs.stats().lost }),
+        stats: () => ({ compiles, builtWhilePlaying, inputLate: inputs.stats().late, inputLost: inputs.stats().lost, laidLate }),
     };
 }
 function keptClocks(before, after) {
