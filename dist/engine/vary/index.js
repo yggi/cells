@@ -11,7 +11,7 @@ import { formsOf, FORM_FIXED } from "./form.js";
 import { EMPTY, fixedOf, shiftMoves, SLOT_OPERATORS, slotMoves, slotReference } from "./slots.js";
 import { progressionBraid, progressionCandidates, progressionNotes, progressionReference, progressionsOf } from "./progression.js";
 export { backbeatOf } from "./anchors.js";
-export { THIRDS, PHRASE_BARS } from "./progression.js";
+export { THIRDS } from "./progression.js";
 export const RHYTHM_OPERATORS = ['rotate', 'drop', 'add'];
 export const PITCHED_OPERATORS = ['transpose', 'invert', 'reverse', 'bend', 'trim'];
 export const HARMONY_OPERATORS = ['rotate', 'reverse', 'third', 'dominant', 'swap', 'substitute'];

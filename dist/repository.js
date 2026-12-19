@@ -22,3 +22,6 @@ export { chordOf, QUALITY_STACKS, readChords, readHarm } from "./engine/reading/
 export { readPoint } from "./engine/reading/point.js";
 export { BAR_4_4, readStyle, readTiming } from "./engine/reading/style.js";
 export { partDistance, readVoice, VOICES, voiceOf } from "./engine/reading/voice.js";
+export { LOOSENESS_FLOOR, MERGE_LIMIT, VALUES, leastCost, snapToValues, valueOf } from "./engine/reading/lattice.js";
+export { A_HAND, ARTICULATION_CEILING, BEAT_EVIDENCE, CLOCK_4_4, clockOf, EARLIEST, EMPTY_BAR, LATENCY_MEAN, LATENCY_SPREAD, LATEST, offsetOf, PHASED_FEWEST, PHASES, phaseReadings, phrasesOf, readHeard, readHeardWithMargins, readPhrase, readPhraseWithMargins, REST_MARGIN, REST_VALUES, } from "./engine/reading/phrase.js";
+export { CORRECTION_REACH, CORRECTION_STEPS, inClasses, withoutMissteps } from "./engine/reading/missteps.js";

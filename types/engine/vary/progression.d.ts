@@ -32,8 +32,6 @@ export interface Candidate {
 }
 /** A third's amounts, in degrees of the table read: a third down, a third up. */
 export declare const THIRDS: readonly number[];
-/** The bars of a phrase whose last bar cadences. */
-export declare const PHRASE_BARS = 4;
 /** A progression's steps as a braid: each slot's text, a run of one written `!n`. */
 export declare function progressionBraid(slots: readonly Slot[]): string[];
 /**
