@@ -107,6 +107,7 @@
     "radio": "node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/radio.ts",
     "vectors:native": "node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/native-vectors.ts",
     "render": "node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/render.ts",
+    "loudness": "node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/loudness.ts",
     "types": "tsc -p tsconfig.types.json && node --experimental-strip-types --no-warnings tools/webtypes.ts",
     "dist": "node --experimental-strip-types --no-warnings tools/dist.ts",
     "batch": "node --experimental-strip-types --no-warnings tools/batch.ts",

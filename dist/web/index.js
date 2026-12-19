@@ -156,6 +156,7 @@ export async function createLivePlayer(options) {
             ...(at === undefined ? {} : { at }),
             ...(options?.from === undefined ? {} : { from: options.from }),
             ...(options?.paused ? { paused: true } : {}),
+            ...(options?.trim === undefined ? {} : { trim: options.trim }),
             ...(options?.fed ? { fed: true } : {}),
         }),
         lay: (window, at, scale) => ask({ type: 'lay', id: next++, window, ...(at === undefined ? {} : { at }), ...(scale === undefined ? {} : { scale }) }),

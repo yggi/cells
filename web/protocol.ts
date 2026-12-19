@@ -150,7 +150,16 @@ export type ToWorker =
       /** The worklet's end of their channel, a MessagePort: blocks go straight to it, the page out of the way. */
       readonly port: unknown;
     }
-  | { readonly type: 'load'; readonly id: number; readonly code: string; readonly at?: number; readonly from?: number; readonly paused?: boolean; readonly fed?: boolean }
+  | {
+      readonly type: 'load';
+      readonly id: number;
+      readonly code: string;
+      readonly at?: number;
+      readonly from?: number;
+      readonly paused?: boolean;
+      readonly fed?: boolean;
+      readonly trim?: number;
+    }
   /** Notes laid from outside (decision 141): a window of a plan, its start heard at `at` seconds of the player, stretched by `scale`. */
   | { readonly type: 'lay'; readonly id: number; readonly window: ShellWindow; readonly at?: number; readonly scale?: number }
   /** Paused (`on`) or playing again (decision 138): the piece's root clock stands still or steps; the player renders on. */

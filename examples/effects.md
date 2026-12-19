@@ -3,6 +3,7 @@ title: "Filters and effects: shaping a voice"
 tags: [tutorial, sound]
 tier: 2
 description: "What shapes a voice after its source: filters, a reverb and an echo, grit, and a vibrato."
+trim: 0.665
 ---
 
 ```cells
@@ -22,5 +23,5 @@ description: "What shapes a voice after its source: filters, a reverb and an ech
 &thin s=saw loop=C4 hpf=2500 hpq=3 env=&(map=adsr .005 .2 .2 .2)
 &glass s=sine loop=C5 room=.6 delay=.4 delaytime=.33 delayfeedback=.5 env=&(map=adsr .01 .8 0 .8)
 &grit s=square loop=C2 lpf=900 distort=.3 crush=8 env=&pluck
-&out map=sample postgain=.756 [&tune * &thin * .2, &line * &warm * .15, &sparkle * &glass * .2, &bass * &grit * .3]
+&out map=sample [&tune * &thin * .2, &line * &warm * .15, &sparkle * &glass * .2, &bass * &grit * .3]
 ```

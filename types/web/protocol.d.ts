@@ -155,6 +155,7 @@ export type ToWorker = {
     readonly from?: number;
     readonly paused?: boolean;
     readonly fed?: boolean;
+    readonly trim?: number;
 }
 /** Notes laid from outside (decision 141): a window of a plan, its start heard at `at` seconds of the player, stretched by `scale`. */
  | {

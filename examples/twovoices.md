@@ -3,6 +3,7 @@ title: "Two voices: a mix"
 tags: [tutorial, sound]
 tier: 1
 description: "One tune, played by two voices at once: a sine on top and a saw three octaves below it, quieter."
+trim: 0.8
 ---
 
 One melody can be played by more than one voice at once: what the sound card holds is a **mix**, and its voices sound together, each as loud as its gain.
@@ -28,7 +29,7 @@ A saw is rich where a sine is plain: above its note it carries every whole multi
 `tags=` groups cells in the graph: the two voices sit in one group, the tune in another.
 
 ```cells
-&out map=sample postgain=.8 [&tune * &lead * .5, &tune * &bass * .25]
+&out map=sample [&tune * &lead * .5, &tune * &bass * .25]
 ```
 
 The comma in the brackets separates the mix's members: `&tune * &lead * .5` and `&tune * &bass * .25` sound at once, the saw at half the sine's gain: its harmonics lie where the ear is keenest, so it sounds louder than its gain says.

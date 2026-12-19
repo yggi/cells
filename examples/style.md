@@ -3,6 +3,7 @@ title: "Style: a point the voices read"
 tags: [tutorial, sound, harmony]
 tier: 6
 description: "Two styles, one by name and one in order, and the section's style turning between them: the bass bites as the style grows stabby, the lead darkens as its mood does."
+trim: 1.31
 ---
 
 A style is a point: where the accents fall (`sync`), how the harmony moves (`harm`), how notes start and end (`bite`, paddy to stabby) and the mood (`mood`, darker to brighter).
@@ -27,5 +28,5 @@ The tune turns the minor scale's i, VI, III and VII, a bar each, and the bass pl
 &leadV s=tri loop=A3 lpf=500..4000 * &style[mood] env=&(map=adsr .01 .2 .6 .2)
 &leadLevel .4
 &bassLevel [&leadLevel + .1]
-&out map=sample postgain=.8 [&tune * &leadV * &leadLevel, &root * &bassV * &bassLevel]
+&out map=sample [&tune * &leadV * &leadLevel, &root * &bassV * &bassLevel]
 ```

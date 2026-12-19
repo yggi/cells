@@ -3,6 +3,7 @@ title: "The diatonic circle: one triad, turned a fourth a bar"
 tags: [tutorial, genre:classical, harmony, diatonic, tonal]
 tier: 5
 description: The Baroque sequence I IV vii° iii vi ii V, its chords one triad turned through the key, not seven written out.
+trim: 1.34
 ---
 
 ```cells
@@ -26,7 +27,7 @@ description: The Baroque sequence I IV vii° iii vi ii V, its chords one triad t
 
 &keys s=tri loop=C4 env=&(map=adsr .01 .5 .3 .3)
 &low s=sine loop=C3 env=&(map=adsr .01 .3 .6 .2)
-&out map=sample postgain=.4 [&pad * &keys * .1, &arp * &keys * .15, &bass * &low * .4]
+&out map=sample [&pad * &keys * .1, &arp * &keys * .15, &bass * &low * .4]
 ```
 
 The sequence written out would be seven chords of degree lists, `[0,2,4] [3,5,7] [6,8,10] [2,4,6] [5,7,9] [1,3,5] [4,6,8]`, and every part would carry its own copy of them: the arpeggio 56 numbers, the bass 28. Here the chord is a level of the key, as a beat is a level of the meter (#508, decision 072): the triad is `even(3, 7)` of the key's degrees, the root and fifth `even(2, 3, 1)` of the triad, and the parts read the level they need. It sounds identical to the written-out text and is 84 to its 154 by decision 049's measure (`npm run structure`), the test in `grade.test.ts` holding both.

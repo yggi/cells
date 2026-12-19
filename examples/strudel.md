@@ -3,6 +3,7 @@ title: "Strudel's spelling: laps, slow and euclid"
 tags: [tutorial, rhythm]
 tier: 4
 description: "A tune and a beat in Strudel's own spelling: an alternation, a slowed group, a euclid on a step and a note's length as a share."
+trim: 1.68
 ---
 
 Strudel's mini-notation is cells' step language (decision 027): a spelling the two share keeps Strudel's meaning, so a pattern written there can be pasted here.
@@ -22,5 +23,5 @@ Strudel's mini-notation is cells' step language (decision 027): a spelling the t
 
 &bd, &hh from gm_kit
 &pluck s=tri loop=C4 env=&(map=adsr .005 .3 .1 .2)
-&out map=sample postgain=1.2 [&tune * &pluck * .3, &beat * .5]
+&out map=sample [&tune * &pluck * .3, &beat * .5]
 ```

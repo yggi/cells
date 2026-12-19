@@ -3,6 +3,7 @@ title: Chance and choice
 tags: [tutorial, rhythm]
 tier: 5
 description: "A line that is never quite the same twice round: steps that may not sound, and choices between notes."
+trim: 2.89
 ---
 
 ```cells
@@ -20,5 +21,5 @@ description: "A line that is never quite the same twice round: steps that may no
 &lead s=tri loop=C5 env=&(map=adsr .005 .2 .3 .2)
 &hh seed=0 s=white hpf=8000 env=&click
 &sd seed=1 s=white hpf=1500 env=&tap
-&out map=sample postgain=4.04 [&tune * &lead * .3, &hats * &hh * .1, &ghosts * &sd * .1]
+&out map=sample [&tune * &lead * .3, &hats * &hh * .1, &ghosts * &sd * .1]
 ```

@@ -2,6 +2,7 @@
 title: Zelluläre Aktivität
 tags: [genre:electronic, artist:Kraftwerk, diatonic, arrangement]
 description: Zelluläre Aktivität — it builds, layer by layer, and ends.
+trim: 1.59
 ---
 
 In the manner of Kraftwerk, an original. Am – F – C – G, two bars each. The bass's octaves move through the chords by transposing (`&oct^$-4`: four semitones down, F); the arpeggio by moving its shape up the scale (`&shape^5`: the same shape on its sixth step), chromatic and diatonic side by side. A slow filter sweep over the arpeggio; a plain melody with echoes in time.
@@ -37,7 +38,7 @@ In the manner of Kraftwerk, an original. Am – F – C – G, two bars each. Th
 &teile step=4n &beatBar &ticksBar &bassBar &arpBar &melodyBar
 &lied over=&teile step=1m/8 laps=1 label="Aufbau: Klick · Bass · Takt · Arpeggio · Melodie · Pause · alles · Klick" 1 [1,2] [0,1,2] [0,1,2,3] [0,1,2,3,4] [2,3] [0,1,2,3,4] 1
 
-&out postgain=.964 map=sample [&ticks * &metal * .12,
+&out map=sample [&ticks * &metal * .12,
                          &beat,
                          &bassline * &bass * .5,
                          &arp * &arpeggio * .18,

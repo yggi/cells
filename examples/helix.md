@@ -3,6 +3,7 @@ title: "Helix: each lap a step higher"
 tags: [tutorial, motifs]
 tier: 6
 description: "A sequence that climbs a degree a bar and comes back after four, over a bass that counts the bars, and a saw: helix= on a line, a digit and a wave."
+trim: 1.48
 ---
 
 A line comes round to where it began. **`helix=span`** moves each lap span higher than the one before: the same figure a degree up, then two, as a sequence climbs. Written with a restart on its clock, `step=8n%4m`, it climbs for four bars and starts again at the bottom. A negative span descends.
@@ -23,5 +24,5 @@ A wave ramped on a helix of 12, `ramp helix=12` over the twelve of its grid, ris
 
 &saw loop=C3 ramp helix=12 lpf=1800 env=&(map=adsr .01 .2 .5 .2)
 &bass s=tri loop=C3 env=&(map=adsr .01 .4 .6 .3)
-&out map=sample postgain=.4 [&seq * &saw * .3, (&root + &count) * &bass * .4]
+&out map=sample [&seq * &saw * .3, (&root + &count) * &bass * .4]
 ```

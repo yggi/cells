@@ -12,6 +12,11 @@ import { resolveSeed } from '../repository/library';
 
 /** The examples' `use` lines read the seed library (docs/language/use.md), as a frontend's library would. */
 const seed = { resolve: resolveSeed };
+/**
+ * The examples whose card writes `postgain=` as a choice of their own (#1215): the tutorial's first card, where the master
+ * is taught. Every other example's level is its loudness check's `trim:`.
+ */
+const POSTGAIN_CHOSEN: ReadonlySet<string> = new Set(['tone']);
 
 /** The kinds' order a piece's tags are written in: the tutorial, its genres, its artists, its topics (each kind in its own order). */
 const KIND_ORDER = ['tutorial', 'genre', 'artist', 'topic'];
@@ -36,7 +41,7 @@ describe('examples/*.md', () => {
     expect(Object.keys(EXAMPLES).sort()).toEqual(files.sort());
   });
   for (const [key, p] of Object.entries(EXAMPLES)) {
-    test(`${key}: compiles without diagnostics, has a title, a description, tags, and its card's postgain= or the built-in card`, () => {
+    test(`${key}: compiles without diagnostics, has a title, a description, tags, and a card written or the built-in card`, () => {
       const r = compileSource(p.source, undefined, seed);
       expect(r.diagnostics).toEqual([]);
       const m = pieceMeta(p.file);
@@ -51,11 +56,17 @@ describe('examples/*.md', () => {
         expect(canonicalTag(t), `tag ${t}: written ${canonicalTag(t)}`).toBe(t);
       }
       expect(inKindOrder(m?.tags ?? []), `tags [${m?.tags.join(', ')}]: tutorial, genres, artists, topics`).toBe(true);
-      // its level: a card written with its postgain= (linear, from the loudness check: display.md; left out where that
-      // found 1, the default), or no card written and the built-in card's .8 (decision 028)
+      // its level is the loudness check's, its frontmatter's trim: (#1215, loudness.slow.test.ts); a card written, or none
+      // and the built-in card (decision 028); postgain= only where it is the piece's own choice (POSTGAIN_CHOSEN)
       const cards = [...r.cells.values()].filter((c) => c.sink && !c.implicit);
       expect(cards.length, 'sound cards').toBeLessThanOrEqual(1);
-      for (const c of cards) if (c.params.postgain !== undefined) expect(c.params.postgain, `&${c.name} postgain=`).toBeGreaterThan(0);
+      const chosen = cards.some((c) => c.params.postgain !== undefined);
+      expect(
+        chosen,
+        chosen
+          ? 'postgain= written: the loudness check sets the level (trim:), postgain= is a choice named in POSTGAIN_CHOSEN'
+          : 'postgain= named in POSTGAIN_CHOSEN and not written',
+      ).toBe(POSTGAIN_CHOSEN.has(key));
       if (!cards.length) expect(r.builtinCard, 'no card written: the built-in card').toBeDefined();
     });
   }

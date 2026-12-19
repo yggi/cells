@@ -2,6 +2,7 @@
 title: "Bossa nova: the clave"
 tags: [genre:world, genre:jazz, tonal, rhythm]
 description: A bossa nova whose guitar strums on the clave's five strokes, over Dm9 and G13.
+trim: 0.675
 ---
 
 ```cells
@@ -26,6 +27,6 @@ description: A bossa nova whose guitar strums on the clave's five strokes, over 
 &click seed=0 gain=.3 s=white hpf=2500 env=&(map=adsr 0 .03 0 .02)
 &shh seed=1 gain=.12 s=white hpf=6000 env=&(map=adsr 0 .03 0 .02)
 
-&mix postgain=.632 map=sample [&strum * &guitar * .25, &bassline * &bass * .7, &melody * &flute * .4,
+&mix map=sample [&strum * &guitar * .25, &bassline * &bass * .7, &melody * &flute * .4,
                                   &rim, &shaker]
 ```

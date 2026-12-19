@@ -3,6 +3,7 @@ title: "Sympathy: resonators that answer"
 tags: [tutorial, sound, physics]
 tier: 7
 description: A struck fork sets its twin singing, and a harp's strings answer a flute they are never plucked by.
+trim: 0.169
 ---
 
 ```cells
@@ -22,5 +23,5 @@ description: A struck fork sets its twin singing, and a harp's strings answer a 
 &played [&tune * &flute * .2]
 &strings body=wire loop=A2 ring=4 board=none excite=&played 0 7 12 19
 
-&out map=sample postgain=.169 [&hits * &forkA * .4, &forkB * .4, &played, &strings * .3]
+&out map=sample [&hits * &forkA * .4, &forkB * .4, &played, &strings * .3]
 ```

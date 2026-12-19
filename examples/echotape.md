@@ -3,6 +3,7 @@ title: Echo Tape
 tags: [tutorial, genre:experimental, genre:electronic, sound, stereo, tape]
 tier: 8
 description: "A tape loop of notes: a write head records the tune and read heads play it back, echoing."
+trim: 3.25
 ---
 
 ```cells
@@ -26,6 +27,6 @@ description: "A tape loop of notes: a write head records the tune and read heads
 &bell s=sine loop=G4 fm=&m index=.2..1.4 * &(map=adsr .001 .15 .1 .1) room=.3 env=&(map=adsr .002 1.2 0 .8)
 &soft s=tri loop=G4 lpf=1800 room=.5 env=&(map=adsr .004 .9 0 .6)
 
-&out postgain=3.25 map=sample [&tune * &bell * .22, &near * &soft * .12, &far * &soft * .08] [
+&out map=sample [&tune * &bell * .22, &near * &soft * .12, &far * &soft * .08] [
                                   &tune * &bell * .22, &mid * &soft * .12, &far * &soft * .08]
 ```

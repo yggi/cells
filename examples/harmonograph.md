@@ -3,6 +3,7 @@ title: Harmonograph
 tags: [tutorial, genre:experimental, sound, stereo, physics]
 tier: 7
 description: "Two tuning forks, struck together, each draw one axis of an oscilloscope: a Lissajous curve."
+trim: 0.316
 ---
 
 ```cells
@@ -20,5 +21,5 @@ description: "Two tuning forks, struck together, each draw one axis of an oscill
 &classes scope=spectrum fold=12 channels=split label="their pitch classes, a ring each" &tonic &fifth
 &bands scope=waterfall bins=24 label="their sound, in 24 bands, over time" &tonic &fifth
 
-&out postgain=.348 map=sample [&strike * &tonic * .5] [&strike * &fifth * .5]
+&out map=sample [&strike * &tonic * .5] [&strike * &fifth * .5]
 ```

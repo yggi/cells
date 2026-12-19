@@ -2,6 +2,7 @@
 title: "Aksak: twos and a three"
 tags: [genre:world, rhythm]
 description: "A 7/8 of two, two and three in D harmonic minor: the pairs swing, the three stays even, and the band is the library's."
+trim: 0.772
 ---
 
 An aksak ("limping", in Turkish) is a bar of unequal beats, twos and threes: 7/8 as 2 + 2 + 3, 9/8 as 2 + 2 + 2 + 3.
@@ -40,5 +41,5 @@ The bass plays the tonic on the first beat and the fifth on the long one.
 ```cells
 &bassV from upright_bass
 &leadV from clarinet
-&out map=sample postgain=.772 [&groove, &bassline * &bassV * .6, &phrase * &leadV * .45]
+&out map=sample [&groove, &bassline * &bassV * .6, &phrase * &leadV * .45]
 ```

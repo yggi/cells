@@ -2,6 +2,7 @@
 title: "Radio: a style that drifts"
 tags: [genre:dance, arrangement, modal]
 description: "A score the default band plays, its style drifting by itself: bite wandering over six octaves of rates (the `wander` module), within a window a hand sets; syncopation and harmony left to sliders. The band's instruments follow, in sections: a song form gives each section its intensity and its players."
+trim: 0.706
 ---
 
 A radio station written in cells (#576): a score whose section's style, `&style`, moves by itself.

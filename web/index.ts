@@ -110,9 +110,10 @@ export interface LivePlayer {
   /**
    * Compile a piece in the worker and swap it in at the first window at or after `at` seconds of the player, or now;
    * with `from`, heard from that second of the piece (a seek, #1140: the player's `load`); `paused`, standing at its start
-   * until `play` (decision 138); `fed`, sounding only the notes laid into it (`lay`, decision 141), at the very frame `at` asks.
+   * until `play` (decision 138); `fed`, sounding only the notes laid into it (`lay`, decision 141), at the very frame `at` asks;
+   * `trim`, the loudness check's gain from its file (`pieceMeta(file).trim`, #1215).
    */
-  load(code: string, at?: number, options?: { readonly from?: number; readonly paused?: boolean; readonly fed?: boolean }): Promise<ShellLoaded>;
+  load(code: string, at?: number, options?: { readonly from?: number; readonly paused?: boolean; readonly fed?: boolean; readonly trim?: number }): Promise<ShellLoaded>;
   /**
    * Notes laid from outside (decision 141): a window of a plan (`windowAt`, `eventsBetween`: plain data), its start heard at
    * `at` seconds of the player (now where left out), its times and lengths stretched by `scale` (1). Sounded by the piece
@@ -360,6 +361,7 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
         ...(at === undefined ? {} : { at }),
         ...(options?.from === undefined ? {} : { from: options.from }),
         ...(options?.paused ? { paused: true } : {}),
+        ...(options?.trim === undefined ? {} : { trim: options.trim }),
         ...(options?.fed ? { fed: true } : {}),
       }),
     lay: (window, at, scale) => ask({ type: 'lay', id: next++, window, ...(at === undefined ? {} : { at }), ...(scale === undefined ? {} : { scale }) }),

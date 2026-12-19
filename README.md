@@ -7,7 +7,7 @@ A minimal language for music where everything is a cell: a helix with a braid in
 ```cells
 &tune step=4 0 2 4 0 0 2 4 0 4 5 7@2 4 5 7@2 7 9 7 5 4 ~ 0 ~ 7 9 7 5 4 ~ 0 ~ 0!2 -5 0@2 0!2 -5 0@2
 &voice s=sine loop=C4                           # a voice: a sine, on C4
-&out loop=SAMPLE_RATE map=sample postgain=.8 [&tune * &voice * .5]
+&out loop=SAMPLE_RATE map=sample [&tune * &voice * .5]
 ```
 
 That is Frère Jacques ([`examples/steps.md`](examples/steps.md)). One cell per line, attributes anywhere; a cell looped at an audio rate is a voice, and the sound card (`&out`) plays what is in its brackets. An example is a piece file: Markdown, its title and tags in YAML frontmatter and the piece in a ```` ```cells ```` block, the same kind of file as a fragment ([display.md](docs/language/display.md#a-pieces-file-and-its-card)).

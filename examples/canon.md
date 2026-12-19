@@ -3,6 +3,7 @@ title: "Canon: Frère Jacques"
 tags: [tutorial, genre:classical, genre:folk, diatonic, canon, stereo]
 tier: 5
 description: "Frère Jacques as a round: four voices, each two bars behind the last."
+trim: 0.532
 ---
 
 *Are you sleeping, Brother John?* as a round. One theme made of four two-bar units; each voice reads it one unit later: `&john[<<]` is the theme shifted back one unit, two bars behind.
@@ -24,5 +25,5 @@ description: "Frère Jacques as a round: four voices, each two bars behind the l
 
 &left  [&john * &v1 * 0.6, &john[<<] * &v2 * 0.4, &john[<<2] * &v3 * 0.1, &john[<<3] * &v4 * 0.8]
 &right [&john * &v1 * 0.6, &john[<<] * &v2 * 0.1, &john[<<2] * &v3 * 0.4, &john[<<3] * &v4 * 0.8]
-&out postgain=.532 map=sample &left &right
+&out map=sample &left &right
 ```

@@ -3,6 +3,7 @@ title: "Meter and rhythm: the tresillo"
 tags: [tutorial, genre:world, rhythm]
 tier: 4
 description: The tresillo over a meter of its own, with hats, triplets and chords on the beat.
+trim: 1.04
 ---
 
 ```cells
@@ -23,5 +24,5 @@ description: The tresillo over a meter of its own, with hats, triplets and chord
 &hh s=white hpf=7000 env=&click
 &sh s=white hpf=4000 env=&click
 &keys s=saw loop=C4 lpf=900 env=&(map=adsr .02 .4 .3 .3)
-&mix postgain=1.14 map=sample [&kick * &bd, &hats * &hh * 0.4, &shake * &sh * 0.3, &chord * &keys * 0.5]
+&mix map=sample [&kick * &bd, &hats * &hh * 0.4, &shake * &sh * 0.3, &chord * &keys * 0.5]
 ```

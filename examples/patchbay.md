@@ -2,6 +2,7 @@
 title: "Patchbay: a modular patch"
 tags: [genre:electronic, sound]
 description: "A Berlin-school patch on the modules: two oscillators into one resonant low-pass, its cutoff patched from a contour and a slow LFO, its resonance from a sample and hold, then an amp and an echo."
+trim: 1.14
 ---
 
 A modular synthesizer's patch, each module a line and each cable a reference. Two oscillators an octave apart into one resonant low-pass (a VCF after a mixer: decision 067), its cutoff patched from a contour on every note and a slow LFO, its resonance from a sample and hold; then an amp, and an echo. A sixteen-step sequencer in A minor, moved every two bars, plays it.
@@ -33,7 +34,7 @@ A modular synthesizer's patch, each module a line and each cable a reference. Tw
 &hat seed=0 oneshot=1 s=white hpf=7500 env=&click gain=.25
 &beat step=16n &kick &hat &hat &hat [&kick,&hat] &hat &hat &hat:0:.5
 
-&out map=sample postgain=1.14 [(&seq + &changes) * &accent * &vca * .35, &beat]
+&out map=sample [(&seq + &changes) * &accent * &vca * .35, &beat]
 ```
 
 The note ([docs/notes/modular.md](../docs/notes/modular.md)) writes the same patch flat, the filter and the echo on each oscillator: it plays the same notes, each through the same filter.

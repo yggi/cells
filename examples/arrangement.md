@@ -3,6 +3,7 @@ title: "Arrangement: parts and a song"
 tags: [tutorial, arrangement]
 tier: 5
 description: "Three parts, and a song that picks which of them play: an intro, a verse, a chorus, an end."
+trim: 2.58
 ---
 
 ```cells
@@ -25,6 +26,6 @@ description: "Three parts, and a song that picks which of them play: an intro, a
 
 &sections step=4n &keysBar &tuneBar &drumBar
 &song over=&sections step=1m/4 laps=1 label="intro · verse · chorus · end" 0 [0,2] [0,1,2] 0
-&out map=sample postgain=2.58 [&chords * &keys * .15, &tune * &lead * .2,
+&out map=sample [&chords * &keys * .15, &tune * &lead * .2,
                          &kick, &click * &rim * .1]   # a long line can go on: it ends with a comma
 ```

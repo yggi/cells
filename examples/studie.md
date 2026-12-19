@@ -2,6 +2,7 @@
 title: "Study after Studie II: 25 steps to 5:1"
 tags: [genre:experimental, genre:electronic, artist:Stockhausen, microtonal, tuning, stereo]
 description: Sine mixtures on Stockhausen's scale of 25 equal steps to 5:1, with durations from the same series.
+trim: 4.19
 ---
 
 An original study in the system of Stockhausen's Studie II (1954): sine tones on a scale of 25 equal steps to 5:1 from 100 Hz, not octaves, sounding as tone mixtures, five sines a fixed number of steps apart. The durations come from the same series (`geo`: 5^(k/25), k = 0 10 5 20 15), the intensities in decibels. One player goes forward, swelling; the other plays it backwards, eight steps higher, fading.
@@ -24,5 +25,5 @@ An original study in the system of Stockhausen's Studie II (1954): sine tones on
 &swell pan=.14 s=sine loop=100 env=&(map=adsr 1.5 .5 .8 1.5)            # 100 Hz: the scale's first tone
 &fade pan=.86 s=sine loop=100 env=&(map=adsr .01 1.5 .3 1.5)
 
-&out postgain=4.52 map=sample [&forward * &dyn * &swell * .07, &backward * &fade * .07]
+&out map=sample [&forward * &dyn * &swell * .07, &backward * &fade * .07]
 ```

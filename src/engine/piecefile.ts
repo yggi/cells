@@ -79,7 +79,7 @@ const CELLS_FENCE = /^`{3,}\s*cells\s*$/m;
  */
 export const isPieceFile = (source: string): boolean => /^---\r?\n/.test(source) || CELLS_FENCE.test(source);
 
-/** What is wrong with the keys the frontmatter gives a meaning: title, tags, tier. */
+/** What is wrong with the keys the frontmatter gives a meaning: title, tags, tier, trim and the lockfile's. */
 function keyProblems(root: YamlNode & { kind: 'map' }): YamlProblem[] {
   const problems: YamlProblem[] = [];
   for (const { key, line, value } of root.entries) {
@@ -90,6 +90,8 @@ function keyProblems(root: YamlNode & { kind: 'map' }): YamlProblem[] {
       problems.push({ line, message: `the tags are ${JSON.stringify(v)}, not a list of names: tags: [genre:jazz, rhythm]` });
     if (key === 'tier' && !(typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 9999))
       problems.push({ line, message: `the tier is ${JSON.stringify(v)}: a tier of the tutorial is a whole number, 1 to 9999` });
+    if (key === 'trim' && !(typeof v === 'number' && Number.isFinite(v) && v > 0))
+      problems.push({ line, message: `the trim is ${JSON.stringify(v)}: the loudness check's gain is a number above 0, trim: .8 (npm run loudness)` });
     if (key === 'uses' && !(Array.isArray(v) && v.every(isLocked)))
       problems.push({ line, message: `the uses are ${JSON.stringify(v)}, not a lockfile: uses: a list of - id: gm_kit, hash: e2:…` });
     if (key === 'answers' && !(Array.isArray(v) && v.every(isAnswer)))

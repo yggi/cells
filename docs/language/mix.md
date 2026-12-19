@@ -276,7 +276,7 @@ Two mixes, one for each channel:
 &out loop=SAMPLE_RATE map=sample &left &right
 ```
 
-**`postgain=`** is the card's master: Strudel's `postgain`, a linear gain on everything the card plays, after the mix (1 by default, .5 about −6 dB, 2 about +6 dB). It is a number, so `postgain=free(.8, 0..1)` makes it a slider: the master fader. It takes no unit (`postgain=-6db` is not read: the dB of a loudness check go in as `10^(dB/20)`, [display.md](display.md#loudness-the-cards-postgain)). Each voice's own level is its `gain=` ([sound.md](sound.md)), a gate's is its `level=` (above); a card has neither.
+**`postgain=`** is the card's master: Strudel's `postgain`, a linear gain on everything the card plays, after the mix (1 by default, .5 about −6 dB, 2 about +6 dB). It is a number, so `postgain=free(.8, 0..1)` makes it a slider: the master fader. It takes no unit (`postgain=-6db` is not read: −6 dB is `10^(-6/20)`, about .5). It is the piece's choice: how loud a piece is beside the library's others is the loudness check's `trim:`, in its file ([display.md](display.md#loudness-the-loudness-checks-trim)). Each voice's own level is its `gain=` ([sound.md](sound.md)), a gate's is its `level=` (above); a card has neither.
 
 ```cells
 &theme step=1 0 2 4 5
@@ -284,7 +284,7 @@ Two mixes, one for each channel:
 &out map=sample postgain=free(.8, 0..1) [&theme * &reed * .5]
 ```
 
-**No card written: the built-in card** ([decision 028](https://github.com/yggi/cells/blob/main/docs/decisions/028-the-smallest-piece.md)). A piece that writes no card (neither `map=sample` nor a MIDI card) is heard through one of its own: every sound that nothing else reads (a voice, a waveform, a mix, a gate, a pattern read through a kit, a tape's read head that no mix, splice, `over=`, `env=`, `pitch=`, `fm=`, `play=`, `write=`, `excite=` … names; a note's `about=` is not a read) goes to it, a fader each (at 1, on both sides), and its master, its `postgain=`, is **0.32**: at the card's scale ([display.md](display.md#loudness-the-cards-postgain)), Strudel's default gain, .8. It is in no line and the graph draws no node for it; a piece that writes its card keeps exactly that card, and one that writes only MIDI cards sends what they name and sounds nothing else ([midi.md](midi.md)). So two voices alone are both heard, each held at its own pitch ([sound.md](sound.md)), and a mix nothing reads is heard as it is:
+**No card written: the built-in card** ([decision 028](https://github.com/yggi/cells/blob/main/docs/decisions/028-the-smallest-piece.md)). A piece that writes no card (neither `map=sample` nor a MIDI card) is heard through one of its own: every sound that nothing else reads (a voice, a waveform, a mix, a gate, a pattern read through a kit, a tape's read head that no mix, splice, `over=`, `env=`, `pitch=`, `fm=`, `play=`, `write=`, `excite=` … names; a note's `about=` is not a read) goes to it, a fader each (at 1, on both sides), and its master, its `postgain=`, is **0.32**: at the card's scale ([display.md](display.md#loudness-the-loudness-checks-trim)), Strudel's default gain, .8. It is in no line and the graph draws no node for it; a piece that writes its card keeps exactly that card, and one that writes only MIDI cards sends what they name and sounds nothing else ([midi.md](midi.md)). So two voices alone are both heard, each held at its own pitch ([sound.md](sound.md)), and a mix nothing reads is heard as it is:
 
 ```cells
 &tune step=2 0 2 4 7

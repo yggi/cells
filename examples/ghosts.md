@@ -2,6 +2,7 @@
 title: Ghost-Cells
 tags: [genre:experimental, genre:electronic, genre:ambient, genre:industrial, artist:Nine Inch Nails, modal, stereo]
 description: Dark and looping, in the manner of an instrumental Nine Inch Nails record.
+trim: 0.427
 ---
 
 ```cells
@@ -33,5 +34,5 @@ description: Dark and looping, in the manner of an instrumental Nine Inch Nails 
 &tick pan=.7 s=square loop=D6 hpf=4000 crush=4 env=&click
 &blip pan=.64 s=sine loop=D6 crush=3 env=&(map=adsr 0 .05 0 .03)
 
-&out postgain=.356 map=sample [&phrase * &piano * .22, &answer * &cello * .16, &drone * &low * .18, &hiss * &noise * .25, &kick * &bd * .55, &metal * &tick * .1, &glitch * &blip * .07]
+&out map=sample [&phrase * &piano * .22, &answer * &cello * .16, &drone * &low * .18, &hiss * &noise * .25, &kick * &bd * .55, &metal * &tick * .1, &glitch * &blip * .07]
 ```

@@ -3,6 +3,7 @@ title: "Advanced meter: a bent bar, a leaning three"
 tags: [tutorial, rhythm]
 tier: 4
 description: "A 7/8 of two, two and three whose three leans long, short, short: a bend gives the eighths the lengths of a table, and the beats never move."
+trim: 1.52
 ---
 
 A meter is a bar of beats: `meter("2+2+3")` is seven eighths in beats of two, two and three, so its bpm counts three beats, the last half again as long as the others. Taps of it, `step=beat` and `step=8n`, follow whatever the meter does.
@@ -23,5 +24,5 @@ Its depth, after a second colon, is a slider: 0 is even, 1 is as written, 2 the 
 &bd, &hh from gm_kit
 &pluck s=tri loop=C4 env=&(map=adsr .005 .3 .1 .2)
 &bass s=saw loop=C2 lpf=500 env=&(map=adsr .01 .25 .4 .15)
-&out map=sample postgain=1.2 [&line * &pluck * .3, &roots * &bass * .4, &beat * .5]
+&out map=sample [&line * &pluck * .3, &roots * &bass * .4, &beat * .5]
 ```

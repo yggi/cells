@@ -3,6 +3,7 @@ title: Alla breve and sixteenths
 tags: [tutorial, rhythm]
 tier: 4
 description: Alla breve, 2/2 a step a quarter, counts a bar in halves, and pulse=16n gives a scan's entries a sixteenth each.
+trim: 1.76
 ---
 
 ```cells
@@ -13,5 +14,5 @@ description: Alla breve, 2/2 a step a quarter, counts a bar in halves, and pulse
 &run over=scale(minor) step=&sixteenths:16n 0 2 4 2
 
 &bell s=sine loop=A2 env=&(map=adsr 0 .3 0 .1)
-&out map=sample postgain=2.41 [&low * &bell * .6, &run * &bell * .3]
+&out map=sample [&low * &bell * .6, &run * &bell * .3]
 ```

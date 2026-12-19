@@ -3,6 +3,7 @@ title: "Telegraph: a text keyed in Morse"
 tags: [tutorial, sound]
 tier: 8
 description: "International Morse code from the library: each letter a cell of dits and dahs, spelled at the ITU's timing, a unit one step."
+trim: 1.97
 ---
 
 ```cells
@@ -13,5 +14,5 @@ description: "International Morse code from the library: each letter a cell of d
 &morse, &morseNames from morse
 &key step=free(10, 4..30) label="the text, keyed" spell(free("CQ/CQ/DE/CELLS/"), &morse, &morseNames)
 &tone s=sine loop=700 env=&(map=adsr .004 .02 1 .008)
-&out postgain=1.97 map=sample [&key * &tone * .3]
+&out map=sample [&key * &tone * .3]
 ```

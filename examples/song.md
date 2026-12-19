@@ -2,6 +2,7 @@
 title: A song in sections
 tags: [genre:electronic, arrangement, harmony, diatonic]
 description: "A verse–chorus song the default band plays: its sections from a song form found by style, each section's intensity and who plays from its kind, and a tune a section."
+trim: 0.644
 ---
 
 A song in sections (#810): a score the default band plays, arranged by a song form from the seed library rather than by hand.

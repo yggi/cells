@@ -25,6 +25,11 @@ export interface PieceMeta {
     readonly tier: number | null;
     /** The note it's on (in a file, its text's `&piece`), or null for none: a file says it all in its frontmatter. */
     readonly cell: string | null;
+    /**
+     * Its trim (`trim:`, #1215): the loudness check's gain, linear, that brings it to the library's loudness, after its card's
+     * master; 1 where the file gives none. A host hands it to the compile (`CompileOptions.trim`) or the load that plays it.
+     */
+    readonly trim: number;
 }
 /** A label as plain text: fields dropped, formatting stripped, \n a space. */
 export declare const plainLabel: (label: string) => string;

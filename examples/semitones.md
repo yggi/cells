@@ -3,6 +3,7 @@ title: "Semitones: a scale up and down"
 tags: [tutorial, diatonic]
 tier: 1
 description: "A number is a note: so many semitones above the voice's own. Up the C major scale and back."
+trim: 0.773
 ---
 
 A note an **octave** above another comes round exactly twice as often: A4 is 440 Hz, A5 880.
@@ -25,7 +26,7 @@ After climbing back down, `-5` is the G five semitones below C, and `0@2` comes 
 
 ```cells
 &voice s=sine loop=C4
-&out map=sample postgain=.968 [&climb * &voice * .5]
+&out map=sample [&climb * &voice * .5]
 ```
 
 Change the voice to `loop=D4` and the same numbers play D major.

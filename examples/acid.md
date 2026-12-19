@@ -2,6 +2,7 @@
 title: "Acid-Cell: everybody needs a 303"
 tags: [genre:electronic, chromatic, sound]
 description: "Acid-Cell — everybody needs a 303: a saw through a resonant filter that opens on every note."
+trim: 1.13
 ---
 
 An original acid line: a saw through a resonant low-pass whose envelope opens on every note, further on the accents, while a hand turns the cutoff and the resonance, slowly (all of it `lpf=… * &cell`). The echo is a dotted eighth.
@@ -33,5 +34,5 @@ An original acid line: a saw through a resonant low-pass whose envelope opens on
 &hh seed=1 note=42 gain=.25 s=white hpf=8000 env=&click
 &oh seed=2 note=46 gain=.2 oneshot=1 s=white hpf=7000 env=&(map=adsr 0 .2 0 .1)
 
-&mix postgain=1.13 map=sample [&line * &accent * &tb303 * .45, &beat]
+&mix map=sample [&line * &accent * &tb303 * .45, &beat]
 ```

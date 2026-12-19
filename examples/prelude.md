@@ -2,6 +2,7 @@
 title: "Bach, Prelude in C: for Wendy"
 tags: [genre:classical, genre:electronic, artist:Bach, artist:Wendy Carlos, tonal]
 description: Bach's Prelude in C (bars 1–19) as one figure reading a table of chords, on an old-school synthesizer.
+trim: 1.2
 ---
 
 J. S. Bach, Prelude in C major (Well-Tempered Clavier I), bars 1–19, on an old-school synthesizer, in homage to Wendy Carlos. The whole prelude is one figure reading a braid of chords, one a bar, five notes each.
@@ -17,5 +18,5 @@ J. S. Bach, Prelude in C major (Well-Tempered Clavier I), bars 1–19, on an old
 &sub s=square loop=C3 lpf=900 env=&(map=adsr .002 .3 .4 .25)       # … and a square an octave down
 &moog [&saw, &sub * .35]
 
-&mix postgain=1.2 map=sample [&figure * &moog * .5]
+&mix map=sample [&figure * &moog * .5]
 ```

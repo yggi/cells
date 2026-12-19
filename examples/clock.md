@@ -3,6 +3,7 @@ title: "A clock: one bar drives every part"
 tags: [tutorial, rhythm]
 tier: 2
 description: "A bar sets the tempo, and every part steps with it: on the beat, twice as fast, or once every two beats."
+trim: 0.564
 ---
 
 ```cells
@@ -17,5 +18,5 @@ description: "A bar sets the tempo, and every part steps with it: on the beat, t
 
 &high s=sine loop=C5
 &low s=sine loop=C3
-&out map=sample postgain=.564 [&tune * &high * .35, &eighths * &high * .12, &bass * &low * .6]
+&out map=sample [&tune * &high * .35, &eighths * &high * .12, &bass * &low * .6]
 ```

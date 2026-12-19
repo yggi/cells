@@ -2,6 +2,7 @@
 title: Cell in Focus
 tags: [genre:electronic, genre:ambient, artist:Aphex Twin, diatonic, stereo]
 description: "Slow, serene and looping: four soft chords with bells drifting above; nothing hurries."
+trim: 1.34
 ---
 
 ```cells
@@ -27,5 +28,5 @@ description: "Slow, serene and looping: four soft chords with bells drifting abo
 &bell pan=.31 s=sine loop=D4 room=.7 delaytime=&bar*4/3 delay=.35 delayfeedback=.45 env=&(map=adsr .004 1.4 0 2.2)
 &low s=tri loop=D3 lpf=500 env=&(map=adsr 1.5 1 .9 3)
 
-&out postgain=1.34 map=sample [&chords * &pad * .08, &arp * &bell * .16, &roots * &low * .3]
+&out map=sample [&chords * &pad * .08, &arp * &bell * .16, &roots * &low * .3]
 ```

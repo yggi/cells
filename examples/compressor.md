@@ -3,6 +3,7 @@ title: "A compressor: evening a voice out"
 tags: [tutorial, sound]
 tier: 2
 description: "The same plucked bass three bars running: as it is, through a compressor that takes hold at once, and through one that lets each attack through first: compressor= in Strudel's one value."
+trim: 0.536
 ---
 
 A **compressor** takes a voice down where it is loud and leaves it where it is quiet: above its **threshold**, in dB, each dB in lets only a share through, one in its **ratio**.
@@ -25,5 +26,5 @@ What it takes away it gives back, Web Audio's make-up gain: the cut at full scal
 &dry s=saw loop=C2 lpf=1600 env=&pluck
 &even s=saw loop=C2 lpf=1600 env=&pluck compressor=-40:6:6:0:.2
 &punch s=saw loop=C2 lpf=1600 env=&pluck compressor=-40:6:6:.01:.2
-&out map=sample postgain=.6 [&first * &dry * 1.4, &second * &even * .4, &third * &punch * .4]
+&out map=sample [&first * &dry * 1.4, &second * &even * .4, &third * &punch * .4]
 ```

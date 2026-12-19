@@ -2,6 +2,7 @@
 title: Cellscape
 tags: [genre:electronic, genre:ambient, modal, canon, arrangement, stereo]
 description: A cycle of twelve scenes, each a fifth from the last, and home.
+trim: 2.28
 ---
 
 ```cells
@@ -49,7 +50,7 @@ description: A cycle of twelve scenes, each a fifth from the last, and home.
 &layers step=4n &droneBar &sequenceBar &leaderBar &followerBar &chimesBar &pulsesBar &shineBar
 &scenes over=&layers step=1m/8 label="the scenes" [0] [0,4] [0,1,4] [0,1,2] [0,1,2,3] [0,1,2,3,5] [0,2,3,4,5,6] [0,1,2,3,4,5,6] [0,3,4,6] [0,1,5,6] [0,4,6] [0,6]
 
-&out postgain=1.83 map=sample [&pad * &padv * .14,
+&out map=sample [&pad * &padv * .14,
                          &arp * &arpv * .14,
                          &melody * &voiceA * .2,
                          &canon * &voiceB * .2,

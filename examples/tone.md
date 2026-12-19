@@ -3,6 +3,7 @@ title: "A tone: one note, one voice"
 tags: [tutorial, sound]
 tier: 1
 description: "The smallest piece that sounds: a note every second, played by a sine on A4."
+trim: 0.783
 ---
 
 [An oscillator](oscillator.md) was a sound with nothing to start or stop it.
@@ -32,12 +33,13 @@ A number in a melody is a pitch measured from the voice's own note, so `0` is th
 A sound parameter such as `s=` is what makes a cell a voice, and a voice's `loop=` is its pitch, A4, as the oscillator's was.
 
 ```cells
-&out map=sample postgain=.656 [&note * &voice]
+&out map=sample postgain=.5 [&note * &voice]
 ```
 
 `map=sample` makes `&out` the sound card: what it holds is turned into samples for the speakers.
 The brackets hold its **mix**, and `&note * &voice` is the melody acting on the voice: the voice plays the melody's notes, at the melody's pitches.
-`postgain=` is the card's loudness, set so that every piece of the library is about as loud as the others ([Display](../docs/language/display.md#loudness-the-cards-postgain)).
+`postgain=` is the card's master, a gain on everything it plays: `.5` is half (about −6 dB), and left out it is 1.
+How loud the piece is beside the others in the library is the loudness check's to say, not yours: it writes its gain into the file's frontmatter, `trim:` ([Display](../docs/language/display.md#loudness-the-loudness-checks-trim)).
 
 Try `step=2` or `step=.5`, `s=saw` or `s=square` (brighter, buzzier waves), or a `7` in place of the `0`, seven semitones up.
 Next, [Rests, holds and repeats](rests.md) gives the one note a rhythm.

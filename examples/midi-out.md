@@ -3,6 +3,7 @@ title: "MIDI out: a band on a synth"
 tags: [tutorial, genre:electronic, MIDI]
 tier: 9
 description: "The piece names where its notes go: a melody and a bass on a synth's channels 1 and 2, the drums on 10. The bass is on the synth alone: sent, and heard at its entry's gain."
+trim: 0.473
 ---
 
 ```cells
@@ -19,7 +20,7 @@ description: "The piece names where its notes go: a melody and a bass on a synth
 &sub loop=C2
 &bd, &sd, &hh from gm_kit
 
-&out map=sample postgain=.55 [&theme * &reed * .5, &groove * .6]
+&out map=sample [&theme * &reed * .5, &groove * .6]
 &synth map=midi [&theme * &reed] [&bass * &sub]
 &drums map=midi(10) &groove
 ```

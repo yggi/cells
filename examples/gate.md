@@ -3,6 +3,7 @@ title: "A gate: a product with a name"
 tags: [tutorial, diatonic]
 tier: 9
 description: "Where notes become sound, named: a gate plays its voices with each note of what it plays."
+trim: 0.888
 ---
 
 ```cells
@@ -32,5 +33,5 @@ description: "Where notes become sound, named: a gate plays its voices with each
 &drumOut play=&beat level=.5 &kit
 &drums map=role &drumOut
 &bassLine [&roots * .5]
-&out map=sample postgain=1.02 [&leadOut, &drumOut, &bassLine * &bass]
+&out map=sample [&leadOut, &drumOut, &bassLine * &bass]
 ```

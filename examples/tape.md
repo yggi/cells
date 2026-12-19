@@ -2,6 +2,7 @@
 title: Tape Machine
 tags: [genre:electronic, genre:ambient, sound, stereo, tape]
 description: "A tape loop on a machine that turns: it spins up from rest, the pitch gliding up with it, and wows gently."
+trim: 3.22
 ---
 
 ```cells
@@ -25,5 +26,5 @@ description: "A tape loop on a machine that turns: it spins up from rest, the pi
 &hh seed=0 pan=.6 s=white hpf=7000 env=&click
 &bd s=sine loop=D1 pitch=0..16 * &(map=adsr 0 .05 0 0) env=&thump
 
-&out postgain=3.61 map=sample [&loop * &keys * .16, &chords * &pad * .05, &hats * &hh * .1, &kick * &bd * .5]
+&out map=sample [&loop * &keys * .16, &chords * &pad * .05, &hats * &hh * .1, &kick * &bd * .5]
 ```

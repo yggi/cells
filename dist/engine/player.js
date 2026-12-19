@@ -140,7 +140,7 @@ export function createPlayer(options = {}) {
         return piece;
     };
     const load = (code, at, how = {}) => {
-        const r = compileSource(code, options.env, options.compile);
+        const r = compileSource(code, options.env, how.trim === undefined ? options.compile : { ...options.compile, trim: how.trim });
         compiles++;
         if (!r.ok)
             return { ok: false, diagnostics: r.diagnostics, at: null };

@@ -2,6 +2,7 @@
 title: "Coltrane changes: keys a major third apart"
 tags: [genre:jazz, artist:Coltrane, chromatic, tonal, harmony]
 description: "The changes of Giant Steps: three keys a major third apart, B, G and E♭, with a line of our own over them."
+trim: 0.709
 ---
 
 ```cells
@@ -24,5 +25,5 @@ description: "The changes of Giant Steps: three keys a major third apart, B, G a
 &keys s=sine loop=C4 env=&(map=adsr .005 .3 .3 .2)
 &cym seed=0 gain=.22 s=white hpf=8000 env=&snap
 
-&mix postgain=.864 map=sample [&line * &sax * .4, &walk * &bass * .8, &comp * &keys * .3, &ride]
+&mix map=sample [&line * &sax * .4, &walk * &bass * .8, &comp * &keys * .3, &ride]
 ```

@@ -115,7 +115,12 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
           return;
         }
         case 'load': {
-          const l = player!.load(m.code, m.at, { ...(m.from === undefined ? {} : { from: m.from }), ...(m.paused ? { paused: true } : {}), ...(m.fed ? { fed: true } : {}) });
+          const l = player!.load(m.code, m.at, {
+            ...(m.from === undefined ? {} : { from: m.from }),
+            ...(m.paused ? { paused: true } : {}),
+            ...(m.fed ? { fed: true } : {}),
+            ...(m.trim === undefined ? {} : { trim: m.trim }),
+          });
           reply({
             type: 'loaded',
             id: m.id,

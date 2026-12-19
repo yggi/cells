@@ -2,6 +2,7 @@
 title: Kinderlieder, in pieces
 tags: [genre:folk, diatonic, motifs, arrangement]
 description: Twinkle and Hänschen klein, each tune's lines its own parts, each tune's shape a form, over a vamp of two chords, a root bass and the plainest beat.
+trim: 0.997
 ---
 
 Two children's songs, the kind a learner plays first, made of the seed library's pieces.
@@ -55,5 +56,5 @@ A music box for the tune, a soft round bass, and the general MIDI kit for the dr
 ```cells
 &bassV s=sine loop=C3 env=&(map=adsr .005 .4 .4 .1)
 &leadV s=tri loop=C5 env=&(map=adsr .005 .3 .3 .2)
-&out map=sample postgain=.64 [&drumsOut * .7, &bassOut * .8, &leadOut * .6]
+&out map=sample [&drumsOut * .7, &bassOut * .8, &leadOut * .6]
 ```

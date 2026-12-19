@@ -2,6 +2,7 @@
 title: Spooky, in pieces
 tags: [genre:electronic, harmony, rhythm, arrangement, motifs]
 description: "A heartbeat in 5/4, a bass that creeps, an organ's i–♭VI–iv–V in D harmonic minor, a celesta, and a theremin singing the Dies irae: the band, the tune and its form are the seed library's."
+trim: 0.848
 ---
 
 Halloween music counts in fives, so the beat never settles; its key is a minor with a raised seventh, and its tune is a chant of the day of wrath.
@@ -91,5 +92,5 @@ A round bass, an organ, a celesta an octave and more above the stab player's reg
 &windline step=1m 0 ~ ~ ~
 &howl seed=0 s=brown lpf=700 env=&(map=adsr 2 1 .5 2)
 
-&out map=sample postgain=.772 [&drumsOut, &bassOut, &padOut * .25, &stabOut * .3, &leadOut * .5, &windline * &howl * .1]
+&out map=sample [&drumsOut, &bassOut, &padOut * .25, &stabOut * .3, &leadOut * .5, &windline * &howl * .1]
 ```

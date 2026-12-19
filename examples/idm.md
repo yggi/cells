@@ -2,6 +2,7 @@
 title: "IDM: drill, after Aphex Twin"
 tags: [genre:electronic, artist:Aphex Twin, chromatic, rhythm]
 description: A breakbeat backwards every other bar, with ratchets and hats.
+trim: 0.622
 ---
 
 ```cells
@@ -37,6 +38,6 @@ description: A breakbeat backwards every other bar, with ratchets and hats.
 &saw303 s=saw loop=C2 lpf=150..2600 * &(map=adsr .002 .16 .12 .06) * &accent lpq=12 env=&strike
 &pad1 s=saw loop=C4 lpf=500..2200 * &breath env=&(map=adsr 1.2 .5 .7 2) pitch=&(ramp loop=.3 0 .15 0 -.15 0)
 
-&mix postgain=.664 map=sample [&break * .7, &hats, &bleeps * &bleep * .3,
+&mix map=sample [&break * .7, &hats, &bleeps * &bleep * .3,
                                   &acid * &accent * &saw303 * .4, &pad * &pad1 * .14]
 ```

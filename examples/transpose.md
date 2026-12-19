@@ -3,6 +3,7 @@ title: "Key and mode: one theme, two wheels"
 tags: [tutorial, genre:classical, modal, diatonic, harmony]
 tier: 3
 description: One theme, read through a mode and a key.
+trim: 0.844
 ---
 
 ```cells
@@ -19,5 +20,5 @@ description: One theme, read through a mode and a key.
 &theme label="the theme: {notes}" show=notes over=&mode step=4n 0 2 4 7 4 2 0@2
 
 &flute s=tri loop=C4 room=.3 env=&swell
-&mix postgain=.844 map=sample [&theme * &flute]
+&mix map=sample [&theme * &flute]
 ```
