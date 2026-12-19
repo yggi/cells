@@ -10,6 +10,38 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.38.0 — 2026-12-19
+
+### Added
+
+- A pitch's colour (#1051): `pitchColour(midi, smooth?)` in `@yggi/cells/theory/pitchcolour`, the family's `pitch-colour` contract, version 2 (yggi/music-commons `contracts/pitch-colour`): an OKLCH colour whose hue is the pitch class (C at 0, 30 degrees a semitone), whose lightness is the octave, and whose chroma is the most vivid sRGB shows, with its `#rrggbb`; `src/contracts.test.ts` runs the hub's 164 vectors. The docs site's rolls use it. `positionHue`, `freqHue` and `pitchHue`, which the frontends colour by today, are unchanged: moving them is the rest of #1051.
+
+- The native vectors (#1175, yggi/microcell#61): `npm run vectors:native` writes `fixtures/native/`, one vector for each example and each seed instrument. A vector holds the piece's core, its bytecode (decision 139), the tree the parser reads from the core, and its events over 40 s. An instrument's vector also holds one key pressed at 0 s and let go at 0.25 s, into the core with a card whose line rests (`press.load`), so nothing sounds but the key, rendered mono for 0.5 s at 48 kHz as float32. That is 17.3 MB in all. A change that moves a vector names it here, as a moved event snapshot does.
+
+- The highlighter (#1181): `@yggi/cells/engine/highlight` exports `tokenize` (a line's tokens, by kind, for colouring an editor; it colours code that doesn't parse) and `withLinks` (a line's tokens cut where a fragment's links begin and end). It is Cell studio's `src/ui/highlight.ts`, moved here so that Cell studio and the docs site read one copy: Cell studio drops its own at its next pin.
+
+- A resonator takes knobs (#1185). `ring=` and `hard=` can move (`ring=1..6 * &k`, `hard=0..1 * &k`): the ring is set at each 32-frame block as the body rings, the mallet read at each strike, and a knob on either is live (decision 123). An instrument's panel built on a resonator (cell-universe's kalimba and marimba) can turn its ring and its mallet.
+
+- The live player plays notes laid from outside (decision 141, #1208). `load(code, at, { fed: true })` loads a text that sounds only what is laid into it, taking over at the very frame asked; `lay(window, at?, scale?)` lays a window of a plan (`windowAt`, `eventsBetween`) with its start heard at `at` seconds of the player and its times stretched by `scale`, on the player (`createPlayer`) and the shell (`createLivePlayer`, a `lay` message). Laid notes sound in the piece in force there, fed or not, and while paused too; one laid after its frame is heard from the frame playing and counted (`stats().laidLate`). What a frontend following another clock needs (Cell studio following a Jambot session, a turntable turned by hand while stopped). Nothing that plays now sounds different.
+
+### Changed
+
+- **A progression's cadence is read from the progression, not every 4 bars** (#948, decision 140, amends decision 052 point 8). Vary keeps every step that sounds in the lap's last bar, in the last bar of each tonic reached straight from its dominant (held as long as it is written), and, where the lap ends on its dominant reached straight from its tonic, in the tonic's last bar (the turnaround). The tonic and its dominant are read by pitch through the table the progression reads. Every four-bar seed and the two-bar `turnaround` keep their cadence; nine seeds' move, the same in C major and minor: `twelve_bar` bars 4, 8, 12 → 11, 12; `minor_swing` 4, 8 → 6, 8; `tonic_vamp`, `vamp_to_the_seventh`, `vamp_to_the_fourth`, `vamp_to_the_sixth`, `haunted_progression`, `fifths_sequence` and `pachelbel_canon` 4, 8 → 8. With fewer fixed steps the seeds give 1082 variations over C (540 in major, 542 in minor), 103 more: `tonic_vamp` 12 → 14, `vamp_to_the_seventh` 18 → 24 (25 in minor), `vamp_to_the_fourth` 18 → 24, `vamp_to_the_sixth` 18 → 25, `haunted_progression` 43 → 52, `fifths_sequence` 46 → 54, `twelve_bar` 45 → 50, `minor_swing` 28 → 29, `pachelbel_canon` 41 → 48. `anchorsOf` and `fixedStepsOf` give the new cadence. **What a frontend sees at its next pin:** a frontend that varies a progression with no mask of its own gets the new cadence and the variations it frees; recognition with the harmony operators finds three four-bar variations as a window of an eight- or twelve-bar seed's variation (`montuno, third &harm 2 2` as `fifths_sequence, substitute &harm 3 1`). No example's events move.
+
+- A resonator's sound goes through its filters, its grit, its compressor and its sends (`lpf=` … `bpq=`, `ftype=`, `distort=`, `crush=`, `compressor=`, `delay=`, `room=`), and those of each instrument it plays through, as a voice's notes do (#1185). Before, cells' renderer left them out on a `body=` voice and said nothing: a piece that writes one on a resonator now hears it. No example writes one, and every example with a resonator renders the same, bit for bit. Cell studio's own resonator doesn't apply them yet.
+
+- The bytecode's profile byte follows yggi/microcell#61's steps (#62 to #66). Profile 0 is an instrument played by hand: its voice, envelopes, filters and effects. Profile 1 adds stepped braids, 2 shifts, picks and sources, 3 ramps and soft time, and 4 physics and recordings. A signature needs no profile, and a voice's own noise (`s=white`) needs profile 0. 39 of the 52 seed instruments now need profile 0 (none did before). `profileNeeds(core)` gives the profile and the word that set it. Every vector's bytecode in `fixtures/native/` moves by its header's profile byte.
+
+### Removed
+
+- **`PHRASE_BARS`** (`@yggi/cells/engine/vary`), the four-bar phrase the cadence assumed (#948). Neither frontend imports it; Jambot keeps its own.
+
+### Repository
+
+- The docs site's navigation is the outline (the introduction, the language, the examples: tutorial, pieces, fragments; the reference) in a sidebar that scrolls on its own, and a drawer on a phone; the syntax reference is a page per section, every example a block that plays; tier 1 of the tutorial explains itself in prose around its blocks (decision 137, amended). No piece sounds different: the six pieces' code is the same lines, cut into blocks.
+
+- A hand's phrases read as meant, lifted from Jambot's Muse (#512 rung 2, yggi/jambot#580 rung 7): `readHeard`, `readPhrase` and their `WithMargins` forms read onsets in steps on a `Clock` (one meter's bar laid end to end, `clockOf`, or a frontend's own song clock) under a hand's latency prior (`HandPrior`, `A_HAND`): the phrase's offset tried at three phases, its start put on a beat where the odds say so, its onsets snapped to the note value they sit on (`valueOf`, `snapToValues`), its releases read as articulation or rests. `withoutMissteps` drops a short slip its player corrects at once, against the scale's pitch classes, and, new, against the chord in force where one is given (`chordAt`). All on `@yggi/cells/repository`. New names only: nothing a piece plays moves.
+
 ## v0.37.2 — 2026-12-18
 
 ### Added
