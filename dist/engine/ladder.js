@@ -118,6 +118,7 @@ export const TIERS = [
             'mix a + b',
             'mix ( … )',
             'generator up(n)',
+            'generator figure(kind, n)',
             'line gaps',
         ],
     },
@@ -329,6 +330,7 @@ export function formsUsed(source, options = {}) {
         ['updown', 'up(n)'],
         ['played', 'up(n)'],
         ['pick', 'up(n)'],
+        ['figure', 'figure(kind, n)'],
     ])
         if (new RegExp(`\\b${word}\\(`).test(code))
             use(`generator ${form}`);

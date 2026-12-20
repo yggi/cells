@@ -48,7 +48,7 @@ A reader refuses an opcode it lacks, naming its number and its byte, and refuses
 
 ## The dictionary
 
-The keys of the parser's tables in their order: the attributes (`CORE`, then `PARAMS`), the generators, the map kinds, the sources, the bodies, the rate units; then the flags and modes a core writes (`LINE_WORDS`); each once. 317 words in version 1, hash `5d7afcdd`. A form added to any table changes the hash, and `bytecode.test.ts` fails until the snapshot is updated.
+The keys of the parser's tables in their order: the attributes (`CORE`, then `PARAMS`), the generators, the map kinds, the sources, the bodies, the rate units; then the flags and modes a core writes (`LINE_WORDS`); each once. 318 words in version 1, hash `a65243c5` (`figure` added, #1219). A form added to any table changes the hash, and `bytecode.test.ts` fails until the snapshot is updated.
 
 ## Profiles
 
@@ -58,7 +58,7 @@ The least a reader must play, by the first word or mark that needs it: yggi/micr
 | --- | --- |
 | 0 | instruments played by hand: voices (`s=` a wave or a noise), envelopes (`map=adsr`), levels, pan, filters, the effects, FM; numbers, rests, holds, names, lists |
 | 1 | stepped braids: `step=`, `over=`, `meter`, `scale`, `even`, `euclid`, `pulse`, `beat`, `laps`, `@`, `/`, `!`, `<…>` |
-| 2 | shifts, picks and sources: `free`, `chance=`, `cycle`, `stride=`, `shift=`, a noise read as a braid, `?`, `\|`, `^`, `^$`, `<<`, `>>` |
+| 2 | shifts, picks and sources: `free`, `chance=`, `cycle`, `stride=`, `shift=`, a noise read as a braid, `?`, `\|`, `^`, `^$`, `<<`, `>>`; the figures over the chord in force (`up` `down` `updown` `played` `pick` `figure`) and `gaps` (#1219, [processors.md](processors.md)) |
 | 3 | ramps and soft time: `ramp` and its modes, `map=lin`, `bend=`, `swing=`, `wow=`, `varispeed=` |
 | 4 | physics and recordings: bodies, tapes, `sound`, `input` |
 

@@ -118,3 +118,51 @@ describe('an arpeggiator over the keys held (held_arp, #1053)', () => {
     expect(late(2.2, 3)).toBeLessThan(1e-6);
   });
 });
+
+describe('the keys held into a named input (#1219)', () => {
+  const PROCESSOR = '&bar meter("4/4") step=120bpm\n&arp over=&in gaps step=16n up(1)\n&lead loop=C4\n&keys map=midi [&arp * &inLevel * &lead]';
+
+  it('writes &in and &inLevel where asked, the line a processor reads a score’s harmony by, and nothing under &held', () => {
+    expect(heldLine([67, 60], 'in')).toBe('&in [7,0]');
+    expect(heldLevelLine([100], 'in')).toBe('&inLevel map=amp 0.62');
+    expect(withHeldNotes('&v s=saw', [60, 64], [100, 50], { into: 'in' })).toBe('&v s=saw\n&in [0,4]\n&inLevel map=amp 0.62');
+    // (a score's harmony written under that name is replaced, and &held is left as it was)
+    expect(withHeldNotes('&in step=1m [0,4,7] [5,9,12]\n&held [0]', [62], undefined, { into: 'in' })).toBe('&in [2]\n&held [0]');
+    // (a line of another name that starts the same is not it)
+    expect(withHeldNotes('&input s=input(in)', [60], undefined, { into: 'in' })).toBe('&input s=input(in)\n&in [0]');
+    expect(withHeldNotes('&v s=saw', [60])).toBe('&v s=saw\n&held [0]');
+    expect(() => withHeldNotes('', [60], undefined, { into: '&in' })).toThrow(/by its name/);
+  });
+
+  it('a processor over &in plays the keys held out on its MIDI card, as it plays a score’s harmony', () => {
+    const r = compileSource(withHeldNotes(PROCESSOR, [64, 60, 67], [100, 100, 100], { into: 'in' }));
+    expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    const sent = eventsBetween(plan(r, codeShifts(r), r.off), 0, 0.5, true).map((e) => `${+e.at.toFixed(3)}:${key(e.freq)}:${e.midi?.map((m) => `${m.card}/${m.channel}`)}`);
+    expect(sent).toEqual(['0:60:keys/1', '0.125:64:keys/1', '0.25:67:keys/1', '0.375:60:keys/1']);
+  });
+
+  it('live, through the player: a key struck anywhere in a step is heard at most one step late, on the MIDI card’s voice', () => {
+    // (a sixteenth at 120 bpm is 0.125 s, longer than a window, 2048 frames at 48 kHz: 43 ms)
+    const step = 0.125;
+    for (const struck of [0.5, 0.52, 0.56, 0.6, 0.62, 0.624]) {
+      const player = createPlayer({ probe: true });
+      expect(player.load(withHeldNotes(PROCESSOR, [60], [100], { into: 'in' }), 0).ok).toBe(true);
+      let loaded = false;
+      for (let at = 0; at < RATE; at += DEFAULT_WINDOW) {
+        if (!loaded && at + DEFAULT_WINDOW > struck * RATE) {
+          expect(player.load(withHeldNotes(PROCESSOR, [60, 55], [100, 100], { into: 'in' }), struck).ok).toBe(true);
+          loaded = true;
+        }
+        player.render(DEFAULT_WINDOW);
+      }
+      // (the figure counts from the piece's start, not from the key struck (decision 128): step k reads the new chord's
+      // k % 2nd note. The first step that reads it is the first after the key, or the one after that)
+      const next = Math.ceil(struck / step - 1e-9);
+      const heard = player.onsets().filter((o) => o.frame / RATE >= next * step - 1e-6 && o.frame / RATE < (next + 2) * step - 1e-6);
+      const reads = heard.filter((o) => key(o.freq) === [55, 60][Math.round(o.frame / RATE / step) % 2]);
+      expect(heard.every((o) => o.voice === 'lead')).toBe(true);
+      expect(reads.length, `struck at ${struck}: ${heard.map((o) => `${o.frame / RATE}:${key(o.freq)}`)}`).toBeGreaterThan(0);
+      expect(heard.at(-1) && key(heard.at(-1)!.freq), `struck at ${struck}`).toBe([55, 60][(next + 1) % 2]);
+    }
+  });
+});

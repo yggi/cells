@@ -434,6 +434,63 @@ const parseFigure =
     return { kind: 'list', tokens, span, figure: { kind, laps } } as Braid;
   };
 
+/** The figures in the order `figure(n, …)` numbers them (#1219): a choice's names say them in this order. */
+export const FIGURES: readonly Figure['kind'][] = ['up', 'down', 'updown', 'played', 'pick'];
+
+/**
+ * A figure whose kind is an argument (#1219): `figure(updown, 2)` is `updown(2)`, and `figure(n, laps)` is the nth of
+ * `FIGURES`, so a performer's one control chooses the figure, `figure(free(0, 0..4, "up down updown played pick"), 2)`.
+ * Its laps may be left free as a figure's are. Read as the piece is built: moving the choice compiles it again.
+ */
+const parseFigureOf: Generator = (s, start) => {
+  s.i++; // (
+  s.skipSpace();
+  const word = s.match(/[a-z]+(?![A-Za-z0-9_(])/y);
+  let kind: Figure['kind'];
+  if (word !== null) {
+    if (!(FIGURES as readonly string[]).includes(word))
+      s.fail(`figure(${word}, …): a figure is ${FIGURES.join(', ')}, or its number among them, 0 to ${FIGURES.length - 1}`, start, s.i - start);
+    kind = word as Figure['kind'];
+  } else {
+    const before = s.frees.length;
+    const n = s.int(`a figure (${FIGURES.join(', ')}) or its number, 0 to ${FIGURES.length - 1}`, NUMBER_PLACES.figure);
+    if (!(n >= 0 && n < FIGURES.length))
+      s.fail(`figure(${n}, …): a figure's number is 0 to ${FIGURES.length - 1}: ${FIGURES.map((k, i) => `${i} ${k}`).join(', ')}`, start, s.i - start);
+    // (a choice's names are the figures', in their order: a name shown is the figure it plays)
+    const f = s.frees.length > before ? s.frees[s.frees.length - 1] : undefined;
+    const labels = f?.labels;
+    if (f && labels) {
+      const gap = labels.length > 1 ? (f.hi - f.lo) / (labels.length - 1) : 0;
+      const want = labels.map((_, i) => FIGURES[f.lo + i * gap]);
+      if (labels.some((l, i) => l !== want[i]))
+        s.fail(`figure(free(…, "${labels.join(' ')}")): the names are the figures its numbers play, in order — "${want.join(' ')}"`, start, s.i - start);
+    }
+    kind = FIGURES[n]!;
+  }
+  s.skipSpace();
+  let laps = 1;
+  if (s.peek() === ',') {
+    s.i++;
+    s.skipSpace();
+    laps = s.int(`n laps of the chord in force, 1 to ${MAX_FIGURE_LAPS}`, NUMBER_PLACES.args, 'laps');
+    if (!(laps >= 1 && laps <= MAX_FIGURE_LAPS)) s.fail(`figure(${kind}, n): n laps of the chord in force, 1 to ${MAX_FIGURE_LAPS}`, start, s.i - start);
+    s.skipSpace();
+  }
+  s.expect(')', "')' to close figure(…)");
+  const span = s.span(start);
+  if (!s.atBoundary()) s.fail(`Unexpected '${s.peek()}'`);
+  const tokens = [{ atom: { kind: 'note' as const, value: 0, alter: 0 }, repeat: 1, subdivide: 1, elongate: 1, span }];
+  return { kind: 'list', tokens, span, figure: { kind, laps } } as Braid;
+};
+
+const FIGURE_OF_SYNTAX = syntax(
+  'generator',
+  'figure(kind, n)',
+  `A figure over the chord in force whose kind is an argument (#1219): figure(updown, 2) is updown(2), and a number chooses among ${FIGURES.map((k, i) => `${i} ${k}`).join(', ')}, so one control picks the figure: free(0, 0..4, "up down updown played pick"), its names the figures', in order. Its laps may be free too. Read as the piece is built: a choice moved compiles it again. It needs over=.`,
+  ['&arp over=&chords step=16n figure(updown, 2)', '&arp over=&chords step=16n figure(free(0, 0..4, "up down updown played pick"), free(2, 1..4))'],
+  'time.md',
+);
+
 const FIGURE_SYNTAX = syntax(
   'generator',
   'up(n) · down(n) · updown(n) · played(n) · pick(n)',
@@ -871,6 +928,7 @@ export const GENERATORS: Readonly<Record<string, { readonly parse: Generator; re
   updown: { parse: parseFigure('updown'), syntax: FIGURE_SYNTAX },
   played: { parse: parseFigure('played'), syntax: FIGURE_SYNTAX },
   pick: { parse: parseFigure('pick'), syntax: FIGURE_SYNTAX },
+  figure: { parse: parseFigureOf, syntax: FIGURE_OF_SYNTAX },
   sin: { parse: parseWave('sin'), syntax: WAVE_SYNTAX },
   saw: { parse: parseWave('saw'), syntax: WAVE_SYNTAX },
   tri: { parse: parseWave('tri'), syntax: WAVE_SYNTAX },

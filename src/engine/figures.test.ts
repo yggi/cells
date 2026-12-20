@@ -4,6 +4,7 @@ import { compileSource } from './compile';
 import { pieceMidi } from './midiexport';
 import { readMidi, writeMidi } from './midifile';
 import { codeShifts } from './program';
+import { controlsOf } from './addresses';
 import { eventsBetween, plan } from './realize';
 
 /** A text's first notes as MIDI out sends them: [key, tick] at 480 a quarter; its diagnostics where it has any. */
@@ -112,5 +113,39 @@ describe('a chord held for hours (#1071)', () => {
     expect(keysAt(1024, 6)).toEqual([64, 67, 60, 64, 67, 60]);
     // (and at bar 4,096, two hours and more in: 65,536 mod 3 is 1 again)
     expect(keysAt(4096, 6)).toEqual([64, 67, 60, 64, 67, 60]);
+  });
+});
+
+describe('a figure chosen by a control (#1219)', () => {
+  const FIGURES = ['up', 'down', 'updown', 'played', 'pick'] as const;
+
+  it('figure(kind, n) plays as the figure written by its name, chosen by its word or its number', () => {
+    for (const [i, kind] of FIGURES.entries()) {
+      const written = notes(line(TWO, `step=16n seed=7 ${kind}(2)`), 14);
+      expect(notes(line(TWO, `step=16n seed=7 figure(${kind}, 2)`), 14), kind).toEqual(written);
+      expect(notes(line(TWO, `step=16n seed=7 figure(${i}, 2)`), 14), kind).toEqual(written);
+      expect(notes(line(TWO, `step=16n seed=7 figure(free(${i}, 0..4, "up down updown played pick"), free(2, 1..4))`), 14), kind).toEqual(written);
+    }
+    // (laps left out: one)
+    expect(notes(line(TWO, 'step=16n figure(down)'), 6)).toEqual(notes(line(TWO, 'step=16n down(1)'), 6));
+  });
+
+  it('its choice is a control by the figures’ names, its laps another', () => {
+    const text = line(TWO, 'step=16n figure(free(2, 0..4, "up down updown played pick"), free(2, 1..4))');
+    const controls = controlsOf(compileSource(text), text);
+    expect(controls.map((c) => [c.address, c.scale, c.choices ?? null])).toEqual([
+      ['arp/choice', 'choice', ['up', 'down', 'updown', 'played', 'pick']],
+      ['arp/param:laps', 'linear', null],
+    ]);
+  });
+
+  it('refuses a kind it doesn’t know, a number past the figures, names out of their order, and laps past 8', () => {
+    expect(notes(line(TWO, 'step=16n figure(sideways, 2)'), 1)).toMatch(/a figure is up, down, updown, played, pick/);
+    expect(notes(line(TWO, 'step=16n figure(5, 2)'), 1)).toMatch(/a figure's number is 0 to 4/);
+    expect(notes(line(TWO, 'step=16n figure(free(0, 0..1, "down up"), 2)'), 1)).toMatch(/in order — "up down"/);
+    // (a run of them is fine)
+    expect(notes(line(TWO, 'step=16n figure(free(1, 1..2, "down updown"), 2)'), 1)).toEqual([[79, 0]]);
+    expect(notes(line(TWO, 'step=16n figure(up, 9)'), 1)).toMatch(/1 to 8/);
+    expect(notes('&bar meter("4/4") step=120bpm\n&v s=saw loop=C4\n&arp step=16n figure(up, 2)\n&out map=sample [&arp * &v]', 1)).toMatch(/needs over=/);
   });
 });

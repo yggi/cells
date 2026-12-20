@@ -170,6 +170,8 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       'mix ( … )',
       // (an arpeggio over the chord in force, and its rests, decision 120: arpeggio's &arp)
       'generator up(n)',
+      // (a figure chosen by its kind as an argument, #1219: arpeggio's &pulse)
+      'generator figure(kind, n)',
       'line gaps',
     ],
   },
@@ -436,6 +438,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
     ['updown', 'up(n)'],
     ['played', 'up(n)'],
     ['pick', 'up(n)'],
+    ['figure', 'figure(kind, n)'],
   ])
     if (new RegExp(`\\b${word}\\(`).test(code)) use(`generator ${form}`);
   if (TEMPO_MARKINGS.test(code)) use('free free(marking)');
