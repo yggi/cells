@@ -1,6 +1,7 @@
 import { isPositional } from "../program.js";
 import { bareSwingLevel, noteValue, stepsPerPulse, swingAt, swingLevelProblem, swungSteps, tapPositions } from "../meter.js";
 import { perSecond as rateIn } from "../parser/units.js";
+export const HELD_STEP = 600;
 export const tapClockName = (meter, tap, bars) => `${meter}:${tap.written}${bars > 1 ? `:${bars}` : ''}`;
 export function derivedTap(root, second) {
     const pulses = root.perSecond / stepsPerPulse(root.meter);
@@ -130,6 +131,15 @@ export function clockCells(ctx, decls, given) {
         else if (typeof d.params.swing === 'number' && d.params.swing !== 0.5)
             swing = d.params.swing;
         clocks.set(name, { cell: name, perSecond, positional: isPositional(c), ...(swing !== undefined ? { swing } : {}), ...(swung ? { swung } : {}) });
+    }
+    for (const d of decls.values()) {
+        if (d.step?.kind !== 'driven')
+            continue;
+        const drv = decls.get(d.step.driver.name);
+        const c = drv && cells.get(drv.name);
+        if (!drv || drv.step || !c || c.voice || c.kit || c.meter || clocks.has(drv.name))
+            continue;
+        clocks.set(drv.name, { cell: drv.name, perSecond: 1 / HELD_STEP, positional: false, held: true });
     }
     const drivers = new Set([...decls.values()].flatMap((d) => [
         ...(d.step?.kind === 'driven' ? [d.step.driver.name] : d.step?.kind === 'tap' && d.step.meter ? [d.step.meter.name] : []),

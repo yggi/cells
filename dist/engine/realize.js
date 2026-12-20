@@ -686,6 +686,7 @@ function plainEvents(p, from, to, outputs) {
     const clk = clocking(result, statics);
     for (const t of p.tracks) {
         const tm = clk.map(t.clock);
+        const lasting = !!result.clocks.get(t.clock)?.held;
         const until = Math.min(to, t.end);
         if (until <= from)
             continue;
@@ -830,6 +831,7 @@ function plainEvents(p, from, to, outputs) {
                 ...(params ? { params } : {}),
                 ...stagesOf(p, t.output, at, dur),
                 ...(outputs ? { output: t.output.id } : {}),
+                ...(lasting ? { lasting: true } : {}),
             };
         };
         const glide = t.output.kit || t.output.gate ? 0 : (result.cells.get(t.output.voice)?.glide ?? 0);

@@ -1,5 +1,6 @@
 import { compileSource } from "./compile.js";
 import { codeShifts } from "./program.js";
+import { HELD_STEP } from "./compiler/clocks.js";
 import { eventsBetween, plan, pressedNote, struckAnew } from "./realize.js";
 import { retime, windowAt } from "./schedule.js";
 import { keepBar, keepBeat } from "./keepbeat.js";
@@ -13,6 +14,13 @@ import { movesOf } from "./moves.js";
 export const DEFAULT_WINDOW = 2048;
 export const REACH_BACK = 60;
 export const KEYS = 16;
+function lastingAt(p, at) {
+    const clocks = p.result.clocks;
+    const tracks = p.tracks.filter((t) => clocks.get(t.clock)?.held);
+    if (!tracks.length || !(at > 0))
+        return [];
+    return struckAt(eventsBetween({ ...p, tracks, drones: [] }, Math.max(0, at - HELD_STEP), at, true, { begins: at }), at).filter((e) => e.lasting);
+}
 function harmoniesOf(code, r) {
     const read = new Set();
     for (const c of r.cells.values())
@@ -146,9 +154,15 @@ export function createPlayer(options = {}) {
         }
         let strike = [];
         if (seek !== undefined && seek > 0 && !asked.fed) {
-            const under = struckAt(eventsBetween(p, Math.max(0, seek - REACH_BACK), seek, true, { begins: seek }), seek);
+            const under = [...struckAt(eventsBetween(p, Math.max(0, seek - REACH_BACK), seek, true, { begins: seek }), seek).filter((e) => !e.lasting), ...lastingAt(p, seek)];
             if (under.length)
                 strike = retime({ from: seek, to: seek, events: under, tapes: [], clock: null }, T / rate, 1).events;
+        }
+        else if (heard && !asked.fed) {
+            const at = start / rate + offset;
+            const under = lastingAt(p, at);
+            if (under.length)
+                strike = retime({ from: at, to: at, events: under, tapes: [], clock: null }, start / rate, 1).events;
         }
         let planned = p;
         if (heard && seek === undefined && !asked.fed) {

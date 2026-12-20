@@ -5,6 +5,9 @@ import { bareSwingLevel, noteValue, stepsPerPulse, swingAt, swingLevelProblem, s
 import type { Cells, Ctx } from './context';
 import { perSecond as rateIn } from '../parser/units';
 
+/** How long a stepless line that steps another holds its one step (s): ten minutes, as long as a drone's note (`HELD`, realize.ts). */
+export const HELD_STEP = 600;
+
 /** A tap's clock's name: the meter's, the tap and its bars (`bar:16n`, `bar:1n:4`); no cell can be called that. */
 export const tapClockName = (meter: string, tap: Tap, bars: number) => `${meter}:${tap.written}${bars > 1 ? `:${bars}` : ''}`;
 
@@ -171,6 +174,16 @@ export function clockCells(
       );
     else if (typeof d.params.swing === 'number' && d.params.swing !== 0.5) swing = d.params.swing;
     clocks.set(name, { cell: name, perSecond, positional: isPositional(c), ...(swing !== undefined ? { swing } : {}), ...(swung ? { swung } : {}) });
+  }
+  // a line with no step= that steps another (`&chord step=&in`, the keys held as withHeldNotes writes them: #1234) is one
+  // step that lasts: a clock of its own, a step each HELD_STEP seconds, as a drone's note is held (decision 028). A load
+  // that strikes it anew is the host's (#1222): its notes then struck where the piece takes over.
+  for (const d of decls.values()) {
+    if (d.step?.kind !== 'driven') continue;
+    const drv = decls.get(d.step.driver.name);
+    const c = drv && cells.get(drv.name);
+    if (!drv || drv.step || !c || c.voice || c.kit || c.meter || clocks.has(drv.name)) continue;
+    clocks.set(drv.name, { cell: drv.name, perSecond: 1 / HELD_STEP, positional: false, held: true });
   }
 
   // ---- step= / loop= chains: every cell's steps per step of its clock

@@ -48,6 +48,8 @@ export interface Played {
     };
     /** Heard nowhere: its gains are 0 on every card that is on (a sound card's, or a MIDI card's entry: decision 064). The voices leave it out. */
     readonly unheard?: true;
+    /** A note of a line stepped by a stepless one (`Clock.held`, #1234): let go where a piece takes over, and struck there by the one taking over (`lastingAt`). */
+    readonly lasting?: true;
     /** The MIDI cards' entries it goes out on (those switched on): MIDI out sends it there and nowhere else. */
     readonly midi?: Output['midi'];
     /** The output it comes from (`Output.id`), when asked for (`eventsBetween(…, true)`): which mixes' wheels hear it (Cell studio's audio wiring). */

@@ -6,6 +6,7 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 
 - **`&in`**, a stack in force at each change, semitones from C4 in the order struck: a score's harmony (`cellsFromMidi` with `harmony`, decision 119) or the keys held (`withHeldNotes(…, { into: 'in' })`, decision 128); its level `&inLevel`. **`&inNotes`**, a score's notes as one mix (`notes`, #1220). Neither holds drums: the frontend plays a kit's part past the processor.
 - **A stand-in** `&bar`, `&in`, `&inLevel` lets each play alone; a frontend replaces those lines.
+- **A line stepped by `&in`** (`step=&in`) strikes at each change of it; over the keys, held with no step, it is one step that lasts, struck again at each load that changes them, and let go there (#1234).
 - **Out through `map=midi`**, a voice at C4 giving the pitch. Over the keys, a key struck is heard at most one step late (`heldnotes.test.ts`), and a figure starts again from its first note (#1222).
 - **Its controls are its `free()`s**, at most six, each with an address (`controlsOf`).
 
@@ -40,7 +41,7 @@ Steps over the root of the chord in force, a braid left free (decision 018), res
 
 ## Transpose
 
-Every note of a score moved, each with its own start and length: a pitch held on the notes' mix moves each of its voices (decision 006). Over the keys, `[(&in + free(0, -48..48)) * &inLevel * &lead]`, which strikes a key held again beside a new one.
+Every note of a score moved, each with its own start and length: a pitch held on the notes' mix moves each of its voices (decision 006). Over the keys, `&shift step=&in free(0, -48..48)` and `[(&in + &shift) * &inLevel * &lead]`: a line stepped by the keys held is one step that lasts, struck again where they change (#1234), so a key held is struck again beside a new one.
 
 ```cells
 &bar meter("4/4") step=120bpm

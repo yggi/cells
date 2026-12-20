@@ -59,6 +59,8 @@ export interface Played {
   readonly env?: { readonly attack: number; readonly decay: number; readonly sustain: number; readonly release: number };
   /** Heard nowhere: its gains are 0 on every card that is on (a sound card's, or a MIDI card's entry: decision 064). The voices leave it out. */
   readonly unheard?: true;
+  /** A note of a line stepped by a stepless one (`Clock.held`, #1234): let go where a piece takes over, and struck there by the one taking over (`lastingAt`). */
+  readonly lasting?: true;
   /** The MIDI cards' entries it goes out on (those switched on): MIDI out sends it there and nowhere else. */
   readonly midi?: Output['midi'];
   /** The output it comes from (`Output.id`), when asked for (`eventsBetween(…, true)`): which mixes' wheels hear it (Cell studio's audio wiring). */
@@ -981,6 +983,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
   const clk = clocking(result, statics);
   for (const t of p.tracks) {
     const tm = clk.map(t.clock);
+    const lasting = !!result.clocks.get(t.clock)?.held;
     const until = Math.min(to, t.end); // laps=: nothing after its end
     if (until <= from) continue;
     const c0 = tm.stepAt(Math.max(0, from)) * t.rate;
@@ -1139,6 +1142,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
         ...(params ? { params } : {}),
         ...stagesOf(p, t.output, at, dur),
         ...(outputs ? { output: t.output.id } : {}),
+        ...(lasting ? { lasting: true as const } : {}),
       };
     };
     // glide (a voice's `glide=`, dough's): a run of single notes, each starting as the one before ends, is one note:

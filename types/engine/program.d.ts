@@ -336,6 +336,8 @@ export interface Clock {
     readonly perSecond: number;
     /** A positional meter (a scan, a grid): its entries place its steps within the bar. */
     readonly positional: boolean;
+    /** A line with no step= that steps another (#1234): one step that lasts, its notes let go and struck again where a piece takes over. */
+    readonly held?: true;
     /** A belt (belt= on a driven cell): it follows its driver at this ratio through a spring, not rigidly. */
     readonly belt?: {
         readonly driver: string;
