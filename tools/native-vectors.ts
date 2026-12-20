@@ -13,7 +13,8 @@
  * sounds alone. `index.json` lists them with the bytecode's version and dictionary.
  *
  * The events are the core's, not the source's: the core plays the same (S1, `core.slow.test.ts`), and it is the core a
- * device is sent. `native-vectors.slow.test.ts` fails when a vector is stale.
+ * device is sent. A device has no library, so a core stands alone (#1201): an instrument's `from` lines are written in
+ * (`coreFragment`'s `standalone`), an example's declaration goes, and the events and the render are compiled with none. `native-vectors.slow.test.ts` fails when a vector is stale.
  */
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -84,7 +85,7 @@ export function treeOf(core: string): unknown {
 
 /** A piece's events over its first `EVENTS_SECONDS`, plain and in order. */
 export function eventsOf(core: string): unknown[] {
-  const result = compileSource(core, undefined, { resolve: resolveSeed });
+  const result = compileSource(core);
   return sorted(eventsBetween(plan(result, codeShifts(result)), 0, EVENTS_SECONDS));
 }
 
@@ -111,7 +112,7 @@ export function pressOf(core: string): { voice: string; load: string; mix: Float
   const total = Math.round(SECONDS * RATE);
   for (const voice of voicesOf(core)) {
     const load = pressedPiece(core, voice);
-    const player = createPlayer({ compile: { resolve: resolveSeed } });
+    const player = createPlayer();
     if (!player.load(load, 0).ok) throw new Error(`the piece pressed into doesn't load: ${load.slice(0, 80)}`);
     if (!player.press(voice, undefined, 1, 0).ok) continue;
     const mix = new Float32Array(total);
@@ -146,7 +147,7 @@ export function vectors(only?: ReadonlySet<string>): Map<string, string | Uint8A
     files.set(`${id}.json`, json(vector));
   };
   for (const [key, { source }] of Object.entries(EXAMPLES)) one(key, 'example', () => toCore(source, O).source);
-  for (const f of ofFacet('instrument')) one(f.id, 'instrument', () => coreFragment(f.text, O).source);
+  for (const f of ofFacet('instrument')) one(f.id, 'instrument', () => coreFragment(f.text, { ...O, standalone: true }).source);
   if (!only)
     files.set(
       'index.json',

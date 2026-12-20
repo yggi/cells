@@ -11,6 +11,14 @@
  * core, and the reason says so. Pure.
  */
 import { type CoreOptions } from '../engine/core';
+/**
+ * The options of `coreFragment`: `toCore`'s, and what becomes of a line that takes from another fragment (#1201).
+ * `standalone`: written in, its fragment's lines under the heads it takes and its arguments bound, so the core plays with
+ * no library (a device's, decision 139). Otherwise the line stays as written, so a piece may give its own (`&bassV`, 065).
+ */
+export interface FragmentCoreOptions extends CoreOptions {
+    readonly standalone?: boolean;
+}
 /** A fragment's core, and why it is the text as written where it is. */
 export interface FragmentCore {
     readonly source: string;
@@ -18,4 +26,4 @@ export interface FragmentCore {
     readonly why?: string;
 }
 /** A fragment's core up to its signature, heard through a host (see the module's comment). */
-export declare function coreFragment(text: string, options?: CoreOptions): FragmentCore;
+export declare function coreFragment(text: string, options?: FragmentCoreOptions): FragmentCore;

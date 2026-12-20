@@ -1,14 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as compile from './compile';
-import { styleAt } from './styleat';
+import type * as Compile from './compile';
 
 vi.mock('./compile', async (original) => {
-  const real = await original<typeof compile>();
+  const real = await original<typeof Compile>();
   return { ...real, compileSource: vi.fn(real.compileSource) };
 });
 
 describe('styleAt keeps the pieces it read last (yggi/jambot#617)', () => {
-  it('reads two cells of one text in turn, section after section, compiling each once', () => {
+  it('reads two cells of one text in turn, section after section, compiling each once', async () => {
+    // (the quick tests share their modules, isolate: false: styleat.ts may already be loaded with the real compile, so
+    // it is loaded again here, under the mock)
+    vi.resetModules();
+    const compile = await import('./compile');
+    const { styleAt } = await import('./styleat');
     const text = [
       '&bar meter("4/4") step=120bpm',
       '&w seed=3 step=1m brown(64, .05, 0..1)',

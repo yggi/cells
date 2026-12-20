@@ -18,6 +18,15 @@ import { signatureOf } from '../engine/use';
 import { withoutDeclarations } from './declarations';
 import { headsOf, hosted, HOST, NO_HEAD } from './audition';
 
+/**
+ * The options of `coreFragment`: `toCore`'s, and what becomes of a line that takes from another fragment (#1201).
+ * `standalone`: written in, its fragment's lines under the heads it takes and its arguments bound, so the core plays with
+ * no library (a device's, decision 139). Otherwise the line stays as written, so a piece may give its own (`&bassV`, 065).
+ */
+export interface FragmentCoreOptions extends CoreOptions {
+  readonly standalone?: boolean;
+}
+
 /** A fragment's core, and why it is the text as written where it is. */
 export interface FragmentCore {
   readonly source: string;
@@ -48,13 +57,14 @@ function unreadGone(text: string, keep: ReadonlySet<string>): string {
 }
 
 /** A fragment's core up to its signature, heard through a host (see the module's comment). */
-export function coreFragment(text: string, options: CoreOptions = {}): FragmentCore {
+export function coreFragment(text: string, options: FragmentCoreOptions = {}): FragmentCore {
+  const { standalone = false, ...coreOptions } = options;
   const sig = signatureOf(text);
   if (!sig) return { source: text, why: 'no signature: a collection is cored as a piece' };
   // (its declarations, decision 089, are where it is found, no line it plays: cored without them, written back as they are)
   const declarations = text.split('\n').filter((l) => readFrom(splitComment(l)[0].trim())?.kind === 'signature');
   const bare = withoutDeclarations(text);
-  const h = hosted(bare, { kit: null, style: null }, options, headsOf(bare));
+  const h = hosted(bare, { kit: null, style: null }, coreOptions, headsOf(bare));
   if (h.why) return { source: text, why: h.why === NO_HEAD ? `${NO_HEAD}: nothing to hear its rewrites by` : h.why };
   const { holes, meterless, source: host } = h;
   const hostNames = [...holes.uses.map((u) => u.replace(/^&/, '')), ...Object.values(HOST)];
@@ -66,11 +76,14 @@ export function coreFragment(text: string, options: CoreOptions = {}): FragmentC
   });
   const kept = [...sig.names, ...sig.optional, ...(sig.main ? [sig.main] : []), ...taken, ...hostNames.map((n) => `&${n}`)];
   // (a meter the fragment doesn't define is its piece's: a tap read against the host's would be the host's, so it stays)
-  let core = toCore(host, { ...options, interface: kept, ...(meterless || holes.uses.includes('&bar') ? { skip: ['taps'] } : {}) }).source;
+  let core = toCore(host, { ...coreOptions, interface: kept, ...(meterless || holes.uses.includes('&bar') ? { skip: ['taps'] } : {}) }).source;
   // (the host's lines off again: its stand-ins and its own cells, and what the fold made of them that nothing reads now)
   for (const n of hostNames) if (declLine(core, n) >= 0) core = deleteCell(core, n);
   const interfaceNames = new Set(kept.map((n) => n.replace(/^&/, '')));
   core = unreadGone(core, interfaceNames);
+  // (standalone: what it takes stays written in, and the lines nothing reads now off, so only the signature is a from line)
+  if (standalone)
+    return { source: [...declarations.map((l) => l.trim()), ...core.split('\n').filter((l) => readFrom(splitComment(l)[0].trim()) === undefined)].join('\n').replace(/\n+$/, '') };
   // (what it takes from another fragment back as its `from` line: the cells the core wrote in off, with what only they
   // read, and the line as written, so a piece that gives its own `&bassV` still gives it)
   const fromLines = bare.split('\n').filter((l) => {

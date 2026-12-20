@@ -90,7 +90,7 @@ export const FAMILIES: readonly Family[] = [
   },
   {
     key: 'inert',
-    rows: '2, 85–90 a note, `label=` `show=` `size=` `tags=` `about=`',
+    rows: '2, 85–90 a note, `label=` `show=` `size=` `tags=` `about=`; a collection’s declaration, `* from` with no id (089)',
     rewrite: (text) => inert(text),
   },
   {
@@ -832,23 +832,28 @@ const PLAYED = /^(?:part|role)=/;
 function inert(text: string): string {
   let now = text;
   for (const d of parse(text).cells) if (isNote(d)) now = deleteCell(now, d.name);
-  return now
-    .split('\n')
-    .map((raw) => {
-      const name = HEAD_NAME.exec(splitComment(raw)[0])?.[1];
-      const w = name ? declWords(raw, name) : null;
-      const cut = (a: string) => INERT.test(a) || (PLAYED.test(a) && !w?.attrs.includes('map=role'));
-      if (!w || !w.attrs.some(cut)) return raw;
-      // each one cut where it stands: the line's order kept, a braid that runs on past the line left whole
-      const [code, comment] = splitComment(raw);
-      let next = code;
-      for (const a of w.attrs.filter(cut)) {
-        const at = next.indexOf(a);
-        if (at > 0) next = (next.slice(0, at).trimEnd() + ' ' + next.slice(at + a.length).trimStart()).trimEnd();
-      }
-      return comment ? `${next} ${comment.trim()}` : next;
-    })
-    .join('\n');
+  return (
+    now
+      .split('\n')
+      // (a collection's declaration, `* from style=&funk`, compiles to nothing, decision 089: where the repository finds the
+      // text, nothing it plays, so a core a device is sent has nothing of the library in it, #1201)
+      .filter((raw) => readFrom(splitComment(raw)[0].trim())?.kind !== 'declaration')
+      .map((raw) => {
+        const name = HEAD_NAME.exec(splitComment(raw)[0])?.[1];
+        const w = name ? declWords(raw, name) : null;
+        const cut = (a: string) => INERT.test(a) || (PLAYED.test(a) && !w?.attrs.includes('map=role'));
+        if (!w || !w.attrs.some(cut)) return raw;
+        // each one cut where it stands: the line's order kept, a braid that runs on past the line left whole
+        const [code, comment] = splitComment(raw);
+        let next = code;
+        for (const a of w.attrs.filter(cut)) {
+          const at = next.indexOf(a);
+          if (at > 0) next = (next.slice(0, at).trimEnd() + ' ' + next.slice(at + a.length).trimStart()).trimEnd();
+        }
+        return comment ? `${next} ${comment.trim()}` : next;
+      })
+      .join('\n')
+  );
 }
 const HEAD_NAME = /^\s*&([A-Za-z_][A-Za-z0-9_]*)(?=\s|$)/;
 
