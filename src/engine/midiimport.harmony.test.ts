@@ -77,3 +77,44 @@ describe('the import’s harmony (decision 119)', () => {
     expect(line(source, 'held')!.split(' ')[2]!.split(',')).toHaveLength(16);
   });
 });
+
+describe('the import’s notes as one mix (#1220)', () => {
+  // (a bass held a bar under four melody notes, and a kick and a snare on channel 10)
+  const smf: Smf = {
+    ...file([{ key: 48, tick: 0, end: 384 }, ...[0, 1, 2, 3].map((i) => ({ key: [64, 65, 67, 69][i]!, tick: i * 96, end: i * 96 + 96 }))]),
+  };
+  const drums: Smf = {
+    ...smf,
+    tracks: [...smf.tracks, { name: 'Drums', notes: [0, 1, 2, 3].map((i) => ({ channel: 10, key: i % 2 ? 38 : 36, velocity: 100, tick: i * 96, end: i * 96 + 48 })), bends: [], programs: [] }],
+  };
+  /** What a text sends as MIDI, `key@tick/channel`, in order. */
+  const sent = (text: string) => {
+    const r = compileSource(text);
+    expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    return readMidi(writeMidi(pieceMidi(r, codeShifts(r), r.off, 'x', { seconds: 2 }).smf))
+      .tracks.flatMap((t) => t.notes)
+      .sort((a, b) => a.tick - b.tick || a.key - b.key)
+      .map((n) => `${n.key}@${n.tick}/${n.channel}`);
+  };
+
+  it('is not written unless asked, and sounds as the import did: the card plays it beside the drums', () => {
+    expect(cellsFromMidi(drums, 'X', { harmony: true }).source).not.toMatch(/&heldNotes/);
+    const { source } = cellsFromMidi(drums, 'X', { harmony: true, notes: true });
+    expect(line(source, 'heldNotes')).toMatch(/^&heldNotes \[&keys\d* \* &keys\d*Voice \* \.25(, &keys\d* \* &keys\d*Voice \* \.25)*\]$/);
+    expect(line(source, 'out')).toMatch(/^&out map=sample \[&heldNotes, &\w+ \* \.4\]$/);
+    expect(sent(source)).toEqual(sent(cellsFromMidi(drums, 'X', { harmony: true }).source));
+    // (written without the harmony too)
+    expect(line(cellsFromMidi(smf, 'X', { notes: true }).source, 'heldNotes')).toBeDefined();
+  });
+
+  it('a transposition of it moves every note with its own start and length, the bass struck once, and leaves the drums', () => {
+    const { source } = cellsFromMidi(drums, 'X', { harmony: true, notes: true });
+    const drumsEntry = /^&out map=sample \[&heldNotes, (.*)\]$/m.exec(source)![1]!;
+    const moved = source.replace(/^&out .*$/m, `&t hold step=1m 7\n&sent map=midi [&heldNotes * &t] ~!8 [${drumsEntry}]`);
+    const out = sent(moved);
+    // (the bass, 48, struck once and held, moved to 55; the melody moved a fifth; the drums on their notes, on channel 10)
+    expect(out.filter((n) => n.startsWith('55@'))).toEqual(['55@0/1']);
+    expect(out.filter((n) => n.endsWith('/1')).map((n) => +n.split('@')[0]!)).toEqual([55, 71, 72, 74, 76]);
+    expect(out.filter((n) => n.endsWith('/10'))).toEqual(['36@0/10', '38@480/10', '36@960/10', '38@1440/10']);
+  });
+});

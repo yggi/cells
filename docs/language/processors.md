@@ -5,7 +5,7 @@ A processor plays over what it is given, `&in`, and plays it out changed (#1219)
 ## The contract
 
 - **`&in` is the input**, a stack in force at each change: the notes sounding, in the order struck, as semitones from C4. Over a score it is the import's harmony (`cellsFromMidi` with `harmony`, decision 119), renamed; over the keys a player holds it is what `withHeldNotes(source, keys, velocities, { into: 'in' })` writes at each key struck or let go (decision 128). A stack's level is `&inLevel` (`map=amp`, the loudest velocity on the square law), written beside it in both cases.
-- **Drums are not in `&in`.** The import's harmony leaves channel 10 out, and a kit's part gives no stack, so a processor never moves a drum: the frontend plays a kit's part past it as it was.
+- **Drums are not in `&in`**, nor in `&inNotes`, the score's notes as one mix (Transpose's input): the import's harmony leaves channel 10 out, and its notes' mix the kit's lines, so a processor never moves a drum and the frontend plays a kit's part past it as it was.
 - **The stand-in.** Each plays on its own over a stand-in `&bar`, `&in` and `&inLevel`, which a frontend replaces with the score's or the keys'.
 - **Out through `map=midi`.** A processor ends in a MIDI card, `&keys map=midi [… * &lead]`, a voice at C4 (`&lead loop=C4`) giving its notes their pitch: what a device plays, or a frontend's instrument of cells through `* from …`. Live over the keys, a key struck is heard at most one step of the line late: the text loaded swaps in at the next window (43 ms at 48 kHz), shorter than a sixteenth to 220 bpm (`heldnotes.test.ts`).
 - **The performer's controls are its `free()`s**, at most six, each with an address (`controlsOf`): a choice by its names, a number by its range, a braid by its steps.
@@ -45,17 +45,20 @@ A pattern of steps over the root of the chord in force: the chords transpose it,
 
 ## Transpose
 
-Every note of `&in` moved by a number of semitones, a control from four octaves down to four up. Drums are kept where they are by the contract: none reaches `&in`.
+Every note of a score moved by a number of semitones, a control from four octaves down to four up, each with its own start and length. It reads the score's notes rather than its harmony: `&inNotes`, its pitched lines on their voices as one mix (`cellsFromMidi` with `notes`, written `&heldNotes` and renamed as `&in` is, #1220). A pitch held on a mix moves each of its voices (decision 006), and the drums are not in it: the card plays them beside it, where they were.
 
 ```cells
 &bar meter("4/4") step=120bpm
-&in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
-&inLevel map=amp step=1m 1 .6 .8 .6
-&lead loop=C4
-&keys map=midi [(&in + free(0, -48..48)) * &inLevel * &lead]
+&bass step=1m -12 -15 -19 -17
+&tune step=4n 4 7 12 7 0 4 9 4 0 5 9 12 -1 2 7 11
+&bassVoice loop=C4
+&tuneVoice loop=C4
+&inNotes [&bass * &bassVoice * .25, &tune * &tuneVoice * .25]
+&shift hold step=1m free(0, -48..48)
+&keys map=midi [&inNotes * &shift]
 ```
 
-**What it can't do yet.** `&in` is a stack at each change, so a note held while another starts beside it is struck again there: a melody over a held bass strikes the bass at each of its notes. A transposition that keeps every note's own start and length needs the score's lines, not its harmony, transposed as a mix (`[&in + n]` over a mix whose kit stays where it is). That is #1219's follow-up.
+Over the keys held, whose notes are a stack (`&in`), the same move is `[(&in + free(0, -48..48)) * &inLevel * &lead]`; a key held is struck again there when another is struck beside it.
 
 ## Tape echo
 
@@ -86,9 +89,9 @@ What a native reader (yggi/microcell, whose parser reads profile 0 today) must r
 | `up(n)` `down(n)` `updown(n)` `played(n)` `pick(n)`, `figure(kind, n)` | a figure over the chord in force, counted from where it was struck (decision 120) | Arpeggiator | 2 |
 | `gaps`, `gaps=n` | a reader that rests where its harmony rests, or latched | Arpeggiator, Sequencer | 2 |
 | `free(v, lo..hi)`, `free(v, lo..hi, "names")`, `free(0 2 4 ~ …)` | the performer's controls | all | 2 |
-| `hold` | a line of values held, which starts no notes: the root | Sequencer | 3 |
+| `hold` | a line of values held, which starts no notes: the root, the shift | Sequencer, Transpose | 3 |
 | `legato=` | the share of each step a note sounds | Arpeggiator, Sequencer | 0 |
 | `map=amp`, `[a + b + n]`, `[a * b]` | levels, sums of pitches, products | all | 0 |
 | `map=midi` | the MIDI card its notes go out on | all | 0 |
 
-So the processors of events need profiles 0 to 3 and nothing of physics: `profileNeeds(core)` says 3 for the Sequencer (`hold`), 2 for the Arpeggiator (`gaps`) and Transpose (`free`). The figures and `gaps` are profile 2's since #1219 (before it they needed none, so a reader of profile 1 was promised pieces it couldn't play). The Tape echo, a processor of audio, needs profile 4's tapes. Their vectors would come from cells as the instruments' do (`npm run vectors:native`, #1175).
+So the processors of events need profiles 0 to 3 and nothing of physics: `profileNeeds(core)` says 3 for the Sequencer (`hold`), 2 for the Arpeggiator (`gaps`), 3 for Transpose (`hold`). The figures and `gaps` are profile 2's since #1219 (before it they needed none, so a reader of profile 1 was promised pieces it couldn't play). The Tape echo, a processor of audio, needs profile 4's tapes. Their vectors would come from cells as the instruments' do (`npm run vectors:native`, #1175).
