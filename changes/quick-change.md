@@ -1,0 +1,2 @@
+### Added
+- **The quick-change blues** (`quick_change`, a harmony seed): the 12-bar blues with the IV in its second bar, placed just above Blues shuffle on harmony (0.062 from it), so Blues shuffle offers it beside `twelve_bar`. Only Blues shuffle's second harmony changes among the styles (`npm run coverage -- --facet harmony`). **At Jambot's next pin:** a Blues shuffle theme other than A draws it, where it played Jambot's own tables.

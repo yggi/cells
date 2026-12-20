@@ -43,7 +43,8 @@ const sounding = (text: string, mode: string) =>
     .sort()
     .join(' ');
 
-// Each seed's variations, in major and minor: 1082 in all (540 and 542): 424 thirds, 422 substitutions, 94 swaps, 38
+// Each seed's variations, in major and minor: 1188 in all (593 and 595), the quick-change blues' 106 (53 in each) beside
+// the 1082 before it (540 and 542): 424 thirds, 422 substitutions, 94 swaps, 38
 // rotations, 34 retrogrades and 70 dominants (#947's four give 34, 42, 96 and 32 of them: Pop's two, Pachelbel's and bebop's;
 // #948's cadences read from the progression free bar 4 of the eight- and twelve-bar seeds, 103 more than at every 4 bars). A vamp of one or two chords varies by its thirds and its substitutions
 // alone: no rotation, retrograde or swap of a run of one chord changes it, and no dominant leads into a chord the same as
@@ -85,9 +86,9 @@ describe('Vary on a progression (decision 052, point 8)', () => {
       }
     });
 
-  it('gives 1082 variations of the 21 seeds, 540 in C major and 542 in C minor', () => {
+  it('gives 1188 variations of the 22 seeds, 593 in C major and 595 in C minor', () => {
     const total = (mode: (typeof MODES)[number]) => Object.values(COUNTS).reduce((sum, c) => sum + c[mode], 0);
-    expect([total('major'), total('minor')]).toEqual([540, 542]);
+    expect([total('major'), total('minor')]).toEqual([593, 595]);
   });
 
   it('leaves a progression be where only the line operators are asked', () => {
@@ -122,7 +123,7 @@ describe("a progression's variation by reference (point 7)", () => {
       .join(' ');
   };
 
-  it('plays what its variation plays, read beside its source: each of the 1076 with a reference, of 1082', () => {
+  it('plays what its variation plays, read beside its source: each of the 1182 with a reference, of 1188', () => {
     let n = 0;
     let referred = 0;
     for (const mode of MODES)
@@ -135,7 +136,7 @@ describe("a progression's variation by reference (point 7)", () => {
           expect(cellChords(`${text}\n${v.reference.line('varied')}`, mode, 'varied'), `${id} ${v.by}`).toBe(cellChords(v.apply(text), mode, 'harm'));
         }
     // (three vamps' retrogrades, in both modes, have none: `[6,8,10]!3 [0,2,4]!4 [6,8,10]` written out is shorter than its form)
-    expect([n, referred]).toEqual([1082, 1076]);
+    expect([n, referred]).toEqual([1188, 1182]);
   });
 
   it('writes only the steps it changes', () => {

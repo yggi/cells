@@ -138,9 +138,16 @@ describe('a variation is recognised as its source’s, by its operator, at dista
     'montuno, third &harm 2 2': ['fifths_sequence', ['substitute &harm 3 1'], 0],
     'authentic_cadence, third &harm 2 2': ['fifths_sequence', ['third &harm 3 -2'], 0],
     'bebop_ii_v_i, third &harm 0 2': ['twelve_bar', ['reverse &harm'], 0],
+    // (the twelve-bar blues with the IV in its second bar is the quick-change blues, a seed, and back)
+    'twelve_bar, substitute &harm 1 4': ['quick_change', [], 0],
+    'quick_change, substitute &harm 1 0': ['twelve_bar', [], 0],
+    // (a variation of its second bar, or a swap that moves its IV, is the twelve-bar's variation: found as the older seed's)
+    'quick_change, swap &harm 0': ['twelve_bar', ['substitute &harm 0 4'], 0],
+    'quick_change, swap &harm 1': ['twelve_bar', ['substitute &harm 2 4'], 0],
+    'quick_change, substitute &harm 1 8': ['twelve_bar', ['substitute &harm 1 8'], 0],
   };
 
-  it('each of the seed progressions’ 1082 (540 in C major, 542 in C minor), by its operator asked, at distance 0; sixteen are another seed or its variation', () => {
+  it('each of the seed progressions’ 1188 (593 in C major, 595 in C minor), by its operator asked, at distance 0; twenty-one are another seed or its variation', () => {
     let n = 0;
     for (const mode of ['major', 'minor']) {
       const workbench = `&bar meter("4/4") step=120bpm\n&key scale(${mode}, C)`;
@@ -154,7 +161,7 @@ describe('a variation is recognised as its source’s, by its operator, at dista
           n++;
         }
     }
-    expect(n).toBe(1082);
+    expect(n).toBe(1188);
   });
 
   it('a fragment itself by no operator, and a variation of a variation only at depth 2', () => {

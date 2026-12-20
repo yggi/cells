@@ -52,6 +52,8 @@ const VAMP_FRAGMENTS = HARMONY_FRAGMENTS.filter(
       'four_chord_pop',
       'pachelbel_canon',
       'bebop_ii_v_i',
+      // (the blues' other chorus, beside twelve_bar, yggi/jambot#760)
+      'quick_change',
     ].includes(f.id),
 );
 
@@ -156,6 +158,7 @@ describe('the harmonies', () => {
       'four_chord_pop',
       'pachelbel_canon',
       'bebop_ii_v_i',
+      'quick_change',
     ]);
     expect(VAMP_FRAGMENTS.map((f) => degreesOf(f.text))).toEqual([[0], [0, 6], [0, 3], [0, 5], [0, 4]].map((chords) => layout(chords, 0)));
   });
