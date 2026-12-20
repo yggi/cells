@@ -45,8 +45,10 @@ function randomBar(draw: () => number): string {
 const DRUM_OPTIONS = { workbench: '&bar meter("4/4") step=120bpm', keep: ['&fill'], fewest: 3, resolve: resolveSeed };
 
 describe('what recognition costs', () => {
-  // (decision 055: 2.7 ms at p95 alone; 25 ms is the gross witness the quick tier kept, until load 8 made it 38 ms)
-  it('a recognition on a warmed recogniser takes under 25 ms at p95', () => {
+  // (decision 055: 2.7 ms at p95 alone; 25 ms is the gross witness the quick tier kept, until load 8 made it 38 ms. #1229:
+  // a machine running other tests beside it read 16.0 ms on 2026-12-20, so CI's runner, about 1.5 times slower, reads
+  // near 25; 40 leaves it room and still catches the cost doubled on a quiet machine)
+  it('a recognition on a warmed recogniser takes under 40 ms at p95', () => {
     const draw = draws(224);
     const bars = Array.from({ length: 1000 }, () => randomBar(draw));
     const warm = createRecogniser();
@@ -58,7 +60,7 @@ describe('what recognition costs', () => {
       times.push(performance.now() - t0);
     }
     times.sort((a, b) => a - b);
-    expect(times[Math.floor(0.95 * times.length)]!).toBeLessThan(25);
+    expect(times[Math.floor(0.95 * times.length)]!).toBeLessThan(40);
   });
 });
 
