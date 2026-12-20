@@ -3,6 +3,7 @@ const sound = (help, extra = {}) => ({ help, doc: 'sound.md', value: 'number', o
 const physics = (help, on, extra = {}) => ({ help, doc: 'physics.md', value: 'number', on, ...extra });
 export const CORE = {
     over: core('the table its numbers read', 'tables.md'),
+    on: core('the line whose lowest note in force its degrees count from: the table’s degree nearest it (#1221), a chord on the key held', 'tables.md'),
     base: core('the cell it is a copy of, changed where it says: its braid step by step over the base’s (= keeps a step), its attributes where it sets none', 'braid.md'),
     step: core('what moves it, step by step', 'time.md'),
     loop: core("what moves it, the whole braid at a time: loop=r is step=r·k on k steps, the same notes (#1027); hold or ramp reads it as a signal. A voice's loop= is its frequency (a voice alone sounds as one held note, &a loop=A4)", 'time.md'),

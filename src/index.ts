@@ -29,6 +29,7 @@ export {
   picksNow,
   plan,
   returnGains,
+  struckAnew,
   swingOfBar,
   voiceFor,
   type Plan,

@@ -12,6 +12,7 @@ interface Body {
     stride: number | null;
     env: Ref | null;
     pitch: Ref | null;
+    on: Ref | null;
     show: string | null;
     label: string | null;
     laps: number | null;

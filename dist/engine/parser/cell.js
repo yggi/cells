@@ -131,6 +131,17 @@ export const KEYS = {
                 b.over = { ...b.over, bound };
         },
     },
+    on: {
+        form: 'on=&line',
+        examples: ['&chord over=&key on=&in step=&in [0,2,4,6]'],
+        read: (s, b) => {
+            if (b.on)
+                s.fail('on= is given twice', s.i, 1);
+            b.on = s.cellRef('a cell after on=, the line whose note in force the degrees count from: on=&in', 'after on=');
+            if (b.on.pick)
+                s.fail('on= reads a whole line, the note it holds in force', b.on.span.col - 1, b.on.span.len);
+        },
+    },
     base: {
         form: 'base=&cell · base=&cell^$n · base=&cell^n',
         examples: ['&answer base=&subject^$7 =!3 12@2', '&last base=&subject =!21 3@2'],
@@ -709,6 +720,7 @@ export const LINE_SYNTAX = [
     syntax('line', 'hold', 'Values held, a signal that starts no notes: chord changes under a melody, a stepped vibrato, a stepped wave (#1027). Without it (or ramp) a line with written steps starts notes, whether its rate is step= or loop=; a voice and a wave (an audio rate) read their loop= as a frequency, a meter and the sound card as a rate, and need none.', ['&changes hold loop=cycle(&bar)/8 0 0 -5 0', '&vibrato hold loop=5 0 .1 0 -.1'], 'time.md'),
     syntax('line', 'mirror', "The braid there and back (#1030): each lap the other way, its ends once each. Held steps reflect at the end of the braid, so each end sounds twice (0 1 2 plays 0 1 2 2 1 0); ramped values are points, reflected at the last one and come round (0 1 2 ramps up to 2 and back down to 0). Two laps of the braid's steps; on a lap rate (loop=), out and back is one lap.", ['&arp mirror step=8n 0 2 4 7', '&arc ramp mirror step=1m 0 .5 1'], 'sound.md'),
     syntax('line', 'gaps', 'A reader of a harmony that rests where the harmony rests (decision 120): without it a rest between stacks keeps the chord struck before it in force (#1052), an arpeggiator latched; with it, unlatched, silent until the next chord.', ['&arp over=&chords gaps step=16n up(2)'], 'time.md'),
+    syntax('line', 'gaps=n', 'gaps as a choice (#1222): gaps=1 is gaps, gaps=0 latched, so a performer\'s control switches between them: gaps=free(1, 0..1, "latch gaps"). Read as the piece is built.', ['&arp over=&chords gaps=free(1, 0..1, "latch gaps") step=16n up(2)'], 'time.md'),
     syntax('line', 'edge', "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). Without it a ramp comes round, its last step ramping to the next lap's first, as that lap draws it (#1030; a one-step chance cell so ramped is a smooth random value).", ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'], 'sound.md'),
     syntax('line', 'off', 'Switched off: it, and everything that reads through it or plays it, is silent (and hidden from the graph).', ['&drums off over=&kit step=&bar 0 1'], 'cell.md'),
     syntax('line', '# … · // …', 'A comment, to the end of the line: # at the start of a line or after a space (a # glued to a number is a sharp), // anywhere.', ['&tune step=2 0 2 4  # the opening'], 'cell.md'),
@@ -761,6 +773,7 @@ export function parseBody(s, head) {
         stride: null,
         env: null,
         pitch: null,
+        on: null,
         show: null,
         label: null,
         laps: null,
@@ -820,6 +833,16 @@ export function parseBody(s, head) {
         const word = s.match(IDENT);
         if (word !== null && s.peek() === '=') {
             s.i++;
+            if (word === 'gaps') {
+                if (gaps)
+                    s.fail('gaps is given twice', at, word.length);
+                const on = s.int('gaps=1 (rests where the harmony rests) or gaps=0 (latched), or free(1, 0..1, "latch gaps")', NUMBER_PLACES.gaps);
+                if (on !== 0 && on !== 1)
+                    s.fail(`gaps=${on}: 1 rests where the harmony rests, 0 latches`, at, s.i - at);
+                if (on === 1)
+                    gaps = { at, len: s.i - at };
+                continue;
+            }
             const key = word in KEYS || word in PARAMS ? word : (PARAM_ALIASES[word] ?? null);
             if (key === null && ADSR_SLOTS.includes(word)) {
                 if (adsr.has(word))
@@ -1185,6 +1208,8 @@ export function parseBody(s, head) {
     }
     if (gaps && !b.over)
         s.fail('gaps rests where the harmony it reads rests: it needs over=&harmony', gaps.at, gaps.len);
+    if (b.on && !b.over)
+        s.fail(`on=&${b.on.name} counts the degrees of the table a line reads from the note it holds: it needs over=, like over=&key on=&${b.on.name}`, b.on.span.col - 1, b.on.span.len);
     if (braid.kind === 'list' && braid.figure && !b.over)
         s.fail(`${braid.figure.kind}(${braid.figure.laps}) plays over the chord in force: it needs over=&harmony`, braid.tokens[0].span.col - 1, braid.tokens[0].span.len);
     if (b.helix !== null && edge)
@@ -1210,6 +1235,7 @@ export function parseBody(s, head) {
         off,
         ...(edge ? { edge: true } : {}),
         ...(gaps ? { gaps: true } : {}),
+        ...(b.on ? { on: b.on } : {}),
         ...(hold ? { hold: true } : {}),
         ...(mirror ? { mirror: true } : {}),
         ...(oneshot ? { oneshot } : {}),

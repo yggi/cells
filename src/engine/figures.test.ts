@@ -5,7 +5,7 @@ import { pieceMidi } from './midiexport';
 import { readMidi, writeMidi } from './midifile';
 import { codeShifts } from './program';
 import { controlsOf } from './addresses';
-import { eventsBetween, plan } from './realize';
+import { eventsBetween, plan, struckAnew } from './realize';
 
 /** A text's first notes as MIDI out sends them: [key, tick] at 480 a quarter; its diagnostics where it has any. */
 function notes(text: string, count: number): number[][] | string {
@@ -147,5 +147,62 @@ describe('a figure chosen by a control (#1219)', () => {
     expect(notes(line(TWO, 'step=16n figure(free(1, 1..2, "down updown"), 2)'), 1)).toEqual([[79, 0]]);
     expect(notes(line(TWO, 'step=16n figure(up, 9)'), 1)).toMatch(/1 to 8/);
     expect(notes('&bar meter("4/4") step=120bpm\n&v s=saw loop=C4\n&arp step=16n figure(up, 2)\n&out map=sample [&arp * &v]', 1)).toMatch(/needs over=/);
+  });
+});
+
+describe('latch as a control, and a harmony struck anew (#1222)', () => {
+  const REST = '[0,4,7]@2 ~@2';
+  it('gaps=1 is gaps, gaps=0 latched, and a choice between them is a control', () => {
+    expect(notes(line(REST, 'gaps=1 step=4n up(1)', 1), 8)).toEqual(notes(line(REST, 'gaps step=4n up(1)', 1), 8));
+    expect(notes(line(REST, 'gaps=0 step=4n up(1)', 1), 8)).toEqual(notes(line(REST, 'step=4n up(1)', 1), 8));
+    expect(notes(line(REST, 'gaps=free(0, 0..1, "latch gaps") step=4n up(1)', 1), 8)).toEqual(notes(line(REST, 'step=4n up(1)', 1), 8));
+    const text = line(REST, 'gaps=free(1, 0..1, "latch gaps") step=4n up(1)', 1);
+    expect(controlsOf(compileSource(text), text).map((c) => [c.address, c.scale, c.choices])).toEqual([['arp/choice', 'choice', ['latch', 'gaps']]]);
+    expect(notes(line(REST, 'gaps=2 step=4n up(1)', 1), 1)).toMatch(/1 rests where the harmony rests, 0 latches/);
+    expect(notes(line(REST, 'gaps gaps=1 step=4n up(1)', 1), 1)).toMatch(/gaps is given twice/);
+  });
+
+  it('a plan with a harmony struck anew counts a figure from there: a host that plans its windows itself', () => {
+    // (a stack in force since the start, as the keys held are written: struck anew at 0.6 s, the figure starts on the next sixteenth)
+    const r = compileSource('&bar meter("4/4") step=120bpm\n&in [0,4,7]\n&v s=saw loop=C4\n&arp over=&in step=16n up(1)\n&out map=sample [&arp * &v]');
+    const at = (p: ReturnType<typeof plan>) => eventsBetween(p, 0.6, 1, true).map((e) => `${+e.at.toFixed(3)}:${Math.round(69 + 12 * Math.log2(e.freq / 440))}`);
+    const p = plan(r, codeShifts(r), r.off);
+    expect(at(p)).toEqual(['0.625:67', '0.75:60', '0.875:64']);
+    expect(at(struckAnew(p, ['in'], 0.6))).toEqual(['0.625:60', '0.75:64', '0.875:67']);
+  });
+});
+
+describe('a chord on the key held: on= (#1221)', () => {
+  /** The stacks a text sends, each `keys@tick`, the keys low to high. */
+  const stacks = (text: string): string[] | string => {
+    const r = compileSource(text);
+    const said = r.diagnostics.filter((d) => d.severity === 'error');
+    if (said.length) return said.map((d) => d.message).join('; ');
+    const at = new Map<number, number[]>();
+    for (const n of readMidi(writeMidi(pieceMidi(r, codeShifts(r), r.off, 'x', { seconds: 4 }).smf)).tracks.flatMap((t) => t.notes))
+      at.set(n.tick, [...(at.get(n.tick) ?? []), n.key]);
+    return [...at].sort((a, b) => a[0] - b[0]).map(([t, ks]) => `${ks.sort((a, b) => a - b).join(',')}@${t}`);
+  };
+  const chords = (held: string, key = 'scale(major, C)', shape = '[0,2,4,6]') =>
+    `&bar meter("4/4") step=120bpm\n&in step=2n ${held}\n&key ${key}\n&chord over=&key on=&in step=&in ${shape}\n&lead loop=C4\n&keys map=midi [&chord * &lead]`;
+
+  it('builds the chord of the key on each note held: a seventh on D is D minor, on F F major, on G3 the dominant below', () => {
+    expect(stacks(chords('[2] [5] [-5] [11]'))).toEqual(['62,65,69,72@0', '65,69,72,76@960', '55,59,62,65@1920', '71,74,77,81@2880']);
+  });
+
+  it('counts from the lowest note held, the nearer degree below on a tie, and rests where none is held', () => {
+    // (a stack's lowest note; C# between C and D: C)
+    expect(stacks(chords('[7,2] [1] ~ [0]', 'scale(major, C)', '[0,2,4]'))).toEqual(['62,65,69@0', '60,64,67@960', '60,64,67@2880']);
+  });
+
+  it('in another key and mode, by a control', () => {
+    // (A minor, aeolian on A: on D its iv, on A4 its i)
+    expect(stacks(chords('[2] [9]', 'scale(even(7, 12, free(2, 0..6)), free(A))', '[0,2,4]'))).toEqual(['62,65,69@0', '69,72,76@960', '62,65,69@1920', '69,72,76@2880']);
+  });
+
+  it('needs over=, and a whole line', () => {
+    expect(stacks('&in [0]\n&chord on=&in [0,2,4]\n&lead loop=C4\n&keys map=midi [&chord * &lead]')).toMatch(/it needs over=/);
+    expect(stacks(chords('[2]').replace('on=&in', 'on=&in[0]'))).toMatch(/on= reads a whole line/);
+    expect(stacks(chords('[2]').replace('on=&in', 'on=&nothing'))).toMatch(/nothing/);
   });
 });
