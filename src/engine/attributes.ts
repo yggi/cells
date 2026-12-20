@@ -63,6 +63,7 @@ const physics = (help: string, on: readonly Role[], extra: Partial<Attribute> = 
 /** The attributes with a syntax of their own (the parser reads each): every cell can carry these. */
 export const CORE: Readonly<Record<string, Attribute>> = {
   over: core('the table its numbers read', 'tables.md'),
+  on: core('the line whose lowest note in force its degrees count from: the table’s degree nearest it (#1221), a chord on the key held', 'tables.md'),
   base: core('the cell it is a copy of, changed where it says: its braid step by step over the base’s (= keeps a step), its attributes where it sets none', 'braid.md'),
   step: core('what moves it, step by step', 'time.md'),
   loop: core(

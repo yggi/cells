@@ -166,7 +166,10 @@ describe('the keys held into a named input (#1219)', () => {
       expect(at - next * step, `struck at ${struck}`).toBeLessThanOrEqual(step + 1e-6);
       // (then up from there: 55, 60, 55 …)
       const from = heard.indexOf(first);
-      expect(heard.slice(from, from + 4).map((o) => key(o.freq)), `struck at ${struck}`).toEqual([55, 60, 55, 60]);
+      expect(
+        heard.slice(from, from + 4).map((o) => key(o.freq)),
+        `struck at ${struck}`,
+      ).toEqual([55, 60, 55, 60]);
     }
   });
 });

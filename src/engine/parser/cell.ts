@@ -32,6 +32,7 @@ interface Body {
   stride: number | null;
   env: Ref | null;
   pitch: Ref | null;
+  on: Ref | null;
   show: string | null;
   label: string | null;
   laps: number | null;
@@ -194,6 +195,16 @@ export const KEYS: Readonly<Record<keyof typeof CORE, Key>> = {
       if (b.over!.pick) s.fail('over= takes a whole table (shifting it is fine: over=&scale[<<])', b.over!.span.col - 1, b.over!.span.len);
       const bound = readBound(s);
       if (bound !== null) b.over = { ...b.over!, bound };
+    },
+  },
+  on: {
+    form: 'on=&line',
+    examples: ['&chord over=&key on=&in step=&in [0,2,4,6]'],
+    // degrees counted from the table's degree nearest the lowest note a line holds in force (#1221): a chord on the key held
+    read: (s, b) => {
+      if (b.on) s.fail('on= is given twice', s.i, 1);
+      b.on = s.cellRef('a cell after on=, the line whose note in force the degrees count from: on=&in', 'after on=');
+      if (b.on.pick) s.fail('on= reads a whole line, the note it holds in force', b.on.span.col - 1, b.on.span.len);
     },
   },
   base: {
@@ -961,6 +972,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     stride: null,
     env: null,
     pitch: null,
+    on: null,
     show: null,
     label: null,
     laps: null,
@@ -1400,6 +1412,13 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
   }
   // gaps and a figure read a harmony (decision 120): over= says which
   if (gaps && !b.over) s.fail('gaps rests where the harmony it reads rests: it needs over=&harmony', gaps.at, gaps.len);
+  // (on= counts a table's degrees from the note held: it needs the table, #1221)
+  if (b.on && !b.over)
+    s.fail(
+      `on=&${b.on.name} counts the degrees of the table a line reads from the note it holds: it needs over=, like over=&key on=&${b.on.name}`,
+      b.on.span.col - 1,
+      b.on.span.len,
+    );
   if (braid.kind === 'list' && braid.figure && !b.over)
     s.fail(`${braid.figure.kind}(${braid.figure.laps}) plays over the chord in force: it needs over=&harmony`, braid.tokens[0]!.span.col - 1, braid.tokens[0]!.span.len);
   // helix (decision 113's ends): a lap's values a span higher than the last's; edge holds the lap's end instead (one end)
@@ -1457,6 +1476,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     off,
     ...(edge ? { edge: true } : {}),
     ...(gaps ? { gaps: true } : {}),
+    ...(b.on ? { on: b.on } : {}),
     ...(hold ? { hold: true } : {}),
     ...(mirror ? { mirror: true } : {}),
     ...(oneshot ? { oneshot } : {}),

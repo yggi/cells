@@ -18,6 +18,12 @@ export { SILENT } from "./silence.js";
 const heardLevel = (levels) => levels.some((l) => l.level >= SILENT);
 export const HELD = 600;
 const NO_SERIES = { sign: 1, lin: false, db: false, clock: null, rate: 0, period: 1, events: [] };
+export function struckAnew(p, cells, at) {
+    const struck = new Map(p.struck ?? []);
+    for (const c of cells)
+        struck.set(c, at);
+    return { ...p, struck };
+}
 export function endOf(result, statics, o) {
     const clk = clocking(result, statics);
     const seen = new Set();

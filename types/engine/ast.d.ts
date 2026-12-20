@@ -641,6 +641,8 @@ export interface CellDecl {
     readonly env?: Ref | null;
     /** A voice's own pitch, added to every note it plays (a vibrato). */
     readonly pitch?: Ref | null;
+    /** `on=&in` (#1221): its degrees count from the table's degree nearest the lowest note `&in` holds in force. */
+    readonly on?: Ref;
     /** How the cell is shown (never how it sounds): notes, do, scale, pattern … — the default for everything below it. */
     readonly show?: string | null;
     /** A name to show instead of &name — or, on a cell with nothing else, a note in the graph. */

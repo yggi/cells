@@ -264,7 +264,7 @@ interface Text {
   /** What each played free() read as notes start moves (`movesOf`), by its place. */
   readonly moves: ReadonlyMap<number, Moves>;
   /** Each free()'s address (`controlsOf`): a value held goes on through a load to the one at the same address. */
-  readonly addresses: readonly string[];  /** The harmonies a figure reads (decision 120), each its line as written: one loaded otherwise is struck anew (#1222). */
+  readonly addresses: readonly string[]; /** The harmonies a figure reads (decision 120), each its line as written: one loaded otherwise is struck anew (#1222). */
   readonly harmonies: ReadonlyMap<string, string>;
 }
 

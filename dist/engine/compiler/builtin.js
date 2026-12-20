@@ -16,6 +16,7 @@ export function otherReadsOf(d) {
         d.base,
         d.env,
         d.pitch,
+        d.on ?? null,
         d.map?.kind === 'table' ? d.map.table : null,
         d.step?.kind === 'driven' ? d.step.driver : d.step?.kind === 'tap' ? d.step.meter : null,
     ])

@@ -85,7 +85,10 @@ describe('the import’s notes as one mix (#1220)', () => {
   };
   const drums: Smf = {
     ...smf,
-    tracks: [...smf.tracks, { name: 'Drums', notes: [0, 1, 2, 3].map((i) => ({ channel: 10, key: i % 2 ? 38 : 36, velocity: 100, tick: i * 96, end: i * 96 + 48 })), bends: [], programs: [] }],
+    tracks: [
+      ...smf.tracks,
+      { name: 'Drums', notes: [0, 1, 2, 3].map((i) => ({ channel: 10, key: i % 2 ? 38 : 36, velocity: 100, tick: i * 96, end: i * 96 + 48 })), bends: [], programs: [] },
+    ],
   };
   /** What a text sends as MIDI, `key@tick/channel`, in order. */
   const sent = (text: string) => {

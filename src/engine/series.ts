@@ -3,7 +3,7 @@
  * volume stream, a voice's moving parameter), and how a stream is sampled over
  * one note. Tables are looked up as they stand at each moment (`pitchOf`).
  */
-import { entries, isStacks, resolveIn, restsAt, semitones, struckTurn } from './helix';
+import { entries, isStacks, resolveIn, resolvePitch, restsAt, semitones, struckTurn } from './helix';
 import { clocking, EPS, playing, shiftsAt } from './clocking';
 import { tapped, type StepEvent } from './flatten';
 import type { Plan } from './realize';
@@ -120,11 +120,42 @@ export function pitchOf(p: Plan, e: StepEvent, at: number): number {
   const reader = p.result.cells.get(e.cell);
   // (a reader of a harmony that rests where it rests, or plays a figure over the chord in force: decision 120)
   if (reader?.gaps && restsAt(p.result, e.table, own(e.table) + e.tableShift)) return NaN;
-  const t = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
-  if (!Number.isFinite(t.value)) return NaN;
+  const read = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
+  if (!Number.isFinite(read.value)) return NaN;
+  // (on=&in: its degrees count from the table's degree nearest the lowest note &in holds in force, #1221; none held, a rest)
+  const from = reader?.on ? degreeOn(p, e, reader.on, own) : 0;
+  if (!Number.isFinite(from)) return NaN;
+  const t = from ? { ...read, value: read.value + from } : read;
   const found = resolveIn(p.result, e.table, e.tableShift, t.value, t.alter, own);
   const r = e.transpose ? { ...found, position: found.position + e.transpose } : found; // ^$n: grid steps up
   return semitones(p.result, r.root, r.position);
+}
+
+/** How far each way `on=` looks for the table's degree nearest the note held (#1221): ten octaves of a heptatonic scale. */
+const ON_REACH = 70;
+
+/**
+ * The degree of the table `e` reads nearest the lowest note `on` holds in force (#1221), the nearer below on a tie: the
+ * degree a chord on the key held is built from. NaN where `on` holds none.
+ */
+function degreeOn(p: Plan, e: StepEvent, on: string, own: (name: string) => number): number {
+  // (where the line rests, none is held: a rest, unlatched, as gaps= is)
+  if (restsAt(p.result, on, own(on))) return NaN;
+  const held = entries(p.result, on, own(on), true);
+  if (!held.length) return NaN;
+  const pitch = (r: { root: string; position: number }) => semitones(p.result, r.root, r.position);
+  const lowest = Math.min(...held.map((x) => pitch(resolvePitch(p.result, on, x.value, x.alter, own))));
+  if (!Number.isFinite(lowest)) return NaN;
+  let best = 0;
+  let gap = Infinity;
+  for (let d = -ON_REACH; d <= ON_REACH; d++) {
+    const g = Math.abs(pitch(resolveIn(p.result, e.table, e.tableShift, d, 0, own)) - lowest);
+    if (g < gap - EPS) {
+      best = d;
+      gap = g;
+    }
+  }
+  return best;
 }
 
 /**

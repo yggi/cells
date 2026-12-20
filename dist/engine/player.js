@@ -1,6 +1,6 @@
 import { compileSource } from "./compile.js";
 import { codeShifts } from "./program.js";
-import { eventsBetween, plan, pressedNote } from "./realize.js";
+import { eventsBetween, plan, pressedNote, struckAnew } from "./realize.js";
 import { retime, windowAt } from "./schedule.js";
 import { keepBar, keepBeat } from "./keepbeat.js";
 import { clocking, clocksBehind, physicsOf, tapeMotion } from "./clocking.js";
@@ -13,6 +13,21 @@ import { movesOf } from "./moves.js";
 export const DEFAULT_WINDOW = 2048;
 export const REACH_BACK = 60;
 export const KEYS = 16;
+function harmoniesOf(code, r) {
+    const read = new Set();
+    for (const c of r.cells.values())
+        if (c.figure && c.over)
+            read.add(c.over);
+    const out = new Map();
+    if (!read.size)
+        return out;
+    for (const line of code.split('\n')) {
+        const name = /^&([A-Za-z_][A-Za-z0-9_]*)(?=[\s=]|$)/.exec(line)?.[1];
+        if (name && read.has(name))
+            out.set(name, line.trim());
+    }
+    return out;
+}
 const patchable = (m) => !!m && 'patch' in m;
 export function createPlayer(options = {}) {
     const rate = options.sampleRate ?? DEFAULT_RATE;
@@ -65,7 +80,7 @@ export function createPlayer(options = {}) {
                     paths.add(x);
             moves.set(c.index, m);
         }
-        return { base: r, moves, addresses: controls.map((c) => c.address) };
+        return { base: r, moves, addresses: controls.map((c) => c.address), harmonies: harmoniesOf(code, r) };
     };
     const place = (asked) => {
         const T = Math.max(asked.want, laid);
@@ -135,7 +150,23 @@ export function createPlayer(options = {}) {
             if (under.length)
                 strike = retime({ from: seek, to: seek, events: under, tapes: [], clock: null }, T / rate, 1).events;
         }
-        const piece = { ...asked, own, starts, result, plan: p, offset, start, built, behind, strike, ...(seek !== undefined ? { heardFrom: seek } : {}) };
+        let planned = p;
+        if (heard && seek === undefined && !asked.fed) {
+            const anew = [];
+            const carried = new Map();
+            for (const [name, line] of text.harmonies) {
+                const was = heard.text.harmonies.get(name);
+                if (was === undefined)
+                    continue;
+                if (was !== line)
+                    anew.push(name);
+                else if (heard.plan.struck?.has(name))
+                    carried.set(name, heard.plan.struck.get(name) - heard.offset + offset);
+            }
+            if (anew.length || carried.size)
+                planned = struckAnew({ ...p, struck: carried }, anew, start / rate + offset);
+        }
+        const piece = { ...asked, own, starts, result, plan: planned, offset, start, built, behind, strike, ...(seek !== undefined ? { heardFrom: seek } : {}) };
         pending.push(piece);
         return piece;
     };

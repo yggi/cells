@@ -1,4 +1,4 @@
-import { entries, isStacks, resolveIn, restsAt, semitones, struckTurn } from "./helix.js";
+import { entries, isStacks, resolveIn, resolvePitch, restsAt, semitones, struckTurn } from "./helix.js";
 import { clocking, EPS, playing, shiftsAt } from "./clocking.js";
 import { tapped } from "./flatten.js";
 import { SENT_PARAMS } from "./attributes.js";
@@ -50,12 +50,38 @@ export function pitchOf(p, e, at) {
     const reader = p.result.cells.get(e.cell);
     if (reader?.gaps && restsAt(p.result, e.table, own(e.table) + e.tableShift))
         return NaN;
-    const t = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
-    if (!Number.isFinite(t.value))
+    const read = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
+    if (!Number.isFinite(read.value))
         return NaN;
+    const from = reader?.on ? degreeOn(p, e, reader.on, own) : 0;
+    if (!Number.isFinite(from))
+        return NaN;
+    const t = from ? { ...read, value: read.value + from } : read;
     const found = resolveIn(p.result, e.table, e.tableShift, t.value, t.alter, own);
     const r = e.transpose ? { ...found, position: found.position + e.transpose } : found;
     return semitones(p.result, r.root, r.position);
+}
+const ON_REACH = 70;
+function degreeOn(p, e, on, own) {
+    if (restsAt(p.result, on, own(on)))
+        return NaN;
+    const held = entries(p.result, on, own(on), true);
+    if (!held.length)
+        return NaN;
+    const pitch = (r) => semitones(p.result, r.root, r.position);
+    const lowest = Math.min(...held.map((x) => pitch(resolvePitch(p.result, on, x.value, x.alter, own))));
+    if (!Number.isFinite(lowest))
+        return NaN;
+    let best = 0;
+    let gap = Infinity;
+    for (let d = -ON_REACH; d <= ON_REACH; d++) {
+        const g = Math.abs(pitch(resolveIn(p.result, e.table, e.tableShift, d, 0, own)) - lowest);
+        if (g < gap - EPS) {
+            best = d;
+            gap = g;
+        }
+    }
+    return best;
 }
 const FIGURE_WALK = 64;
 const FIGURE_REACH = 4096;
@@ -74,11 +100,12 @@ function figureIndex(p, e, reader, own, at) {
         const tm = clocking(p.result, p.statics).map(reader.clock);
         const rate = reader.rate || 1;
         step = Math.floor(tm.stepAt(Math.max(0, at)) * rate + EPS);
+        const since = p.struck?.get(table) ?? -Infinity;
         const inChord = (back) => {
             if (step - back < 0)
                 return false;
             const then = tm.q((step - back) / rate);
-            if (!Number.isFinite(then) || then < 0)
+            if (!Number.isFinite(then) || then < 0 || then < since - EPS)
                 return false;
             return struckTurn(p.result, table, shiftsAt(p.result, p.statics, then + EPS)(table) + e.tableShift) === turn;
         };

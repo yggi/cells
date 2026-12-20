@@ -130,11 +130,11 @@ function braidOf(chords, length, stacks = false) {
     rest(length - now);
     return out.join(' ');
 }
-export function cellsFromMidi(smf, title, { free = true, shorten = false, credit = [], pitches = 'auto', split = 'auto', watch, story = false, harmony = false, levels = false, } = {}) {
+export function cellsFromMidi(smf, title, { free = true, shorten = false, credit = [], pitches = 'auto', split = 'auto', watch, story = false, harmony = false, levels = false, notes = false, } = {}) {
     if (shorten && split !== 'tracks') {
         const apart = byVoice(smf);
         const told = (how) => watch && ((source, stage) => stage.tool !== 'done' && watch(source, how ? { ...stage, tool: `${stage.tool}, ${how}` } : stage));
-        const options = { free, shorten, credit, pitches, story, harmony, levels, split: 'tracks' };
+        const options = { free, shorten, credit, pitches, story, harmony, levels, notes, split: 'tracks' };
         const inTracks = split === 'voices' && apart ? null : cellsFromMidi(smf, title, { ...options, watch: told('') });
         const inVoices = apart && cellsFromMidi(apart, title, { ...options, watch: told('in voices') });
         const taken = inVoices?.folded && (!inTracks || !inTracks.folded || bare(inVoices.source) < bare(inTracks.source)) ? inVoices : inTracks;
@@ -197,8 +197,12 @@ export function cellsFromMidi(smf, title, { free = true, shorten = false, credit
     const heldName = held ? unique('held') : '';
     if (held && levels)
         taken.add(`${heldName}Level`);
+    const notesName = !notes ? '' : heldName ? `${heldName}Notes` : unique('heldNotes');
+    if (notesName)
+        taken.add(notesName);
     const lines = [];
     const mix = [];
+    const pitched = [];
     const voices = [];
     const drumsUsed = new Set();
     const members = new Map();
@@ -255,7 +259,7 @@ export function cellsFromMidi(smf, title, { free = true, shorten = false, credit
         if (voice)
             voices.push(`&${voice} s=tri loop=C4${legato ? ` glide=${legato.glide}` : ''} env=&(map=adsr .005 .2 .6 .15)`);
         for (const n of names)
-            mix.push(voice ? `&${n} * &${voice} * .25` : `&${n} * .4`);
+            (voice && notesName ? pitched : mix).push(voice ? `&${n} * &${voice} * .25` : `&${n} * .4`);
     }
     const describing = new Map();
     const write = (body, how) => {
@@ -279,7 +283,8 @@ export function cellsFromMidi(smf, title, { free = true, shorten = false, credit
             ...voices,
             ...[...drumsUsed].sort().map((d) => `&${d} ${DRUMS[d]}`),
             ...[...members].map(([name, sound]) => `&${name} ${sound}`),
-            `&out map=sample [${mix.join(', ')}]`,
+            ...(pitched.length ? [`&${notesName} [${pitched.join(', ')}]`] : []),
+            `&out map=sample [${[...(pitched.length ? [`&${notesName}`] : []), ...mix].join(', ')}]`,
             '',
         ].join('\n');
         describing.set(text, label);

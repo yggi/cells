@@ -120,6 +120,8 @@ export interface ResolvedCell {
   /** A voice's own volume (env=) and pitch (pitch=): acting on every note it plays. */
   readonly env: string | null;
   readonly pitch: string | null;
+  /** `on=&in` (#1221): its degrees count from the table's degree nearest the lowest note `&in` holds in force. */
+  readonly on?: string;
   readonly braid: Braid['kind'];
   readonly units: readonly Unit[];
   /**
