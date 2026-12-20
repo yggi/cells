@@ -53,7 +53,7 @@ export const FAMILIES = [
     },
     {
         key: 'inert',
-        rows: '2, 85–90 a note, `label=` `show=` `size=` `tags=` `about=`',
+        rows: '2, 85–90 a note, `label=` `show=` `size=` `tags=` `about=`; a collection’s declaration, `* from` with no id (089)',
         rewrite: (text) => inert(text),
     },
     {
@@ -694,8 +694,9 @@ function inert(text) {
     for (const d of parse(text).cells)
         if (isNote(d))
             now = deleteCell(now, d.name);
-    return now
+    return (now
         .split('\n')
+        .filter((raw) => readFrom(splitComment(raw)[0].trim())?.kind !== 'declaration')
         .map((raw) => {
         const name = HEAD_NAME.exec(splitComment(raw)[0])?.[1];
         const w = name ? declWords(raw, name) : null;
@@ -711,7 +712,7 @@ function inert(text) {
         }
         return comment ? `${next} ${comment.trim()}` : next;
     })
-        .join('\n');
+        .join('\n'));
 }
 const HEAD_NAME = /^\s*&([A-Za-z_][A-Za-z0-9_]*)(?=\s|$)/;
 function mixEntries(code, f) {

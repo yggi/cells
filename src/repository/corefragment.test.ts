@@ -26,6 +26,14 @@ describe('a fragment cored up to its signature (#590)', () => {
     const { source } = coreFragment(text, O);
     expect(source).toMatch(/^&bassV from bass\(style=&style\)$/m);
   });
+  it('standalone, what it takes is written in: no from line but its signature, and it plays with no library (#1201)', () => {
+    const text = resolveSeed('zell_bass')!;
+    const { source } = coreFragment(text, { ...O, standalone: true });
+    expect(source.split('\n').filter((l) => /\bfrom\b/.test(l))).toEqual([text.split('\n')[0]!.trim()]);
+    expect(source).toMatch(/^&bass .*s=square/m);
+    const host = (core: string) => `${core}\n&n step=1 0 4 7\n&out map=sample [&n * &bass]`;
+    expect(soundsIdentical(host(source), host(coreFragment(text, O).source), undefined, O)).toBe(true);
+  });
   it('a tap under a meter it doesn’t define stays as written: the meter is its piece’s', () => {
     const { source } = coreFragment(resolveSeed('dark_cadence')!, O);
     expect(source).toMatch(/step=1m/);

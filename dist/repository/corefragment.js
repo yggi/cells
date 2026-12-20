@@ -26,12 +26,13 @@ function unreadGone(text, keep) {
     return now;
 }
 export function coreFragment(text, options = {}) {
+    const { standalone = false, ...coreOptions } = options;
     const sig = signatureOf(text);
     if (!sig)
         return { source: text, why: 'no signature: a collection is cored as a piece' };
     const declarations = text.split('\n').filter((l) => readFrom(splitComment(l)[0].trim())?.kind === 'signature');
     const bare = withoutDeclarations(text);
-    const h = hosted(bare, { kit: null, style: null }, options, headsOf(bare));
+    const h = hosted(bare, { kit: null, style: null }, coreOptions, headsOf(bare));
     if (h.why)
         return { source: text, why: h.why === NO_HEAD ? `${NO_HEAD}: nothing to hear its rewrites by` : h.why };
     const { holes, meterless, source: host } = h;
@@ -41,12 +42,14 @@ export function coreFragment(text, options = {}) {
         return f && f.kind === 'use' ? (f.names ?? []) : [];
     });
     const kept = [...sig.names, ...sig.optional, ...(sig.main ? [sig.main] : []), ...taken, ...hostNames.map((n) => `&${n}`)];
-    let core = toCore(host, { ...options, interface: kept, ...(meterless || holes.uses.includes('&bar') ? { skip: ['taps'] } : {}) }).source;
+    let core = toCore(host, { ...coreOptions, interface: kept, ...(meterless || holes.uses.includes('&bar') ? { skip: ['taps'] } : {}) }).source;
     for (const n of hostNames)
         if (declLine(core, n) >= 0)
             core = deleteCell(core, n);
     const interfaceNames = new Set(kept.map((n) => n.replace(/^&/, '')));
     core = unreadGone(core, interfaceNames);
+    if (standalone)
+        return { source: [...declarations.map((l) => l.trim()), ...core.split('\n').filter((l) => readFrom(splitComment(l)[0].trim()) === undefined)].join('\n').replace(/\n+$/, '') };
     const fromLines = bare.split('\n').filter((l) => {
         const f = readFrom(splitComment(l)[0].trim());
         return !!f && f.kind !== 'signature';
