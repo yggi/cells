@@ -173,3 +173,54 @@ describe('the keys held into a named input (#1219)', () => {
     }
   });
 });
+
+describe('a line stepped by the keys held (#1234)', () => {
+  const CHORDS = '&bar meter("4/4") step=120bpm\n&key scale(major, C)\n&chord over=&key on=&in step=&in [0,2,4]\n&lead loop=C4\n&keys [&chord * &inLevel * &lead]';
+  const TRANSPOSE = '&bar meter("4/4") step=120bpm\n&shift step=&in 2\n&lead loop=C4\n&keys map=midi [(&in + &shift) * &inLevel * &lead]';
+  const notes = (text: string) => {
+    const r = compileSource(text);
+    expect(r.diagnostics).toEqual([]);
+    return eventsBetween(plan(r, codeShifts(r), r.off), 0, 2, true).map((e) => `${+e.at.toFixed(3)}:${key(e.freq)}:${e.lasting ? 'lasting' : ''}`);
+  };
+
+  it('is one step that lasts: Chords on the key held, Transpose of the keys, each struck once, lasting', () => {
+    // (a D held over C major: D minor)
+    expect(notes(withHeldNotes(CHORDS, [62], [100], { into: 'in' }))).toEqual(['0:62:lasting', '0:65:lasting', '0:69:lasting']);
+    expect(notes(withHeldNotes(TRANSPOSE, [60, 64], [100, 100], { into: 'in' }))).toEqual(['0:62:lasting', '0:66:lasting']);
+  });
+
+  it('live, through the player: a key loaded strikes its chord where the piece takes over, and the chord before is let go', () => {
+    const player = createPlayer({ probe: true });
+    expect(player.load(withHeldNotes(CHORDS, [62], [100], { into: 'in' }), 0).ok).toBe(true);
+    const out = new Float32Array(1.5 * RATE);
+    let loaded = 0;
+    for (let at = 0; at < out.length; at += DEFAULT_WINDOW) {
+      if (!loaded && at + DEFAULT_WINDOW > 0.6 * RATE) loaded = player.load(withHeldNotes(CHORDS, [65], [100], { into: 'in' }), 0.6).at!;
+      out.set(player.render(Math.min(DEFAULT_WINDOW, out.length - at)).mix[0], at);
+    }
+    // (F major struck where the load takes over, a window after it is asked for at most)
+    expect(loaded).toBeGreaterThanOrEqual(0.6);
+    expect(loaded).toBeLessThan(0.6 + DEFAULT_WINDOW / RATE + 1e-9);
+    expect(player.onsets().map((o) => `${+(o.frame / RATE).toFixed(3)}:${key(o.freq)}`)).toEqual([
+      '0:62',
+      '0:65',
+      '0:69',
+      `${+loaded.toFixed(3)}:65`,
+      `${+loaded.toFixed(3)}:69`,
+      `${+loaded.toFixed(3)}:72`,
+    ]);
+    const energy = (f: number, from: number, to: number) => {
+      let [re, im] = [0, 0];
+      for (let i = Math.round(from * RATE); i < Math.round(to * RATE); i++)
+        [re, im] = [re + out[i]! * Math.cos((2 * Math.PI * f * i) / RATE), im + out[i]! * Math.sin((2 * Math.PI * f * i) / RATE)];
+      return Math.hypot(re, im) / ((to - from) * RATE);
+    };
+    const D4 = 293.66;
+    const C5 = 523.25;
+    // (the D sounds before the load and not after, past its release; the C of F major only after)
+    expect(energy(D4, 0.2, 0.5)).toBeGreaterThan(0.01);
+    expect(energy(D4, 1, 1.4)).toBeLessThan(energy(D4, 0.2, 0.5) / 20);
+    expect(energy(C5, 0.2, 0.5)).toBeLessThan(0.001);
+    expect(energy(C5, 1, 1.4)).toBeGreaterThan(0.01);
+  });
+});

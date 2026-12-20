@@ -27,6 +27,7 @@
 import { compileSource } from './compile';
 import { codeShifts, type CompileOptions, type CompileResult, type Env } from './program';
 import type { Diagnostic } from './ast';
+import { HELD_STEP } from './compiler/clocks';
 import { eventsBetween, plan, pressedNote, struckAnew, type Plan, type Played } from './realize';
 import { retime, windowAt, type Window } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
@@ -319,6 +320,14 @@ interface Piece extends Asked {
   readonly heardFrom?: number;
 }
 
+/** The notes of the lines a stepless line steps (`Clock.held`, #1234) under way at `at`, struck there (`struckAt`). */
+function lastingAt(p: Plan, at: number): Played[] {
+  const clocks = p.result.clocks;
+  const tracks = p.tracks.filter((t) => clocks.get(t.clock)?.held);
+  if (!tracks.length || !(at > 0)) return [];
+  return struckAt(eventsBetween({ ...p, tracks, drones: [] }, Math.max(0, at - HELD_STEP), at, true, { begins: at }), at).filter((e) => e.lasting);
+}
+
 /** The cells a figure reads as its harmony (decision 120), each its line as written in the code. */
 function harmoniesOf(code: string, r: CompileResult): Map<string, string> {
   const read = new Set<string>();
@@ -465,8 +474,15 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     let strike: Played[] = [];
     // (a fed piece's notes are laid from outside: none of its own struck)
     if (seek !== undefined && seek > 0 && !asked.fed) {
-      const under = struckAt(eventsBetween(p, Math.max(0, seek - REACH_BACK), seek, true, { begins: seek }), seek);
+      const under = [...struckAt(eventsBetween(p, Math.max(0, seek - REACH_BACK), seek, true, { begins: seek }), seek).filter((e) => !e.lasting), ...lastingAt(p, seek)];
       if (under.length) strike = retime({ from: seek, to: seek, events: under, tapes: [], clock: null }, T / rate, 1).events;
+    }
+    // (a line stepped by a stepless one, the keys held, #1234: its notes under way where the piece takes over are struck
+    // there, the heard piece's let go, as a drone's are)
+    else if (heard && !asked.fed) {
+      const at = start / rate + offset;
+      const under = lastingAt(p, at);
+      if (under.length) strike = retime({ from: at, to: at, events: under, tapes: [], clock: null }, start / rate, 1).events;
     }
     // (a harmony a figure reads, loaded with other notes, is struck anew where the piece takes over: the keys held, #1222;
     // one loaded as it was goes on from where it was struck)

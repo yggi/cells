@@ -3,6 +3,8 @@ import type { CellDecl, Tap } from '../ast';
 import { type Clock } from '../program';
 import { type Meter } from '../meter';
 import type { Cells, Ctx } from './context';
+/** How long a stepless line that steps another holds its one step (s): ten minutes, as long as a drone's note (`HELD`, realize.ts). */
+export declare const HELD_STEP = 600;
 /** A tap's clock's name: the meter's, the tap and its bars (`bar:16n`, `bar:1n:4`); no cell can be called that. */
 export declare const tapClockName: (meter: string, tap: Tap, bars: number) => string;
 /**

@@ -1030,7 +1030,7 @@ interface Chain {
 interface Note {
   readonly start: number;
   readonly at: number;
-  /** A drone's note (decision 028): let go where a renderer is taken over, for the new piece to strike its own. */
+  /** A drone's note (decision 028), or a lasting one (#1234): let go where a renderer is taken over, for the new piece to strike its own. */
   readonly held: boolean;
   /** A key's note (decision 129): held until it is let go, its id the key's; a takeover lets it go only with its voice. */
   readonly press?: string;
@@ -1946,7 +1946,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         const note: Note = {
           start,
           at: e.at,
-          held: !!e.held,
+          held: !!e.held || !!e.lasting,
           ...(open ? { press: open.id } : {}),
           end,
           gateEnd,

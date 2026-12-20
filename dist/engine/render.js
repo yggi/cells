@@ -1319,7 +1319,7 @@ export function createRenderer(result, shifts, options = {}) {
                 const note = {
                     start,
                     at: e.at,
-                    held: !!e.held,
+                    held: !!e.held || !!e.lasting,
                     ...(open ? { press: open.id } : {}),
                     end,
                     gateEnd,
