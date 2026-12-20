@@ -869,6 +869,13 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'line',
+    'gaps=n',
+    'gaps as a choice (#1222): gaps=1 is gaps, gaps=0 latched, so a performer\'s control switches between them: gaps=free(1, 0..1, "latch gaps"). Read as the piece is built.',
+    ['&arp over=&chords gaps=free(1, 0..1, "latch gaps") step=16n up(2)'],
+    'time.md',
+  ),
+  syntax(
+    'line',
     'edge',
     "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). Without it a ramp comes round, its last step ramping to the next lap's first, as that lap draws it (#1030; a one-step chance cell so ramped is a smooth random value).",
     ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'],
@@ -1021,6 +1028,14 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     const word = s.match(IDENT);
     if (word !== null && s.peek() === '=') {
       s.i++;
+      if (word === 'gaps') {
+        // gaps as a control (#1222): gaps=1 rests where the harmony rests, gaps=0 latches, a performer's choice between them
+        if (gaps) s.fail('gaps is given twice', at, word.length);
+        const on = s.int('gaps=1 (rests where the harmony rests) or gaps=0 (latched), or free(1, 0..1, "latch gaps")', NUMBER_PLACES.gaps);
+        if (on !== 0 && on !== 1) s.fail(`gaps=${on}: 1 rests where the harmony rests, 0 latches`, at, s.i - at);
+        if (on === 1) gaps = { at, len: s.i - at };
+        continue;
+      }
       // (an alias, Strudel's or dough's other name, reads as ours: cutoff= is lpf=)
       const key = word in KEYS || word in PARAMS ? word : (PARAM_ALIASES[word] ?? null);
       // an envelope's slots by name (attack=.01, decision 063's names; #411): a number, a range moved by cells, or a cell, its

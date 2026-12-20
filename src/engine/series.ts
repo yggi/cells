@@ -160,10 +160,12 @@ function figureIndex(p: Plan, e: StepEvent, reader: NonNullable<ReturnType<Plan[
     const tm = clocking(p.result, p.statics).map(reader.clock);
     const rate = reader.rate || 1;
     step = Math.floor(tm.stepAt(Math.max(0, at)) * rate + EPS);
+    // (a harmony struck anew at a load, the keys held: none of its steps before then counts, #1222)
+    const since = p.struck?.get(table) ?? -Infinity;
     const inChord = (back: number) => {
       if (step - back < 0) return false;
       const then = tm.q((step - back) / rate);
-      if (!Number.isFinite(then) || then < 0) return false;
+      if (!Number.isFinite(then) || then < 0 || then < since - EPS) return false;
       return struckTurn(p.result, table, shiftsAt(p.result, p.statics, then + EPS)(table) + e.tableShift) === turn;
     };
     const stacks = isStacks(p.result, table);

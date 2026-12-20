@@ -27,7 +27,7 @@
 import { compileSource } from './compile';
 import { codeShifts, type CompileOptions, type CompileResult, type Env } from './program';
 import type { Diagnostic } from './ast';
-import { eventsBetween, plan, pressedNote, type Plan, type Played } from './realize';
+import { eventsBetween, plan, pressedNote, struckAnew, type Plan, type Played } from './realize';
 import { retime, windowAt, type Window } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
 import { clocking, clocksBehind, physicsOf, tapeMotion } from './clocking';
@@ -264,7 +264,8 @@ interface Text {
   /** What each played free() read as notes start moves (`movesOf`), by its place. */
   readonly moves: ReadonlyMap<number, Moves>;
   /** Each free()'s address (`controlsOf`): a value held goes on through a load to the one at the same address. */
-  readonly addresses: readonly string[];
+  readonly addresses: readonly string[];  /** The harmonies a figure reads (decision 120), each its line as written: one loaded otherwise is struck anew (#1222). */
+  readonly harmonies: ReadonlyMap<string, string>;
 }
 
 /** A piece to place: a text, the values held at its note-start free()s, and the frame asked for. */
@@ -316,6 +317,19 @@ interface Piece extends Asked {
   readonly strike: readonly Played[];
   /** A seek's `from`, within the piece. */
   readonly heardFrom?: number;
+}
+
+/** The cells a figure reads as its harmony (decision 120), each its line as written in the code. */
+function harmoniesOf(code: string, r: CompileResult): Map<string, string> {
+  const read = new Set<string>();
+  for (const c of r.cells.values()) if (c.figure && c.over) read.add(c.over);
+  const out = new Map<string, string>();
+  if (!read.size) return out;
+  for (const line of code.split('\n')) {
+    const name = /^&([A-Za-z_][A-Za-z0-9_]*)(?=[\s=]|$)/.exec(line)?.[1];
+    if (name && read.has(name)) out.set(name, line.trim());
+  }
+  return out;
 }
 
 const patchable = (m: Moves | undefined): m is Extract<Moves, { patch: unknown }> => !!m && 'patch' in m;
@@ -378,7 +392,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       if (patchable(m)) for (const x of m.paths) paths.add(x);
       moves.set(c.index, m);
     }
-    return { base: r, moves, addresses: controls.map((c) => c.address) };
+    return { base: r, moves, addresses: controls.map((c) => c.address), harmonies: harmoniesOf(code, r) };
   };
 
   /**
@@ -454,7 +468,21 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       const under = struckAt(eventsBetween(p, Math.max(0, seek - REACH_BACK), seek, true, { begins: seek }), seek);
       if (under.length) strike = retime({ from: seek, to: seek, events: under, tapes: [], clock: null }, T / rate, 1).events;
     }
-    const piece: Piece = { ...asked, own, starts, result, plan: p, offset, start, built, behind, strike, ...(seek !== undefined ? { heardFrom: seek } : {}) };
+    // (a harmony a figure reads, loaded with other notes, is struck anew where the piece takes over: the keys held, #1222;
+    // one loaded as it was goes on from where it was struck)
+    let planned = p;
+    if (heard && seek === undefined && !asked.fed) {
+      const anew: string[] = [];
+      const carried = new Map<string, number>();
+      for (const [name, line] of text.harmonies) {
+        const was = heard.text.harmonies.get(name);
+        if (was === undefined) continue;
+        if (was !== line) anew.push(name);
+        else if (heard.plan.struck?.has(name)) carried.set(name, heard.plan.struck.get(name)! - heard.offset + offset);
+      }
+      if (anew.length || carried.size) planned = struckAnew({ ...p, struck: carried }, anew, start / rate + offset);
+    }
+    const piece: Piece = { ...asked, own, starts, result, plan: planned, offset, start, built, behind, strike, ...(seek !== undefined ? { heardFrom: seek } : {}) };
     pending.push(piece);
     return piece;
   };

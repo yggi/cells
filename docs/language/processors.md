@@ -12,18 +12,18 @@ A processor plays over what it is given, `&in`, and plays it out changed (#1219)
 
 ## Arpeggiator
 
-The chord in force, a figure over it: `figure(n, laps)` chooses the figure by a number (up 0, down 1, updown 2, played 3, pick 4), so one control picks it ([tables.md](tables.md)). A new chord starts the figure again from its first note; `gaps` rests where nothing is held.
+The chord in force, a figure over it: `figure(n, laps)` chooses the figure by a number (up 0, down 1, updown 2, played 3, pick 4), so one control picks it ([tables.md](tables.md)). A new chord starts the figure again from its first note, over a score's chords and over the keys alike: the player strikes a harmony anew where it is loaded with other notes (#1222).
 
 ```cells
 &bar meter("4/4") step=120bpm
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
-&arp over=&in gaps step=4n*free(4, 1..8) legato=free(.5, .1..1) figure(free(0, 0..4, "up down updown played pick"), free(2, 1..4))
+&arp over=&in gaps=free(1, 0..1, "latch gaps") step=4n*free(4, 1..8) legato=free(.5, .1..1) figure(free(0, 0..4, "up down updown played pick"), free(2, 1..4))
 &lead loop=C4
 &keys map=midi [&arp * &inLevel * &lead]
 ```
 
-- **mode**: `arp/choice`. **octaves**: its laps. **rate**: notes a beat, `step=4n*n` (3 triplets, 4 sixteenths). **gate**: `legato=`, moved live (decision 122).
+- **latch**: `gaps=`, 1 resting where nothing is held, 0 playing on over the chord before. **mode**: the figure. **octaves**: its laps. **rate**: notes a beat, `step=4n*n` (3 triplets, 4 sixteenths). **gate**: `legato=`, moved live (decision 122).
 
 ## Sequencer
 
@@ -84,7 +84,7 @@ What a native reader (yggi/microcell, whose parser reads profile 0 today) must r
 | `meter(…)` | the stand-in's bar (a frontend gives its own) | all | 1 |
 | `over=&in` | a line read over a table: here the chord in force | Arpeggiator, Sequencer | 1 |
 | `up(n)` `down(n)` `updown(n)` `played(n)` `pick(n)`, `figure(kind, n)` | a figure over the chord in force, counted from where it was struck (decision 120) | Arpeggiator | 2 |
-| `gaps` | a reader that rests where its harmony rests | Arpeggiator, Sequencer | 2 |
+| `gaps`, `gaps=n` | a reader that rests where its harmony rests, or latched | Arpeggiator, Sequencer | 2 |
 | `free(v, lo..hi)`, `free(v, lo..hi, "names")`, `free(0 2 4 ~ …)` | the performer's controls | all | 2 |
 | `hold` | a line of values held, which starts no notes: the root | Sequencer | 3 |
 | `legato=` | the share of each step a note sounds | Arpeggiator, Sequencer | 0 |

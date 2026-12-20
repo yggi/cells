@@ -141,28 +141,32 @@ describe('the keys held into a named input (#1219)', () => {
     expect(sent).toEqual(['0:60:keys/1', '0.125:64:keys/1', '0.25:67:keys/1', '0.375:60:keys/1']);
   });
 
-  it('live, through the player: a key struck anywhere in a step is heard at most one step late, on the MIDI card’s voice', () => {
+  it('live, through the player: a key struck anywhere in a step starts the figure again at most one step late, on the MIDI card’s voice', () => {
     // (a sixteenth at 120 bpm is 0.125 s, longer than a window, 2048 frames at 48 kHz: 43 ms)
     const step = 0.125;
     for (const struck of [0.5, 0.52, 0.56, 0.6, 0.62, 0.624]) {
       const player = createPlayer({ probe: true });
       expect(player.load(withHeldNotes(PROCESSOR, [60], [100], { into: 'in' }), 0).ok).toBe(true);
       let loaded = false;
-      for (let at = 0; at < RATE; at += DEFAULT_WINDOW) {
+      for (let at = 0; at < 1.5 * RATE; at += DEFAULT_WINDOW) {
         if (!loaded && at + DEFAULT_WINDOW > struck * RATE) {
           expect(player.load(withHeldNotes(PROCESSOR, [60, 55], [100, 100], { into: 'in' }), struck).ok).toBe(true);
           loaded = true;
         }
         player.render(DEFAULT_WINDOW);
       }
-      // (the figure counts from the piece's start, not from the key struck (decision 128): step k reads the new chord's
-      // k % 2nd note. The first step that reads it is the first after the key, or the one after that)
+      // (the figure starts again from its first note, the key below, on the first step after the stack is loaded: the
+      // first after the key, or the one after it, #1222)
       const next = Math.ceil(struck / step - 1e-9);
-      const heard = player.onsets().filter((o) => o.frame / RATE >= next * step - 1e-6 && o.frame / RATE < (next + 2) * step - 1e-6);
-      const reads = heard.filter((o) => key(o.freq) === [55, 60][Math.round(o.frame / RATE / step) % 2]);
+      const heard = player.onsets().filter((o) => o.frame / RATE >= next * step - 1e-6);
       expect(heard.every((o) => o.voice === 'lead')).toBe(true);
-      expect(reads.length, `struck at ${struck}: ${heard.map((o) => `${o.frame / RATE}:${key(o.freq)}`)}`).toBeGreaterThan(0);
-      expect(heard.at(-1) && key(heard.at(-1)!.freq), `struck at ${struck}`).toBe([55, 60][(next + 1) % 2]);
+      const first = heard.find((o) => key(o.freq) === 55)!;
+      const at = first.frame / RATE;
+      expect(Math.abs(at / step - Math.round(at / step)), `struck at ${struck}`).toBeLessThan(1e-3);
+      expect(at - next * step, `struck at ${struck}`).toBeLessThanOrEqual(step + 1e-6);
+      // (then up from there: 55, 60, 55 …)
+      const from = heard.indexOf(first);
+      expect(heard.slice(from, from + 4).map((o) => key(o.freq)), `struck at ${struck}`).toEqual([55, 60, 55, 60]);
     }
   });
 });
