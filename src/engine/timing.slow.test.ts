@@ -29,20 +29,24 @@ describe('what the engine costs', () => {
 
   // (from `vary/harmony.test.ts` and `vary/form.test.ts`, out of the quick tier: the slot operators, swap and substitute,
   // nearly double a progression's variations, 419 to 789 over C, and CI's loaded quick run read 15.6 ms for the
-  // twelve-bar's; the quick tests still count every variation and check each is given back by its `by`)
-  it('Vary varies every seed progression in under 10 ms, its compile included, the median of 7 runs', () => {
+  // twelve-bar's; the quick tests still count every variation and check each is given back by its `by`. #1229: a quiet
+  // machine read 6.4 ms for the twelve-bar on 2026-12-20, so CI's runner, about 1.5 times slower, read near the old 10;
+  // 20 is twice that, and still catches the cost doubled)
+  it('Vary varies every seed progression in under 20 ms, its compile included, the median of 7 runs', () => {
     const options = { workbench: '&bar meter("4/4") step=120bpm\n&key scale(major, C)', operators: HARMONY_OPERATORS };
     for (const { id, text } of seedFragments('harmony')) {
       variations(text, options);
       expect(
         medianMs(() => variations(text, options)),
         id,
-      ).toBeLessThan(10);
+      ).toBeLessThan(20);
     }
   });
 
-  // (on `vary/form.test.ts`'s benches: a form's holes filled by two motifs, a song plan on its song)
-  it('Vary varies every seed form and song plan in under 15 ms, the median of 7 runs', () => {
+  // (on `vary/form.test.ts`'s benches: a form's holes filled by two motifs, a song plan on its song. #1229: CI's runner
+  // read 17.2 ms for `rounded_binary`, where a quiet machine reads 11.3 and 12.2 for `ternary`, the most; 30 is twice
+  // CI's, and still catches the cost doubled)
+  it('Vary varies every seed form and song plan in under 30 ms, the median of 7 runs', () => {
     const benches = {
       forms: '&bar meter("4/4") step=120bpm\n&key scale(major, C)\n&a over=&key step=8n 0 2 4 2\n&call over=&key step=8n 7 5 3 1',
       songs: '&bar meter("4/4") step=120bpm\n&song .55',
@@ -54,7 +58,7 @@ describe('what the engine costs', () => {
         expect(
           medianMs(() => variations(text, options)),
           id,
-        ).toBeLessThan(15);
+        ).toBeLessThan(30);
       }
   });
 });
