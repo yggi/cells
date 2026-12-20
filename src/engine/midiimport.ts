@@ -251,6 +251,7 @@ export function cellsFromMidi(
     story = false,
     harmony = false,
     levels = false,
+    notes = false,
   }: {
     free?: boolean;
     shorten?: boolean;
@@ -264,6 +265,11 @@ export function cellsFromMidi(
     harmony?: boolean;
     /** With `harmony`, its levels too, `&heldLevel map=amp`: each stack's loudest velocity on the square law. */
     levels?: boolean;
+    /**
+     * Its pitched lines on their voices as one mix, `&heldNotes` (#1220), the card playing it beside the drums: every note
+     * with its own start and length, which a processor can move as a whole (`[&heldNotes * &shift]`) and leave the drums.
+     */
+    notes?: boolean;
   } = {},
 ): Imported {
   // a line a track, and a line a voice where a track holds several (a fugue's hands): the shorter fold (`bare`) taken, told
@@ -272,7 +278,7 @@ export function cellsFromMidi(
     const apart = byVoice(smf);
     const told = (how: string) =>
       watch && ((source: () => string, stage: Stage) => stage.tool !== 'done' && watch(source, how ? { ...stage, tool: `${stage.tool}, ${how}` } : stage));
-    const options = { free, shorten, credit, pitches, story, harmony, levels, split: 'tracks' as const };
+    const options = { free, shorten, credit, pitches, story, harmony, levels, notes, split: 'tracks' as const };
     const inTracks = split === 'voices' && apart ? null : cellsFromMidi(smf, title, { ...options, watch: told('') });
     const inVoices = apart && cellsFromMidi(apart, title, { ...options, watch: told('in voices') });
     const taken = inVoices?.folded && (!inTracks || !inTracks.folded || bare(inVoices.source) < bare(inTracks.source)) ? inVoices : inTracks!;
@@ -357,8 +363,12 @@ export function cellsFromMidi(
   };
   const heldName = held ? unique('held') : '';
   if (held && levels) taken.add(`${heldName}Level`);
+  const notesName = !notes ? '' : heldName ? `${heldName}Notes` : unique('heldNotes');
+  if (notesName) taken.add(notesName);
   const lines: Line[] = [];
   const mix: string[] = [];
+  // (the pitched lines' terms of the mix, apart from the drums', for `notes`)
+  const pitched: string[] = [];
   const voices: string[] = [];
   const drumsUsed = new Set<string>();
   // (the kits' members, as voices: a name each, the same sound under one name)
@@ -412,7 +422,7 @@ export function cellsFromMidi(
     // (under a meter, as long as its bars: a line shorter than its last bar would come round again in it)
     layers.forEach((chords, i) => lines.push({ name: names[i]!, chords, length: metered ? metered.steps : length }));
     if (voice) voices.push(`&${voice} s=tri loop=C4${legato ? ` glide=${legato.glide}` : ''} env=&(map=adsr .005 .2 .6 .15)`);
-    for (const n of names) mix.push(voice ? `&${n} * &${voice} * .25` : `&${n} * .4`);
+    for (const n of names) (voice && notesName ? pitched : mix).push(voice ? `&${n} * &${voice} * .25` : `&${n} * .4`);
   }
   // (each text written, and the description its file says of it: how it is written is the one thing that differs)
   const describing = new Map<string, string>();
@@ -438,7 +448,8 @@ export function cellsFromMidi(
       ...voices,
       ...[...drumsUsed].sort().map((d) => `&${d} ${DRUMS[d]}`),
       ...[...members].map(([name, sound]) => `&${name} ${sound}`),
-      `&out map=sample [${mix.join(', ')}]`,
+      ...(pitched.length ? [`&${notesName} [${pitched.join(', ')}]`] : []),
+      `&out map=sample [${[...(pitched.length ? [`&${notesName}`] : []), ...mix].join(', ')}]`,
       '',
     ].join('\n');
     describing.set(text, label);

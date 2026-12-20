@@ -16,6 +16,8 @@ export const STUBS = new Set([
         .map((k) => `parameter ${k}`),
 ]);
 export const PENDING = new Set([
+    'attribute on',
+    'line gaps=n',
     'parameter begin',
     'parameter end',
     'parameter root',

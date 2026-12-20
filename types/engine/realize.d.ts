@@ -139,7 +139,18 @@ export interface Plan {
     readonly end: number;
     /** A cell's values as a series, read as a moving parameter reads it (`levelSeries`): `styleAt` reads a style's axes so. */
     readonly seriesOf: (cell: string) => Series;
+    /**
+     * The harmonies struck anew at a second of the piece (#1222): a live host's line loaded with other notes (the keys held,
+     * `withHeldNotes`), where the text alone can't say when. A figure over one counts its steps from there, so a chord
+     * struck starts it again from its first note, as a score's chord does. Set by the player at a load (`struckAnew`).
+     */
+    readonly struck?: ReadonlyMap<string, number>;
 }
+/**
+ * The plan with `cells` struck anew at `at`, a second of the piece (#1222), beside those it says already: for a host that
+ * plans windows itself (a live MIDI out) and loads the keys held as a line, as the player does at each load.
+ */
+export declare function struckAnew(p: Plan, cells: Iterable<string>, at: number): Plan;
 /**
  * When an output stops: laps= on its cell, the chain of cells that step it, its
  * clock, or a selector it plays through — the earliest of those. Infinity: it loops.

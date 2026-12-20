@@ -246,6 +246,16 @@ export const NUMBER_PLACES = {
     cell: '`&k`, filled as the piece is built (decision 101): a text cell for its signature (`&meter "3/4"`), a cell that is one number for its step',
     example: '&bar meter(free(2, 0..3, "2/4 3/4 4/4 6/8")) step=90bpm',
   }),
+  gaps: place({
+    form: 'gaps=n',
+    name: 'gaps',
+    key: 'choice',
+    whole: true,
+    min: 0,
+    max: 1,
+    cell: BUILT,
+    example: '&arp over=&in gaps=free(1, 0..1, "latch gaps") step=16n up(2)',
+  }),
   figure: place({
     form: 'figure(kind, n) (its kind)',
     name: 'figure',

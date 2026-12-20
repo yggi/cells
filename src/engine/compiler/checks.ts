@@ -268,6 +268,7 @@ export function checkCells(
     for (const [key, r] of [
       ['env', d.env],
       ['pitch', d.pitch],
+      ['on', d.on ?? null],
     ] as const) {
       if (!r) continue;
       const t = cells.get(r.name);

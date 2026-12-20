@@ -251,6 +251,7 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
         for (const [key, r] of [
             ['env', d.env],
             ['pitch', d.pitch],
+            ['on', d.on ?? null],
         ]) {
             if (!r)
                 continue;

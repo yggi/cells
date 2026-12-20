@@ -16,7 +16,7 @@
  */
 export { compileSource } from './engine/compile';
 export { parse, pieceMeta, type PieceMeta } from './engine/parser';
-export { chainMuted, chanceOf, droneEnd, endOf, eventsBetween, kitPickAt, liveGains, outputPlays, outputSounds, picksNow, plan, returnGains, swingOfBar, voiceFor, type Plan, type Played, } from './engine/realize';
+export { chainMuted, chanceOf, droneEnd, endOf, eventsBetween, kitPickAt, liveGains, outputPlays, outputSounds, picksNow, plan, returnGains, struckAnew, swingOfBar, voiceFor, type Plan, type Played, } from './engine/realize';
 export { isPhysical, retime, tapeSpeeds, windowAt, type Window } from './engine/schedule';
 export { createHost, emptyWindow, grabIn, planOf, type ToEngine, type FromEngine } from './engine/host';
 export { BUFFER, clockSeconds, LapBuffer, type LapAsk } from './engine/buffer';
