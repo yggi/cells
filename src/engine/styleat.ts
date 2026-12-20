@@ -16,18 +16,28 @@ import { AXES, STYLE } from './style';
 /** The probe line's cell for an axis. */
 const probe = (i: number) => `styleAtAxis${i}`;
 
-/** The last piece read, kept: a score read at each section compiles once. */
-let last: { key: readonly unknown[]; plan: Plan | null } | null = null;
+/**
+ * The pieces read last, kept, the most recent first: a score read at each section compiles once, also where a frontend
+ * reads two of its cells in turn (Jambot's radio reads `&mine` and `&energy` at each section, yggi/jambot#617).
+ */
+const KEPT = 4;
+const kept: { key: readonly unknown[]; plan: Plan | null }[] = [];
 
 /** The piece with a line reading each axis of `cell`, compiled and planned; null where it doesn't compile. */
 function planned(source: string, cell: string, env: Env, options: CompileOptions): Plan | null {
   // (the same text, cell, env and options, each the same value: an option's function is the same by identity)
   const key = [source, cell, env, ...Object.entries(options).flat()];
-  if (last && last.key.length === key.length && last.key.every((k, i) => k === key[i])) return last.plan;
+  const at = kept.findIndex((e) => e.key.length === key.length && e.key.every((k, i) => k === key[i]));
+  if (at >= 0) {
+    const [hit] = kept.splice(at, 1);
+    kept.unshift(hit!);
+    return hit!.plan;
+  }
   const lines = AXES.map((a, i) => `&${probe(i)} lpf=0..1 * &${cell}[${a.name}]`).join('\n');
   const result: CompileResult = compileSource(`${source.replace(/\n*$/, '')}\n${lines}\n`, env, options);
   const p = result.ok ? plan(result, codeShifts(result), result.off) : null;
-  last = { key, plan: p };
+  kept.unshift({ key, plan: p });
+  kept.length = Math.min(kept.length, KEPT);
   return p;
 }
 
