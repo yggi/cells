@@ -76,6 +76,7 @@ export declare const NUMBER_PLACES: {
     readonly evenArg: NumberPlace;
     readonly fifths: NumberPlace;
     readonly meter: NumberPlace;
+    readonly figure: NumberPlace;
     readonly grid: NumberPlace;
     readonly ratio: NumberPlace;
     readonly step: NumberPlace;

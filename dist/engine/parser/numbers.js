@@ -199,6 +199,16 @@ export const NUMBER_PLACES = {
         cell: '`&k`, filled as the piece is built (decision 101): a text cell for its signature (`&meter "3/4"`), a cell that is one number for its step',
         example: '&bar meter(free(2, 0..3, "2/4 3/4 4/4 6/8")) step=90bpm',
     }),
+    figure: place({
+        form: 'figure(kind, n) (its kind)',
+        name: 'figure',
+        key: 'choice',
+        whole: true,
+        min: 0,
+        max: 4,
+        cell: BUILT,
+        example: '&arp over=&in step=16n figure(free(0, 0..4, "up down updown played pick"), 2)',
+    }),
     grid: place({
         form: 'map=edo(n) · map=ed(n, r) · map=midi(c, p)',
         name: 'grid',

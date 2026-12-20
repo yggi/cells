@@ -16,7 +16,7 @@ trim: 2.18
 
 &chords over=&key step=2n [0,2,4] ~ [3,5,7] ~ [4,6#,8,10] [4,6#,8,10] [0,2,4] ~   # i – iv – V7 – i, each struck for half a bar
 &arp over=&chords step=16n up(2)                                   # up two octaves, played on through the rests
-&pulse over=&chords gaps step=8n updown(1)                         # there and back, silent where the chords rest
+&pulse over=&chords gaps step=8n figure(updown, 1)                 # there and back, silent where the chords rest
 
 &keys s=tri loop=C4 env=&(map=adsr .005 .2 .3 .2)
 &low s=sine loop=C3 env=&(map=adsr .01 .3 .5 .2)

@@ -53,6 +53,7 @@ The places, from the parser's own table:
 | even(k, n, phase) (an argument) | ✓ whole | `&k`, a cell that is one number, filled as the piece is built (decision 093); a mode’s name only as even(7, 12)’s phase; a key’s phase may step, read at each bar line | `&key scale(even(7, 12, free(3, 0..6)), D)` |
 | fifths(n) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&circle fifths(free(1, 0..11))` |
 | meter(n, n) | ✓ | `&k`, filled as the piece is built (decision 101): a text cell for its signature (`&meter "3/4"`), a cell that is one number for its step | `&bar meter(free(2, 0..3, "2/4 3/4 4/4 6/8")) step=90bpm` |
+| figure(kind, n) (its kind) | ✓ whole | ✗ read as the piece is built | `&arp over=&in step=16n figure(free(0, 0..4, "up down updown played pick"), 2)` |
 | map=edo(n) · map=ed(n, r) · map=midi(c, p) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&edo map=edo(free(19, 5..31))` |
 | map=ed(r) | ✓ | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&bp map=ed(13, free(3, 1.5..4))` |
 | 0 2 4 (a step of a braid) | ✓ | a cell plays there (`&k`, spliced) | `&tune step=2 0 free(2, 0..7) 4` |
