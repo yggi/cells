@@ -31,6 +31,7 @@ const CADENCES: Record<string, readonly number[]> = {
   four_chord_pop: [3],
   pachelbel_canon: [7], // (was 3 and 7)
   bebop_ii_v_i: [3],
+  quick_change: [10, 11], // (as twelve_bar's)
 };
 
 describe("a progression's cadence, read from it (#948)", () => {
