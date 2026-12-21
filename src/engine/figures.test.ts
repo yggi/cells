@@ -205,4 +205,26 @@ describe('a chord on the key held: on= (#1221)', () => {
     expect(stacks(chords('[2]').replace('on=&in', 'on=&in[0]'))).toMatch(/on= reads a whole line/);
     expect(stacks(chords('[2]').replace('on=&in', 'on=&nothing'))).toMatch(/nothing/);
   });
+  // (#1272: the shape read by reference, or a voicing of one, counts from the note held as the shape written there does)
+  const amFCG = '[-3,0,4] [-7,-3,0] [-5,0,4] [-5,-1,2]';
+  const byReference = (braid: string, words = '') => chords(amFCG, 'scale(ionian, C)', `${words} ${braid}`).replace('&chord ', '&shape free([0,2,4,6])\n&chord ');
+
+  it('counts from the note held through a reference to the shape, or a voicing of one (#1272)', () => {
+    const written = stacks(chords(amFCG, 'scale(ionian, C)'));
+    expect(written).toEqual(['57,60,64,67@0', '53,57,60,64@960', '55,59,62,65@1920', '55,59,62,65@2880']);
+    expect(stacks(byReference('&shape'))).toEqual(written);
+    expect(stacks(byReference('invert(&shape, 0)'))).toEqual(written);
+    // (turned once: A minor's first inversion, C E G A, as processors.md's voicing block plays it over the A held)
+    expect(stacks(byReference('invert(&shape, 1)'))[0]).toBe('60,64,67,69@0');
+  });
+
+  it('builds each chord and leads them through a reference as written on the line (#1272)', () => {
+    expect(stacks(byReference('&shape', 'each lead'))).toEqual(stacks(chords(amFCG, 'scale(ionian, C)', 'each lead [0,2,4,6]')));
+    expect(stacks(byReference('&shape', 'each'))).not.toEqual(stacks(byReference('&shape')));
+  });
+
+  it('keeps the on= of a cell it reads that writes its own (#1272)', () => {
+    const own = byReference('&shape').replace('&shape free([0,2,4,6])', '&low step=2n [0]\n&shape over=&key on=&low free([0,2,4,6])');
+    expect(stacks(own)[0]).toBe('60,64,67,71@0');
+  });
 });

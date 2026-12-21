@@ -1,6 +1,5 @@
 import { compileSource } from "./compile.js";
 import { codeShifts } from "./program.js";
-import { HELD_STEP } from "./compiler/clocks.js";
 import { eventsBetween, plan, pressedNote, struckAnew } from "./realize.js";
 import { retime, windowAt } from "./schedule.js";
 import { keepBar, keepBeat } from "./keepbeat.js";
@@ -11,16 +10,10 @@ import { Inputs, INPUT_REACH } from "./inputs.js";
 import { controlsOf } from "./addresses.js";
 import { freeList } from "./held.js";
 import { movesOf } from "./moves.js";
+import { lastingAt, takeover } from "./takeover.js";
 export const DEFAULT_WINDOW = 2048;
 export const REACH_BACK = 60;
 export const KEYS = 16;
-function lastingAt(p, at) {
-    const clocks = p.result.clocks;
-    const tracks = p.tracks.filter((t) => clocks.get(t.clock)?.held);
-    if (!tracks.length || !(at > 0))
-        return [];
-    return struckAt(eventsBetween({ ...p, tracks, drones: [] }, Math.max(0, at - HELD_STEP), at, true, { begins: at }), at).filter((e) => e.lasting);
-}
 function harmoniesOf(code, r) {
     const read = new Set();
     for (const c of r.cells.values())
@@ -163,29 +156,16 @@ export function createPlayer(options = {}) {
             if (under.length)
                 strike = retime({ from: seek, to: seek, events: under, tapes: [], clock: null }, T / rate, 1).events;
         }
-        let led;
-        const keep = [];
+        let planned = p;
+        let keep = [];
         if (!(seek !== undefined && seek > 0) && heard && !asked.fed) {
             const at = start / rate + offset;
-            const was = lastingAt(heard.plan, start / rate + heard.offset);
-            if (was.length) {
-                const by = new Map();
-                for (const w of was)
-                    if (w.output)
-                        by.set(w.output, [...(by.get(w.output) ?? []), 69 + 12 * Math.log2(w.freq / 440)]);
-                led = new Map([...by].map(([o, notes]) => [o, { at, notes }]));
-            }
-            const under = lastingAt(led ? { ...p, led } : p, at);
-            const struck = under.filter((n) => {
-                const on = n.ties ? was.find((w) => w.voice === n.voice && Math.abs(1200 * Math.log2(w.freq / n.freq)) < 1) : undefined;
-                if (on)
-                    keep.push({ voice: on.voice, freq: on.freq });
-                return !on;
-            });
-            if (struck.length)
-                strike = retime({ from: at, to: at, events: struck, tapes: [], clock: null }, start / rate, 1).events;
+            const t = takeover(heard.plan, p, start / rate + heard.offset, at);
+            planned = t.plan;
+            keep = t.keep.map((w) => ({ voice: w.voice, freq: w.freq }));
+            if (t.strike.length)
+                strike = retime({ from: at, to: at, events: [...t.strike], tapes: [], clock: null }, start / rate, 1).events;
         }
-        let planned = led ? { ...p, led } : p;
         if (heard && seek === undefined && !asked.fed) {
             const anew = [];
             const carried = new Map();

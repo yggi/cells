@@ -27,7 +27,6 @@
 import { compileSource } from './compile';
 import { codeShifts, type CompileOptions, type CompileResult, type Env } from './program';
 import type { Diagnostic } from './ast';
-import { HELD_STEP } from './compiler/clocks';
 import { eventsBetween, plan, pressedNote, struckAnew, type Plan, type Played } from './realize';
 import { retime, windowAt, type Window } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
@@ -39,6 +38,7 @@ import { Inputs, INPUT_REACH } from './inputs';
 import { controlsOf } from './addresses';
 import { freeList } from './held';
 import { movesOf, type Moves } from './moves';
+import { lastingAt, takeover } from './takeover';
 
 /** A window's length when none is given (frames): 2048, 43 ms at 48 kHz, the longest a set at a note's start waits (#1081). */
 export const DEFAULT_WINDOW = 2048;
@@ -331,14 +331,6 @@ interface Piece extends Asked {
   readonly heardFrom?: number;
 }
 
-/** The notes of the lines a stepless line steps (`Clock.held`, #1234) under way at `at`, struck there (`struckAt`). */
-function lastingAt(p: Plan, at: number): Played[] {
-  const clocks = p.result.clocks;
-  const tracks = p.tracks.filter((t) => clocks.get(t.clock)?.held);
-  if (!tracks.length || !(at > 0)) return [];
-  return struckAt(eventsBetween({ ...p, tracks, drones: [] }, Math.max(0, at - HELD_STEP), at, true, { begins: at }), at).filter((e) => e.lasting);
-}
-
 /** The cells a figure reads as its harmony (decision 120), each its line as written in the code. */
 function harmoniesOf(code: string, r: CompileResult): Map<string, string> {
   const read = new Set<string>();
@@ -498,27 +490,18 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     // (a line stepped by a stepless one, the keys held, #1234: its notes under way where the piece takes over are struck
     // there, the heard piece's let go, as a drone's are; but a tone the heard piece sounds there and the new one ties
     // holds on, struck once, #1244, and a line under lead leads from the chord the heard piece sounds, #1243)
-    let led: Plan['led'];
-    const keep: { voice: string; freq: number }[] = [];
+    // (as a host that plans its windows makes it: takeover.ts)
+    let planned = p;
+    let keep: { voice: string; freq: number }[] = [];
     if (!(seek !== undefined && seek > 0) && heard && !asked.fed) {
       const at = start / rate + offset;
-      const was = lastingAt(heard.plan, start / rate + heard.offset);
-      if (was.length) {
-        const by = new Map<string, number[]>();
-        for (const w of was) if (w.output) by.set(w.output, [...(by.get(w.output) ?? []), 69 + 12 * Math.log2(w.freq / 440)]);
-        led = new Map([...by].map(([o, notes]) => [o, { at, notes }]));
-      }
-      const under = lastingAt(led ? { ...p, led } : p, at);
-      const struck = under.filter((n) => {
-        const on = n.ties ? was.find((w) => w.voice === n.voice && Math.abs(1200 * Math.log2(w.freq / n.freq)) < 1) : undefined;
-        if (on) keep.push({ voice: on.voice, freq: on.freq });
-        return !on;
-      });
-      if (struck.length) strike = retime({ from: at, to: at, events: struck, tapes: [], clock: null }, start / rate, 1).events;
+      const t = takeover(heard.plan, p, start / rate + heard.offset, at);
+      planned = t.plan;
+      keep = t.keep.map((w) => ({ voice: w.voice, freq: w.freq }));
+      if (t.strike.length) strike = retime({ from: at, to: at, events: [...t.strike], tapes: [], clock: null }, start / rate, 1).events;
     }
     // (a harmony a figure reads, loaded with other notes, is struck anew where the piece takes over: the keys held, #1222;
     // one loaded as it was goes on from where it was struck)
-    let planned = led ? { ...p, led } : p;
     if (heard && seek === undefined && !asked.fed) {
       const anew: string[] = [];
       const carried = new Map<string, number>();

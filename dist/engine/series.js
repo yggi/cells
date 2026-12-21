@@ -54,7 +54,8 @@ export function pitchOf(p, e, at, nth = 0) {
     const read = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
     if (!Number.isFinite(read.value))
         return NaN;
-    const from = reader?.on ? degreeOn(p, e, reader.on, own, nth) : 0;
+    const on = onOf(p, e);
+    const from = on ? degreeOn(p, e, on, own, nth) : 0;
     if (!Number.isFinite(from))
         return NaN;
     const t = from ? { ...read, value: read.value + from } : read;
@@ -117,13 +118,14 @@ function heldOn(p, on, own) {
         return [];
     return [...new Set(held)].sort((a, b) => a - b);
 }
+const onOf = (p, e) => p.result.cells.get(e.cell)?.on ?? e.on;
 export function chordsOn(p, e, at) {
-    const reader = p.result.cells.get(e.cell);
-    if (!reader?.each || !reader.on)
+    const on = onOf(p, e);
+    if (!on)
         return 1;
     const now = shiftsAt(p.result, p.statics, at + EPS);
     const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
-    return Math.max(1, heldOn(p, reader.on, own).length);
+    return Math.max(1, heldOn(p, on, own).length);
 }
 function degreeOn(p, e, on, own, nth) {
     const held = heldOn(p, on, own);

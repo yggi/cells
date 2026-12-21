@@ -1106,6 +1106,9 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
   for (const t of p.tracks) {
     const tm = clk.map(t.clock);
     const lasting = !!result.clocks.get(t.clock)?.held;
+    // (a tie or a glide runs RUN steps at most; a lasting line's step already lasts HELD_STEP, so a run there is that one
+    // step, its note struck again each HELD_STEP as a drone's is: #1274, where 256 of them took half a second to lay)
+    const runs = lasting ? 1 : RUN;
     const until = Math.min(to, t.end); // laps=: nothing after its end
     if (until <= from) continue;
     const c0 = tm.stepAt(Math.max(0, from)) * t.rate;
@@ -1303,7 +1306,8 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     // chord: each built on every note its on= holds (each), placed an octave at a time nearest the chord before (lead), a
     // tone the step before sounds up to its start held on, not struck again (tie: by default on a line stepped by the keys
     // held, the stepless line of a live host's load, #1235)
-    const line = t.events.length ? result.cells.get(t.events[0]!.cell) : undefined;
+    // (the line the track plays, whether its notes are written there or spliced by reference, #1272)
+    const line = result.cells.get(t.output.cell);
     const ties = !t.output.kit && !t.output.gate && (line?.tie ?? lasting);
     const leads = line?.lead;
     const eachOn = !!line?.each;
@@ -1384,7 +1388,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       const same = (a: Played, b: Played) => a.voice === b.voice && Math.abs(semitoneOf(a.freq) - semitoneOf(b.freq)) < 0.01;
       // (a tie starts again every RUN steps along the track, the same wherever a window cuts it: an endless tie ends)
       const tiedFrom = (n: Played, lap: number, g: number, base: number, bound: number, minLap: number, notBefore: number): boolean => {
-        if (!ties || mod(lap * G + g, RUN) === 0) return false;
+        if (!ties || mod(lap * G + g, runs) === 0) return false;
         const [l, h] = before(lap, g);
         const s = base + l * t.period + stepOf(h);
         if (l < minLap || s < -EPS || s < notBefore - EPS) return false;
@@ -1395,9 +1399,9 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
           if (tiedFrom(n, lap, g, base, bound, minLap, notBefore)) continue;
           let note = n;
           let [l, h] = [lap, g];
-          for (let guard = 0; ties && guard < RUN; guard++) {
+          for (let guard = 0; ties && guard < runs; guard++) {
             [l, h] = after(l, h);
-            if (mod(l * G + h, RUN) === 0 || base + l * t.period + stepOf(h) >= bound - EPS) break;
+            if (mod(l * G + h, runs) === 0 || base + l * t.period + stepOf(h) >= bound - EPS) break;
             const next = notesAt(l, h, base, bound, minLap).find((q) => same(q, note) && Math.abs(note.at + note.dur - q.at) < EPS);
             if (!next) break;
             note = { ...note, dur: next.at + next.dur - note.at };
@@ -1441,7 +1445,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     // (a run starts again every RUN notes along the track, the same wherever a window cuts it: an endless tie ends)
     // (and as sounded: a share under 1, legato=, leaves a gap, so the note before isn't tied)
     const tied = (i: number, lap: number, minLap: number, base: number, notBefore: number): boolean => {
-      if (!tie || !single(i) || mod(lap * n + i, RUN) === 0) return false;
+      if (!tie || !single(i) || mod(lap * n + i, runs) === 0) return false;
       const [k, kl] = before(i, lap);
       const end = kl * t.period + t.events[k].step + t.events[k].duration;
       const start = lap * t.period + t.events[i].step;
@@ -1477,7 +1481,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       let run: Played = first;
       const notes: RunNote[] = [{ at: first.at, dur: first.dur, freq: first.freq, bends: first.bends }];
       let [j, jl] = [i, lap];
-      for (let guard = 0; guard < RUN; guard++) {
+      for (let guard = 0; guard < runs; guard++) {
         [j, jl] = j < n - 1 ? [j + 1, jl] : [0, jl + 1];
         const sj = base + jl * t.period + t.events[j].step;
         if (sj >= bound - EPS || !tied(j, jl, minLap, base, notBefore)) break;

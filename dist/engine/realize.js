@@ -760,6 +760,7 @@ function plainEvents(p, from, to, outputs) {
     for (const t of p.tracks) {
         const tm = clk.map(t.clock);
         const lasting = !!result.clocks.get(t.clock)?.held;
+        const runs = lasting ? 1 : RUN;
         const until = Math.min(to, t.end);
         if (until <= from)
             continue;
@@ -931,7 +932,7 @@ function plainEvents(p, from, to, outputs) {
             return (name) => amount(name, at);
         };
         const copies = (s, e) => (e.ratchets ? ratcheted(e, s, secondOf, amount) : [{ s, e }]);
-        const line = t.events.length ? result.cells.get(t.events[0].cell) : undefined;
+        const line = result.cells.get(t.output.cell);
         const ties = !t.output.kit && !t.output.gate && (line?.tie ?? lasting);
         const leads = line?.lead;
         const eachOn = !!line?.each;
@@ -1010,7 +1011,7 @@ function plainEvents(p, from, to, outputs) {
             const notesAt = (lap, g, base, bound, minLap) => voiced(written(lap, g, base, bound), leads ? ledBefore(lap, g, base, minLap) : null);
             const same = (a, b) => a.voice === b.voice && Math.abs(semitoneOf(a.freq) - semitoneOf(b.freq)) < 0.01;
             const tiedFrom = (n, lap, g, base, bound, minLap, notBefore) => {
-                if (!ties || mod(lap * G + g, RUN) === 0)
+                if (!ties || mod(lap * G + g, runs) === 0)
                     return false;
                 const [l, h] = before(lap, g);
                 const s = base + l * t.period + stepOf(h);
@@ -1024,9 +1025,9 @@ function plainEvents(p, from, to, outputs) {
                         continue;
                     let note = n;
                     let [l, h] = [lap, g];
-                    for (let guard = 0; ties && guard < RUN; guard++) {
+                    for (let guard = 0; ties && guard < runs; guard++) {
                         [l, h] = after(l, h);
-                        if (mod(l * G + h, RUN) === 0 || base + l * t.period + stepOf(h) >= bound - EPS)
+                        if (mod(l * G + h, runs) === 0 || base + l * t.period + stepOf(h) >= bound - EPS)
                             break;
                         const next = notesAt(l, h, base, bound, minLap).find((q) => same(q, note) && Math.abs(note.at + note.dur - q.at) < EPS);
                         if (!next)
@@ -1055,7 +1056,7 @@ function plainEvents(p, from, to, outputs) {
         const single = (i) => (i === 0 || t.events[i - 1].step !== t.events[i].step) && (i === n - 1 || t.events[i + 1].step !== t.events[i].step);
         const before = (i, lap) => (i > 0 ? [i - 1, lap] : [n - 1, lap - 1]);
         const tied = (i, lap, minLap, base, notBefore) => {
-            if (!tie || !single(i) || mod(lap * n + i, RUN) === 0)
+            if (!tie || !single(i) || mod(lap * n + i, runs) === 0)
                 return false;
             const [k, kl] = before(i, lap);
             const end = kl * t.period + t.events[k].step + t.events[k].duration;
@@ -1089,7 +1090,7 @@ function plainEvents(p, from, to, outputs) {
             let run = first;
             const notes = [{ at: first.at, dur: first.dur, freq: first.freq, bends: first.bends }];
             let [j, jl] = [i, lap];
-            for (let guard = 0; guard < RUN; guard++) {
+            for (let guard = 0; guard < runs; guard++) {
                 [j, jl] = j < n - 1 ? [j + 1, jl] : [0, jl + 1];
                 const sj = base + jl * t.period + t.events[j].step;
                 if (sj >= bound - EPS || !tied(j, jl, minLap, base, notBefore))

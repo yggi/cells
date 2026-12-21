@@ -187,6 +187,7 @@ export function flatten(result, root, shifts, rootPick = null, silent = () => fa
                         ...(ratchets || e.ratchets ? { ratchets: [...(ratchets ?? []), ...(e.ratchets ?? [])] } : {}),
                         ...(up || e.transpose ? { transpose: (e.transpose ?? 0) + up } : {}),
                         ...(level !== undefined ? { level: (e.level ?? 1) * level } : {}),
+                        ...(cell.on && !own.on && !result.cells.get(own.cell)?.on ? { on: cell.on } : {}),
                     });
                 }
                 if (out.length > MAX_EVENTS)

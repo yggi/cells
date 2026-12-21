@@ -146,7 +146,8 @@ export function pitchOf(p: Plan, e: StepEvent, at: number, nth = 0): number {
   const read = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
   if (!Number.isFinite(read.value)) return NaN;
   // (on=&in: its degrees count from the table's degree nearest the lowest note &in holds in force, #1221; none held, a rest)
-  const from = reader?.on ? degreeOn(p, e, reader.on, own, nth) : 0;
+  const on = onOf(p, e);
+  const from = on ? degreeOn(p, e, on, own, nth) : 0;
   if (!Number.isFinite(from)) return NaN;
   const t = from ? { ...read, value: read.value + from } : read;
   const found = resolveIn(p.result, e.table, e.tableShift, t.value, t.alter, own);
@@ -221,13 +222,19 @@ function heldOn(p: Plan, on: string, own: (name: string) => number): number[] {
   return [...new Set(held)].sort((a, b) => a - b);
 }
 
-/** How many chords a line under `each` builds where `e` starts, at `at` (#1245): one on each note its `on=` holds, at least one. */
+/** The line `e` counts its degrees from under `on=` (#1221): its own cell's, else the nearest that splices it (#1272). */
+const onOf = (p: Plan, e: StepEvent): string | undefined => p.result.cells.get(e.cell)?.on ?? e.on;
+
+/**
+ * How many chords a line under `each` builds where `e` starts, at `at` (#1245): one on each note its `on=` holds, at least
+ * one. The caller asks it of a line under `each` alone.
+ */
 export function chordsOn(p: Plan, e: StepEvent, at: number): number {
-  const reader = p.result.cells.get(e.cell);
-  if (!reader?.each || !reader.on) return 1;
+  const on = onOf(p, e);
+  if (!on) return 1;
   const now = shiftsAt(p.result, p.statics, at + EPS);
   const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
-  return Math.max(1, heldOn(p, reader.on, own).length);
+  return Math.max(1, heldOn(p, on, own).length);
 }
 
 /**
