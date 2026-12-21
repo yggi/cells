@@ -925,7 +925,7 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   syntax(
     'line',
     'lead=lo..hi',
-    'The range lead\'s voices keep to, two notes an octave or more apart (#1243): lead=C3..C5, where lead alone keeps an octave either side of the chord as written.',
+    "The range lead's voices keep to, two notes an octave or more apart (#1243): lead=C3..C5, where lead alone keeps an octave either side of the chord as written.",
     ['&chord over=&key on=&in step=&in lead=C3..C5 [0,2,4,6]'],
     'time.md',
   ),
