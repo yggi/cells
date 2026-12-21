@@ -265,6 +265,35 @@ describe('the worker', () => {
     port1.close();
   });
 
+  it('renders nothing ahead of a load where the host asks for none, so a key pressed ahead falls on its frame (#1279)', async () => {
+    const w = scope();
+    serve(w.scope, { resolve: resolveSeed, loadAhead: 0 });
+    const { port1, port2 } = new MessageChannel();
+    const got: ToWorklet[] = [];
+    port2.on('message', (m: ToWorklet) => got.push(m));
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+    const need = async (count: number) => (port2.postMessage({ type: 'need', count, frame: 0, context: 0, late: 0 }), await settle());
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1 });
+    const now = performance.now;
+    let t = 0;
+    performance.now = () => (t += 20);
+    try {
+      w.send({ type: 'load', id: 1, code: PIECE });
+    } finally {
+      performance.now = now;
+    }
+    await need(3);
+    expect(got).toHaveLength(3);
+    // (a load while it plays, a compile measured at 20 ms before it: nothing sent unasked, and the next ask answered)
+    w.send({ type: 'load', id: 2, code: PIECE.replace('step=4', 'step=8') });
+    await settle();
+    expect(got).toHaveLength(3);
+    await need(1);
+    expect(got).toHaveLength(4);
+    expect(got.map((b) => b.at)).toEqual([0, 1, 2, 3].map((i) => i * CHUNK));
+    port1.close();
+  });
+
   it('plays the recordings the host hands in, a voice of sound(…) heard as the player hears it with the same map (#1095)', async () => {
     const ref = `sha256:${'ab'.repeat(32)}`;
     const piece = `&hit s=sound(${ref}) oneshot=1\n&n step=4 0 ~ 0 ~\n&out map=sample [&n * &hit]`;

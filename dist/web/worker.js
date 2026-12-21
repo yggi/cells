@@ -3,6 +3,7 @@ import { createTaps, MIX } from "../engine/taps.js";
 export const LOAD_COVER = 1.5;
 export const LOAD_AHEAD = 1;
 export function serve(scope, options = {}) {
+    const loadAhead = Math.max(0, options.loadAhead ?? LOAD_AHEAD);
     let player = null;
     let taps = null;
     let voices = false;
@@ -84,9 +85,11 @@ export function serve(scope, options = {}) {
                 }
                 case 'load': {
                     if (loaded && port && longest > 0) {
-                        const cover = Math.ceil((Math.min(LOAD_AHEAD * 1000, longest * LOAD_COVER) * player.sampleRate) / 1000 / chunk);
-                        send(cover);
-                        ahead += cover;
+                        const cover = Math.ceil((Math.min(loadAhead * 1000, longest * LOAD_COVER) * player.sampleRate) / 1000 / chunk);
+                        if (cover > 0) {
+                            send(cover);
+                            ahead += cover;
+                        }
                     }
                     const t0 = performance.now();
                     const l = player.load(m.code, m.at, {

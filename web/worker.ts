@@ -12,7 +12,8 @@
  * while one plays, it renders ahead the blocks the compile would cost (`LOAD_COVER` times the longest load it has
  * measured, `LOAD_AHEAD` at most) and sends them unasked, and answers that many of the worklet's asks with nothing after.
  * The ring is deeper by them through the compile, and the worklet plays no late quantum; the new piece takes over after
- * them, as it would after the quanta played late, but the clock doesn't slip.
+ * them, as it would after the quanta played late, but the clock doesn't slip. A host that presses keys ahead turns it
+ * off (`loadAhead: 0`, #1279): a key for a frame already rendered would be heard late.
  */
 import { createPlayer, type Player } from '../src/engine/player';
 import type { Window } from '../src/engine/schedule';
@@ -40,6 +41,13 @@ export interface ServeOptions {
    * recording handed in before the load that plays it is heard (#1095).
    */
   readonly sounds?: ReadonlyMap<string, ShellSound>;
+  /**
+   * The most rendered ahead for a load while a piece plays (s; `LOAD_AHEAD` where left out, #1188). 0 for a host that
+   * presses keys ahead of the frames they fall on, as Jambot's band does: a key pressed for a frame rendered ahead
+   * already is heard late (`inputLate`), so its notes would land late through every load (#1279); such a host keeps a
+   * ring deep enough to play through a compile instead.
+   */
+  readonly loadAhead?: number;
 }
 
 /** How many times the longest load measured a load before another is covered by blocks rendered ahead (#1188). */
@@ -55,6 +63,7 @@ interface BlockPort {
 
 /** Serve the player on a worker's scope. */
 export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
+  const loadAhead = Math.max(0, options.loadAhead ?? LOAD_AHEAD);
   let player: Player | null = null;
   let taps: Taps | null = null;
   let voices = false;
@@ -138,9 +147,11 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
         case 'load': {
           // (the blocks the compile would cost, rendered first while a piece plays: #1188)
           if (loaded && port && longest > 0) {
-            const cover = Math.ceil((Math.min(LOAD_AHEAD * 1000, longest * LOAD_COVER) * player!.sampleRate) / 1000 / chunk);
-            send(cover);
-            ahead += cover;
+            const cover = Math.ceil((Math.min(loadAhead * 1000, longest * LOAD_COVER) * player!.sampleRate) / 1000 / chunk);
+            if (cover > 0) {
+              send(cover);
+              ahead += cover;
+            }
           }
           const t0 = performance.now();
           const l = player!.load(m.code, m.at, {
