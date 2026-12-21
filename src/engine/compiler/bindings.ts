@@ -95,7 +95,13 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
   const lockedBy = (mix: ResolvedCell, outer: Pick<Binding, 'pitches' | 'offset'>, b: Binding): Binding =>
     mix.snap === undefined || !mix.over
       ? b
-      : { ...b, locks: [...(b.locks ?? []), { table: mix.over, tableShift: mix.overShift, snap: mix.snap, at: outer.pitches.length, offset: outer.offset }] };
+      : {
+          ...b,
+          locks: [
+            ...(b.locks ?? []),
+            { table: mix.over, tableShift: mix.overShift, snap: mix.snap, ...(mix.snapFrom ? { snapFrom: mix.snapFrom } : {}), at: outer.pitches.length, offset: outer.offset },
+          ],
+        };
   /** A mix cell's own bindings, each held by its lock (a channel, a send or a MIDI card's entry that names the mix). */
   const ownBindings = (mix: ResolvedCell): readonly Binding[] => mix.mix!.map((b) => lockedBy(mix, { pitches: [], offset: 0 }, b));
   /** The first voice a mix plays, through its mixes. */

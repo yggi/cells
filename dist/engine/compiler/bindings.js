@@ -48,7 +48,13 @@ export function bindVoices(ctx, decls, given, typed) {
     };
     const lockedBy = (mix, outer, b) => mix.snap === undefined || !mix.over
         ? b
-        : { ...b, locks: [...(b.locks ?? []), { table: mix.over, tableShift: mix.overShift, snap: mix.snap, at: outer.pitches.length, offset: outer.offset }] };
+        : {
+            ...b,
+            locks: [
+                ...(b.locks ?? []),
+                { table: mix.over, tableShift: mix.overShift, snap: mix.snap, ...(mix.snapFrom ? { snapFrom: mix.snapFrom } : {}), at: outer.pitches.length, offset: outer.offset },
+            ],
+        };
     const ownBindings = (mix) => mix.mix.map((b) => lockedBy(mix, { pitches: [], offset: 0 }, b));
     const firstVoice = (name, depth = 0) => {
         const c = cells.get(name);

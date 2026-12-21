@@ -15,6 +15,7 @@ interface Body {
     on: Ref | null;
     snap: {
         n: number;
+        from?: string;
         at: number;
         len: number;
     } | null;

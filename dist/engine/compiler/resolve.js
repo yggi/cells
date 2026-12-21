@@ -217,6 +217,7 @@ export function resolveCells(ctx, { decls, implicit, implicitRoot, overOk, stack
             ...(d.gaps ? { gaps: true } : {}),
             ...(d.on ? { on: d.on.name } : {}),
             ...(d.snap !== undefined ? { snap: d.snap } : {}),
+            ...(d.snapFrom ? { snapFrom: d.snapFrom } : {}),
             ...(b.kind === 'list' && b.figure ? { figure: b.figure } : {}),
             ...(d.helix ? { helix: d.helix } : {}),
             oneshot: !!d.oneshot,

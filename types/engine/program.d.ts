@@ -124,6 +124,8 @@ export interface ResolvedCell {
     readonly on?: string;
     /** `snap=n` (#1246): what its mix plays moved onto the table it reads (`over`): 0 nearest (a tie down), 1 down, 2 up, 3 off. */
     readonly snap?: number;
+    /** `snap=&cell` (#1246): the choice read from a stepped cell where each note starts. */
+    readonly snapFrom?: string;
     readonly braid: Braid['kind'];
     readonly units: readonly Unit[];
     /**
@@ -421,6 +423,7 @@ export interface Output {
         readonly table: string;
         readonly tableShift: number;
         readonly snap: number;
+        readonly snapFrom?: string;
         readonly offset: number;
     }[];
     /** Level per channel [left, right], from the gains in the mixes the sound card plays. */

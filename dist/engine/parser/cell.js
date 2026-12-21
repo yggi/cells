@@ -143,11 +143,16 @@ export const KEYS = {
         },
     },
     snap: {
-        form: 'snap=n',
+        form: 'snap=n · snap=&cell',
         examples: ['&locked over=&key snap=free(0, 0..3, "nearest down up off") [&(step=4n 0 1 3 6) * &(s=saw loop=C4)]'],
         read: (s, b, _word, at) => {
             if (b.snap !== null)
                 s.fail('snap= is given twice', at, 4);
+            const moving = s.movingRef();
+            if (moving) {
+                b.snap = { n: 0, from: moving, at, len: s.i - at };
+                return;
+            }
             const n = s.int('snap=0 (nearest), 1 (down), 2 (up) or 3 (off), or free(0, 0..3, "nearest down up off")', NUMBER_PLACES.snap);
             if (n < 0 || n > 3)
                 s.fail(`snap=${n}: 0 nearest, 1 down, 2 up, 3 off`, at, s.i - at);
@@ -1281,7 +1286,7 @@ export function parseBody(s, head) {
         ...(edge ? { edge: true } : {}),
         ...(gaps ? { gaps: true } : {}),
         ...(b.on ? { on: b.on } : {}),
-        ...(b.snap ? { snap: b.snap.n } : {}),
+        ...(b.snap ? { snap: b.snap.n, ...(b.snap.from ? { snapFrom: b.snap.from } : {}) } : {}),
         ...(hold ? { hold: true } : {}),
         ...(mirror ? { mirror: true } : {}),
         ...(oneshot ? { oneshot } : {}),

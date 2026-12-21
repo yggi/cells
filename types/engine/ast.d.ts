@@ -649,6 +649,8 @@ export interface CellDecl {
     readonly on?: Ref;
     /** `snap=n` (#1246): what its mix plays moved onto the table it reads: 0 the nearest degree (a tie down), 1 the one below, 2 the one above, 3 left as it is. */
     readonly snap?: number;
+    /** `snap=&cell` (#1246): the choice read from a stepped cell where each note starts (decision 143's moving amount). */
+    readonly snapFrom?: string;
     /** How the cell is shown (never how it sounds): notes, do, scale, pattern … — the default for everything below it. */
     readonly show?: string | null;
     /** A name to show instead of &name — or, on a cell with nothing else, a note in the graph. */
@@ -766,6 +768,8 @@ export interface Lock {
     readonly table: string;
     readonly tableShift: number;
     readonly snap: number;
+    /** A stepped cell the choice is read from where each note starts, in place of `snap`. */
+    readonly snapFrom?: string;
     /** How many of the binding's pitch terms are outside it (they come first). */
     readonly at: number;
     /** The binding's constant semitones outside it. */

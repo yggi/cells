@@ -87,6 +87,16 @@ describe('a scale lock: snap= (#1246)', () => {
     expect(sent(text, 4).slice(0, 5)).toEqual(['50,62@0', '64@480', '67@960', '69@1440', '55,62@1920']);
   });
 
+  it('reads its choice from a stepped cell where each note starts, a rest there switching it off', () => {
+    const moving = (mode: string) => locked('[1]', '&mode', 'scale(major, C)') + `\n&mode step=1m ${mode}`;
+    // (C# held a half note at a time: nearest, then up; up, then a rest: off)
+    expect(sent(moving('0 2'))).toEqual(['60@0', '60@960', '62@1920', '62@2880']);
+    expect(sent(moving('2 ~'))).toEqual(['62@0', '62@960', '61@1920', '61@2880']);
+    // (a constant cell plays as the literal: L31; a cell that is one number is filled as the piece is built, decision 105)
+    expect(sent(moving('1'))).toEqual(sent(locked('[1]', 1)));
+    expect(sent(locked('[1]', '&k', 'scale(major, C)') + '\n&k 2')).toEqual(sent(locked('[1]', 2)));
+  });
+
   it('lets a kit’s drums go past, at their own pitches', () => {
     const kit = (out: string) =>
       `&bar meter("4/4") step=120bpm\n&bd s=sine loop=C#2\n&sn s=white loop=F#3\n&kit &bd &sn\n&drums over=&kit step=4n 0 1\n&key scale(major, D)\n&locked over=&key snap=0 [&drums]\n&keys map=midi ${out}`;

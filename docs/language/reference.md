@@ -127,7 +127,7 @@ An attribute is `key=value`, anywhere on a cell's line, each at most once (`step
 
 - `over=&table` · `over=&table%n` · `over=&table[<<n]` · `over=scale(name, tonic)`: The table its numbers read. [→](tables.md) `&tune over=&major step=2 0 2 4` · `&low over=&key%1 step=4n 0 4 7 12` · `&mode over=&major[<<2] 0 2 4` · `&tune over=scale(minor, A) step=2 0 2 4` · `&bass over=&key step=16n 0 4 7`
 - `on=&line`: The line whose lowest note in force its degrees count from: the table’s degree nearest it (#1221), a chord on the key held. [→](tables.md) `&chord over=&key on=&in step=&in [0,2,4,6]`
-- `snap=n`: What its mix plays moved onto the table it reads (#1246): the nearest degree (a tie down), the one below, the one above, or off. [→](tables.md) `&locked over=&key snap=free(0, 0..3, "nearest down up off") [&(step=4n 0 1 3 6) * &(s=saw loop=C4)]`
+- `snap=n` · `snap=&cell`: What its mix plays moved onto the table it reads (#1246): the nearest degree (a tie down), the one below, the one above, or off. [→](tables.md) `&locked over=&key snap=free(0, 0..3, "nearest down up off") [&(step=4n 0 1 3 6) * &(s=saw loop=C4)]`
 - `base=&cell` · `base=&cell^$n` · `base=&cell^n`: The cell it is a copy of, changed where it says: its braid step by step over the base’s (= keeps a step), its attributes where it sets none. [→](braid.md) `&answer base=&subject^$7 =!3 12@2` · `&last base=&subject =!21 3@2`
 - `step=…`: What moves it, step by step. [→](time.md) `&tune step=4n 0 2 4` · `&tune step=&clock 0 2 4`
 - `loop=…`: What moves it, the whole braid at a time: loop=r is step=r·k on k steps, the same notes (#1027); hold or ramp reads it as a signal. A voice's loop= is its frequency (a voice alone sounds as one held note, &a loop=A4) [→](time.md) `&lead s=saw loop=C4`

@@ -180,7 +180,17 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
             envelopeCell: envelopes[0]?.c.name ?? null,
             via: [...via],
             span,
-            ...(locks.length ? { locks: locks.map((l, k) => ({ table: l.table, tableShift: l.tableShift, snap: l.snap, offset: (locks[k + 1]?.offset ?? b.offset) - l.offset })) } : {}),
+            ...(locks.length
+                ? {
+                    locks: locks.map((l, k) => ({
+                        table: l.table,
+                        tableShift: l.tableShift,
+                        snap: l.snap,
+                        ...(l.snapFrom ? { snapFrom: l.snapFrom } : {}),
+                        offset: (locks[k + 1]?.offset ?? b.offset) - l.offset,
+                    })),
+                }
+                : {}),
         };
         const ownTerms = new Set(own);
         if (lead.length === 0 && !voice.kit && pitches.every((x) => ownTerms.has(x.t))) {

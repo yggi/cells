@@ -153,7 +153,11 @@ export function lockedPitch(p: Plan, o: Output, parts: readonly { readonly depth
  * are walked from its degree 0, as far as they rise: no reach is set, and a table that stops rising stops the walk.
  */
 export function snapTo(p: Plan, lock: NonNullable<Output['locks']>[number], x: number, at: number): number {
-  if (lock.snap === 3 || !Number.isFinite(x)) return x;
+  // (a choice read from a stepped cell where it acts, decision 143: a rest sets none, so the lock is off there, and so is
+  // any number but 0, 1 and 2)
+  const read = lock.snapFrom ? p.amountAt?.(lock.snapFrom, at) : lock.snap;
+  const snap = read === null || read === undefined ? 3 : Math.round(read);
+  if (!(snap === 0 || snap === 1 || snap === 2) || !Number.isFinite(x)) return x;
   const now = shiftsAt(p.result, p.statics, at + EPS);
   const pitch = (d: number) => {
     const r = resolveIn(p.result, lock.table, lock.tableShift, d, 0, now);
@@ -179,7 +183,7 @@ export function snapTo(p: Plan, lock: NonNullable<Output['locks']>[number], x: n
   if (Math.abs(x - lo) <= EPS || lo > x) return lo;
   const hi = pitch(d + 1);
   if (!(hi > lo)) return lo;
-  return lock.snap === 1 ? lo : lock.snap === 2 ? hi : x - lo <= hi - x + EPS ? lo : hi;
+  return snap === 1 ? lo : snap === 2 ? hi : x - lo <= hi - x + EPS ? lo : hi;
 }
 
 /** How far each way `on=` looks for the table's degree nearest the note held (#1221): ten octaves of a heptatonic scale. */

@@ -72,7 +72,9 @@ export function lockedPitch(p, o, parts, at) {
     return v + by[0] + o.offset - locks.reduce((a, l) => a + l.offset, 0);
 }
 export function snapTo(p, lock, x, at) {
-    if (lock.snap === 3 || !Number.isFinite(x))
+    const read = lock.snapFrom ? p.amountAt?.(lock.snapFrom, at) : lock.snap;
+    const snap = read === null || read === undefined ? 3 : Math.round(read);
+    if (!(snap === 0 || snap === 1 || snap === 2) || !Number.isFinite(x))
         return x;
     const now = shiftsAt(p.result, p.statics, at + EPS);
     const pitch = (d) => {
@@ -102,7 +104,7 @@ export function snapTo(p, lock, x, at) {
     const hi = pitch(d + 1);
     if (!(hi > lo))
         return lo;
-    return lock.snap === 1 ? lo : lock.snap === 2 ? hi : x - lo <= hi - x + EPS ? lo : hi;
+    return snap === 1 ? lo : snap === 2 ? hi : x - lo <= hi - x + EPS ? lo : hi;
 }
 const ON_REACH = 70;
 function degreeOn(p, e, on, own) {

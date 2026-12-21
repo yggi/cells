@@ -263,7 +263,8 @@ export const NUMBER_PLACES = {
     whole: true,
     min: 0,
     max: 3,
-    cell: BUILT,
+    cell: `${FILLED}; a stepped line, read where each note starts (decision 143: a rest there, off)`,
+    fills: { placeholder: 0, read: 'snap=' },
     example: '&locked over=&key snap=free(0, 0..3, "nearest down up off") [&in * &lead]',
   }),
   figure: place({

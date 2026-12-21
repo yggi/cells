@@ -224,7 +224,17 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
       envelopeCell: envelopes[0]?.c.name ?? null,
       via: [...via],
       span,
-      ...(locks.length ? { locks: locks.map((l, k) => ({ table: l.table, tableShift: l.tableShift, snap: l.snap, offset: (locks[k + 1]?.offset ?? b.offset) - l.offset })) } : {}),
+      ...(locks.length
+        ? {
+            locks: locks.map((l, k) => ({
+              table: l.table,
+              tableShift: l.tableShift,
+              snap: l.snap,
+              ...(l.snapFrom ? { snapFrom: l.snapFrom } : {}),
+              offset: (locks[k + 1]?.offset ?? b.offset) - l.offset,
+            })),
+          }
+        : {}),
     };
     // a voice alone (no pitch in its product but its own pitch=, nothing that starts notes): its own pitch, held as long
     // as the piece plays — the pitch identity, as a missing volume is 1 (decision 028)
