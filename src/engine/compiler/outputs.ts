@@ -194,12 +194,20 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
       },
       [vl, vr],
     );
+    // (the scale locks it plays through, #1246: a term is inside each whose outer terms come before it; a kit's drums go past)
+    const locks = voice.kit ? [] : (b.locks ?? []);
+    const depthOf = (t: unknown) => {
+      const i = b.pitches.indexOf(t as (typeof b.pitches)[number]);
+      const d = i < 0 ? 0 : locks.filter((l) => l.at <= i).length;
+      return d ? { depth: d } : {};
+    };
     const term = (x: (typeof terms)[number]) => ({
       cell: x.c.name,
       pick: x.t.ref.pick,
       shift: x.t.ref.shift,
       sign: x.t.sign,
       ...(x.t === kitRead ? { picks: true as const } : {}),
+      ...depthOf(x.t),
     });
     const common = {
       voice: voice.name,
@@ -216,6 +224,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
       envelopeCell: envelopes[0]?.c.name ?? null,
       via: [...via],
       span,
+      ...(locks.length ? { locks: locks.map((l, k) => ({ table: l.table, tableShift: l.tableShift, snap: l.snap, offset: (locks[k + 1]?.offset ?? b.offset) - l.offset })) } : {}),
     };
     // a voice alone (no pitch in its product but its own pitch=, nothing that starts notes): its own pitch, held as long
     // as the piece plays — the pitch identity, as a missing volume is 1 (decision 028)
@@ -276,6 +285,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
       pick: t.ref.pick,
       shift: t.ref.shift,
       sign: t.sign,
+      ...depthOf(t),
       gate,
       mods: pitches.filter((x) => x !== lead[0]).map(term),
       levels: levels.filter((x) => x !== lead[0]).map(term),

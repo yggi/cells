@@ -84,6 +84,39 @@ The key's chord on each note held: `on=&in` counts the degrees from the key's de
 &keys map=midi [&chord * &inLevel * &lead]
 ```
 
+## Scale lock
+
+Every note it is given moved onto a key (#1246): to the nearest degree, a tie going down, to the one below, to the one above, or left as it is (off), a choice of the performer's (`snap=`, [tables.md](tables.md)). Each note keeps its start and length, and the key is the text's own, a control as Chords' is. It runs over a score's notes, each voice moved, as the Transpose does, and a kit's drums go past it at their own pitches:
+
+```cells
+&keys from (&inNotes, &bar)
+&bar meter("4/4") step=120bpm
+&bass step=1m -12 -15 -19 -17
+&tune step=4n 4 7 12 7 0 4 9 4 0 5 9 12 -1 2 7 11
+&bassVoice loop=C4
+&tuneVoice loop=C4
+&inNotes [&bass * &bassVoice * .25, &tune * &tuneVoice * .25]
+&key scale(even(7, 12, free(2, 0..6, "locrian phrygian aeolian dorian mixolydian ionian lydian")), free(C))
+&locked over=&key snap=free(0, 0..3, "nearest down up off") [&inNotes]
+&keys map=midi &locked
+```
+
+Over the keys held, each key struck is moved as it sounds:
+
+```cells
+&keys from (&in, &inLevel, &bar)
+&bar meter("4/4") step=120bpm
+&in [0,4,7]
+&inLevel map=amp 1
+&held step=&in &in
+&lead loop=C4
+&key scale(even(7, 12, free(2, 0..6, "locrian phrygian aeolian dorian mixolydian ionian lydian")), free(C))
+&locked over=&key snap=free(0, 0..3, "nearest down up off") [&held * &inLevel * &lead]
+&keys map=midi &locked
+```
+
+Over C minor, its default, the keys held over C major lose their E and A to E♭ and A♭ (a tie each, so down), and C, D, F and G stay. It can sit before another processor or an instrument in a chain: what reads `&keys` reads the notes locked.
+
 ## Tape echo
 
 A processor of audio, over the input its stage is played through.
@@ -106,11 +139,12 @@ What a native reader (yggi/microcell, profile 0 today) needs for the processors 
 | `step=` a tap or a line, `meter(…)`, `over=`, `scale(…)`, `even(…)` | all | 1 |
 | `up(n)` `down(n)` `updown(n)` `played(n)` `pick(n)` `figure(kind, n)`, `gaps`, `gaps=n` | Arpeggiator | 2 |
 | `on=` | Chords | 2 |
+| `snap=` | Scale lock | 2 |
 | `free(…)`, a braid left free | all | 2 |
 | `hold` | Sequencer, Transpose | 1 (#1239: how a stepped line reads, profile 1's by its word) |
 
-None needs physics (profile 4, the Tape echo's). The figures, `gaps` and `on=` are profile 2's since #1219 and #1221.
+None needs physics (profile 4, the Tape echo's). The figures, `gaps`, `on=` and `snap=` are profile 2's since #1219, #1221 and #1246.
 
 ## Vectors over the keys
 
-`npm run vectors:native` writes each processor of events played over the keys (#1238): `fixtures/native/processor-<name>.json`, its core cored up to its signature, its bytecode, and the notes the live player plays over a fixed timeline of keys (`HELD_TIMELINE` in `tools/native-vectors.ts`: 8 s at 120 bpm, 9 keys, a chord, a key added to one held, keys let go mid-step), each change loaded at its time into `&in` as a host holds them. A native reader is held to them as to the instruments' (#1175). Moved by k semitones, the keys give the notes moved by k, but for Chords, whose key is its own (law L30).
+`npm run vectors:native` writes each processor of events played over the keys (#1238): `fixtures/native/processor-<name>.json`, its core cored up to its signature, its bytecode, and the notes the live player plays over a fixed timeline of keys (`HELD_TIMELINE` in `tools/native-vectors.ts`: 8 s at 120 bpm, 9 keys, a chord, a key added to one held, keys let go mid-step), each change loaded at its time into `&in` as a host holds them. A native reader is held to them as to the instruments' (#1175). Moved by k semitones, the keys give the notes moved by k, but for Chords and the Scale lock, whose key is their own (law L30).

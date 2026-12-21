@@ -1,8 +1,10 @@
 import { type StepEvent } from './flatten';
 import type { Plan } from './realize';
-import type { CompileResult } from './program';
+import type { CompileResult, Output } from './program';
 export interface Series {
     readonly sign: 1 | -1;
+    /** How many of its output's scale locks it is inside, as a pitch term (`Output.locks`, #1246); absent: none. */
+    readonly depth?: number;
     /** ramp: values ramp from step to step instead of holding. */
     readonly lin: boolean;
     /**
@@ -80,6 +82,21 @@ export declare function paramAt(p: Plan, prm: VoiceParam, at: number): number;
 export declare function paramTracks(p: Plan, voice: string, at: number, dur: number, sent?: boolean): Record<string, ParamTrack> | undefined;
 /** Pitch of a step event, in semitones, looking tables up as they stand at `at`. */
 export declare function pitchOf(p: Plan, e: StepEvent, at: number): number;
+/**
+ * A note's pitch through its output's scale locks (`snap=`, #1246): each lock, the innermost first, moves the pitch of
+ * what is inside it onto its table as the table stands at `at`, and what is outside a lock is added after it. `parts` are
+ * the terms' semitones, each with how many locks it is inside; the output's constant semitones are placed by its locks.
+ */
+export declare function lockedPitch(p: Plan, o: Output, parts: readonly {
+    readonly depth: number;
+    readonly semis: number;
+}[], at: number): number;
+/**
+ * A pitch `x` (semitones from the voice) moved onto a lock's table as it stands at `at` (#1246): to the nearest degree, a
+ * tie going down (`snap` 0), the degree at or below it (1), at or above it (2), or left as it is (3). The table's degrees
+ * are walked from its degree 0, as far as they rise: no reach is set, and a table that stops rising stops the walk.
+ */
+export declare function snapTo(p: Plan, lock: NonNullable<Output['locks']>[number], x: number, at: number): number;
 /**
  * A modulating term over [from, to): its value at `from`, then each change
  * (hold between steps). Rests hold the previous value; a static term holds

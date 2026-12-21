@@ -13,6 +13,11 @@ interface Body {
     env: Ref | null;
     pitch: Ref | null;
     on: Ref | null;
+    snap: {
+        n: number;
+        at: number;
+        len: number;
+    } | null;
     show: string | null;
     label: string | null;
     laps: number | null;

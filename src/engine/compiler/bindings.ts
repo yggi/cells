@@ -78,13 +78,26 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
     // (its level at each mix it goes through: at an outer one, times the gain it has in this one)
     return v.mix.flatMap((inner, k) =>
       expand(
-        { voice: inner.voice, pitches: [...b.pitches, ...inner.pitches], offset: b.offset + inner.offset + moved, gain: b.gain * inner.gain },
+        lockedBy(v, b, {
+          voice: inner.voice,
+          pitches: [...b.pitches, ...inner.pitches],
+          offset: b.offset + inner.offset + moved,
+          gain: b.gain * inner.gain,
+          ...(b.locks ? { locks: b.locks } : {}),
+        }),
         [...through, v.name],
         [...at.map((x) => x * inner.gain), inner.gain],
         [...route, `${v.name}#${k}`],
       ),
     );
   };
+  /** A binding `b` expanded through `mix`: where the mix locks what it plays to a table (snap=, #1246), it holds the lock. */
+  const lockedBy = (mix: ResolvedCell, outer: Pick<Binding, 'pitches' | 'offset'>, b: Binding): Binding =>
+    mix.snap === undefined || !mix.over
+      ? b
+      : { ...b, locks: [...(b.locks ?? []), { table: mix.over, tableShift: mix.overShift, snap: mix.snap, at: outer.pitches.length, offset: outer.offset }] };
+  /** A mix cell's own bindings, each held by its lock (a channel, a send or a MIDI card's entry that names the mix). */
+  const ownBindings = (mix: ResolvedCell): readonly Binding[] => mix.mix!.map((b) => lockedBy(mix, { pitches: [], offset: 0 }, b));
   /** The first voice a mix plays, through its mixes. */
   const firstVoice = (name: string, depth = 0): { freq: number } | null => {
     const c = cells.get(name);
@@ -100,7 +113,8 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
     if (!playings.has(voice)) playings.set(voice, []);
     playings.get(voice)!.push(through);
   };
-  const termKey = (b: Binding) => [b.voice.name, b.offset, ...b.pitches.map((t) => `${t.sign}${t.ref.name}${JSON.stringify(t.ref.pick)}${t.ref.shift}`)].join('|');
+  const termKey = (b: Binding) =>
+    [b.voice.name, b.offset, ...b.pitches.map((t) => `${t.sign}${t.ref.name}${JSON.stringify(t.ref.pick)}${t.ref.shift}`), ...(b.locks ? [JSON.stringify(b.locks)] : [])].join('|');
   // (played through an instrument with sound parameters of its own, a module after its voices, it is another output
   // from the same product played without it: decision 067)
   const stageKey = (through: Iterable<string>) => {
@@ -127,7 +141,7 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
         return;
       }
       const mix = u.atom.kind === 'ref' ? cells.get(u.atom.name) : inPlace ? sink : undefined;
-      const bindings = inPlace ?? (u.atom.kind === 'ref' && mix?.mix && !mix.sink ? mix.mix : null);
+      const bindings = inPlace ?? (u.atom.kind === 'ref' && mix?.mix && !mix.sink ? ownBindings(mix) : null);
       if (!mix || !bindings) {
         // (a cell whose line failed: its own error says why)
         if (u.atom.kind === 'ref' && ctx.broken.has(u.atom.name)) return;
@@ -175,7 +189,7 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
       }
     for (const name of sends) {
       const mix = cells.get(name)!;
-      for (const { b, through, at, route, index } of mix.mix!.flatMap((x, index) => expand(x).map((e) => ({ ...e, index })))) {
+      for (const { b, through, at, route, index } of ownBindings(mix).flatMap((x, index) => expand(x).map((e) => ({ ...e, index })))) {
         // (a tape head in it drives what it feeds directly — it isn't a note to play)
         if (typeof cells.get(b.voice.name)?.params.play === 'string') continue;
         const key = 'send:' + termKey(b) + stageKey(through);
@@ -220,7 +234,7 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
         const c = cells.get(name);
         if (!c) return;
         const alone = { voice: { name, pick: u.atom.pick, shift: u.atom.shift, span }, pitches: [], offset: 0, gain: 1 };
-        if (c.mix && !c.sink) entry = { bindings: c.mix, mix: name };
+        if (c.mix && !c.sink) entry = { bindings: ownBindings(c), mix: name };
         else if (throughKit(name) || c.voice || c.kit) entry = { bindings: [alone], mix: null };
         else {
           error(

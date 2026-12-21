@@ -116,6 +116,8 @@ export interface ResolvedCell {
     readonly pitch: string | null;
     /** `on=&in` (#1221): its degrees count from the table's degree nearest the lowest note `&in` holds in force. */
     readonly on?: string;
+    /** `snap=n` (#1246): what its mix plays moved onto the table it reads (`over`): 0 nearest (a tie down), 1 down, 2 up, 3 off. */
+    readonly snap?: number;
     readonly braid: Braid['kind'];
     readonly units: readonly Unit[];
     /**
@@ -375,6 +377,8 @@ interface PitchTerm {
      * member; it adds no pitch.
      */
     readonly picks?: true;
+    /** How many of its output's scale locks it is inside (`Output.locks`, #1246); absent: none. */
+    readonly depth?: number;
 }
 /** A resolved out(&voice, &theme + &mod …). */
 export interface Output {
@@ -400,6 +404,19 @@ export interface Output {
     readonly drone?: true;
     /** Constant semitones from numbers in pitch sums. */
     readonly offset: number;
+    /** How many of its scale locks the term that starts notes is inside (#1246); absent: none. */
+    readonly depth?: number;
+    /**
+     * The scale locks it plays through (`snap=`, #1246), the outermost first: each moves the pitch of what is inside it onto
+     * its table, its constant semitones `offset` those inside it and not inside the next. Absent: none (and on a kit, whose
+     * drums go past them).
+     */
+    readonly locks?: readonly {
+        readonly table: string;
+        readonly tableShift: number;
+        readonly snap: number;
+        readonly offset: number;
+    }[];
     /** Level per channel [left, right], from the gains in the mixes the sound card plays. */
     readonly gains: readonly [number, number];
     /** The mix cells and sound card it goes through (for drawing). */

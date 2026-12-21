@@ -7,11 +7,13 @@ import { entries, isStacks, resolveIn, resolvePitch, restsAt, semitones, struckT
 import { clocking, EPS, playing, shiftsAt } from './clocking';
 import { tapped, type StepEvent } from './flatten';
 import type { Plan } from './realize';
-import type { CompileResult } from './program';
+import type { CompileResult, Output } from './program';
 import { SENT_PARAMS } from './attributes';
 
 export interface Series {
   readonly sign: 1 | -1;
+  /** How many of its output's scale locks it is inside, as a pitch term (`Output.locks`, #1246); absent: none. */
+  readonly depth?: number;
   /** ramp: values ramp from step to step instead of holding. */
   readonly lin: boolean;
   /**
@@ -129,6 +131,55 @@ export function pitchOf(p: Plan, e: StepEvent, at: number): number {
   const found = resolveIn(p.result, e.table, e.tableShift, t.value, t.alter, own);
   const r = e.transpose ? { ...found, position: found.position + e.transpose } : found; // ^$n: grid steps up
   return semitones(p.result, r.root, r.position);
+}
+
+/**
+ * A note's pitch through its output's scale locks (`snap=`, #1246): each lock, the innermost first, moves the pitch of
+ * what is inside it onto its table as the table stands at `at`, and what is outside a lock is added after it. `parts` are
+ * the terms' semitones, each with how many locks it is inside; the output's constant semitones are placed by its locks.
+ */
+export function lockedPitch(p: Plan, o: Output, parts: readonly { readonly depth: number; readonly semis: number }[], at: number): number {
+  const locks = o.locks ?? [];
+  const by = new Array<number>(locks.length + 1).fill(0);
+  for (const x of parts) by[Math.min(x.depth, locks.length)]! += x.semis;
+  let v = 0;
+  for (let d = locks.length; d >= 1; d--) v = snapTo(p, locks[d - 1]!, v + by[d]! + locks[d - 1]!.offset, at);
+  return v + by[0]! + o.offset - locks.reduce((a, l) => a + l.offset, 0);
+}
+
+/**
+ * A pitch `x` (semitones from the voice) moved onto a lock's table as it stands at `at` (#1246): to the nearest degree, a
+ * tie going down (`snap` 0), the degree at or below it (1), at or above it (2), or left as it is (3). The table's degrees
+ * are walked from its degree 0, as far as they rise: no reach is set, and a table that stops rising stops the walk.
+ */
+export function snapTo(p: Plan, lock: NonNullable<Output['locks']>[number], x: number, at: number): number {
+  if (lock.snap === 3 || !Number.isFinite(x)) return x;
+  const now = shiftsAt(p.result, p.statics, at + EPS);
+  const pitch = (d: number) => {
+    const r = resolveIn(p.result, lock.table, lock.tableShift, d, 0, now);
+    return semitones(p.result, r.root, r.position);
+  };
+  let d = 0;
+  let lo = pitch(0);
+  if (!Number.isFinite(lo)) return x;
+  // (down to a degree at or below it, then up to the last one at or below it)
+  while (lo > x + EPS) {
+    const q = pitch(d - 1);
+    if (!(q < lo)) break;
+    d--;
+    lo = q;
+  }
+  for (;;) {
+    const q = pitch(d + 1);
+    if (!(q > lo) || q > x + EPS) break;
+    d++;
+    lo = q;
+  }
+  // (on the table, or below a table that falls no further: its lowest degree)
+  if (Math.abs(x - lo) <= EPS || lo > x) return lo;
+  const hi = pitch(d + 1);
+  if (!(hi > lo)) return lo;
+  return lock.snap === 1 ? lo : lock.snap === 2 ? hi : x - lo <= hi - x + EPS ? lo : hi;
 }
 
 /** How far each way `on=` looks for the table's degree nearest the note held (#1221): ten octaves of a heptatonic scale. */
