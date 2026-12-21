@@ -1,6 +1,6 @@
 import { compileSource } from "./compile.js";
 import { freeList, withHeld } from "./held.js";
-const SKIP = new Set(['diagnostics', 'unknown', 'span', 'spans', 'paramSpans', 'plugins', 'frees']);
+const SKIP = new Set(['diagnostics', 'unknown', 'span', 'spans', 'paramSpans', 'plugins', 'frees', 'expanded']);
 const ON_LINE = 1e-5;
 const kindOf = (x) => (x === null ? 'null' : x instanceof Map ? 'map' : Array.isArray(x) ? 'array' : typeof x);
 function diff(x0, x1, x2, v, path, out) {

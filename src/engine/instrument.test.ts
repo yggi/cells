@@ -13,6 +13,8 @@ import { seedFragments } from '../repository/seed';
 import { NOT_HEARD } from './attributes';
 import { readFrom } from './parser/use';
 import { splitComment } from './edit';
+import { controlsOf } from './addresses';
+import { withHeld } from './held';
 
 const RATE = 48000;
 const SYNTH = [
@@ -151,12 +153,26 @@ describe('the instrument interface (decision 123)', () => {
     expect(apart(back.subarray(late), render(zero, 2).out.subarray(late))).toBeLessThan(-100);
   });
 
-  it('says a free() written inside a fragment can’t be held there', () => {
-    const r = compileSource(PIECE(), undefined, { resolve: (id) => (id === 'synth' ? SYNTH.replace('lpq=1..12 * &res', 'lpq=free(4, 1..12)') : null) });
-    expect(r.diagnostics.filter((d) => d.severity === 'warning').map((d) => [d.span.line, d.message.slice(0, 60)])).toEqual([
-      [1, '&bass’s free(4, …) is written inside the fragment it comes f'.replace('’', "'")],
-      [2, '&lead’s free(4, …) is written inside the fragment it comes f'.replace('’', "'")],
+  it('a free() written inside a template is each copy’s control, kept on its from line (decision 143, point 7)', () => {
+    const inside = (id: string) => (id === 'synth' ? SYNTH.replace('lpq=1..12 * &res', 'lpq=free(4, 1..12)') : null);
+    const r = compileSource(PIECE(), undefined, { resolve: inside });
+    expect(r.diagnostics.filter((d) => d.severity === 'warning')).toEqual([]);
+    const controls = controlsOf(r, PIECE());
+    expect(controls.map((c) => [c.address, c.written])).toEqual([
+      ['bass/param:lpq', false],
+      ['lead/param:lpq', false],
     ]);
+    // (kept: the head's attribute on its from line, before from, as a use sets one)
+    const kept = withHeld(PIECE(), r, new Map([[controls[1]!.index, 9]]));
+    expect(kept.split('\n').slice(0, 2)).toEqual(['&bass loop=C2 from synth(cutoff=.42)', '&lead lpq=free(9, 1..12) from synth']);
+    const again = compileSource(kept, undefined, { resolve: inside });
+    expect(controlsOf(again, kept).map((c) => [c.address, c.value])).toEqual([
+      ['bass/param:lpq', 4],
+      ['lead/param:lpq', 9],
+    ]);
+    // (kept again: the from line's attribute moved in place, no second one)
+    const twice = withHeld(kept, again, new Map([[controlsOf(again, kept)[1]!.index, 3]]));
+    expect(twice.split('\n')[1]).toBe('&lead lpq=free(3, 1..12) from synth');
   });
 });
 

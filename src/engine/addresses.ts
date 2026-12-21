@@ -40,8 +40,8 @@ export interface Control {
   /** Moved while the piece plays (decision 122: a set, no compile), or read as the piece is built (a load). */
   readonly played: boolean;
   /**
-   * Written in the piece's own text, where a host holds it and Keep writes it (`withHeld`); false for one written in a
-   * fragment the piece uses, whose span is the expanded text's (#1076).
+   * Written in the piece's own text, where Keep writes it in place (`withHeld`); false for one written in a template the
+   * piece copies, whose span is the expanded text's: Keep writes it on the copy's `from` line, as a keyword (decision 143, #1264).
    */
   readonly written: boolean;
   /** The free() itself. */

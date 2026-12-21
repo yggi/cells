@@ -47,7 +47,7 @@ A lane over the root of the chord in force (decision 143: a lane is the unit, a 
 &keys map=midi [(&root + &notes + free(-24, -48..24)) * &velocity * &inLevel * &lead]
 ```
 
-Each step's note, velocity, gate, chance and ratchet a braid left free on the lane's clock: a hit is written `x*&ratchet?`, its ratchet's count and its chance read at the step (decision 143's point 3), `x@n` or `_` a step tied over the next. A drum machine is a lane a sound, its lines written in, as many as it has: no bound (decision 143).
+Each step's note, velocity, gate, chance and ratchet a braid left free on the lane's clock: a hit is written `x*&ratchet?`, its ratchet's count and its chance read at the step (decision 143's point 3), `x@n` or `_` a step tied over the next. A drum machine is a lane a sound, each a copy of the seed's `lane` (`&kick from lane(clock=&clock, voice=&bd)`, its sliders the copy's controls: decision 143, point 7), as many as it has: no bound.
 
 ## Euclid
 
@@ -91,7 +91,7 @@ Each of fifth's sequencer features (yggi/microcell `seq/sequencer.h`, `seq/eucli
 | First-hit accent | a table of levels read by `.hit` (#1261) | Euclid |
 | Manual flips | two braids left free, a mask of levels and the hits added | Euclid |
 | Melodic lane as chord, up, down, up-down, random | `figure(…)` over the keys (the Arpeggiator) | |
-| 16 drum lanes, 8 melodic | a lane per part, its lines written in, no bound (decision 143); a lane as a template waits on a fragment's braids left free (#1264) | |
+| 16 drum lanes, 8 melodic | a copy of the seed's `lane` per part, `&kick from lane(clock=&clock, voice=&bd)`, its sliders the copy's controls (decision 143, point 7); no bound | lane |
 | Mute, solo, roll, kill, recording | the device's, outside the processor | |
 
 ## Transpose

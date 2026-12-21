@@ -387,3 +387,44 @@ export function setFree(source, spec, value) {
     const text = `free(${+v.toFixed(digits)}${spec.unit}, ${spec.lo}..${spec.hi}${named})`;
     return replaceSpan(source, spec.span, text);
 }
+export function withFromArgs(line, id, args) {
+    const m = new RegExp(`\\bfrom\\s+("?)${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`).exec(line);
+    if (!m)
+        return line;
+    const end = m.index + m[0].length;
+    let inner = [];
+    let rest = line.slice(end);
+    if (line[end] === '(') {
+        let depth = 0;
+        let close = end;
+        for (; close < line.length; close++) {
+            if (line[close] === '(')
+                depth++;
+            else if (line[close] === ')' && --depth === 0)
+                break;
+        }
+        let part = '';
+        depth = 0;
+        for (const ch of line.slice(end + 1, close)) {
+            if (ch === '(')
+                depth++;
+            if (ch === ')')
+                depth--;
+            if (ch === ',' && depth === 0)
+                (inner.push(part.trim()), (part = ''));
+            else
+                part += ch;
+        }
+        if (part.trim())
+            inner.push(part.trim());
+        rest = line.slice(close + 1);
+    }
+    for (const [name, value] of args) {
+        const i = inner.findIndex((a) => a.split('=')[0].trim() === name);
+        if (i >= 0)
+            inner[i] = `${name}=${value}`;
+        else
+            inner = [...inner, `${name}=${value}`];
+    }
+    return `${line.slice(0, end)}(${inner.join(', ')})${rest}`;
+}

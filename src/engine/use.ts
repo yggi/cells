@@ -857,15 +857,20 @@ function instantiate(
     });
   // (the arguments: a bare reference is that cell, anything else a cell of the copy's)
   const args = new Map((from.args ?? []).map((a) => [a.name, a.value] as const));
+  // (an optional parameter, or any other cell the template defines but its heads, by its name (decision 143, point 7,
+  // #1264): `&kick from lane(notes=free(0 ~ 0 ~))`, its line in the copy with that braid, as a parameter's default is)
+  const passable = (k: string) => optional.includes(k) || (definesOwn.has(k) && !heads.includes(k) && k !== main);
   for (const k of args.keys())
-    if (!optional.includes(k))
-      say(`${quoted(id)} takes no ${k}=: ${optional.length ? `its optional parameters are ${optional.map((o) => `${o}=`).join(', ')}` : 'it has no optional parameters'}`);
+    if (!passable(k))
+      say(
+        `${quoted(id)} takes no ${k}=: ${optional.length ? `its optional parameters are ${optional.map((o) => `${o}=`).join(', ')}` : 'it has no optional parameters'}${heads.includes(k) ? `, and &${k} is its head` : k === main ? `, and &${k} is its main argument, written after its id` : ', nor a cell of that name'}`,
+      );
   if (main && from.main === null) say(`${quoted(id)} needs its main argument, &${main}, after its id: ${from.names?.[0] ?? `&${heads[0]}`} from ${from.id} …`);
   if (!main && from.main !== null)
     say(`${quoted(id)} takes no main argument: its signature has none (&${heads[0]} from ${signature.optional.length ? `(${signature.optional.join(', ')})` : ''})`);
   const BARE = /^&([A-Za-z_][A-Za-z0-9_]*)$/;
   const values = new Map<string, string>();
-  for (const [k, v] of args) if (optional.includes(k)) values.set(k, unwrapped(v));
+  for (const [k, v] of args) if (passable(k)) values.set(k, unwrapped(v));
   if (main && from.main !== null) values.set(main, unwrapped(from.main));
   const byReference = new Set<string>();
   for (const [p, v] of values) {

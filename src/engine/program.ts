@@ -600,6 +600,8 @@ export interface CompileResult {
   readonly takes?: readonly Take[];
   /** Where each cell its `from` lines gave came from, by its name as compiled (`hh`, a copy's `bar_meter`); absent for none. */
   readonly origins?: ReadonlyMap<string, readonly Origin[]>;
+  /** The text as compiled, its `from` lines written out (decision 065), where it has any: where a copy's free()s are written (#1264). */
+  readonly expanded?: string;
   /** Each cell's line of code, where the text has fills (decision 085, #792): what realize compiles a stream's laps from. */
   readonly codes?: ReadonlyMap<string, string>;
   /**

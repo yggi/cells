@@ -558,9 +558,10 @@ function instantiate(from, id, signature, path, text, resolve, run, say, taken, 
                 headAttrs.set(t, a);
         });
     const args = new Map((from.args ?? []).map((a) => [a.name, a.value]));
+    const passable = (k) => optional.includes(k) || (definesOwn.has(k) && !heads.includes(k) && k !== main);
     for (const k of args.keys())
-        if (!optional.includes(k))
-            say(`${quoted(id)} takes no ${k}=: ${optional.length ? `its optional parameters are ${optional.map((o) => `${o}=`).join(', ')}` : 'it has no optional parameters'}`);
+        if (!passable(k))
+            say(`${quoted(id)} takes no ${k}=: ${optional.length ? `its optional parameters are ${optional.map((o) => `${o}=`).join(', ')}` : 'it has no optional parameters'}${heads.includes(k) ? `, and &${k} is its head` : k === main ? `, and &${k} is its main argument, written after its id` : ', nor a cell of that name'}`);
     if (main && from.main === null)
         say(`${quoted(id)} needs its main argument, &${main}, after its id: ${from.names?.[0] ?? `&${heads[0]}`} from ${from.id} …`);
     if (!main && from.main !== null)
@@ -568,7 +569,7 @@ function instantiate(from, id, signature, path, text, resolve, run, say, taken, 
     const BARE = /^&([A-Za-z_][A-Za-z0-9_]*)$/;
     const values = new Map();
     for (const [k, v] of args)
-        if (optional.includes(k))
+        if (passable(k))
             values.set(k, unwrapped(v));
     if (main && from.main !== null)
         values.set(main, unwrapped(from.main));
