@@ -20,5 +20,9 @@ export interface ServeOptions {
      */
     readonly sounds?: ReadonlyMap<string, ShellSound>;
 }
+/** How many times the longest load measured a load before another is covered by blocks rendered ahead (#1188). */
+export declare const LOAD_COVER = 1.5;
+/** The most rendered ahead for a load (s): a compile longer than that plays late quanta past it. */
+export declare const LOAD_AHEAD = 1;
 /** Serve the player on a worker's scope. */
 export declare function serve(scope: WorkerScope, options?: ServeOptions): void;
