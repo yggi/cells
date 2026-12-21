@@ -104,3 +104,5 @@ export declare function setFree(source: string, spec: {
     byName?: true;
     braid?: string;
 }, value: number | string): string;
+/** A `from` line taking `id` with arguments given (`name=value`, as written): each replaced where the line gives it, else added. */
+export declare function withFromArgs(line: string, id: string, args: readonly (readonly [string, string])[]): string;

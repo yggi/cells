@@ -306,8 +306,10 @@ describe('what the compiler says', () => {
   it('a template’s main argument missing, a main argument it doesn’t take, a keyword it lacks', () => {
     expect(errors('&key from harmonic_minor')).toContain('"harmonic_minor" needs its main argument, &tonic, after its id: &key from harmonic_minor …');
     expect(errors('&v from synth C')).toContain('"synth" takes no main argument: its signature has none (&voice from )');
-    expect(errors('&key from harmonic_minor(mode=major) D')).toEqual(['"harmonic_minor" takes no mode=: it has no optional parameters']);
-    expect(errors('&key from diatonic(tonic=D) D')).toEqual(['"diatonic" takes no tonic=: its optional parameters are mode=']);
+    expect(errors('&key from harmonic_minor(mode=major) D')).toEqual(['"harmonic_minor" takes no mode=: it has no optional parameters, nor a cell of that name']);
+    expect(errors('&key from diatonic(tonic=D) D')).toEqual([
+      '"diatonic" takes no tonic=: its optional parameters are mode=, and &tonic is its main argument, written after its id',
+    ]);
   });
 
   it('a collection takes no arguments, and gives only what it defines', () => {

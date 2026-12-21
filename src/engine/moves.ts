@@ -32,7 +32,7 @@ export type Moves =
   | { readonly free: number; readonly why: string };
 
 /** What a compiled piece holds that isn't the piece: where things are written, what is said about them. */
-const SKIP = new Set(['diagnostics', 'unknown', 'span', 'spans', 'paramSpans', 'plugins', 'frees']);
+const SKIP = new Set(['diagnostics', 'unknown', 'span', 'spans', 'paramSpans', 'plugins', 'frees', 'expanded']);
 /** How close a third value's number must be to the line through two to be on it, relative: a number the compiler writes rounded (a delay as a note value, to 6 decimals) is on it. */
 const ON_LINE = 1e-5;
 
