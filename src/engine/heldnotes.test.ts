@@ -5,6 +5,7 @@ import { compileSource } from './compile';
 import { codeShifts } from './program';
 import { eventsBetween, plan } from './realize';
 import { createPlayer, DEFAULT_WINDOW } from './player';
+import { HELD_STEP } from './compiler/clocks';
 import { heldLevelLine, heldLine, MAX_HELD, withHeldNotes } from './heldnotes';
 import { withGuides } from '../repository/guides';
 import { resolveSeed } from '../repository/library';
@@ -187,6 +188,16 @@ describe('a line stepped by the keys held (#1234)', () => {
     // (a D held over C major: D minor)
     expect(notes(withHeldNotes(CHORDS, [62], [100], { into: 'in' }))).toEqual(['0:62:lasting', '0:65:lasting', '0:69:lasting']);
     expect(notes(withHeldNotes(TRANSPOSE, [60, 64], [100, 100], { into: 'in' }))).toEqual(['0:62:lasting', '0:66:lasting']);
+  });
+
+  it('lays a lasting note one HELD_STEP long, struck again where the next step begins (#1274)', () => {
+    const text = withHeldNotes(CHORDS.replace('[0,2,4]', 'lead [0,2,4,6]'), [57], [100], { into: 'in' });
+    const r = compileSource(text);
+    const p = plan(r, codeShifts(r), r.off);
+    const laid = (from: number, to: number) => eventsBetween(p, from, to, true).map((e) => `${+e.at.toFixed(3)}:${key(e.freq)}:${e.dur}:${e.ties ? 'ties' : ''}`);
+    // (A minor seventh on the A held, each tone as long as one step of the keys held, then struck again where the next begins)
+    expect(laid(0, 0.001)).toEqual(['0:57:600:ties', '0:60:600:ties', '0:64:600:ties', '0:67:600:ties']);
+    expect(laid(HELD_STEP - 0.001, HELD_STEP + 0.001).map((n) => n.split(':')[0])).toEqual(Array(4).fill(`${HELD_STEP}`));
   });
 
   /** Dm held, then F from 0.6 s, on the live player: its onsets, `at:key`, the mix, and where F took over. */

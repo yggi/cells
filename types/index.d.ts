@@ -2,7 +2,7 @@
  * The cells language. Text in, events out: `compileSource` reads a piece, `plan` and `windowAt` realize it a window at a
  * time, and `createHost` answers the same as messages (in a worker, in this thread, or in node); `keepBeat` says where a recompiled piece goes on, its beat kept, and `keepBar` whether it waits for the bar line. `styleAt` reads the style a piece plays at a time. `shorten` writes a piece
  * shorter, `normalise` in the canonical spelling, `toCore` in the core grammar for a machine reader (decision 069), `migrate` a text of an earlier version as it is written now, `variations` and `varied` vary a fragment (its anchors: `anchorsOf`), `fold` and `cellsFromMidi` write cells from notes, `hints` says what repeats in them (#158), `pieceMidi` and
- * `readMidi` carry MIDI files, `pieceAudio`, `createRenderer` and `writeWav` render audio (decision 062); `createPlayer` plays a piece live, swapped and its controls moved while it plays (#1079). `createRepository` holds fragments and finds them by their place in style space and by how
+ * `readMidi` carry MIDI files, `pieceAudio`, `createRenderer` and `writeWav` render audio (decision 062); `createPlayer` plays a piece live, swapped and its controls moved while it plays (#1079); a host that plans its windows itself takes over the keys held as it does with `takeover` (#1273). `createRepository` holds fragments and finds them by their place in style space and by how
  * often they were used together; `LIBRARY` is every seed fragment, read
  * from the seed library's files (`fragments/`), and `catalogue` lists them as a frontend shows them (#638);
  * `readFragment` and `writeFragment` read and write a fragment as a file, Markdown with YAML frontmatter; `readPiece` and
@@ -18,6 +18,7 @@ export { compileSource } from './engine/compile';
 export { parse, pieceMeta, type PieceMeta } from './engine/parser';
 export { chainMuted, chanceOf, droneEnd, endOf, eventsBetween, kitPickAt, liveGains, outputPlays, outputSounds, picksNow, plan, returnGains, struckAnew, swingOfBar, voiceFor, type Plan, type Played, } from './engine/realize';
 export { isPhysical, retime, tapeSpeeds, windowAt, type Window } from './engine/schedule';
+export { lastingAt, takeover, type Takeover } from './engine/takeover';
 export { createHost, emptyWindow, grabIn, planOf, type ToEngine, type FromEngine } from './engine/host';
 export { BUFFER, clockSeconds, LapBuffer, type LapAsk } from './engine/buffer';
 export { keepBar, keepBeat, type KeptBar } from './engine/keepbeat';

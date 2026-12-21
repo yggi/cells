@@ -2,6 +2,7 @@ export { compileSource } from "./engine/compile.js";
 export { parse, pieceMeta } from "./engine/parser/index.js";
 export { chainMuted, chanceOf, droneEnd, endOf, eventsBetween, kitPickAt, liveGains, outputPlays, outputSounds, picksNow, plan, returnGains, struckAnew, swingOfBar, voiceFor, } from "./engine/realize.js";
 export { isPhysical, retime, tapeSpeeds, windowAt } from "./engine/schedule.js";
+export { lastingAt, takeover } from "./engine/takeover.js";
 export { createHost, emptyWindow, grabIn, planOf } from "./engine/host.js";
 export { BUFFER, clockSeconds, LapBuffer } from "./engine/buffer.js";
 export { keepBar, keepBeat } from "./engine/keepbeat.js";

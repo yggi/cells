@@ -32,6 +32,11 @@ export interface StepEvent {
     /** Table it indexes (the cell's over=, else its player's), with that reference's shift. */
     readonly table: string;
     readonly tableShift: number;
+    /**
+     * The line whose `on=` it counts its degrees from (#1221), where the cell it was written in writes none: the nearest that
+     * splices it and writes one (#1272: a shape read by reference, or a voicing of one, counts from the note held too).
+     */
+    readonly on?: string;
     /** Grid steps it's transposed by (the ^$n of every reference it was spliced through). */
     readonly transpose?: number;
     /**

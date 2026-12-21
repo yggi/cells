@@ -113,7 +113,10 @@ export declare function lockedPitch(p: Plan, o: Output, parts: readonly {
  * are walked from its degree 0, as far as they rise: no reach is set, and a table that stops rising stops the walk.
  */
 export declare function snapTo(p: Plan, lock: NonNullable<Output['locks']>[number], x: number, at: number): number;
-/** How many chords a line under `each` builds where `e` starts, at `at` (#1245): one on each note its `on=` holds, at least one. */
+/**
+ * How many chords a line under `each` builds where `e` starts, at `at` (#1245): one on each note its `on=` holds, at least
+ * one. The caller asks it of a line under `each` alone.
+ */
 export declare function chordsOn(p: Plan, e: StepEvent, at: number): number;
 /**
  * A modulating term over [from, to): its value at `from`, then each change
