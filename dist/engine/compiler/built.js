@@ -35,7 +35,7 @@ export function placeProblem(place, value) {
     return null;
 }
 function movesHere(h, text) {
-    if (h.form === NUMBER_PLACES.drop.form || h.form === NUMBER_PLACES.chance.form)
+    if (h.form === NUMBER_PLACES.drop.form || h.form === NUMBER_PLACES.chance.form || h.form === NUMBER_PLACES.snap.form)
         return true;
     return h.form === NUMBER_PLACES.modifier.form && text[h.from - 1] === '*';
 }

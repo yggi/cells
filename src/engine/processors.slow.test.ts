@@ -14,11 +14,14 @@ const moved = (k: number) => HELD_TIMELINE.map((c) => ({ ...c, keys: c.keys.map(
 const up = (notes: readonly Note[], k: number) => notes.map((n) => ({ ...n, freq: +(n.freq * 2 ** (k / 12)).toPrecision(6) }));
 const round = (notes: readonly Note[]) => notes.map((n) => ({ ...n, freq: +n.freq.toPrecision(6) }));
 /** A processor that is not equivariant, and why: its key is the text's own, so a key moved by k is another degree. */
-const EXCEPTIONS: Readonly<Record<string, string>> = { Chords: 'its key is written in the text (`scale(…, free(C))`): a key moved is another degree of it' };
+const EXCEPTIONS: Readonly<Record<string, string>> = {
+  Chords: 'its key is written in the text (`scale(…, free(C))`): a key moved is another degree of it',
+  'Scale lock': 'its key is written in the text: a key moved onto it lands on another degree, or on none (#1246)',
+};
 
 // law L30
 describe('a processor commutes with transposition: the keys moved by k, its notes moved by k (decision 143)', () => {
-  it('has the five processors over the keys', () => expect([...cores.keys()].sort()).toEqual(['Arpeggiator', 'Chords', 'Euclid', 'Sequencer', 'Transpose']));
+  it('has the six processors over the keys', () => expect([...cores.keys()].sort()).toEqual(['Arpeggiator', 'Chords', 'Euclid', 'Scale lock', 'Sequencer', 'Transpose']));
   it.each([...cores.keys()])('%s', (name) => {
     const core = cores.get(name)!;
     const at = heldOf(core) as Note[];

@@ -214,7 +214,7 @@ export function vectors(only?: ReadonlySet<string>): Map<string, string | Uint8A
   for (const [key, { source }] of Object.entries(EXAMPLES)) one(key, 'example', () => toCore(source, O).source);
   for (const f of ofFacet('instrument')) one(f.id, 'instrument', () => coreFragment(f.text, { ...O, standalone: true }).source);
   for (const [name, text] of processorTexts()) {
-    const id = `processor-${name.toLowerCase()}`;
+    const id = `processor-${name.toLowerCase().replace(/\s+/g, '-')}`;
     if (only && !only.has(id)) continue;
     // (cored up to its signature: the stand-ins keep their names, so a host holds the keys in &in)
     const core = toCore(text, { ...O, interface: 'signature' }).source;

@@ -584,6 +584,10 @@ export interface CellDecl {
   readonly pitch?: Ref | null;
   /** `on=&in` (#1221): its degrees count from the table's degree nearest the lowest note `&in` holds in force. */
   readonly on?: Ref;
+  /** `snap=n` (#1246): what its mix plays moved onto the table it reads: 0 the nearest degree (a tie down), 1 the one below, 2 the one above, 3 left as it is. */
+  readonly snap?: number;
+  /** `snap=&cell` (#1246): the choice read from a stepped cell where each note starts (decision 143's moving amount). */
+  readonly snapFrom?: string;
   /**
    * `tie` (#1244): a tone the step before sounds up to this one's start is held on, not struck again. `tie=0` false;
    * absent, a line stepped by the keys held ties and any other doesn't.
@@ -705,6 +709,24 @@ export interface Binding {
   readonly offset: number;
   /** Product of the numbers in its product: amplitude. */
   readonly gain: number;
+  /** The scale locks it plays through (`snap=`, #1246), the outermost first: set as its mixes are expanded. */
+  readonly locks?: readonly Lock[];
+}
+
+/**
+ * A mix that moves what it plays onto a table (`&locked over=&key snap=0 [&in * &lead]`, #1246), as a binding expanded
+ * through it holds it: its pitch terms from `at` on and its constant semitones past `offset` are inside it.
+ */
+export interface Lock {
+  readonly table: string;
+  readonly tableShift: number;
+  readonly snap: number;
+  /** A stepped cell the choice is read from where each note starts, in place of `snap`. */
+  readonly snapFrom?: string;
+  /** How many of the binding's pitch terms are outside it (they come first). */
+  readonly at: number;
+  /** The binding's constant semitones outside it. */
+  readonly offset: number;
 }
 
 export interface ParseResult {

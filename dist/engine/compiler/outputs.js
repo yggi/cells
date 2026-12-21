@@ -151,12 +151,19 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
             const [a, b] = balance(cells.get(n)?.params.pan);
             return [l * a, r * b];
         }, [vl, vr]);
+        const locks = voice.kit ? [] : (b.locks ?? []);
+        const depthOf = (t) => {
+            const i = b.pitches.indexOf(t);
+            const d = i < 0 ? 0 : locks.filter((l) => l.at <= i).length;
+            return d ? { depth: d } : {};
+        };
         const term = (x) => ({
             cell: x.c.name,
             pick: x.t.ref.pick,
             shift: x.t.ref.shift,
             sign: x.t.sign,
             ...(x.t === kitRead ? { picks: true } : {}),
+            ...depthOf(x.t),
         });
         const common = {
             voice: voice.name,
@@ -173,6 +180,17 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
             envelopeCell: envelopes[0]?.c.name ?? null,
             via: [...via],
             span,
+            ...(locks.length
+                ? {
+                    locks: locks.map((l, k) => ({
+                        table: l.table,
+                        tableShift: l.tableShift,
+                        snap: l.snap,
+                        ...(l.snapFrom ? { snapFrom: l.snapFrom } : {}),
+                        offset: (locks[k + 1]?.offset ?? b.offset) - l.offset,
+                    })),
+                }
+                : {}),
         };
         const ownTerms = new Set(own);
         if (lead.length === 0 && !voice.kit && pitches.every((x) => ownTerms.has(x.t))) {
@@ -223,6 +241,7 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
             pick: t.ref.pick,
             shift: t.ref.shift,
             sign: t.sign,
+            ...depthOf(t),
             gate,
             mods: pitches.filter((x) => x !== lead[0]).map(term),
             levels: levels.filter((x) => x !== lead[0]).map(term),

@@ -142,6 +142,23 @@ export const KEYS = {
                 s.fail('on= reads a whole line, the note it holds in force', b.on.span.col - 1, b.on.span.len);
         },
     },
+    snap: {
+        form: 'snap=n · snap=&cell',
+        examples: ['&locked over=&key snap=free(0, 0..3, "nearest down up off") [&(step=4n 0 1 3 6) * &(s=saw loop=C4)]'],
+        read: (s, b, _word, at) => {
+            if (b.snap !== null)
+                s.fail('snap= is given twice', at, 4);
+            const moving = s.movingRef();
+            if (moving) {
+                b.snap = { n: 0, from: moving, at, len: s.i - at };
+                return;
+            }
+            const n = s.int('snap=0 (nearest), 1 (down), 2 (up) or 3 (off), or free(0, 0..3, "nearest down up off")', NUMBER_PLACES.snap);
+            if (n < 0 || n > 3)
+                s.fail(`snap=${n}: 0 nearest, 1 down, 2 up, 3 off`, at, s.i - at);
+            b.snap = { n, at, len: s.i - at };
+        },
+    },
     base: {
         form: 'base=&cell · base=&cell^$n · base=&cell^n',
         examples: ['&answer base=&subject^$7 =!3 12@2', '&last base=&subject =!21 3@2'],
@@ -794,6 +811,7 @@ export function parseBody(s, head) {
         env: null,
         pitch: null,
         on: null,
+        snap: null,
         show: null,
         label: null,
         laps: null,
@@ -1300,6 +1318,10 @@ export function parseBody(s, head) {
         s.fail('each builds a chord on every note the line on= reads holds: it needs on=, like over=&key on=&in each', each.at, each.len);
     if (b.on && !b.over)
         s.fail(`on=&${b.on.name} counts the degrees of the table a line reads from the note it holds: it needs over=, like over=&key on=&${b.on.name}`, b.on.span.col - 1, b.on.span.len);
+    if (b.snap && !b.over)
+        s.fail('snap= moves what a mix plays onto the table it reads: it needs over=, like &locked over=&key snap=0 [&in * &lead]', b.snap.at, b.snap.len);
+    else if (b.snap && !(braid.kind === 'list' && braid.tokens.length === 1 && braid.tokens[0].atom.kind === 'mix'))
+        s.fail('snap= moves what a mix plays onto its table: its braid is one mix, like &locked over=&key snap=0 [&in * &lead]', b.snap.at, b.snap.len);
     if (braid.kind === 'list' && braid.figure && !b.over)
         s.fail(`${braid.figure.kind}(${braid.figure.laps}) plays over the chord in force: it needs over=&harmony`, braid.tokens[0].span.col - 1, braid.tokens[0].span.len);
     if (b.helix !== null && edge)
@@ -1326,6 +1348,7 @@ export function parseBody(s, head) {
         ...(edge ? { edge: true } : {}),
         ...(gaps ? { gaps: true } : {}),
         ...(b.on ? { on: b.on } : {}),
+        ...(b.snap ? { snap: b.snap.n, ...(b.snap.from ? { snapFrom: b.snap.from } : {}) } : {}),
         ...(tie ? { tie: tie.on } : {}),
         ...(lead ? { lead: lead.range ? { range: lead.range } : {} } : {}),
         ...(each ? { each: true } : {}),

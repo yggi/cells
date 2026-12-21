@@ -33,6 +33,7 @@ interface Body {
   env: Ref | null;
   pitch: Ref | null;
   on: Ref | null;
+  snap: { n: number; from?: string; at: number; len: number } | null;
   show: string | null;
   label: string | null;
   laps: number | null;
@@ -206,6 +207,23 @@ export const KEYS: Readonly<Record<keyof typeof CORE, Key>> = {
       if (b.on) s.fail('on= is given twice', s.i, 1);
       b.on = s.cellRef('a cell after on=, the line whose note in force the degrees count from: on=&in', 'after on=');
       if (b.on.pick) s.fail('on= reads a whole line, the note it holds in force', b.on.span.col - 1, b.on.span.len);
+    },
+  },
+  snap: {
+    form: 'snap=n · snap=&cell',
+    examples: ['&locked over=&key snap=free(0, 0..3, "nearest down up off") [&(step=4n 0 1 3 6) * &(s=saw loop=C4)]'],
+    // what a mix plays moved onto the table it reads (#1246): to the nearest degree, the one below, the one above, or left
+    read: (s, b, _word, at) => {
+      if (b.snap !== null) s.fail('snap= is given twice', at, 4);
+      // (a stepped cell, read where each note starts: decision 143's moving amount, #1246)
+      const moving = s.movingRef();
+      if (moving) {
+        b.snap = { n: 0, from: moving, at, len: s.i - at };
+        return;
+      }
+      const n = s.int('snap=0 (nearest), 1 (down), 2 (up) or 3 (off), or free(0, 0..3, "nearest down up off")', NUMBER_PLACES.snap);
+      if (n < 0 || n > 3) s.fail(`snap=${n}: 0 nearest, 1 down, 2 up, 3 off`, at, s.i - at);
+      b.snap = { n, at, len: s.i - at };
     },
   },
   base: {
@@ -1024,6 +1042,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     env: null,
     pitch: null,
     on: null,
+    snap: null,
     show: null,
     label: null,
     laps: null,
@@ -1529,6 +1548,10 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       b.on.span.col - 1,
       b.on.span.len,
     );
+  // (snap= moves what a mix plays onto the table it reads, #1246: it needs the table, and a mix)
+  if (b.snap && !b.over) s.fail('snap= moves what a mix plays onto the table it reads: it needs over=, like &locked over=&key snap=0 [&in * &lead]', b.snap.at, b.snap.len);
+  else if (b.snap && !(braid.kind === 'list' && braid.tokens.length === 1 && braid.tokens[0]!.atom.kind === 'mix'))
+    s.fail('snap= moves what a mix plays onto its table: its braid is one mix, like &locked over=&key snap=0 [&in * &lead]', b.snap.at, b.snap.len);
   if (braid.kind === 'list' && braid.figure && !b.over)
     s.fail(`${braid.figure.kind}(${braid.figure.laps}) plays over the chord in force: it needs over=&harmony`, braid.tokens[0]!.span.col - 1, braid.tokens[0]!.span.len);
   // helix (decision 113's ends): a lap's values a span higher than the last's; edge holds the lap's end instead (one end)
@@ -1587,6 +1610,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     ...(edge ? { edge: true } : {}),
     ...(gaps ? { gaps: true } : {}),
     ...(b.on ? { on: b.on } : {}),
+    ...(b.snap ? { snap: b.snap.n, ...(b.snap.from ? { snapFrom: b.snap.from } : {}) } : {}),
     ...(tie ? { tie: tie.on } : {}),
     ...(lead ? { lead: lead.range ? { range: lead.range } : {} } : {}),
     ...(each ? { each: true } : {}),
