@@ -38,6 +38,60 @@ export function degreeOf(result, table, tableShift, position, shifts) {
 }
 export class ExpansionLimit extends Error {
 }
+function octaveOf(result, table, tableShift, shifts) {
+    const c = result.cells.get(table);
+    if (!c)
+        return 12;
+    if (c.root)
+        return c.cycle;
+    return Math.max(1, entries(result, table, shifts(table) + tableShift, true).length);
+}
+function voiced(result, events, voicing, shifts) {
+    const stacks = new Map();
+    events.forEach((e, i) => {
+        const key = `${Math.round(e.step * 1e9)}|${e.laps ? `${e.laps.of}/${e.laps.is}` : ''}|${e.chosen ? JSON.stringify(e.chosen) : ''}`;
+        const at = stacks.get(key);
+        if (at)
+            at.push(i);
+        else
+            stacks.set(key, [i]);
+    });
+    const moved = events.map(() => 0);
+    const pitch = (i) => {
+        const e = events[i];
+        return resolveIn(result, e.table, e.tableShift, e.value + moved[i], e.alter, shifts).position + (e.transpose ?? 0);
+    };
+    const octave = (i) => octaveOf(result, events[i].table, events[i].tableShift, shifts);
+    for (const tones of stacks.values())
+        for (const v of voicing) {
+            const order = () => tones
+                .map((i, j) => ({ i, j, p: v.mul * pitch(i) }))
+                .sort((a, b) => a.p - b.p || a.j - b.j)
+                .map((t) => t.i);
+            const by = (i, octaves) => (moved[i] = moved[i] + v.mul * octaves * octave(i));
+            if (v.kind === 'invert')
+                for (let k = 0; k < Math.abs(v.n); k++)
+                    v.n > 0 ? by(order()[0], 1) : by(order().at(-1), -1);
+            else if (v.kind === 'drop') {
+                const top = order().reverse()[v.n - 1];
+                if (v.n > 0 && top !== undefined)
+                    by(top, -1);
+            }
+            else
+                order().forEach((i, j) => j % 2 === 1 && by(i, v.n));
+        }
+    return events.map((e, i) => {
+        const d = moved[i];
+        if (d === 0)
+            return e;
+        return {
+            ...e,
+            value: e.value + d,
+            ...(e.via ? { via: { ...e.via, add: e.via.add + d } } : {}),
+            ...(e.options ? { options: e.options.map((o) => ({ ...o, value: o.value + d })) } : {}),
+        };
+    });
+}
 export function flatten(result, root, shifts, rootPick = null, silent = () => false, rootShift = 0, rootCtx = ROOT, climbs = true) {
     const memo = new Map();
     const walk = (name, pick, extra, ctx, ctxShift) => {
@@ -59,7 +113,8 @@ export function flatten(result, root, shifts, rootPick = null, silent = () => fa
                 if (x.kind !== 'ref')
                     return whole(x, at, dur);
                 const k = dur / unit(x);
-                return walk(x.name, x.pick, x.shift, table, tShift).map((e) => ({
+                const inner = walk(x.name, x.pick, x.shift, table, tShift);
+                return (x.voicing ? voiced(result, inner, x.voicing, shifts) : inner).map((e) => ({
                     atom: { kind: 'spliced', e, ref: x },
                     at: at + e.step * k,
                     dur: e.duration * k,

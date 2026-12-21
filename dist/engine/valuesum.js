@@ -48,7 +48,7 @@ const names = (e) => e.k === 'ref' ? true : e.k === 'sum' ? e.items.some((it) =>
 const valueAtom = (atom, decls, seen) => atom.kind === 'note' ||
     atom.kind === 'rest' ||
     atom.kind === 'choice' ||
-    (atom.kind === 'ref' && !atom.pick && !atom.slot && !atom.values && !atom.transpose && atom.shift === 0 && carriesValue(atom.name, decls, seen)) ||
+    (atom.kind === 'ref' && !atom.pick && !atom.slot && !atom.values && !atom.voicing && !atom.transpose && atom.shift === 0 && carriesValue(atom.name, decls, seen)) ||
     (atom.kind === 'seq' && atom.layers.every((l) => l.every((t) => valueAtom(t.atom, decls, seen))));
 function carriesValue(name, decls, seen) {
     const d = decls.get(name);

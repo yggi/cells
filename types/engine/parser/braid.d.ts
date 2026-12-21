@@ -6,8 +6,11 @@ import { type Syntax } from './syntax';
 export declare const MODE_WORD: RegExp;
 /** What a braid's steps can be. */
 export declare const STEP_SYNTAX: readonly Syntax[];
-/** Operations on a reference's values, by name: degree(&x, n), inverse(&x) — nested as you like. */
-export declare const OPERATIONS: readonly ["degree", "inverse"];
+/**
+ * Operations on a reference's values, by name: degree(&x, n), inverse(&x), and the voicings of a stack, invert(&x, n),
+ * drop(&x, k), spread(&x, n) (#1247) — nested as you like.
+ */
+export declare const OPERATIONS: readonly ["degree", "inverse", "invert", "drop", "spread"];
 /**
  * Adds a step to a list, or, for `_`, lengthens the step before it by one (Strudel's elongation: `0 _ _` is `0@3`;
  * decision 027).

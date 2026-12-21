@@ -3,7 +3,7 @@
  * shifts applied (`flatten`). What every reading of a braid starts from — the
  * plan, the live view, labels, Shorten.
  */
-import { pickLabel, type Atom, type Pick } from './ast';
+import { pickLabel, type Atom, type Pick, type Voicing } from './ast';
 import { ROOT, MAX_EVENTS, pickIndices, pickSteps, type CompileResult, type Shifts } from './program';
 import { entries, isRelativePick, positionOf, resolveIn, rootOf, shiftedUnits } from './helix';
 import { placed, whole, type Chosen, type Hit, type Laps, type Leaf, type Ratchet } from './subseq';
@@ -108,6 +108,62 @@ export function degreeOf(result: CompileResult, table: string, tableShift: numbe
 
 export class ExpansionLimit extends Error {}
 
+/** An octave of a table (#1247): a lap of it, in its own entries (7 over a diatonic key; a grid's own cycle). */
+function octaveOf(result: CompileResult, table: string, tableShift: number, shifts: Shifts): number {
+  const c = result.cells.get(table);
+  if (!c) return 12;
+  if (c.root) return c.cycle;
+  return Math.max(1, entries(result, table, shifts(table) + tableShift, true).length);
+}
+
+/**
+ * A stack's tones voiced (#1247, decision 143): the notes a reference splices, each onset's together a stack, moved by
+ * octaves of their tables, the voicings innermost first. Each reads the stack as it stands after the ones inside it,
+ * from its lowest pitch (its highest, under an `inverse(…)` inside it, whose `mul` turns the order over), and moves a
+ * tone by an octave of its own table; the move is made to the value before the values' map reads it, so a degree or a
+ * mirror round it moves the voiced stack.
+ */
+function voiced(result: CompileResult, events: readonly StepEvent[], voicing: readonly Voicing[], shifts: Shifts): StepEvent[] {
+  const stacks = new Map<string, number[]>();
+  events.forEach((e, i) => {
+    const key = `${Math.round(e.step * 1e9)}|${e.laps ? `${e.laps.of}/${e.laps.is}` : ''}|${e.chosen ? JSON.stringify(e.chosen) : ''}`;
+    const at = stacks.get(key);
+    if (at) at.push(i);
+    else stacks.set(key, [i]);
+  });
+  const moved = events.map(() => 0);
+  const pitch = (i: number) => {
+    const e = events[i]!;
+    return resolveIn(result, e.table, e.tableShift, e.value + moved[i]!, e.alter, shifts).position + (e.transpose ?? 0);
+  };
+  const octave = (i: number) => octaveOf(result, events[i]!.table, events[i]!.tableShift, shifts);
+  for (const tones of stacks.values())
+    for (const v of voicing) {
+      // (lowest first, as this voicing reads the stack; a tie keeps the order written)
+      const order = () =>
+        tones
+          .map((i, j) => ({ i, j, p: v.mul * pitch(i) }))
+          .sort((a, b) => a.p - b.p || a.j - b.j)
+          .map((t) => t.i);
+      const by = (i: number, octaves: number) => (moved[i] = moved[i]! + v.mul * octaves * octave(i));
+      if (v.kind === 'invert') for (let k = 0; k < Math.abs(v.n); k++) v.n > 0 ? by(order()[0]!, 1) : by(order().at(-1)!, -1);
+      else if (v.kind === 'drop') {
+        const top = order().reverse()[v.n - 1];
+        if (v.n > 0 && top !== undefined) by(top, -1);
+      } else order().forEach((i, j) => j % 2 === 1 && by(i, v.n));
+    }
+  return events.map((e, i) => {
+    const d = moved[i]!;
+    if (d === 0) return e;
+    return {
+      ...e,
+      value: e.value + d,
+      ...(e.via ? { via: { ...e.via, add: e.via.add + d } } : {}),
+      ...(e.options ? { options: e.options.map((o) => ({ ...o, value: o.value + d })) } : {}),
+    };
+  });
+}
+
 /**
  * All numbers a cell plays, in its own steps, with &refs spliced in.
  * `&x+n` splices x shifted by n. A spliced cell without over= reads its
@@ -143,7 +199,9 @@ export function flatten(
       const leaf = (x: Leaf, at: number, dur: number): readonly Hit<Held>[] => {
         if (x.kind !== 'ref') return whole<Held>(x, at, dur);
         const k = dur / unit(x);
-        return walk(x.name, x.pick, x.shift, table, tShift).map((e) => ({
+        // (invert(…), drop(…), spread(…): each onset's stack voiced, before what holds it places its notes)
+        const inner = walk(x.name, x.pick, x.shift, table, tShift);
+        return (x.voicing ? voiced(result, inner, x.voicing, shifts) : inner).map((e) => ({
           atom: { kind: 'spliced', e, ref: x },
           at: at + e.step * k,
           dur: e.duration * k,

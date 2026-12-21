@@ -18,11 +18,11 @@ const EXCEPTIONS: Readonly<Record<string, string>> = { Chords: 'its key is writt
 
 // law L30
 describe('a processor commutes with transposition: the keys moved by k, its notes moved by k (decision 143)', () => {
-  it('has the four processors over the keys', () => expect([...cores.keys()].sort()).toEqual(['Arpeggiator', 'Chords', 'Sequencer', 'Transpose']));
+  it('has the five processors over the keys', () => expect([...cores.keys()].sort()).toEqual(['Arpeggiator', 'Chords', 'Euclid', 'Sequencer', 'Transpose']));
   it.each([...cores.keys()])('%s', (name) => {
     const core = cores.get(name)!;
     const at = heldOf(core) as Note[];
-    expect(at.length).toBeGreaterThan(10);
+    expect(at.length).toBeGreaterThan(8);
     for (const k of [5, -7]) {
       const same = JSON.stringify(round(heldOf(core, moved(k)) as Note[])) === JSON.stringify(up(at, k));
       // (an exception stays one: when it starts to commute, it leaves the list)

@@ -96,6 +96,12 @@ const LINE_WORDS = [
   'ladder',
   '12db',
   '24db',
+  // (a stack's voicings, #1247)
+  'invert',
+  'drop',
+  'spread',
+  'tie',
+  'each',
 ];
 
 /** The dictionary: every word of the parser's tables, then the line words, each once, in order. */
@@ -261,7 +267,7 @@ const PROFILE_WORDS: readonly [number, RegExp][] = [
     /^(?:body|ring|hard|board|couple|coupling|excite|write|read|length|erase|tone|hiss|print|printgap|dropout|at|wander|wanderhz|motor|mass|friction|wind|belt|damping|slip|sound|input|begin|end|root)$/,
   ],
   [3, /^(?:ramp|edge|mirror|lin|bend|swing|helix|wow|varispeed)$/],
-  [2, /^(?:free|chance|shift|stride|cycle|white|pink|brown|pick|degree|inverse|licence|accents|up|down|updown|played|figure|gaps|on)$/],
+  [2, /^(?:free|chance|shift|stride|cycle|white|pink|brown|pick|degree|inverse|invert|drop|spread|licence|accents|up|down|updown|played|figure|gaps|on|tie|lead|each)$/],
   // (`hold` is how a stepped line reads its values, no ramp in it: profile 1's by its word, as every word is, #1239)
   [1, /^(?:step|over|meter|scale|even|scan|euclid|pulse|beat|laps|hold)$/],
 ];

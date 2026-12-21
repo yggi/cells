@@ -12,6 +12,7 @@ What goes inside a cell: generators, and how to pick from, shift and transpose a
 - **`white(n)`**, **`pink(n)`**, **`brown(n, step)`** — n values of a noise, drawn from the cell's `seed=` (0 where it writes none), −1…1 or laid within a range after the arguments as a wave is ([decision 109](https://github.com/yggi/cells/blob/main/docs/decisions/109-noise-as-a-table.md)): white each value its own draw; pink the mean of draws held for runs of 1, 2, 4 … values (Voss and McCartney), so it moves slowly and quickly alike; brown a walk from the middle by uniform steps of ±`step`, a share of its range, folded back at its ends and bridged so the lap's end meets its start. The control-rate twins of `s=white`, `s=pink`, `s=brown`: `&wander ramp step=8n seed=3 brown(64, .08, 0..1)` then `lpf=180..2400 * &wander` (the example `noises`). n and the step may each be a cell that is one number (`brown(&n, &rough, 0..1)`, filled as the piece is built), and the step a slider, `free(.06, .01..0.3)`. A start after the range begins the walk there, in the range's units, and the bridge brings its lap back to it: `brown(4096, .03, 0..1, .3)`, a cell or a slider too. Sugar over a table: the cell plays its values, and the core keeps it as written.
 - **`spell("text", &table, "names")`** — a text spelled through a table: each character that is one of the names plays that entry of the table, then a rest; a character not among them (a space) rests two steps. The text may be `free("…")`, a field to type in, and the text and the names may each be a text cell (`&names "S O /"`, decision 101). What an entry plays depends on what it is (#968): a number its note; a chord, whole; a subsequence, whole and divided within its one step (`[0 0]` two halves, as Strudel reads it); a cell, spliced at its own length, each of its steps one of the spelling line's (`&dah 0@3 ~` takes four steps), so characters may be as long as their codes. The examples: `dtmf` (a keypad, each key a chord) and `telegraph` (the library's `morse`, each letter a cell of dits and dahs at the ITU's timing).
 - **A generator's argument may be a cell** that is one value, filled as the piece is built ([decision 101](https://github.com/yggi/cells/blob/main/docs/decisions/101-a-text-cell.md), after 093): a number (`euclid(&k, 8)` with `&k 3`), or a **text cell**, a cell whose braid is one text in quotes (`meter(&meter)` with `&meter "3/4"`). A fragment's parameter passes a generator's argument so: `&bar from bar(meter="3/4") &tempo`. A text is read by a generator alone.
+- **A generator's number may move at its lap** ([decision 143](https://github.com/yggi/cells/blob/main/docs/decisions/143-processors-as-templates-of-lanes.md)): a cell stepped once each time the line comes round, `&k step=cycle(&hits) 3 5 2` under `&hits step=16n euclid(&k, 16)`, plays each lap as the call with that lap's value written in, `<euclid(3,16) euclid(5,16) euclid(2,16)>@16` (law L31); its laps are its cells' lengths' least common multiple. A drawn cell is a pattern that mutates, keyed on its seed and the lap: `&k step=cycle(&hits) seed=4 brown(16, .2, 2..9)`, rounded to whole hits. An argument that sets the length (euclid's n) can't move: a lap is that length.
 - **A root** is a bare grid: `&edo19 map=edo(19)` ([tuning.md](tuning.md)).
 
 ```cells
@@ -22,6 +23,8 @@ What goes inside a cell: generators, and how to pick from, shift and transpose a
 &ramp saw(8) loop=110
 &k 3
 &tresillo2 euclid(&k, 8)
+&moves step=cycle(&mutating) 3 5 2
+&mutating step=16n euclid(&moves, 16)
 &sig "7/8"
 &aksak meter(&sig) step=120bpm
 ```
@@ -61,6 +64,21 @@ A reference's numbers are indices into the table it is read through, so they can
 &major scan(2 2 1 2 2 2 1)
 &motif 0 1 2 4
 &tune over=&major step=4 &motif &motif^1 inverse(&motif) degree(inverse(&motif), 4)
+```
+
+### Voicings: a stack's tones by octaves
+
+A stack keeps its chord while its tones move by octaves of the table it is read through: a lap of the table, 7 steps over a diatonic key, 5 over a pentatonic, the grid's own 12 where it reads none (#1247, [decision 143](https://github.com/yggi/cells/blob/main/docs/decisions/143-processors-as-templates-of-lanes.md)). Each onset of the cell is a stack, its tones counted from the lowest:
+
+- **`invert(&x, n)`** — turned n times: its lowest tone up an octave each time, so a triad turned once is its first inversion (C E G into E G C) and turned three times the same a whole octave up. A negative n turns it down, its highest tone an octave down each time.
+- **`drop(&x, k)`** — its k-th tone from the top down an octave: `drop(&x, 2)` is a drop-2 voicing (C E G B into G C E B), `drop(&x, 3)` a drop-3; 0, or past the stack, drops none.
+- **`spread(&x, n)`** — every other tone from the second up n octaves: an open voicing at 1 (C E G into C G E).
+- Each count is a whole number and may be left free (`invert(&x, free(0, -3..3))`) or filled by a cell, as a degree's is. They nest with each other and with `degree(…)` and `inverse(…)`, innermost first: `spread(invert(&x, 1), 1)` opens the first inversion; `degree(invert(&x, 1), 1)` moves the voiced stack a degree up, as `invert(degree(&x, 1), 1)` does; under an `inverse(…)` inside it the stack is upside down, and its lowest tone is the one it reads as lowest.
+
+```cells
+&key scale(major, C)
+&shape [0,2,4,6]
+&comp over=&key step=1 &shape invert(&shape, 1) drop(&shape, 2) spread(&shape, 1)
 ```
 
 `&x^k` plays what a cell reading a shifted table plays (`&y over=&scale[>>k] &x`), without the cell. Mixes move pitch in semitones instead (`(&x + 12) * &lead`, [mix.md](mix.md)). The other operators are decided together, in one pass (#179).

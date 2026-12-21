@@ -138,7 +138,13 @@ export function clockNeeds(text: string, result: CompileResult, of?: ReadonlySet
 
 /** The cells a step reads through an operator (a pick, a shift, a transposition, a degree or `inverse(…)`), inside subsequences too. */
 const atomLineReads = (a: Atom): string[] =>
-  a.kind === 'ref' ? (a.pick || a.shift || a.transpose || a.values ? [a.name] : []) : a.kind === 'seq' ? a.layers.flatMap((l) => l.flatMap((t) => atomLineReads(t.atom))) : [];
+  a.kind === 'ref'
+    ? a.pick || a.shift || a.transpose || a.values || a.voicing
+      ? [a.name]
+      : []
+    : a.kind === 'seq'
+      ? a.layers.flatMap((l) => l.flatMap((t) => atomLineReads(t.atom)))
+      : [];
 
 /** The names declarations' braids read through an operator (`&call^-2`, `&call[::-1]`): as a line, which a sound isn't. */
 export const readAsLine = (decls: readonly CellDecl[]): ReadonlySet<string> =>

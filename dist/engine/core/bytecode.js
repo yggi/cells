@@ -69,6 +69,11 @@ const LINE_WORDS = [
     'ladder',
     '12db',
     '24db',
+    'invert',
+    'drop',
+    'spread',
+    'tie',
+    'each',
 ];
 export const DICTIONARY = [
     ...new Set([
@@ -213,7 +218,7 @@ const PROFILE_WORDS = [
         /^(?:body|ring|hard|board|couple|coupling|excite|write|read|length|erase|tone|hiss|print|printgap|dropout|at|wander|wanderhz|motor|mass|friction|wind|belt|damping|slip|sound|input|begin|end|root)$/,
     ],
     [3, /^(?:ramp|edge|mirror|lin|bend|swing|helix|wow|varispeed)$/],
-    [2, /^(?:free|chance|shift|stride|cycle|white|pink|brown|pick|degree|inverse|licence|accents|up|down|updown|played|figure|gaps|on)$/],
+    [2, /^(?:free|chance|shift|stride|cycle|white|pink|brown|pick|degree|inverse|invert|drop|spread|licence|accents|up|down|updown|played|figure|gaps|on|tie|lead|each)$/],
     [1, /^(?:step|over|meter|scale|even|scan|euclid|pulse|beat|laps|hold)$/],
 ];
 const PROFILE_MARKS = { SHIFT: 2, SHIFT_GRID: 2, ROT_LEFT: 2, ROT_RIGHT: 2, MAYBE: 2, CHOOSE: 2, ALT_OPEN: 1, DILATE: 1, SLOW: 1, COUNT: 1 };

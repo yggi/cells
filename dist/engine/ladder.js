@@ -19,6 +19,11 @@ export const PENDING = new Set([
     'mix (a >= b)',
     'attribute on',
     'line word=n',
+    'reference invert(&name, n)',
+    'line tie',
+    'line lead',
+    'line lead=lo..hi',
+    'line each',
     'parameter begin',
     'parameter end',
     'parameter root',
@@ -351,7 +356,7 @@ export function formsUsed(source, options = {}) {
         if (r.slot)
             use('reference &name[slot]');
         if (r.digit)
-            use(r.digit === 'step' ? 'reference &name.step' : 'reference &name.beat');
+            use(r.digit === 'step' || r.digit === 'hit' ? 'reference &name.step' : 'reference &name.beat');
         if (r.pick?.kind === 'at')
             use('reference &name[i]');
         if (r.pick?.kind === 'slice')
@@ -364,6 +369,8 @@ export function formsUsed(source, options = {}) {
             use('reference &name^n');
         if (r.values && r.values.mul < 0)
             use('reference inverse(&name)');
+        if (r.voicing)
+            use('reference invert(&name, n)');
     };
     const isMix = (name) => {
         const b = decls.get(name)?.braid;
@@ -571,6 +578,12 @@ export function formsUsed(source, options = {}) {
             use('line edge');
         if (d.gaps)
             use('line gaps');
+        if (d.tie !== undefined)
+            use('line tie');
+        if (d.lead)
+            use('line lead');
+        if (d.each)
+            use('line each');
         if (d.hold)
             use('line hold');
         if (d.mirror)

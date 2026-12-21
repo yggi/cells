@@ -725,7 +725,7 @@ export const GENERATORS = {
     },
     euclid: {
         parse: parseEuclid,
-        syntax: syntax('generator', 'euclid(k, n) · euclid(k, n, shift)', "k hits spread as evenly as they go over n steps (the Euclidean rhythms), turned right by shift steps, as Strudel's (k, n, r).", ['&tresillo euclid(3, 8)', '&clave euclid(5, 16, 2)'], 'braid.md'),
+        syntax: syntax('generator', 'euclid(k, n) · euclid(k, n, shift)', "k hits spread as evenly as they go over n steps (the Euclidean rhythms), turned right by shift steps, as Strudel's (k, n, r). Each a number or a cell that is one; k and shift may move at the line's lap, a cell stepped each time it comes round (decision 143): &k step=cycle(&hits) 3 5, or drawn, seed=4 brown(16, .2, 1..7), a pattern that mutates.", ['&tresillo euclid(3, 8)', '&clave euclid(5, 16, 2)'], 'braid.md'),
     },
     even: {
         parse: parseEven,

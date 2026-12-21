@@ -53,7 +53,7 @@ The places, from the parser's own table:
 | even(k, n, phase) (an argument) | ✓ whole | `&k`, a cell that is one number, filled as the piece is built (decision 093); a mode’s name only as even(7, 12)’s phase; a key’s phase may step, read at each bar line | `&key scale(even(7, 12, free(3, 0..6)), D)` |
 | fifths(n) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&circle fifths(free(1, 0..11))` |
 | meter(n, n) | ✓ | `&k`, filled as the piece is built (decision 101): a text cell for its signature (`&meter "3/4"`), a cell that is one number for its step | `&bar meter(free(2, 0..3, "2/4 3/4 4/4 6/8")) step=90bpm` |
-| gaps=n · ramp=n · hold=n · mirror=n · edge=n · off=n (a line’s word) | ✓ whole | ✗ read as the piece is built | `&arp over=&in gaps=free(1, 0..1, "latch gaps") step=16n up(2)` |
+| gaps=n · ramp=n · hold=n · mirror=n · edge=n · off=n · tie=n · lead=n · each=n (a line’s word) | ✓ whole | ✗ read as the piece is built | `&arp over=&in gaps=free(1, 0..1, "latch gaps") step=16n up(2)` |
 | figure(kind, n) (its kind) | ✓ whole | ✗ read as the piece is built | `&arp over=&in step=16n figure(free(0, 0..4, "up down updown played pick"), 2)` |
 | map=edo(n) · map=ed(n, r) · map=midi(c, p) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&edo map=edo(free(19, 5..31))` |
 | map=ed(r) | ✓ | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&bp map=ed(13, free(3, 1.5..4))` |
@@ -64,6 +64,7 @@ The places, from the parser's own table:
 | &x[i] · &x[a:b:s] · &x[$i] | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&tune step=2 &motif[free(0, 0..3)]` |
 | &x[<<n] · &x[>>n] | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&canon step=2 &theme[>>free(4, 0..7)]` |
 | &x^n · &x^$n · degree(&x, n) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&tune step=2 &motif &motif^free(1, -7..7)` |
+| invert(&x, n) · drop(&x, k) · spread(&x, n) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&chord step=1 invert(&shape, free(1, -3..3))` |
 | &x:n (a hit’s number) | ✗ a pitched hit is not yet: it is 0 | ✗ read as the piece is built | `&beat step=8 &bd:0` |
 <!-- places:end -->
 

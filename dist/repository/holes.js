@@ -42,7 +42,13 @@ export function clockNeeds(text, result, of, own) {
         return [{ need: { ...base, bar: fewestBar(base) }, tap: step.tap }];
     });
 }
-const atomLineReads = (a) => a.kind === 'ref' ? (a.pick || a.shift || a.transpose || a.values ? [a.name] : []) : a.kind === 'seq' ? a.layers.flatMap((l) => l.flatMap((t) => atomLineReads(t.atom))) : [];
+const atomLineReads = (a) => a.kind === 'ref'
+    ? a.pick || a.shift || a.transpose || a.values || a.voicing
+        ? [a.name]
+        : []
+    : a.kind === 'seq'
+        ? a.layers.flatMap((l) => l.flatMap((t) => atomLineReads(t.atom)))
+        : [];
 export const readAsLine = (decls) => new Set(decls.flatMap((d) => (d.braid.kind === 'list' ? d.braid.tokens.flatMap((t) => atomLineReads(t.atom)) : [])).map((n) => `&${n}`));
 const refsOf = (x) => x.k === 'ref'
     ? [x.ref.name]

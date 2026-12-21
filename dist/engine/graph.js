@@ -12,6 +12,7 @@ function refTransform(r) {
     return [
         ...(r.pick ? [{ kind: 'pick', pick: r.pick, ...(r.slot ? { slot: r.slot } : {}) }] : []),
         ...(r.shift ? [{ kind: 'delay', by: -r.shift, unit: 'step' }] : []),
+        ...(r.voicing ?? []).map((voicing) => ({ kind: 'voicing', voicing })),
         ...(r.values && r.values.mul < 0 ? [{ kind: 'inverse' }] : []),
         ...(r.values?.add ? [{ kind: 'degree', by: r.values.add }] : []),
         ...(r.transpose ? [{ kind: 'transpose', by: r.transpose, unit: 'grid' }] : []),

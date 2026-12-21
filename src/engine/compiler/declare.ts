@@ -1,12 +1,13 @@
 /** Phase 1: the declarations — one per name, the default grid and scale() tables added, over= chains known and acyclic. */
 import { valueSumOf } from '../valuesum';
 import { builtNumber, unreadHoles } from './built';
-import { refLabel, type Atom, type CellDecl, type Expr, type Ref, type Span, type Token } from '../ast';
+import { refLabel, type Atom, type Braid, type CellDecl, type FreeSpec, type Expr, type Ref, type Span, type Token } from '../ast';
 import { MAX_SPLICE_DEPTH, ROOT } from '../program';
 import { evenProblem, evenSteps, parseGenerator, SCALE_KEY } from '../parser/generators';
 import { LineError, LineScanner } from '../parser/scanner';
 import { PLAYED_AS, makesVoice } from '../attributes';
-import { IMPLICIT, isRootDecl, tableOf } from './tables';
+import { IMPLICIT, isRootDecl, tableOf, unitsOf } from './tables';
+import { countedTokens, digitCell } from './digits';
 import { leaves } from '../subseq';
 import { overdub } from '../parser/base';
 import type { Ctx } from './context';
@@ -231,23 +232,35 @@ function modes(ctx: Ctx, decls: Map<string, CellDecl>): void {
  * cell, `&meter "3/4"`), filled as the piece is built: its value is written into the call, and the call parsed again, so
  * the generator reads it as it reads the value written. A text read anywhere else (a braid's step, a cell's factor) is an
  * error that says where a text is read.
+ *
+ * A number argument may move at the generator's lap (decision 143, point 3; #51 frames 3 and 6): a cell stepped once
+ * each time the line comes round, `&k step=cycle(&hits) 3 5 2` under `&hits step=16n euclid(&k, 16)`, its values
+ * written or drawn (`seed=4 brown(16, .2, 2..9)`, keyed on the seed and the lap). The call is filled once a lap, lap i
+ * with each moving cell's entry i, and the line is the alternation of the braids it gives, `<euclid(3,16) euclid(5,16)
+ * euclid(2,16)>@16`: the mutation of a pattern, read where it acts. Its laps are the moving cells' lengths' least
+ * common multiple. An argument that moves the braid's length (euclid's n) can't move at its lap: a lap is that length.
  */
 function meters(ctx: Ctx, decls: Map<string, CellDecl>): void {
   for (const [name, d] of decls) {
     if (d.braid.kind !== 'list' || !d.braid.deferred) continue;
     const { generator, call, reads, at } = d.braid.deferred;
-    let filled = call;
     let ok = true;
-    // (from the last, so each one's place in the call stays where it was written)
-    for (const r of [...reads].sort((a, b) => b.from - a.from)) {
+    // (each read's text, or, where it moves at the line's lap, its values, one a lap)
+    const fixed = new Map<number, string>();
+    const moving = new Map<number, readonly number[]>();
+    for (const r of reads) {
       // (a number is the one built reader's, builtNumber: a cell that is one number, or a sum of numbers alone)
       if (r.kind === 'number') {
-        const got = builtNumber(ctx, decls, r.ref, `${generator}(…)'s number`);
-        if (!got) {
-          ok = false;
+        const stepped = decls.get(r.ref.name);
+        if (stepped?.step) {
+          const values = lapValues(ctx, decls, name, generator, stepped, r.ref.span);
+          if (values) moving.set(r.from, values);
+          else ok = false;
           continue;
         }
-        filled = filled.slice(0, r.from) + String(got.value) + filled.slice(r.to);
+        const got = builtNumber(ctx, decls, r.ref, `${generator}(…)'s number`);
+        if (got) fixed.set(r.from, String(got.value));
+        else ok = false;
         continue;
       }
       const c = decls.get(r.ref.name);
@@ -266,18 +279,49 @@ function meters(ctx: Ctx, decls: Map<string, CellDecl>): void {
         ok = false;
         continue;
       }
-      filled = filled.slice(0, r.from) + JSON.stringify(c.text) + filled.slice(r.to);
+      fixed.set(r.from, JSON.stringify(c.text));
     }
     if (!ok) continue;
-    try {
-      // (read where the call is written, so the braid's steps point at it)
-      const again = new LineScanner(filled, at.line, at.col - 1);
+    // (the call with each read written in, lap's values for the moving ones; from the last, so each one's place stays where it was written)
+    const fill = (lap: number) =>
+      [...reads]
+        .sort((x, y) => y.from - x.from)
+        .reduce((t, r) => {
+          const values = moving.get(r.from);
+          return t.slice(0, r.from) + (values ? String(values[lap % values.length]!) : fixed.get(r.from)!) + t.slice(r.to);
+        }, call);
+    // (read where the call is written, so the braid's steps point at it)
+    // (the call's own sliders, free(…) beside a cell read, as lap 0 reads them: placed where the call writes them)
+    let frees: FreeSpec[] = [];
+    const parsed = (text: string, lap: number): Braid => {
+      const again = new LineScanner(text, at.line, at.col - 1);
       again.i = generator.length; // (at its '(', as a cell's line hands it over)
       const braid = parseGenerator(again, generator, 0);
-      decls.set(name, { ...d, valueReads: [...(d.valueReads ?? []), ...reads.map((r) => r.ref.name)], braid });
+      if (lap === 0) {
+        const filledLength = (r: (typeof reads)[number]) => (moving.has(r.from) ? String(moving.get(r.from)![0]) : fixed.get(r.from)!).length;
+        const written = (col: number) => col - reads.filter((r) => r.from < col - at.col).reduce((n, r) => n + filledLength(r) - (r.to - r.from), 0);
+        frees = again.frees.map((f) => ({ ...f, span: { ...f.span, col: written(f.span.col) } }));
+      }
+      return braid;
+    };
+    const valueReads = [...(d.valueReads ?? []), ...reads.map((r) => r.ref.name)];
+    const laps = [...moving.values()].reduce((m, v) => lcm(m, v.length), 1);
+    let text = call;
+    try {
+      const braids: Braid[] = [];
+      for (let lap = 0; lap < laps; lap++) braids.push(parsed((text = fill(lap)), lap));
+      const braid = moving.size ? lapAlternation(ctx, d, generator, braids, at) : braids[0]!;
+      if (braid) {
+        decls.set(name, { ...d, valueReads, braid, ...(frees.length ? { frees: [...(d.frees ?? []), ...frees] } : {}) });
+        // (its digits by name were made before it was filled: count what it writes now)
+        for (const digit of ['step', 'hit'] as const) {
+          const c = decls.get(digitCell(name, digit));
+          if (c?.braid.kind === 'list' && braid.kind === 'list') decls.set(c.name, { ...c, braid: { ...c.braid, tokens: countedTokens(braid.tokens, digit) } });
+        }
+      }
     } catch (e) {
       if (!(e instanceof LineError)) throw e;
-      ctx.error(`${call}, filled as ${filled}: ${e.message}`, at);
+      ctx.error(`${call}, filled as ${text}: ${e.message}`, at);
     }
   }
   const texts = new Set([...decls.values()].flatMap((d) => (d.text !== undefined ? [d.name] : [])));
@@ -292,6 +336,68 @@ function meters(ctx: Ctx, decls: Map<string, CellDecl>): void {
     if (d.braid.kind === 'list') for (const t of d.braid.tokens) for (const l of leaves(t.atom)) if (l.kind === 'ref') elsewhere(l.name, t.span ?? d.span);
     for (const pc of Object.values(d.paramCells ?? {})) for (const f of pc.factors) elsewhere(f.name, f.span);
   }
+}
+
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+const lcm = (a: number, b: number) => (a / gcd(a, b)) * b;
+
+/**
+ * The values a generator's number argument takes, one a lap of the line `line` (decision 143, point 3): the cell's
+ * entries where it is stepped once each time the line comes round (`step=cycle(&line)`), each a whole number (a repeat
+ * `x!n` and a long step `x@n` n laps), or a noise's or a wave's values drawn and rounded (`seed=4 brown(16, .2, 2..9)`).
+ * Null, said, for anything else.
+ */
+function lapValues(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, line: string, generator: string, c: CellDecl, at: Span): number[] | null {
+  const step = c.step!;
+  if (step.kind !== 'driven' || !step.cycle || step.driver.name !== line || step.ratio !== 1 || step.restart) {
+    ctx.error(`&${c.name} moves ${generator}(…)'s argument: it moves at the line's lap, a step each time &${line} comes round (&${c.name} step=cycle(&${line}) 3 5)`, at);
+    return null;
+  }
+  const b = c.braid;
+  if (b.kind === 'noise' || b.kind === 'wave') return unitsOf(decls, c).map((u) => (u.atom.kind === 'note' ? Math.round(u.atom.value) : 0));
+  const values: number[] = [];
+  for (const t of b.kind === 'list' ? b.tokens : []) {
+    const a = t.atom;
+    if (a.kind !== 'note' || a.pitched || a.alter !== 0 || t.subdivide !== 1 || !Number.isInteger(t.elongate) || t.chance != null || t.chanceFrom || t.subdivideBy) {
+      ctx.error(`&${c.name} moves ${generator}(…)'s argument at its lap: each entry one number, a lap each (&${c.name} step=cycle(&${line}) 3 5 2)`, t.span ?? c.span);
+      return null;
+    }
+    for (let i = 0; i < Math.max(1, t.repeat) * t.elongate; i++) values.push(a.value);
+  }
+  if (!values.length) {
+    ctx.error(`&${c.name} moves ${generator}(…)'s argument at its lap and holds no value: write one a lap (&${c.name} step=cycle(&${line}) 3 5)`, c.span);
+    return null;
+  }
+  return values;
+}
+
+/**
+ * A generator's braids, one a lap, as one line (decision 143, point 3): the alternation `<[lap 0] [lap 1] …>@L`, L the
+ * steps of each, so each lap plays its own. Every lap is as long, or it is said: a lap is the braid's length.
+ */
+function lapAlternation(ctx: Ctx, d: CellDecl, generator: string, braids: readonly Braid[], at: Span): Braid | null {
+  const laps: Token[][] = [];
+  for (const b of braids) {
+    if (b.kind === 'list' && !b.figure && !b.deferred) laps.push([...b.tokens]);
+    else if (b.kind === 'noise' || b.kind === 'wave') laps.push(unitsOf(new Map(), { ...d, braid: b }).map((u) => ({ ...u, span: at })));
+    else {
+      ctx.error(`${generator}(…) can't move at its lap: what it writes is no list of steps`, at);
+      return null;
+    }
+  }
+  const length = (ts: readonly Token[]) => ts.reduce((n, t) => n + Math.max(1, t.repeat) * t.elongate, 0);
+  const lengths = laps.map(length);
+  if (lengths.some((n) => n !== lengths[0])) {
+    ctx.error(
+      `${generator}(…)'s argument moves its length (${[...new Set(lengths)].join(', ')} steps): a lap is that length, so it can't move at its lap; move the others (euclid's k and shift)`,
+      at,
+    );
+    return null;
+  }
+  if (laps.length === 1) return braids[0]!;
+  const one = (tokens: Token[]): Token => ({ atom: { kind: 'seq', layers: [tokens] }, repeat: 1, subdivide: 1, elongate: 1, span: at });
+  const alternation: Token = { atom: { kind: 'seq', layers: [laps.map(one)], mode: 'alt' }, repeat: 1, subdivide: 1, elongate: lengths[0]!, span: at };
+  return { kind: 'list', tokens: [alternation], span: at } as Braid;
 }
 
 /**
@@ -552,7 +658,8 @@ export const VOICE_KIT = 'kit:voices';
 export function voiceGrooves(decls: ReadonlyMap<string, CellDecl>): { voices: Ref[]; cells: Map<string, Token[]> } | null {
   const sounds = (d: CellDecl | undefined) => makesVoice(d);
   const isVoiceDecl = (n: string) => sounds(decls.get(n));
-  const plain = (r: { pick: unknown; shift: number; transpose?: number; degree?: number; values?: unknown }) => !r.pick && !r.shift && !r.transpose && !r.degree && !r.values;
+  const plain = (r: { pick: unknown; shift: number; transpose?: number; degree?: number; values?: unknown; voicing?: unknown }) =>
+    !r.pick && !r.shift && !r.transpose && !r.degree && !r.values && !r.voicing;
   const asTable = new Set([...decls.values()].flatMap((d) => (d.over ? [d.over.name] : [])));
   // what a cell may hold to be a groove or a motif: rests, voices, chords of voices, and references to motifs; 'voiced'
   // where it strikes a voice, 'silent' where it holds rests alone (a bar of rest, spliced: #342), else false
@@ -564,7 +671,7 @@ export function voiceGrooves(decls: ReadonlyMap<string, CellDecl>): { voices: Re
     for (const a of d.braid.tokens.flatMap((t) => leaves(t.atom))) {
       if (a.kind === 'rest') continue;
       if (a.kind === 'ref' && isVoiceDecl(a.name) && plain(a)) voiced = true;
-      else if (a.kind === 'ref' && !a.shift && !a.transpose && !a.values) {
+      else if (a.kind === 'ref' && !a.shift && !a.transpose && !a.values && !a.voicing) {
         const m = motif(a.name, [...seen, d.name]);
         if (!m) return false;
         if (m === 'voiced') voiced = true;
@@ -650,7 +757,7 @@ function gates(decls: Map<string, CellDecl>, implicit: Set<string>, error: Ctx['
     const notesSpan = d.paramSpans[port] ?? d.span;
     const move = d.playMove;
     // what it plays: a chord of voices (all), one voice or kit, or several bare voices (a kit)
-    const plain = (a: Atom) => a.kind === 'ref' && !a.pick && !a.shift && !a.transpose && !a.values;
+    const plain = (a: Atom) => a.kind === 'ref' && !a.pick && !a.shift && !a.transpose && !a.values && !a.voicing;
     const chord = tokens.length === 1 && tokens[0].atom.kind === 'mix' && tokens[0].atom.exprs.every((e) => e.k === 'ref' && !e.ref.pick) ? tokens[0].atom.exprs : null;
     const bare = tokens.every((t) => plain(t.atom) && t.repeat === 1 && t.subdivide === 1 && t.elongate === 1);
     if (!chord && !bare) {
@@ -914,7 +1021,7 @@ function sectionTables(decls: Map<string, CellDecl>, error: Ctx['error']): Map<s
     const names: string[] = [];
     for (const t of d.braid.tokens) {
       const a = t.atom;
-      if (a.kind !== 'ref' || a.pick || a.shift || a.transpose || a.values || t.repeat !== 1 || t.subdivide !== 1 || t.elongate !== 1) break;
+      if (a.kind !== 'ref' || a.pick || a.shift || a.transpose || a.values || a.voicing || t.repeat !== 1 || t.subdivide !== 1 || t.elongate !== 1) break;
       const known = decls.get(a.name);
       if (known && !bare(known) && (!known.step || sections.has(a.name))) {
         // (a section given a line of steps or a table: the table would be a braid of unknown names — say which line,

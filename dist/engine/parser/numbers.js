@@ -200,7 +200,7 @@ export const NUMBER_PLACES = {
         example: '&bar meter(free(2, 0..3, "2/4 3/4 4/4 6/8")) step=90bpm',
     }),
     word: place({
-        form: 'gaps=n · ramp=n · hold=n · mirror=n · edge=n · off=n (a line’s word)',
+        form: 'gaps=n · ramp=n · hold=n · mirror=n · edge=n · off=n · tie=n · lead=n · each=n (a line’s word)',
         name: 'word',
         key: 'choice',
         whole: true,
@@ -272,6 +272,14 @@ export const NUMBER_PLACES = {
         cell: FILLED,
         fills: { placeholder: 0, read: 'a move' },
         example: '&tune step=2 &motif &motif^free(1, -7..7)',
+    }),
+    voicing: place({
+        form: 'invert(&x, n) · drop(&x, k) · spread(&x, n)',
+        name: 'voicing',
+        whole: true,
+        cell: FILLED,
+        fills: { placeholder: 0, read: 'a voicing' },
+        example: '&chord step=1 invert(&shape, free(1, -3..3))',
     }),
     hitNumber: place({ form: '&x:n (a hit’s number)', name: 'hit', fixed: 'a pitched hit is not yet: it is 0', cell: BUILT, example: '&beat step=8 &bd:0' }),
 };

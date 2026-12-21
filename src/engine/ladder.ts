@@ -41,6 +41,13 @@ export const PENDING: ReadonlySet<string> = new Set([
   // a tutorial piece over a harmony that shows them goes on tier 3 with them)
   'attribute on',
   'line word=n',
+  // (a chord's voicings, #1247: shown by docs/language/braid.md and processors.md's Chords, with on= on tier 3's piece over a harmony)
+  'reference invert(&name, n)',
+  // (how a line goes from one step's chord to the next, #1243 to #1245: shown by processors.md's Chords)
+  'line tie',
+  'line lead',
+  'line lead=lo..hi',
+  'line each',
   // (a recording's part and pitch, decision 115, #1054: a tutorial piece can't carry a recording, cells holding none)
   'parameter begin',
   'parameter end',
@@ -459,16 +466,17 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
   const ctx = context(parsed, DEFAULT_ENV);
   const seen = { decls, rateOf: ctx.rateOf };
 
-  const ref = (r: Pick<Ref, 'pick' | 'shift' | 'transpose' | 'slot' | 'digit'> & { values?: Extract<Atom, { kind: 'ref' }>['values'] }) => {
+  const ref = (r: Pick<Ref, 'pick' | 'shift' | 'transpose' | 'slot' | 'digit'> & Pick<Extract<Atom, { kind: 'ref' }>, 'values' | 'voicing'>) => {
     use('reference &name');
     if (r.slot) use('reference &name[slot]');
-    if (r.digit) use(r.digit === 'step' ? 'reference &name.step' : 'reference &name.beat');
+    if (r.digit) use(r.digit === 'step' || r.digit === 'hit' ? 'reference &name.step' : 'reference &name.beat');
     if (r.pick?.kind === 'at') use('reference &name[i]');
     if (r.pick?.kind === 'slice') use('reference &name[a:b]');
     if (r.shift) use('reference &name[<<n]');
     if (r.transpose) use('reference &name^$n');
     if (r.values?.add) use('reference &name^n');
     if (r.values && r.values.mul < 0) use('reference inverse(&name)');
+    if (r.voicing) use('reference invert(&name, n)');
   };
   const isMix = (name: string) => {
     const b = decls.get(name)?.braid;
@@ -623,6 +631,9 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
     // (a ramp round its lap, #931)
     if (d.edge) use('line edge');
     if (d.gaps) use('line gaps');
+    if (d.tie !== undefined) use('line tie');
+    if (d.lead) use('line lead');
+    if (d.each) use('line each');
     if (d.hold) use('line hold');
     if (d.mirror) use('line mirror');
     // map=

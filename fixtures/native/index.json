@@ -1,6 +1,6 @@
 {
  "bytecode": 2,
- "dictionary": "51ed8322",
+ "dictionary": "158fd223",
  "events": 40,
  "render": {
   "rate": 48000,
@@ -698,6 +698,10 @@
   },
   {
    "id": "processor-sequencer",
+   "kind": "processor"
+  },
+  {
+   "id": "processor-euclid",
    "kind": "processor"
   },
   {
