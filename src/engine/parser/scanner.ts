@@ -140,11 +140,25 @@ export class LineScanner {
   ) {}
   /** The stepped cells a `%&c` reads as where they strike (decision 121): given when a line is read again with its cells filled. */
   strikes?: ReadonlySet<string>;
+  /**
+   * The stepped cells a step's modifier or `chance=` reads at the step, a moving amount (decision 143, point 3: `x*&r`,
+   * `x?&p`, `chance=&p`): given when a line is read again with its cells filled.
+   */
+  moving?: ReadonlySet<string>;
   /** A scanner over part of this text (from `start`, its `depth` unnamed cells in), sharing what is found so far. */
   within(text: string, start: number, depth = this.depth): LineScanner {
     const s = new LineScanner(text, this.line, this.offset + start, this.lambdas, this.parts, this.warnings, depth, this.body, this.holes);
     if (this.strikes) s.strikes = this.strikes;
+    if (this.moving) s.moving = this.moving;
     return s;
+  }
+  /** A moving amount here (`&r` after `*`, `?` or `chance=`, a stepped cell read at the step): its name, read; else null. */
+  movingRef(): string | null {
+    if (!this.moving || this.peek() !== '&') return null;
+    const m = /^&([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])/.exec(this.text.slice(this.i));
+    if (!m || !this.moving.has(m[1]!)) return null;
+    this.i += m[0].length;
+    return m[1]!;
   }
   warn(message: string, start: number, len: number): void {
     this.warnings.push({ severity: 'warning', message, span: { ...this.place(start), len } });

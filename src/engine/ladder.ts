@@ -37,7 +37,7 @@ export const PENDING: ReadonlySet<string> = new Set([
   // (a processor's forms, #1221 and #1222: a chord on the note held and latch as a choice, shown by docs/language/processors.md;
   // a tutorial piece over a harmony that shows them goes on tier 3 with them)
   'attribute on',
-  'line gaps=n',
+  'line word=n',
   // (a recording's part and pitch, decision 115, #1054: a tutorial piece can't carry a recording, cells holding none)
   'parameter begin',
   'parameter end',

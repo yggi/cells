@@ -170,6 +170,10 @@ export interface Token {
   readonly elongate: number;
   /** x?p: it is dropped with probability p (x? alone: the cell's chance=, else ½). */
   readonly chance?: number | null;
+  /** x?&p: the probability read from a stepped cell where the step begins (decision 143, point 3); `chance` is then 0. */
+  readonly chanceFrom?: string;
+  /** x*&r: the ratchet's count read from a stepped cell where the step begins (decision 143, point 3); `subdivide` is then 1. */
+  readonly subdivideBy?: string;
   /** &x:0:g: a hit's own gain (Strudel's sound fields: &hh:0:.5 half). */
   readonly level?: number;
   readonly span: Span;
@@ -590,6 +594,8 @@ export interface CellDecl {
   readonly size?: number | null;
   /** What a bare x? means here: the probability it is dropped (½ unless set; free() makes it a slider). */
   readonly chance?: number | null;
+  /** chance=&p: a bare x?'s probability read from a stepped cell where the step begins (decision 143, point 3). */
+  readonly chanceFrom?: string;
   /** A different sequence of chance for this cell. */
   readonly seed?: number | null;
   /** Times given as a clock: delaytime=&bar*2 (an eighth, at whatever the tempo is). */

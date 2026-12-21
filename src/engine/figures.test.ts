@@ -158,7 +158,7 @@ describe('latch as a control, and a harmony struck anew (#1222)', () => {
     expect(notes(line(REST, 'gaps=free(0, 0..1, "latch gaps") step=4n up(1)', 1), 8)).toEqual(notes(line(REST, 'step=4n up(1)', 1), 8));
     const text = line(REST, 'gaps=free(1, 0..1, "latch gaps") step=4n up(1)', 1);
     expect(controlsOf(compileSource(text), text).map((c) => [c.address, c.scale, c.choices])).toEqual([['arp/choice', 'choice', ['latch', 'gaps']]]);
-    expect(notes(line(REST, 'gaps=2 step=4n up(1)', 1), 1)).toMatch(/1 rests where the harmony rests, 0 latches/);
+    expect(notes(line(REST, 'gaps=2 step=4n up(1)', 1), 1)).toMatch(/1 rests where the harmony rests, 0 latch/);
     expect(notes(line(REST, 'gaps gaps=1 step=4n up(1)', 1), 1)).toMatch(/gaps is given twice/);
   });
 

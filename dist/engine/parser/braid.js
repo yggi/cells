@@ -238,12 +238,15 @@ export function pushStep(s, tokens, t) {
 }
 export const MODIFIERS = {
     '!': { field: 'repeat', syntax: syntax('modifier', 'x!n', 'Repeat: n copies of the step, each as long as one.', ['&beat step=4 0!4 2!2'], 'cell.md') },
-    '*': { field: 'subdivide', syntax: syntax('modifier', 'x*n', 'Ratchet: the step played n times within its own length.', ['&hats step=2 0 0*2 0 0*3'], 'cell.md') },
+    '*': {
+        field: 'subdivide',
+        syntax: syntax('modifier', 'x*n', 'Ratchet: the step played n times within its own length; x*&r reads the count from a stepped cell where the step begins (decision 143).', ['&hats step=2 0 0*2 0 0*3', '&r step=4 1 2 1 3\n&hats step=4 0*&r 0*&r 0*&r 0*&r'], 'cell.md'),
+    },
     '@': { field: 'elongate', syntax: syntax('modifier', 'x@n', 'Hold: the step lasts n steps.', ['&tune step=2 0@2 2 4@3'], 'cell.md') },
 };
 export const SLOW_SYNTAX = syntax('modifier', 'x/n', "Slow, as Strudel's x/n: the step plays its part of what it holds stretched over n laps — [0 2]/2 is 0 on one lap and 2 the next; a lone note, [0]/2, sounds every other lap, held as long as n steps (a number's own n/d is a fraction).", ['&tune step=2 [0 2]/2 4 [5 7 9]/3', '&tune step=2 [0]/2 2 <4 5>/2'], 'cell.md');
 export const EUCLID_SYNTAX = syntax('modifier', 'x(k,n,r)', "A euclid on a step, as Strudel's bd(3,8,2): k hits spread evenly over n parts of the step, turned right by r as euclid(k, n, r) is, each hit 1/n long, playing what the step holds as it begins. Straight after the step, before its other modifiers. x(even(k, n, p)) strikes even(k, n)'s places at its phase p instead, its mode (decision 093): &claves(even(5,16,2))@16 on sixteenths is the bossa nova clave.", ['&groove step=1 &bd(3,8) &hh(5,8,2)', '&tune step=1 0(3,8) <0 2>(3,8,2) <0 [2 4]>(5,8)', '&clave step=16n &rim(even(5,16,2))@16'], 'cell.md');
-export const CHANCE_SYNTAX = syntax('modifier', 'x? · x?p', "Chance, as Strudel's degradeBy: the step is dropped with probability p (x? alone: the cell's chance=, ½ unless set). Reproducible: the same every time the piece is played; seed= gives another sequence.", ['&hats step=4 0 0? 0?.3 0', '&ghost chance=.8 step=4 0? 0? 0? 0?'], 'cell.md');
+export const CHANCE_SYNTAX = syntax('modifier', 'x? · x?p', "Chance, as Strudel's degradeBy: the step is dropped with probability p (x? alone: the cell's chance=, ½ unless set). Reproducible: the same every time the piece is played; seed= gives another sequence. x?&p, and chance=&p, read the chance from a stepped cell where the step begins (decision 143).", ['&hats step=4 0 0? 0?.3 0', '&ghost chance=.8 step=4 0? 0? 0? 0?', '&p step=4 1 .5 1 .2\n&hats step=4 0?&p 0?&p 0?&p 0?&p'], 'cell.md');
 export const LEVEL_SYNTAX = syntax('modifier', '&x:0:gain', 'A hit\'s own gain, as Strudel spells a sound\'s fields (s("hh:0:.4")): its number in its table (0; a pitched hit is not yet), then its gain, linear (1 as it is). In a groove, and in its chords: [&bd, &hh:0:.4].', ['&beat step=8 [&bd,&hh] &hh:0:.4 [&sd,&hh] &hh:0:.4'], 'cell.md');
 export function parseToken(s, depth = 0) {
     const start = s.i;
@@ -251,6 +254,8 @@ export function parseToken(s, depth = 0) {
     const atomSpan = s.span(start);
     const mods = { repeat: 1, subdivide: 1, elongate: 1 };
     let chance;
+    let chanceFrom;
+    let subdivideBy;
     let level;
     let slow;
     const seen = new Set();
@@ -274,6 +279,11 @@ export function parseToken(s, depth = 0) {
                 s.fail(`'?' can only appear once per step`);
             s.i++;
             const at = s.i;
+            const moving = s.movingRef();
+            if (moving) {
+                [chance, chanceFrom] = [0, moving];
+                continue;
+            }
             const f = s.freeNumber(NUMBER_PLACES.drop);
             const p = f === null ? s.match(/(?:0?\.[0-9]+|0|1(?:\.0+)?)(?![0-9])/y) : String(f);
             chance = p === null ? null : parseFloat(p);
@@ -287,6 +297,11 @@ export function parseToken(s, depth = 0) {
         seen.add(op);
         s.i++;
         const at = s.i;
+        const moving = op === '*' ? s.movingRef() : null;
+        if (moving) {
+            subdivideBy = moving;
+            continue;
+        }
         const n = s.int(`a count after ${op}`, NUMBER_PLACES.modifier, MODIFIERS[op].field);
         if (n < 1 || n > MAX_REPS)
             s.fail(`Count must be between 1 and ${MAX_REPS}`, at, s.i - at);
@@ -305,5 +320,13 @@ export function parseToken(s, depth = 0) {
     }
     if (lapsOf(atom) > MAX_LAPS)
         s.fail(`A step comes round after ${MAX_LAPS.toLocaleString('en')} laps at most: its <…> and /n multiplied out`, start, s.i - start);
-    return { atom, ...mods, ...(chance !== undefined ? { chance } : {}), ...(level !== undefined ? { level } : {}), span: s.span(start) };
+    return {
+        atom,
+        ...mods,
+        ...(chance !== undefined ? { chance } : {}),
+        ...(chanceFrom !== undefined ? { chanceFrom } : {}),
+        ...(subdivideBy !== undefined ? { subdivideBy } : {}),
+        ...(level !== undefined ? { level } : {}),
+        span: s.span(start),
+    };
 }
