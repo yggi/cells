@@ -1,5 +1,5 @@
 /** The bytecode's version: a change to the layout or the opcodes, not to the dictionary (its hash says that). */
-export declare const BYTECODE_VERSION = 1;
+export declare const BYTECODE_VERSION = 2;
 /** The dictionary: every word of the parser's tables, then the line words, each once, in order. */
 export declare const DICTIONARY: readonly string[];
 /** FNV-1a over the dictionary's words, each ended by a zero: the header's check that writer and reader agree. */
@@ -23,13 +23,35 @@ export interface InstrumentEntry {
     readonly range?: readonly [number, number];
     readonly oneshot?: number;
 }
-/** A `free()` a device binds to a knob: its cell, its default, its range, its unit. */
-export interface FreeEntry {
-    readonly name: string;
+/** What a control is, as a device draws it: a number, one of named choices, a note by name, a braid left free, a text. */
+export type ControlKind = 'number' | 'choice' | 'note' | 'braid' | 'text';
+/**
+ * A control a device binds (decision 143): `controlsOf`'s, so a device draws it without parsing the body. Its address is
+ * stable under edits elsewhere (`arp/param:legato`, `steps/braid`); a braid's steps as written, its length `hi`.
+ */
+export interface ControlEntry {
+    readonly address: string;
+    readonly kind: ControlKind;
     readonly value: number;
     readonly lo: number;
     readonly hi: number;
-    readonly unit?: string;
+    readonly unit: string;
+    /** Moved while the piece plays, with no compile (decision 122). */
+    readonly played: boolean;
+    /** A whole number: a count, an index, a turn. */
+    readonly whole: boolean;
+    /** A knob that multiplies as it turns (a frequency, a rate). */
+    readonly log: boolean;
+    readonly choices?: readonly string[];
+    readonly braid?: string;
+    readonly text?: string;
+}
+/** What a signature's parameter stands for, read from its default's own line (decision 143; I4, never its name: I10). */
+export type ParameterKind = 'meter' | 'level' | 'notes' | 'harmony' | 'value';
+/** A parameter of the piece's signature: a stand-in a host replaces (`&in`, `&bar`), or a panel's knob (`&cutoff`). */
+export interface ParameterEntry {
+    readonly name: string;
+    readonly kind: ParameterKind;
 }
 /** What a bytecode says before its body. */
 export interface BytecodeHeader {
@@ -38,7 +60,8 @@ export interface BytecodeHeader {
     readonly profile: number;
     readonly cells: string;
     readonly instruments: readonly InstrumentEntry[];
-    readonly frees: readonly FreeEntry[];
+    readonly parameters: readonly ParameterEntry[];
+    readonly controls: readonly ControlEntry[];
 }
 /** The options of `encode`: the cells version that cored the text. */
 export interface EncodeOptions {
