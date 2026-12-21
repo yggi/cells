@@ -79,7 +79,7 @@ const good = (change: (lines: string[]) => void = () => {}) => {
 describe('the seed files', () => {
   const files = Object.entries(SEED_FILES);
   it('are the seed files (the law five_to_twelve, #772; the seven mode files one, diatonic, #387; the nine modules, #457, decision 074, and the wander, #576; the thirteen meters one, meter, #507, then bar and three style meters and the odd ones, #902; the cinquillo, #507; the twenty-one read from the examples for Spooky, Kinderlied, Acid, Happy hardcore, Elektro and Dark ambient, #572; and #542’s; #540’s five harmonies; #646’s two drum bars, for 7/8 and 12/8; and Kinderlied’s six tunes its own parts since decision 082; the nine section kinds and the seven song forms, #810; the built-in braid fill metric_accent and the breathing pulse that takes it, #799; the four melodic scales, #719; the eight fills and the four counts, #718 and #720; the ending, #720: two hundred and twenty-nine, with #720’s five more endings, the solo, the coro, the mambo and son_montuno, and #947’s four harmonies; and #968’s morse: two hundred and thirty; and #1035’s four guides: two hundred and thirty-four; and #1053’s held_arp: two hundred and thirty-five; and #1086’s four ensemble instruments: two hundred and thirty-nine; and the quick-change blues: two hundred and forty)', () =>
-    expect(files).toHaveLength(259));
+    expect(files).toHaveLength(260)); // (#1217: the default harmony, progression)
 
   it.each(files)('%s writes back byte for byte', (path, markdown) => {
     expect(writeFragment(read(markdown, optionsAt(path)), optionsAt(path))).toBe(markdown);
@@ -277,6 +277,8 @@ describe('the seed files', () => {
           ...BASS_FRAGMENTS.filter((f) => !WRITTEN.has(f.id)),
           ...HARMONY_FRAGMENTS.filter((f) => !WRITTEN.has(f.id)),
           ...STAB_FRAGMENTS,
+          // (the default harmony, Jambot's themes, #1217)
+          ...SEED.filter((f) => f.fragment.id === 'progression').map((f) => f.fragment),
           ...MODE_FRAGMENTS.filter((f) => f.id === 'harmonic_minor'),
           // (the ending's drums, Jambot's finale, #720)
           ...SEED.filter((f) => f.fragment.id === 'landing' || f.fragment.id === 'finale').map((f) => f.fragment),
@@ -293,6 +295,7 @@ describe('the seed files', () => {
         'yggi/jambot packages/engine/src/bass.ts @ 1037a80',
         'yggi/jambot packages/engine/src/ending.ts @ b98e69f',
         'yggi/jambot packages/engine/src/themes.ts @ 0a56da9',
+        'yggi/jambot packages/engine/src/themes.ts @ 7ad2f5d',
         'yggi/cells examples/electroswing.md @ 2c120d4',
         'yggi/cells examples/electroswing.md @ 7622a87',
         'yggi/cells examples/electroswing.md @ 6d1bfa7',
