@@ -158,6 +158,29 @@ describe('toCore: Normalise, de-sugar, fold, minify, until nothing changes', () 
   });
 });
 
+describe('a processor of audio in the core: what its tape plays back is heard (#1242)', () => {
+  // (the Tape echo of docs/language/processors.md)
+  const echo = [
+    '&in s=input(in) label="the input"',
+    '&dry [&in]',
+    '&time step=free(150bpm, 40..600) 0',
+    '&tape write=&dry length=&time erase=free(.5, .1..1) tone=4500 drive=.3 hiss=.002',
+    '&back read=&tape at=&time wander=.0005 wanderhz=.7',
+    '&out map=sample [&in, &back * free(.5, 0..1)]',
+  ].join('\n');
+  it('its core keeps the tape, its head and the card, plays what the text plays and is its own core', () => {
+    for (const spec of [undefined, 'signature'] as const) {
+      const c = toCore(echo, { interface: spec });
+      expect(c.source.split('\n'), spec).toHaveLength(6);
+      expect(c.source).toMatch(/ write=&\w+ length=/);
+      expect(c.source).toMatch(/ read=&\w+ at=/);
+      expect(c.source.match(/free\(/g)).toHaveLength(3);
+      expect(soundsIdentical(echo, c.source)).toBe(true);
+      expect(toCore(c.source, { interface: spec }).source).toBe(c.source);
+    }
+  });
+});
+
 // Decision 069 §2 and §4, as measured for the owner on #441: a tap is its pulse with a chain, a subsequence the chain on
 // its own tap, under a swing too: a division is placed where a tap of it plays (#15, amending §4).
 describe('taps and subsequences in the core (decision 069)', () => {
