@@ -870,6 +870,9 @@ export const WORD_CHOICES = {
   mirror: ['once', 'plays there and back'],
   gaps: ['latch', 'rests where the harmony rests'],
   edge: ['round', 'holds a ramp’s last value to the end of its lap'],
+  tie: ['strike', 'holds a tone two steps share'],
+  lead: ['jump', 'leads each tone to the octave nearest the chord before'],
+  each: ['lowest', 'builds a chord on every note held'],
 } as const satisfies Readonly<Record<string, readonly [string, string]>>;
 
 /** The lines' own syntax: what a line is, comments, continuing, off. */
@@ -919,8 +922,36 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   syntax(
     'line',
     'word=n',
-    'A line\'s word as a choice (decision 143, point 6; gaps= first, #1222): word=1 is the word, word=0 the line without it, so a performer\'s control switches between them: gaps=free(1, 0..1, "latch gaps"), mirror=free(0, 0..1, "once mirror"). Every word: off, ramp, hold, mirror, gaps, edge. Read as the piece is built.',
+    'A line\'s word as a choice (decision 143, point 6; gaps= first, #1222): word=1 is the word, word=0 the line without it, so a performer\'s control switches between them: gaps=free(1, 0..1, "latch gaps"), mirror=free(0, 0..1, "once mirror"). Every word: off, ramp, hold, mirror, gaps, edge, tie, lead, each. Read as the piece is built.',
     ['&arp over=&chords gaps=free(1, 0..1, "latch gaps") step=16n up(2)', '&run mirror=free(0, 0..1, "once mirror") step=8n 0 2 4 7', '&fade ramp=1 edge=0 step=1m/4 1 0'],
+    'time.md',
+  ),
+  syntax(
+    'line',
+    'tie',
+    "A tone the step before sounds up to this step's start held on, not struck again (#1244): over C then Am only the A is struck; a step that keeps its chord strikes nothing. The default on a line stepped by the keys held (a live host's stepless line, #1235), where tie=0 strikes each change anew.",
+    ['&chord over=&key on=&in step=&in tie [0,2,4]', '&m tie step=8n 0 0 2 2'],
+    'time.md',
+  ),
+  syntax(
+    'line',
+    'lead',
+    'Voice leading (#1243): each tone of a new chord at the octave that moves the voices least from the chord before, within an octave either side of the chord as written; the first chord as written. Over the keys held, a load leads from the chord sounding.',
+    ['&chord over=&key on=&in step=&in lead [0,2,4,6]'],
+    'time.md',
+  ),
+  syntax(
+    'line',
+    'lead=lo..hi',
+    "The range lead's voices keep to, two notes an octave or more apart (#1243): lead=C3..C5, where lead alone keeps an octave either side of the chord as written.",
+    ['&chord over=&key on=&in step=&in lead=C3..C5 [0,2,4,6]'],
+    'time.md',
+  ),
+  syntax(
+    'line',
+    'each',
+    'A chord on every note the line on= reads holds, not only the lowest (#1245): a melody harmonized over a bass, two lines in parallel; a tone two chords share sounds once.',
+    ['&chord over=&key on=&in each step=&in [0,2,4]'],
     'time.md',
   ),
   syntax(
@@ -1040,6 +1071,13 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
   let off = false;
   let edge: { at: number; len: number } | null = null;
   let gaps: { at: number; len: number } | null = null;
+  // tie, lead and each (#1244, #1243, #1245): how a line goes from one step's notes to the next's; tie=0 says no tie where
+  // it would be the default (a line stepped by the keys held)
+  let tie: { at: number; len: number; on: boolean } | null = null;
+  let lead: { at: number; len: number; range?: readonly [number, number] } | null = null;
+  let leadOff = false;
+  let each: { at: number; len: number } | null = null;
+  let eachOff = false;
   let mirror: { at: number; len: number } | null = null;
   // ramp (#782's rung 4): values ramp to the next, where map=lin said it; where it is written, for what says it
   let ramp: { at: number; len: number } | null = null;
@@ -1079,10 +1117,24 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     const word = s.match(IDENT);
     if (word !== null && s.peek() === '=') {
       s.i++;
+      if (word === 'lead' && s.noteName() !== null) {
+        // the range lead's voices keep to (#1243): lead=C3..C5, two notes an octave or more apart
+        if (lead || leadOff) s.fail('lead is given twice', at, word.length);
+        s.i = at + 'lead='.length;
+        const lo = s.noteName()!;
+        if (s.peek() !== '.' || s.text[s.i + 1] !== '.') s.fail('lead=lo..hi: the range its voices keep to, two notes, lead=C3..C5');
+        s.i += 2;
+        const hi = s.noteName();
+        if (hi === null) s.fail('lead=lo..hi: the range its voices keep to, two notes, lead=C3..C5');
+        if (hi! - lo < 12) s.fail(`${s.text.slice(at, s.i)}: the range spans at least an octave, so every tone has a place in it`, at, s.i - at);
+        if (!s.atBoundary()) s.fail(`Unexpected '${s.peek()}'`);
+        lead = { at, len: s.i - at, range: [lo, hi!] };
+        continue;
+      }
       if (Object.hasOwn(WORD_CHOICES, word)) {
         // a line's word as a choice (decision 143, point 6; gaps= first, #1222): word=1 is the word, word=0 its absence, so a
         // performer's control switches between them, gaps=free(1, 0..1, "latch gaps"); read as the piece is built
-        const given = { off, ramp, hold, mirror, gaps, edge }[word as keyof typeof WORD_CHOICES];
+        const given = { off, ramp, hold, mirror, gaps, edge, tie, lead: lead || leadOff, each: each || eachOff }[word as keyof typeof WORD_CHOICES];
         if (given) s.fail(`${word} is given twice`, at, word.length);
         const [no, yes] = WORD_CHOICES[word as keyof typeof WORD_CHOICES];
         const on = s.int(`${word}=1 (${yes}) or ${word}=0 (${no}), or free(1, 0..1, "${no} ${word}")`, NUMBER_PLACES.word, word);
@@ -1094,8 +1146,15 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
           else if (word === 'hold') hold = where;
           else if (word === 'mirror') mirror = where;
           else if (word === 'gaps') gaps = where;
+          else if (word === 'tie') tie = { ...where, on: true };
+          else if (word === 'lead') lead = where;
+          else if (word === 'each') each = where;
           else edge = where;
         }
+        // (tie=0 says no tie where it is the default, a line stepped by the keys held; lead=0 and each=0 as absent)
+        else if (word === 'tie') tie = { ...where, on: false };
+        else if (word === 'lead') leadOff = true;
+        else if (word === 'each') eachOff = true;
         continue;
       }
       // (an alias, Strudel's or dough's other name, reads as ours: cutoff= is lpf=)
@@ -1318,6 +1377,24 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       gaps = { at, len: word.length };
       continue;
     }
+    if (word === 'tie' && s.atBoundary()) {
+      // a tone two steps share held on, not struck again (#1244)
+      if (tie) s.fail('tie is given twice', at, word.length);
+      tie = { at, len: word.length, on: true };
+      continue;
+    }
+    if (word === 'lead' && s.atBoundary()) {
+      // each tone of a new chord at the octave nearest the last chord's (#1243)
+      if (lead || leadOff) s.fail('lead is given twice', at, word.length);
+      lead = { at, len: word.length };
+      continue;
+    }
+    if (word === 'each' && s.atBoundary()) {
+      // a chord on every note on= holds, not only the lowest (#1245)
+      if (each || eachOff) s.fail('each is given twice', at, word.length);
+      each = { at, len: word.length };
+      continue;
+    }
     if (word === 'edge' && s.atBoundary()) {
       // a ramp's last value holds to the end of its lap, the next lap starting as a step (#1030)
       if (edge) s.fail('edge is given twice', at, word.length);
@@ -1462,6 +1539,8 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
   }
   // gaps and a figure read a harmony (decision 120): over= says which
   if (gaps && !b.over) s.fail('gaps rests where the harmony it reads rests: it needs over=&harmony', gaps.at, gaps.len);
+  // (each builds on every note on= holds: it needs on=, #1245)
+  if (each && !b.on) s.fail('each builds a chord on every note the line on= reads holds: it needs on=, like over=&key on=&in each', each.at, each.len);
   // (on= counts a table's degrees from the note held: it needs the table, #1221)
   if (b.on && !b.over)
     s.fail(
@@ -1532,6 +1611,9 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     ...(gaps ? { gaps: true } : {}),
     ...(b.on ? { on: b.on } : {}),
     ...(b.snap ? { snap: b.snap.n, ...(b.snap.from ? { snapFrom: b.snap.from } : {}) } : {}),
+    ...(tie ? { tie: tie.on } : {}),
+    ...(lead ? { lead: lead.range ? { range: lead.range } : {} } : {}),
+    ...(each ? { each: true } : {}),
     ...(hold ? { hold: true } : {}),
     ...(mirror ? { mirror: true } : {}),
     ...(oneshot ? { oneshot } : {}),

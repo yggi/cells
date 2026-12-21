@@ -200,7 +200,7 @@ export const NUMBER_PLACES = {
         example: '&bar meter(free(2, 0..3, "2/4 3/4 4/4 6/8")) step=90bpm',
     }),
     word: place({
-        form: 'gaps=n · ramp=n · hold=n · mirror=n · edge=n · off=n (a line’s word)',
+        form: 'gaps=n · ramp=n · hold=n · mirror=n · edge=n · off=n · tie=n · lead=n · each=n (a line’s word)',
         name: 'word',
         key: 'choice',
         whole: true,

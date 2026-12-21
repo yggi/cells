@@ -18,7 +18,9 @@ import { cellId } from './ids';
 import { refsOf, stepsPerSecond } from './readers';
 import { LIVE_KNOBS, VOICE_PARAMS } from './attributes';
 import { drawSeedOf } from './drawkey';
+import { leadTones } from './lead';
 import {
+  chordsOn,
   chordSizeAt,
   heldAt,
   soundingAt,
@@ -77,6 +79,8 @@ export interface Played {
   readonly unheard?: true;
   /** A note of a line stepped by a stepless one (`Clock.held`, #1234): let go where a piece takes over, and struck there by the one taking over (`lastingAt`). */
   readonly lasting?: true;
+  /** A note of a line that ties (#1244): where the same note sounds up to its start, it holds on, not struck again. */
+  readonly ties?: true;
   /** The MIDI cards' entries it goes out on (those switched on): MIDI out sends it there and nowhere else. */
   readonly midi?: Output['midi'];
   /** The output it comes from (`Output.id`), when asked for (`eventsBetween(…, true)`): which mixes' wheels hear it (Cell studio's audio wiring). */
@@ -170,6 +174,12 @@ export interface Plan {
    * struck starts it again from its first note, as a score's chord does. Set by the player at a load (`struckAnew`).
    */
   readonly struck?: ReadonlyMap<string, number>;
+  /**
+   * The chord sounding where a live host's load took over, by output (#1243): its notes in semitones (MIDI's numbers),
+   * and the second of this piece it took over at. A line under `lead` leads the step under way there from it, as it
+   * leads any step from the one before. Set by the player at a load.
+   */
+  readonly led?: ReadonlyMap<string, { readonly at: number; readonly notes: readonly number[] }>;
   /**
    * A moving amount (decision 143, point 3): the value a stepped cell sounds at a second, null where it rests (a rest sets
    * nothing there). Read where a step begins by the steps whose ratchet or chance it gives (`x*&r`, `x?&p`, `chance=&p`).
@@ -1061,8 +1071,26 @@ function divisionOf(s: number, duration: number): number {
 // (how far a part of a step may be swung from where the clock's inverse puts it: #1079)
 const SLACK = 2;
 
+/** A frequency as MIDI's semitones (A4 69). */
+const semitoneOf = (freq: number) => 69 + 12 * Math.log2(freq / 440);
+
+/**
+ * Each track's chords as led (#1243), by its base, lap and step: a step's voicing depends on the one before, so a long
+ * play walks back once and keeps them. Kept per track and per what a plan carries that moves them.
+ */
+const LEAD_MEMO = new WeakMap<PlanTrack, { readonly led: unknown; readonly struck: unknown; readonly map: Map<string, readonly number[]> }>();
+function leadMemo(t: PlanTrack, p: Plan): Map<string, readonly number[]> {
+  const was = LEAD_MEMO.get(t);
+  if (was && was.led === p.led && was.struck === p.struck) return was.map;
+  const map = new Map<string, readonly number[]>();
+  LEAD_MEMO.set(t, { led: p.led, struck: p.struck, map });
+  return map;
+}
+
 function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Played[] {
   const out: Played[] = [];
+  /** A track read a step at a time (tie, lead, each) under selectors: a step emitted by this, at its first event's step. */
+  const stepwiseSelects = new Map<PlanTrack, (lap: number, step: number, base: number, minLap: number, bound: number, notBefore: number) => void>();
   const { result, statics } = p;
   const clk = clocking(result, statics);
   for (const t of p.tracks) {
@@ -1121,7 +1149,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       for (const n of sizes) picks = picks.flatMap((pk) => Array.from({ length: n }, (_, i) => [...pk, i]));
       return picks;
     };
-    const make = (s: number, e: StepEvent, upto: number, bound = Infinity, picks?: readonly number[]): Played | null => {
+    const make = (s: number, e: StepEvent, upto: number, bound = Infinity, picks?: readonly number[], nth = 0): Played | null => {
       // (a part of a step is a division of its length: a swing places it where a tap of that division plays)
       const grid = divisionOf(s, e.duration) / t.rate;
       const at = tm.q(s / t.rate, grid);
@@ -1129,9 +1157,9 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       if (at >= t.end - EPS) return null;
       // (all of a note at the tempo in force where it starts, a tempo moved by cells held from there: its end, what it reads
       // over its length, as a live set's piece places it, #1102)
-      return heldFrom(at, () => made(s, e, upto, bound, picks, at));
+      return heldFrom(at, () => made(s, e, upto, bound, picks, at, nth));
     };
-    const made = (s: number, e: StepEvent, upto: number, bound: number, picks: readonly number[] | undefined, at: number): Played | null => {
+    const made = (s: number, e: StepEvent, upto: number, bound: number, picks: readonly number[] | undefined, at: number, nth: number): Played | null => {
       const grid = divisionOf(s, e.duration) / t.rate;
       // (a note whose clock stops beneath it never reaches its end: it rings 8 s at most)
       const share = shareAt(s, at);
@@ -1148,7 +1176,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       // a gate starts notes at pitch 0, at its own level; a kit read only selects, adding no pitch (decision 029): the
       // member picked plays at its own, moved by the rest of the product as any voice is
       const selects = t.output.kit && !t.picker;
-      let semis = selects || t.output.gate ? t.output.offset : t.sign * pitchOf(p, e, at) + t.output.offset;
+      let semis = selects || t.output.gate ? t.output.offset : t.sign * pitchOf(p, e, at, nth) + t.output.offset;
       // modulation: the sum at the start sets the pitch; later changes become bends
       const bends: { at: number; cents: number; ramp?: boolean }[] = [];
       if (t.output.locks) {
@@ -1251,14 +1279,6 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
         ...(lasting ? { lasting: true as const } : {}),
       };
     };
-    // glide (a voice's `glide=`, dough's): a run of single notes, each starting as the one before ends, is one note:
-    // its envelope once, each later note a slide there over the glide's time. Each run is played from its first note,
-    // whatever window it falls in (looked ahead along the track's own steps), and a note tied to the one before plays
-    // nothing of its own.
-    const glide = t.output.kit || t.output.gate ? 0 : (result.cells.get(t.output.voice)?.glide ?? 0);
-    const tie = glide > 0;
-    const n = t.events.length;
-    // (a step with one note on it: a chord isn't tied)
     // a moving amount (decision 143): a step's chance read where it begins, a ratchet's count where its frame does
     const amount = p.amountAt ?? (() => null);
     const secondOf = (s: number, duration: number) => tm.q(s / t.rate, divisionOf(s, duration) / t.rate);
@@ -1269,6 +1289,141 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     };
     // (a step as it plays: itself, or the copies its moving ratchets make, each where it stands in the line)
     const copies = (s: number, e: StepEvent): { s: number; e: StepEvent }[] => (e.ratchets ? ratcheted(e, s, secondOf, amount) : [{ s, e }]);
+    // ---- tie, lead and each (#1244, #1243, #1245): the line read a step at a time, the notes that start together as one ----
+    // chord: each built on every note its on= holds (each), placed an octave at a time nearest the chord before (lead), a
+    // tone the step before sounds up to its start held on, not struck again (tie: by default on a line stepped by the keys
+    // held, the stepless line of a live host's load, #1235)
+    const line = t.events.length ? result.cells.get(t.events[0]!.cell) : undefined;
+    const ties = !t.output.kit && !t.output.gate && (line?.tie ?? lasting);
+    const leads = line?.lead;
+    const eachOn = !!line?.each;
+    const glides = !t.output.kit && !t.output.gate && (result.cells.get(t.output.voice)?.glide ?? 0) > 0;
+    if ((ties || !!leads || eachOn) && !glides) {
+      // (its steps: the events that start together, in order)
+      const steps = [...new Set(t.events.map((e) => e.step))].sort((a, b) => a - b).filter((x, i, all) => i === 0 || x - all[i - 1]! >= EPS);
+      const groups = steps.map((x) => [...t.events.keys()].filter((i) => Math.abs(t.events[i]!.step - x) < EPS));
+      const G = groups.length;
+      const stepOf = (g: number) => t.events[groups[g]![0]!]!.step;
+      const before = (lap: number, g: number): [number, number] => (g > 0 ? [lap, g - 1] : [lap - 1, G - 1]);
+      const after = (lap: number, g: number): [number, number] => (g < G - 1 ? [lap, g + 1] : [lap + 1, 0]);
+      // (a step's notes as written: each event, each entry of a chord held in a pitch sum, under each one chord on each
+      // note held, a tone two chords share once)
+      const written = (lap: number, g: number, base: number, bound: number): Played[] => {
+        const notes: Played[] = [];
+        const seen = new Set<string>();
+        for (const i of groups[g]!)
+          for (const { s, e } of copies(base + lap * t.period + t.events[i]!.step, t.events[i]!)) {
+            const r = thrown(result, t, e, lap, readFor(s, e));
+            if (!r) continue;
+            const at = tm.q(s / t.rate, divisionOf(s, e.duration) / t.rate);
+            const k = eachOn && Number.isFinite(at) ? chordsOn(p, r, at) : 1;
+            for (const picks of voicings(s, r))
+              for (let nth = 0; nth < k; nth++) {
+                const one = make(s, r, s + e.duration, bound, picks, nth);
+                if (!one) continue;
+                const key = `${one.voice}|${Math.round(100 * semitoneOf(one.freq))}`;
+                if (eachOn && seen.has(key)) continue;
+                seen.add(key);
+                notes.push(one);
+              }
+          }
+        return notes;
+      };
+      // lead (#1243): each tone at the octave nearest a tone of the chord before, within the line's range (an octave either
+      // side of the chord as written, unless it says one), a tie going down; the first chord as written
+      const led = leads ? p.led?.get(t.output.id) : undefined;
+      const memo = leadMemo(t, p);
+      const voiced = (notes: readonly Played[], prev: readonly number[] | null): Played[] => {
+        if (!leads || !prev?.length || !notes.length) return [...notes];
+        const as = notes.map((n) => semitoneOf(n.freq));
+        const range: [number, number] = leads.range ? [leads.range[0] + 60, leads.range[1] + 60] : [Math.min(...as) - 12, Math.max(...as) + 12];
+        const to = leadTones(as, prev, range);
+        return notes.map((n, i) => (Math.abs(to[i]! - as[i]!) > EPS ? { ...n, freq: n.freq * 2 ** ((to[i]! - as[i]!) / 12) } : n));
+      };
+      const startOf = (lap: number, g: number, base: number) => tm.q((base + lap * t.period + stepOf(g)) / t.rate);
+      // (the chord before a step, as led: walked back to the first step, or to the one under way where a load took over,
+      // which leads from the chord it took over from; each step's voicing kept for the next)
+      const ledBefore = (lap: number, g: number, base: number, minLap: number): readonly number[] | null => {
+        if (led && startOf(lap, g, base) <= led.at + EPS && led.at < startOf(...after(lap, g), base) - EPS) return led.notes;
+        const chain: [number, number][] = [];
+        let prev: readonly number[] | null = null;
+        let [l, h] = before(lap, g);
+        for (;;) {
+          if (l < minLap || base + l * t.period + stepOf(h) < -EPS) break;
+          const hit = memo.get(`${base}|${l}|${h}`);
+          if (hit) {
+            prev = hit;
+            break;
+          }
+          chain.push([l, h]);
+          if (led && startOf(l, h, base) <= led.at + EPS) {
+            prev = led.notes;
+            break;
+          }
+          [l, h] = before(l, h);
+        }
+        for (const [cl, ch] of chain.reverse()) {
+          const notes = voiced(written(cl, ch, base, Infinity), prev);
+          if (notes.length) prev = notes.map((n) => semitoneOf(n.freq));
+          memo.set(`${base}|${cl}|${ch}`, prev ?? []);
+        }
+        return prev?.length ? prev : null;
+      };
+      const notesAt = (lap: number, g: number, base: number, bound: number, minLap: number): Played[] =>
+        voiced(written(lap, g, base, bound), leads ? ledBefore(lap, g, base, minLap) : null);
+      const same = (a: Played, b: Played) => a.voice === b.voice && Math.abs(semitoneOf(a.freq) - semitoneOf(b.freq)) < 0.01;
+      // (a tie starts again every RUN steps along the track, the same wherever a window cuts it: an endless tie ends)
+      const tiedFrom = (n: Played, lap: number, g: number, base: number, bound: number, minLap: number, notBefore: number): boolean => {
+        if (!ties || mod(lap * G + g, RUN) === 0) return false;
+        const [l, h] = before(lap, g);
+        const s = base + l * t.period + stepOf(h);
+        if (l < minLap || s < -EPS || s < notBefore - EPS) return false;
+        return notesAt(l, h, base, bound, minLap).some((q) => same(q, n) && Math.abs(q.at + q.dur - n.at) < EPS);
+      };
+      const emitStep = (lap: number, g: number, base = 0, minLap = 0, bound = Infinity, notBefore = -Infinity) => {
+        for (const n of notesAt(lap, g, base, bound, minLap)) {
+          if (tiedFrom(n, lap, g, base, bound, minLap, notBefore)) continue;
+          let note = n;
+          let [l, h] = [lap, g];
+          for (let guard = 0; ties && guard < RUN; guard++) {
+            [l, h] = after(l, h);
+            if (mod(l * G + h, RUN) === 0 || base + l * t.period + stepOf(h) >= bound - EPS) break;
+            const next = notesAt(l, h, base, bound, minLap).find((q) => same(q, note) && Math.abs(note.at + note.dur - q.at) < EPS);
+            if (!next) break;
+            note = { ...note, dur: next.at + next.dur - note.at };
+          }
+          out.push(ties ? { ...note, ties: true } : note);
+        }
+      };
+      if (t.selects.length === 0) {
+        for (let lap = Math.floor(w0 / t.period) - 1; lap * t.period < w1; lap++)
+          for (let g = 0; g < G; g++) {
+            const e = t.events[groups[g]![0]!]!;
+            const s = lap * t.period + e.step;
+            if (s < w0 - EPS || s >= w1 - EPS || !starts(s, e)) continue;
+            emitStep(lap, g);
+          }
+        continue;
+      }
+      stepwiseSelects.set(t, (lap, step, base, minLap, bound, notBefore) =>
+        emitStep(
+          lap,
+          groups.findIndex((is) => Math.abs(t.events[is[0]!]!.step - step) < EPS),
+          base,
+          minLap,
+          bound,
+          notBefore,
+        ),
+      );
+    }
+    // glide (a voice's `glide=`, dough's): a run of single notes, each starting as the one before ends, is one note:
+    // its envelope once, each later note a slide there over the glide's time. Each run is played from its first note,
+    // whatever window it falls in (looked ahead along the track's own steps), and a note tied to the one before plays
+    // nothing of its own.
+    const glide = t.output.kit || t.output.gate ? 0 : (result.cells.get(t.output.voice)?.glide ?? 0);
+    const tie = glide > 0;
+    const n = t.events.length;
+    // (a step with one note on it: a chord isn't tied)
     const single = (i: number) => (i === 0 || t.events[i - 1].step !== t.events[i].step) && (i === n - 1 || t.events[i + 1].step !== t.events[i].step);
     // (the note before event i of lap `lap`, its lap, and whether it ends where i starts)
     const before = (i: number, lap: number): [number, number] => (i > 0 ? [i - 1, lap] : [n - 1, lap - 1]);
@@ -1391,12 +1546,21 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       const hi = Math.min(w1, sB);
       if (hi <= lo) continue;
       for (let lap = Math.floor((lo - base) / t.period) - 1; base + lap * t.period < hi; lap++)
-        for (const [i, written] of t.events.entries())
+        for (const [i, written] of t.events.entries()) {
+          // (read a step at a time, tie, lead and each: once, at its first event)
+          const stepped = stepwiseSelects.get(t);
+          if (stepped) {
+            const s = base + lap * t.period + written.step;
+            if (lap >= 0 && s >= lo - EPS && s < hi - EPS && starts(s, written) && t.events.findIndex((x) => Math.abs(x.step - written.step) < EPS) === i)
+              stepped(lap, written.step, base, 0, sB, sA);
+            continue;
+          }
           for (const { s, e } of copies(base + lap * t.period + written.step, written)) {
             if (lap < 0 || s < lo - EPS || s >= hi - EPS || !starts(s, e)) continue;
             const r = thrown(result, t, e, lap, readFor(s, e));
             if (r) emit(s, r, s + e.duration, e === written ? i : -1, lap, base, 0, sB, sA);
           }
+        }
     }
   }
   return out.sort((a, b) => a.at - b.at);

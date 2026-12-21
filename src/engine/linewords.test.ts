@@ -37,6 +37,9 @@ const PIECES: Readonly<Record<keyof typeof WORD_CHOICES, string>> = {
     '&out map=sample [&t * &v]',
   ),
   edge: lines('&cut ramp W step=1 0 1', '&t step=8 0 2 4 5 7 5 4 2', '&v s=saw loop=C4 lpf=200..2000 * &cut', '&out map=sample [&t * &v]'),
+  tie: lines('&t W step=8 0 0 2 2 4 4 2 0', '&v s=saw loop=C4', '&out map=sample [&t * &v]'),
+  lead: lines('&t W step=4 0 7 0 7', '&v s=saw loop=C4', '&out map=sample [&t * &v]'),
+  each: lines('&key 0 2 4 5 7 9 11', '&in step=2 [0,4] [2,5]', '&t over=&key on=&in W step=&in [0,2,4]', '&v s=saw loop=C4', '&out map=sample [&t * &v]'),
 };
 
 describe.each(Object.keys(WORD_CHOICES) as (keyof typeof WORD_CHOICES)[])('%s=n', (word) => {

@@ -57,7 +57,7 @@ Every note of a score moved, each with its own start and length: a pitch held on
 &keys map=midi [&inNotes * &shift]
 ```
 
-Over the keys, a line stepped by the keys held is one step that lasts, struck again where they change (#1234), so a key held is struck again beside a new one. Its defaults are keys held as `withHeldNotes` writes them, a chord with no step: a stepped `&in` and a line stepped by it would both start notes.
+Over the keys, a line stepped by the keys held is one step that lasts, struck where they change (#1234), and it ties (#1244): a key held sounds on beside a new one, which is struck alone, and a key let go is let go alone. Its defaults are keys held as `withHeldNotes` writes them, a chord with no step: a stepped `&in` and a line stepped by it would both start notes.
 
 ```cells
 &keys from (&in, &inLevel, &bar)
@@ -72,6 +72,11 @@ Over the keys, a line stepped by the keys held is one step that lasts, struck ag
 ## Chords
 
 The key's chord on each note held: `on=&in` counts the degrees from the key's degree nearest the lowest note held (#1221). Its shape is a braid left free (`[0,2,4]` a triad).
+How it goes from one chord to the next is three words on its line, each a choice too (`word=n`):
+
+- `tie` (#1244): a tone both chords hold sounds on, and only the tones that change are struck; a key added that keeps the chord strikes nothing. It is the default on a line stepped by the keys held, so Chords and Transpose tie without saying so; `tie=0` strikes every change anew.
+- `lead` (#1243): each tone of a new chord at the octave that moves the voices least from the chord before (matched one for one), within an octave either side of the chord as written or a range it names, `lead=C3..C5`. The first chord plays as written; over the keys, a load leads from the chord sounding.
+- `each` (#1245): a chord on every note held, not only the lowest, a tone two chords share sounding once: a melody harmonized over a bass.
 
 ```cells
 &keys from (&in, &inLevel, &bar)
@@ -79,7 +84,7 @@ The key's chord on each note held: `on=&in` counts the degrees from the key's de
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
 &key scale(even(7, 12, free(5, 0..6, "locrian phrygian aeolian dorian mixolydian ionian lydian")), free(C))
-&chord over=&key on=&in step=&in free([0,2,4,6])
+&chord over=&key on=&in step=&in lead each=free(0, 0..1, "lowest each") free([0,2,4,6])
 &lead loop=C4
 &keys map=midi [&chord * &inLevel * &lead]
 ```
@@ -152,12 +157,12 @@ What a native reader (yggi/microcell, profile 0 today) needs for the processors 
 | --- | --- | --- |
 | `step=` a tap or a line, `meter(…)`, `over=`, `scale(…)`, `even(…)` | all | 1 |
 | `up(n)` `down(n)` `updown(n)` `played(n)` `pick(n)` `figure(kind, n)`, `gaps`, `gaps=n` | Arpeggiator | 2 |
-| `on=` | Chords | 2 |
+| `on=`, `lead`, `each`, `tie` (and each as `word=n`) | Chords | 2 |
 | `snap=` | Scale lock | 2 |
 | `free(…)`, a braid left free | all | 2 |
 | `hold` | Sequencer, Transpose | 1 (#1239: how a stepped line reads, profile 1's by its word) |
 
-None needs physics (profile 4, the Tape echo's). The figures, `gaps`, `on=` and `snap=` are profile 2's since #1219, #1221 and #1246.
+None needs physics (profile 4, the Tape echo's). The figures, `gaps` and `on=` are profile 2's since #1219 and #1221; `tie`, `lead` and `each` since #1243 to #1245; `snap=` since #1246. A line stepped by the keys held ties by default (#1244), whatever its profile: a reader holds a tone a load keeps on, as the vectors over the keys show.
 
 ## Vectors over the keys
 

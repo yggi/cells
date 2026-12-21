@@ -84,8 +84,11 @@ export declare function knobNumber(result: CompileResult, cell: string): number 
 export declare function paramAt(p: Plan, prm: VoiceParam, at: number, unset?: boolean): number;
 /** A voice's moving parameters over one note [at, at + dur). */
 export declare function paramTracks(p: Plan, voice: string, at: number, dur: number, sent?: boolean): Record<string, ParamTrack> | undefined;
-/** Pitch of a step event, in semitones, looking tables up as they stand at `at`. */
-export declare function pitchOf(p: Plan, e: StepEvent, at: number): number;
+/**
+ * Pitch of a step event, in semitones, looking tables up as they stand at `at`. `nth`: under `each` (#1245), the chord
+ * built on the nth lowest note its `on=` holds, not the lowest.
+ */
+export declare function pitchOf(p: Plan, e: StepEvent, at: number, nth?: number): number;
 /**
  * A note's pitch through its output's scale locks (`snap=`, #1246): each lock, the innermost first, moves the pitch of
  * what is inside it onto its table as the table stands at `at`, and what is outside a lock is added after it. `parts` are
@@ -101,6 +104,8 @@ export declare function lockedPitch(p: Plan, o: Output, parts: readonly {
  * are walked from its degree 0, as far as they rise: no reach is set, and a table that stops rising stops the walk.
  */
 export declare function snapTo(p: Plan, lock: NonNullable<Output['locks']>[number], x: number, at: number): number;
+/** How many chords a line under `each` builds where `e` starts, at `at` (#1245): one on each note its `on=` holds, at least one. */
+export declare function chordsOn(p: Plan, e: StepEvent, at: number): number;
 /**
  * A modulating term over [from, to): its value at `from`, then each change
  * (hold between steps). Rests hold the previous value; a static term holds

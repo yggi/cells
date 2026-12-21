@@ -25,7 +25,7 @@ describe('a processor commutes with transposition: the keys moved by k, its note
   it.each([...cores.keys()])('%s', (name) => {
     const core = cores.get(name)!;
     const at = heldOf(core) as Note[];
-    expect(at.length).toBeGreaterThan(10);
+    expect(at.length).toBeGreaterThan(8);
     for (const k of [5, -7]) {
       const same = JSON.stringify(round(heldOf(core, moved(k)) as Note[])) === JSON.stringify(up(at, k));
       // (an exception stays one: when it starts to commute, it leaves the list)
