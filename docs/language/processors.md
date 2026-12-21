@@ -26,7 +26,7 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 
 ## Sequencer
 
-A lane over the root of the chord in force (decision 143: a lane is the unit, a clock and the lines it steps, each a braid left free), resting where nothing is held.
+A copy of the seed's `lane` over the root of the chord in force (decision 143: a lane is the unit, a clock and the lines it steps, each a braid left free), resting where nothing is held.
 
 ```cells
 &keys from (&in, &inLevel, &bar)
@@ -35,19 +35,15 @@ A lane over the root of the chord in force (decision 143: a lane is the unit, a 
 &inLevel map=amp step=1m 1 .6 .8 .6
 &clock step=4n*free(4, 1..8) 0
 &root over=&in gaps hold step=&in 0
-&notes step=&clock legato=&gate chance=&chance free(0*&ratchet? 0*&ratchet? 12*&ratchet? 0*&ratchet? 3*&ratchet? ~ 7*&ratchet? 0*&ratchet? 0*&ratchet? 12*&ratchet? ~ 10*&ratchet? 0*&ratchet? 7*&ratchet? 12*&ratchet? 3*&ratchet?)
-&velocity map=amp step=&clock free(1 .5 .5 .5 1 .5 .5 .5 1 .5 .5 .5 1 .5 .5 .5)
-&gate step=&clock free(.5!16)
-&chance step=&clock free(0!16)
-&ratchet step=&clock free(1!16)
 &cutoff step=&clock free(.5!16)
 &resonance step=&clock free(0!16)
 &send step=&clock free(0!16)
 &lead loop=C4 cc74=&cutoff cc71=&resonance cc91=&send
-&keys map=midi [(&root + &notes + free(-24, -48..24)) * &velocity * &inLevel * &lead]
+&track from lane(clock=&clock, root=&root, voice=&lead, shift=free(-24, -48..24), notes=free(0*&track_ratchet? 0*&track_ratchet? 12*&track_ratchet? 0*&track_ratchet? 3*&track_ratchet? ~ 7*&track_ratchet? 0*&track_ratchet? 0*&track_ratchet? 12*&track_ratchet? ~ 10*&track_ratchet? 0*&track_ratchet? 7*&track_ratchet? 12*&track_ratchet? 3*&track_ratchet?), velocity=free(1 .5 .5 .5 1 .5 .5 .5 1 .5 .5 .5 1 .5 .5 .5))
+&keys map=midi [&track * &inLevel]
 ```
 
-Each step's note, velocity, gate, chance and ratchet a braid left free on the lane's clock: a hit is written `x*&ratchet?`, its ratchet's count and its chance read at the step (decision 143's point 3), `x@n` or `_` a step tied over the next. A drum machine is a lane a sound, each a copy of the seed's `lane` (`&kick from lane(clock=&clock, voice=&bd)`, its sliders the copy's controls: decision 143, point 7), as many as it has: no bound.
+Each step's note, velocity, gate, chance and ratchet is a braid left free on the lane's clock, the copy's own controls (`track_notes/braid`, decision 143, point 7): the line passes the notes and velocities it plays as keywords, and keeps the gate, chance and ratchet the lane's own. A hit is written `x*&track_ratchet?`, its ratchet's count and its chance read at the step (decision 143's point 3), the copy's own ratchet line read by its name; `x@n` or `_` is a step tied over the next. The cutoff, resonance and send locks are lines of the piece's, on the same clock, read by the voice it passes (`voice=&lead`). A drum machine is a lane a sound, `&kick from lane(clock=&clock, voice=&bd)`, as many as it has: no bound.
 
 ## Euclid
 
