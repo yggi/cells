@@ -1046,7 +1046,7 @@ function tokenWise(text, f) {
     }
     return lines.join('\n');
 }
-const OWN_METER = /\bmeter\(|^\s*&[A-Za-z_]\w*\s[^\n]*\bscan\([^\n]*\b(?:step|loop)=/m;
+const OWN_METER = /^(?![^\n]*\bstep=(?:&\w+:)?\d+[ntm]\.?(?![A-Za-z0-9_]))[^\n]*\bmeter\(|^\s*&[A-Za-z_]\w*\s[^\n]*\bscan\([^\n]*\b(?:step|loop)=/m;
 export const stillWritten = (row, text) => {
     const code = text
         .split('\n')

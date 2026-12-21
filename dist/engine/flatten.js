@@ -2,9 +2,9 @@ import { pickLabel } from "./ast.js";
 import { ROOT, MAX_EVENTS, pickIndices, pickSteps } from "./program.js";
 import { entries, isRelativePick, positionOf, resolveIn, rootOf, shiftedUnits } from "./helix.js";
 import { placed, whole } from "./subseq.js";
-export function unitsFor(result, name, shifts, pick, table, extra = 0) {
+export function unitsFor(result, name, shifts, pick, table, extra = 0, climbs = true) {
     if (!pick)
-        return shiftedUnits(result, name, shifts(name) + extra, table);
+        return shiftedUnits(result, name, shifts(name) + extra, table, climbs);
     const all = shiftedUnits(result, name, pick.abs ? 0 : shifts(name), table);
     return (pickIndices(all.length, pick) ?? []).map((i) => all[i]);
 }
@@ -92,7 +92,7 @@ function voiced(result, events, voicing, shifts) {
         };
     });
 }
-export function flatten(result, root, shifts, rootPick = null, silent = () => false, rootShift = 0, rootCtx = ROOT) {
+export function flatten(result, root, shifts, rootPick = null, silent = () => false, rootShift = 0, rootCtx = ROOT, climbs = true) {
     const memo = new Map();
     const walk = (name, pick, extra, ctx, ctxShift) => {
         const cell = result.cells.get(name);
@@ -107,7 +107,7 @@ export function flatten(result, root, shifts, rootPick = null, silent = () => fa
             out.push({ step: 0, duration: 1, value: 0, alter: 0, cell: name, table, tableShift: tShift, reads: name });
         else if (!silent(name)) {
             const reads = isRelativePick(result, name, pick) ? pickIndices(result.cells.get(name).units.length, pick) : null;
-            const units = unitsFor(result, name, shifts, pick, table, extra);
+            const units = unitsFor(result, name, shifts, pick, table, extra, climbs);
             const unit = (x) => (x.kind === 'ref' ? stepsOf(result, x.name, x.pick) || 1 : 1);
             const leaf = (x, at, dur) => {
                 if (x.kind !== 'ref')

@@ -25,8 +25,8 @@ type Held = Leaf | { readonly kind: 'spliced'; readonly e: StepEvent; readonly r
  * A cell's units as played: rotated by its shift (plus a [<<]/[>>] shift); a pick takes from them as they are turned
  * (wrapped entries climbing a lap), or as written (`$`).
  */
-export function unitsFor(result: CompileResult, name: string, shifts: Shifts, pick: Pick | null, table?: string, extra = 0) {
-  if (!pick) return shiftedUnits(result, name, shifts(name) + extra, table);
+export function unitsFor(result: CompileResult, name: string, shifts: Shifts, pick: Pick | null, table?: string, extra = 0, climbs = true) {
+  if (!pick) return shiftedUnits(result, name, shifts(name) + extra, table, climbs);
   const all = shiftedUnits(result, name, pick.abs ? 0 : shifts(name), table);
   // (a pick's indices are in range: pickIndices counts them over `all`)
   return (pickIndices(all.length, pick) ?? []).map((i) => all[i]!);
@@ -177,6 +177,7 @@ export function flatten(
   silent: (name: string) => boolean = () => false,
   rootShift = 0,
   rootCtx = ROOT,
+  climbs = true,
 ): StepEvent[] {
   const memo = new Map<string, StepEvent[]>();
   const walk = (name: string, pick: Pick | null, extra: number, ctx: string, ctxShift: number): StepEvent[] => {
@@ -192,7 +193,7 @@ export function flatten(
     else if (!silent(name)) {
       // a relative pick of plain numbers: which entry each is, looked up again as the cell turns (StepEvent.via)
       const reads = isRelativePick(result, name, pick) ? pickIndices(result.cells.get(name)!.units.length, pick) : null;
-      const units = unitsFor(result, name, shifts, pick, table, extra);
+      const units = unitsFor(result, name, shifts, pick, table, extra, climbs);
       const unit = (x: Leaf) => (x.kind === 'ref' ? stepsOf(result, x.name, x.pick) || 1 : 1);
       // (a splice's own notes, as hits in its step's frame: what holds it — <…>, /n, *n, (k,n,r) — plays them as it does a note)
       const leaf = (x: Leaf, at: number, dur: number): readonly Hit<Held>[] => {

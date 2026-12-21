@@ -4,12 +4,26 @@
  * moving parameter, a style's axis or a pick reads a cell (`series.ts`, `styles.ts`). A mix with a voice is a sound,
  * as it was (decision 006): the two are told apart by whether a sound is in it.
  */
-import type { CellDecl, Expr } from './ast';
-/** One term of a sum: a cell and its weight. */
+import type { CellDecl, Comparison, Expr } from './ast';
+/** One term of a sum: a cell, its weight, and how far it is turned (`&x[>>n]`, 0 where it isn't: #1257). */
 export interface SumTerm {
     readonly cell: string;
     readonly weight: number;
+    readonly shift: number;
+    /** Comparisons it is multiplied by, each 1 where it holds and 0 where it doesn't (`&x * (&x >= .25)`, #1258). */
+    readonly gates?: readonly SumGate[];
+    /** The term is its gates alone, `(&x >= .25)`: 1 times its weight where they hold, not the cell's value. */
+    readonly one?: true;
 }
+/** A comparison in a sum (#1258): a cell, turned as its reference turns it, against a number. */
+export interface SumGate {
+    readonly cell: string;
+    readonly shift: number;
+    readonly op: Comparison;
+    readonly edge: number;
+}
+/** Whether a value meets a gate's comparison. */
+export declare const holdsGate: (value: number, op: Comparison, edge: number) => boolean;
 /** A sum of values: its terms, and a constant added to them. */
 export interface ValueSum {
     readonly terms: readonly SumTerm[];

@@ -3,7 +3,13 @@ import { normalise } from "./normalise/index.js";
 import { parse } from "./parser/index.js";
 import { NOT_HEARD } from "./attributes.js";
 const FREE = NOT_HEARD;
-const exprLeaves = (e) => e.k === 'ref' || e.k === 'num' ? 1 : e.k === 'sum' ? e.items.reduce((n, i) => n + exprLeaves(i.e), 0) : e.factors.reduce((n, f) => n + exprLeaves(f), 0);
+const exprLeaves = (e) => e.k === 'ref' || e.k === 'num'
+    ? 1
+    : e.k === 'sum'
+        ? e.items.reduce((n, i) => n + exprLeaves(i.e), 0)
+        : e.k === 'cmp'
+            ? exprLeaves(e.a) + exprLeaves(e.b)
+            : e.factors.reduce((n, f) => n + exprLeaves(f), 0);
 function atomLeaves(a) {
     switch (a.kind) {
         case 'chord':

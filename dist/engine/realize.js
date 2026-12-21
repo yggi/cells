@@ -305,7 +305,7 @@ export function plan(result, statics, muted = new Set()) {
         const at = [...new Set(laid.events.map((e) => Math.round(e.step * ratio * 1e9) / 1e9))].sort((a, b) => a - b);
         return { at, lap: laid.period * ratio };
     };
-    const series = (cell, pick, shift, sign) => {
+    const series = (cell, pick, shift, sign, climbs = true) => {
         const m = result.cells.get(cell);
         if (m.sum)
             return {
@@ -316,9 +316,19 @@ export function plan(result, statics, muted = new Set()) {
                 rate: 0,
                 period: 1,
                 events: [],
-                sum: { terms: m.sum.terms.map((t) => ({ series: series(t.cell, null, 0, 1), weight: t.weight })), constant: m.sum.constant },
+                sum: {
+                    terms: m.sum.terms.map((t) => ({
+                        series: series(t.cell, null, t.shift, 1, false),
+                        weight: t.weight,
+                        ...(t.gates ? { gates: t.gates.map((g) => ({ series: series(g.cell, null, g.shift, 1, false), op: g.op, edge: g.edge })) } : {}),
+                        ...(t.one ? { one: true } : {}),
+                    })),
+                    constant: m.sum.constant,
+                },
             };
-        const events = muted.has(cellId(cell)) ? [] : flatten(result, cell, statics, pick, (n) => muted.has(cellId(n)), shift).filter((e) => !chainMuted(result, e.table, muted));
+        const events = muted.has(cellId(cell))
+            ? []
+            : flatten(result, cell, statics, pick, (n) => muted.has(cellId(n)), shift, undefined, climbs).filter((e) => !chainMuted(result, e.table, muted));
         const readAt = (e, lap) => {
             if (!e.chanceReads || !m.clock)
                 return undefined;

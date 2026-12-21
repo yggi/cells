@@ -8,6 +8,8 @@ import { clocking, EPS, playing, shiftsAt } from './clocking';
 import { tapped, type StepEvent } from './flatten';
 import type { Plan } from './realize';
 import type { CompileResult, Output } from './program';
+import type { Comparison } from './ast';
+import { holdsGate } from './valuesum';
 import { SENT_PARAMS } from './attributes';
 
 export interface Series {
@@ -35,7 +37,17 @@ export interface Series {
    */
   readonly drawn?: (e: StepEvent, lap: number) => StepEvent | null;
   /** A sum of values (decision 079): its terms' series, each by its weight, and a constant; read as their weighted sum. */
-  readonly sum?: { readonly terms: readonly { readonly series: Series; readonly weight: number }[]; readonly constant: number };
+  readonly sum?: {
+    readonly terms: readonly {
+      readonly series: Series;
+      readonly weight: number;
+      /** Comparisons the term is multiplied by, 1 where each holds and 0 where it doesn't (#1258). */
+      readonly gates?: readonly { readonly series: Series; readonly op: Comparison; readonly edge: number }[];
+      /** The term is its gates alone: 1 times its weight where they hold. */
+      readonly one?: true;
+    }[];
+    readonly constant: number;
+  };
   /** The sums of values its steps splice, each by name (decision 097): a step that reads one is its value while it lasts. */
   readonly reads?: ReadonlyMap<string, Series>;
 }
@@ -576,14 +588,27 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
     const { terms, constant } = m.sum;
     // (a term is read signed: a line below 0 is an offset downward, and the sum is held where it lands)
     const parts = terms.map((t) => levelSeries(p, t.series, from, to, written, true));
-    const times = [...new Set(parts.flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
+    // (each comparison read as its cell is, and met or not at each change, #1258)
+    const gates = terms.map((t) => (t.gates ?? []).map((g) => ({ ...g, part: levelSeries(p, g.series, from, to, written, true) })));
+    const times = [...new Set([...parts, ...gates.flatMap((gs) => gs.map((g) => g.part))].flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
+    const termAt = (i: number, at: number): number => {
+      const t = terms[i]!;
+      const met = gates[i]!.every((g) =>
+        holdsGate(
+          valueThen(g.part, at, (x) => x.level),
+          g.op,
+          g.edge,
+        ),
+      );
+      return met ? (t.one ? 1 : valueThen(parts[i]!, at, (x) => x.level)) : 0;
+    };
     return (times.length ? times : [from]).map((at) => ({
       at,
       level: Math.min(
         1,
         Math.max(
           0,
-          terms.reduce((a, t, i) => a + t.weight * valueThen(parts[i]!, at, (x) => x.level), constant),
+          terms.reduce((a, t, i) => a + t.weight * termAt(i, at), constant),
         ),
       ),
       ...(parts.some((s) => s.some((x) => x.ramp && Math.abs(x.at - at) < EPS)) ? { ramp: true } : {}),

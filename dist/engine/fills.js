@@ -1,8 +1,7 @@
 import { FIVETO12 } from "./fiveto12.js";
-import { METRIC_ACCENT } from "./accent.js";
 import { PROGRESSION } from "./themes.js";
 export const BUILT_IN = new Map([[FIVETO12.id, FIVETO12]]);
-export const BY_FRAGMENT = new Map([...BUILT_IN.values(), METRIC_ACCENT, PROGRESSION].map((f) => [f.fragment, f]));
+export const BY_FRAGMENT = new Map([...BUILT_IN.values(), PROGRESSION].map((f) => [f.fragment, f]));
 export const lawOf = (params) => (typeof params?.law === 'string' && BUILT_IN.get(params.law)) || null;
 export const pluginIn = (result, fragment) => result.pluginFragments?.get(fragment) ?? BY_FRAGMENT.get(fragment);
 const streamsIn = (result) => [...result.cells.values()].flatMap((cell) => {
@@ -22,7 +21,15 @@ export function anchorSteps(f, anchor) {
     return Math.round(((((sec(anchor) - sec(f.origin)) % 86400) + 86400) % 86400) / f.stepSeconds);
 }
 export const textOf = (answer) => (typeof answer === 'string' ? answer : '');
-const namedIn = (e) => (e.k === 'ref' ? [e.ref.name] : e.k === 'sum' ? e.items.flatMap((x) => namedIn(x.e)) : e.k === 'prod' ? e.factors.flatMap(namedIn) : []);
+const namedIn = (e) => e.k === 'ref'
+    ? [e.ref.name]
+    : e.k === 'sum'
+        ? e.items.flatMap((x) => namedIn(x.e))
+        : e.k === 'prod'
+            ? e.factors.flatMap(namedIn)
+            : e.k === 'cmp'
+                ? [...namedIn(e.a), ...namedIn(e.b)]
+                : [];
 export function streamClockOf(cells, c) {
     if (c.fill?.fragment)
         return c.fill.clock;

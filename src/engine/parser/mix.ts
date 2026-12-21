@@ -1,6 +1,6 @@
 /** A mix chord, `[&theme * &lead, …]`: sums and products of cells and numbers, kept as written (compile types them: algebra.ts). */
 import { parseFields } from './level';
-import type { Atom, Expr } from '../ast';
+import type { Atom, Comparison, Expr } from '../ast';
 import { MAX_NESTING, NUM, type LineScanner } from './scanner';
 import { NUMBER_PLACES } from './numbers';
 import { syntax, type Syntax } from './syntax';
@@ -37,6 +37,13 @@ export const MIX_SYNTAX: readonly Syntax[] = [
   ),
   syntax('mix', 'free(v, lo..hi)', 'A gain left to the performer.', ['&mix [&theme * &lead * free(.8, 0..1)]'], 'free.md'),
   syntax('mix', '( … )', "Grouping. By the laws, grouping and order don't change what plays.", ['&mix [&theme * (&lead + &organ) * 0.5]'], 'mix.md'),
+  syntax(
+    'mix',
+    '(a >= b)',
+    'A comparison, also >, < and <=: 1 where it holds and 0 where it does not, read at each step, one side a cell and the other a number or a cell that is one. A value, a factor of a sum of values, never a sound (#1258).',
+    ['&kept [&weight * (&weight >= .3)]'],
+    'mix.md',
+  ),
 ];
 
 /** A gate (decision 023: docs/language/mix.md, a gate): a product with a name, its notes, its level, what it plays. */
@@ -158,6 +165,14 @@ function parseFactor(s: LineScanner, depth: number): Expr {
     s.i++;
     const e = parseExpr(s, depth + 1);
     s.skipSpace();
+    // (a comparison, inside its parentheses alone: 1 where it holds, 0 where it doesn't, #1258)
+    const op = s.match(/>=|<=|>|</y) as Comparison | null;
+    if (op !== null) {
+      const b = parseExpr(s, depth + 1);
+      s.skipSpace();
+      s.expect(')', `')' to close the comparison`);
+      return { k: 'cmp', op, a: e, b, span: s.span(start) };
+    }
     s.expect(')', `')' to close the group`);
     return e;
   }

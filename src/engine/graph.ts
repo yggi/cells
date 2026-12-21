@@ -753,7 +753,16 @@ export function writtenGraph(result: CompileResult, { card = false }: { readonly
 }
 
 /** The cells a sum's terms and a product's factors name, however deep. */
-const exprRefs = (e: Expr): string[] => (e.k === 'ref' ? [e.ref.name] : e.k === 'prod' ? e.factors.flatMap(exprRefs) : e.k === 'sum' ? e.items.flatMap((i) => exprRefs(i.e)) : []);
+const exprRefs = (e: Expr): string[] =>
+  e.k === 'ref'
+    ? [e.ref.name]
+    : e.k === 'prod'
+      ? e.factors.flatMap(exprRefs)
+      : e.k === 'sum'
+        ? e.items.flatMap((i) => exprRefs(i.e))
+        : e.k === 'cmp'
+          ? [...exprRefs(e.a), ...exprRefs(e.b)]
+          : [];
 
 /** The cells the mixes in an atom name, a subsequence's too: a sum of values reads them (decision 079). */
 const valueSumRefs = (a: Atom): string[] =>

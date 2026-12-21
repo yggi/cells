@@ -105,6 +105,7 @@ function namedByValue(d: CellDecl, decls: ReadonlyMap<string, CellDecl>, isNotes
       if (own || numberCellOf(decls.get(n)) !== null || isNotes(n)) names.push(n);
     } else if (e.k === 'sum') for (const it of e.items) walk(it.e, own);
     else if (e.k === 'prod') for (const f of e.factors) walk(f, own);
+    else if (e.k === 'cmp') for (const x of [e.a, e.b]) walk(x, own);
   };
   // (a cell that is notes with their levels names the cells of its own product; a mix, the ones it reads whole)
   const own = isNotes(d.name);

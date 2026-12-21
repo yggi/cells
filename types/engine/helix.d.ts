@@ -13,9 +13,10 @@ export declare function period(result: CompileResult, name: string, ctx?: string
 /**
  * The braid shifted by `shift`: list braids rotate (entries that wrap climb a
  * lap of the grid below); generated braids are read from index `shift` on.
- * Either way, entry i of the result is entry i + shift of the original helix.
+ * Either way, entry i of the result is entry i + shift of the original helix. Read as values (a term of a sum of
+ * values, `[&x[>>1] * .5]`, #1257), `climbs` is false: values have no lap to climb, and wrap as they are.
  */
-export declare function shiftedUnits(result: CompileResult, name: string, shift: number, ctx?: string): Unit[];
+export declare function shiftedUnits(result: CompileResult, name: string, shift: number, ctx?: string, climbs?: boolean): Unit[];
 /**
  * The entries a table turns through, in order: its steps, and a subsequence's each one (`[a b] c` turns a, b, c), since
  * a table turns by its braid's own steps (#122). Without a subsequence, its units as written. Shared: don't change it.

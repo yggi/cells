@@ -140,8 +140,9 @@ describe('a named use of a collection (decision 059)', () => {
   // lines are taken, by name, which a template's copy isn't, decision 065)
   const asCollections: Resolve = (id) => {
     const t = resolveSeed(id);
-    // (a plugin-fragment is answered, never a collection: its copy is its answer, #799)
-    return t !== null && signatureOf(t) && !BY_FRAGMENT.has(id) ? bodyOf(t) : t;
+    // (a plugin-fragment is answered, never a collection: its copy is its answer, #799; and metric_accent, which a groove
+    // takes with arguments, its copy written by them, #1248)
+    return t !== null && signatureOf(t) && !BY_FRAGMENT.has(id) && id !== 'metric_accent' ? bodyOf(t) : t;
   };
   const read = (text: string, resolve: Resolve = asCollections) => {
     const r = compileSource(text, undefined, { resolve });

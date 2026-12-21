@@ -107,18 +107,18 @@ export function readStyles(parsed, scope) {
         }
         const sumCell = (name, terms, constant) => {
             const at = r.span;
-            const item = (cell, weight) => ({
+            const item = (cell, weight, shift) => ({
                 e: {
                     k: 'prod',
                     factors: [
-                        { k: 'ref', ref: { name: cell, pick: null, shift: 0, span: at } },
+                        { k: 'ref', ref: { name: cell, pick: null, shift, span: at } },
                         { k: 'num', value: weight, span: at },
                     ],
                     span: at,
                 },
                 sign: 1,
             });
-            const items = [...terms.map((t) => item(t.cell, t.weight)), ...(constant !== 0 ? [{ e: { k: 'num', value: constant, span: at }, sign: 1 }] : [])];
+            const items = [...terms.map((t) => item(t.cell, t.weight, t.shift)), ...(constant !== 0 ? [{ e: { k: 'num', value: constant, span: at }, sign: 1 }] : [])];
             const exprs = [{ k: 'sum', items, span: at }];
             made.set(name, {
                 ...(made.get(terms[0].cell) ?? decls.get(terms[0].cell)),
@@ -162,7 +162,7 @@ export function readStyles(parsed, scope) {
             }
             if (sum) {
                 const w = sum.terms.reduce((s, t) => s + t.weight, 0);
-                const terms = sum.terms.map((t, k) => ({ cell: laid(t.cell, a, b, `${name}_${k}`, span), weight: t.weight }));
+                const terms = sum.terms.map((t, k) => ({ cell: laid(t.cell, a, b, `${name}_${k}`, span), weight: t.weight, shift: t.shift }));
                 if (terms.some((t) => t.cell === null))
                     return null;
                 return sumCell(name, terms, a * (1 - w) + (b - a) * sum.constant);
@@ -222,7 +222,7 @@ export function readStyles(parsed, scope) {
                     const c = movingCell(m, `λ${t.ref.name}_${i}`);
                     if (c === null)
                         return null;
-                    terms.push({ cell: c, weight: t.weight });
+                    terms.push({ cell: c, weight: t.weight, shift: 0 });
                 }
                 else
                     constant += t.weight * (valuesOf(decls.get(t.ref.name))?.[i] ?? 0);

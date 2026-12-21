@@ -34,6 +34,9 @@ export const STUBS: ReadonlySet<string> = new Set([
  * (decision 047): it goes on a tier with a piece whose cells it clusters.
  */
 export const PENDING: ReadonlySet<string> = new Set([
+  // (a comparison, #1258: metric_accent's density, a seed fragment's; shown by docs/language/mix.md, a tutorial piece
+  // that writes one of its own goes on tier 4 with it)
+  'mix (a >= b)',
   // (a processor's forms, #1221 and #1222: a chord on the note held and latch as a choice, shown by docs/language/processors.md;
   // a tutorial piece over a harmony that shows them goes on tier 3 with them)
   'attribute on',
@@ -498,6 +501,10 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
         if (f.k === 'sum' || f.k === 'prod') use('mix ( … )');
         expr(f);
       }
+    } else if (e.k === 'cmp') {
+      use('mix (a >= b)');
+      expr(e.a);
+      expr(e.b);
     } else {
       use('mix a + b');
       for (const it of e.items) {

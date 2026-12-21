@@ -16,7 +16,6 @@
  *
  * Pure: the same arguments answer the same text. Its work is a step each, its fuel 64: a bar of more refuses.
  */
-import type { PluginFragment } from './fills';
 import { groupingOf, meterLevels } from './parser/generators';
 
 /** A grade's weight, from the bar down: the downbeat 1, a group's start .8, a beat between .6, an eighth .4, finer .2. */
@@ -65,32 +64,3 @@ export function metricWeights(meter: string, steps = 0): number[] | null {
   const grades = meterGrades(meter, steps);
   return grades ? [...grades].map((g) => WEIGHT[g]!) : null;
 }
-
-const FUEL = 64;
-const number = (args: Readonly<Record<string, string>>, name: string): number => Number(args[name]);
-const level = (x: number): string => String(+x.toFixed(3));
-
-export const METRIC_ACCENT: PluginFragment = {
-  id: 'metric_accent',
-  fragment: 'metric_accent',
-  fills: { accent: { fuel: FUEL } },
-  origin: 0,
-  cycle: 0,
-  stepSeconds: 0,
-  fill(name, _lap, args, fuel = FUEL) {
-    if (name !== 'accent') return { refused: `it has no fill ${name}` };
-    const steps = number(args, 'steps');
-    const meter = args.meter ?? '4/4';
-    const [density, sync, peak, floor] = ['density', 'sync', 'peak', 'floor'].map((k) => number(args, k));
-    if (!Number.isInteger(steps) || steps < 0) return { refused: `steps=${args.steps} is no count of steps` };
-    for (const [k, v] of Object.entries({ density, sync, peak, floor })) if (!(v! >= 0 && v! <= 1)) return { refused: `${k}=${args[k]} is out of 0 to 1` };
-    const w = metricWeights(meter, steps);
-    if (!w)
-      return {
-        refused: `meter=${meter} is no meter it can weigh at ${steps ? `${steps} step${steps === 1 ? '' : 's'}` : 'a sixteenth a step'}: a signature (7/8), sizes (2+2+3) or a meter cell (&bar), its steps a whole number a pulse`,
-      };
-    if (w.length > fuel) return { refused: `${w.length} steps need more than its fuel, ${fuel}` };
-    const leaned = w.map((x, i) => (1 - sync!) * x + sync! * w[(i + 1) % w.length]!);
-    return leaned.map((x) => (x >= 1 - density! - 1e-9 ? level(floor! + (peak! - floor!) * x) : '0')).join(' ');
-  },
-};

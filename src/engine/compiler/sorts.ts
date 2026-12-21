@@ -133,7 +133,16 @@ export const SORT_RULES: readonly SortRule[] = [
 export const SORT_SYNTAX: readonly Syntax[] = SORT_RULES.map((r) => syntax('sort', r.sort, r.is, [r.example[r.example.length - 1]], 'mix.md'));
 
 /** The cells an expression names. */
-const refsIn = (e: Expr): Ref[] => (e.k === 'ref' ? [e.ref] : e.k === 'sum' ? e.items.flatMap((x) => refsIn(x.e)) : e.k === 'prod' ? e.factors.flatMap(refsIn) : []);
+const refsIn = (e: Expr): Ref[] =>
+  e.k === 'ref'
+    ? [e.ref]
+    : e.k === 'sum'
+      ? e.items.flatMap((x) => refsIn(x.e))
+      : e.k === 'prod'
+        ? e.factors.flatMap(refsIn)
+        : e.k === 'cmp'
+          ? [...refsIn(e.a), ...refsIn(e.b)]
+          : [];
 const refsOf = (e: Expr): string[] => refsIn(e).map((r) => r.name);
 
 /** isNotes(name): is the cell notes with their levels (decision 087), a product a mix reads as its parentheses? */

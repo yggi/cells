@@ -67,7 +67,16 @@ for (let n = 3; n <= 32; n++)
       if (!euclids.has(key)) euclids.set(key, `euclid(${k}, ${n}${r ? `, ${r}` : ''})`);
     }
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
-const exprRefs = (e: Expr): string[] => (e.k === 'ref' ? [e.ref.name] : e.k === 'num' ? [] : e.k === 'sum' ? e.items.flatMap((i) => exprRefs(i.e)) : e.factors.flatMap(exprRefs));
+const exprRefs = (e: Expr): string[] =>
+  e.k === 'ref'
+    ? [e.ref.name]
+    : e.k === 'num'
+      ? []
+      : e.k === 'sum'
+        ? e.items.flatMap((i) => exprRefs(i.e))
+        : e.k === 'cmp'
+          ? [...exprRefs(e.a), ...exprRefs(e.b)]
+          : e.factors.flatMap(exprRefs);
 const walk = (tokens: readonly Token[], f: (t: Token) => void) =>
   tokens.forEach((t) => {
     f(t);

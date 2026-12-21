@@ -11,8 +11,8 @@ export function period(result, name, ctx) {
         return c.scan.lap;
     return result.cells.get(c.over ?? ctx ?? c.context)?.cycle ?? 12;
 }
-export function shiftedUnits(result, name, shift, ctx) {
-    return rotated(result.cells.get(name).units, shift, () => period(result, name, ctx));
+export function shiftedUnits(result, name, shift, ctx, climbs = true) {
+    return rotated(result.cells.get(name).units, shift, () => (climbs ? period(result, name, ctx) : 0));
 }
 function rotated(units, shift, lap) {
     const k = units.length;

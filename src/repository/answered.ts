@@ -5,7 +5,7 @@
  * levels it writes, not as a `from` line to leave out with its kit's.
  */
 import type { Resolve } from '../engine/program';
-import { answeredIn } from '../engine/use';
+import { answeredIn } from '../engine/answer';
 import { resolveSeed } from './library';
 
 export const answered = (text: string, resolve: Resolve = resolveSeed): string => answeredIn(text, resolve);

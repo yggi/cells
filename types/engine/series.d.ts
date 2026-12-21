@@ -1,6 +1,7 @@
 import { type StepEvent } from './flatten';
 import type { Plan } from './realize';
 import type { CompileResult, Output } from './program';
+import type { Comparison } from './ast';
 export interface Series {
     readonly sign: 1 | -1;
     /** How many of its output's scale locks it is inside, as a pitch term (`Output.locks`, #1246); absent: none. */
@@ -30,6 +31,14 @@ export interface Series {
         readonly terms: readonly {
             readonly series: Series;
             readonly weight: number;
+            /** Comparisons the term is multiplied by, 1 where each holds and 0 where it doesn't (#1258). */
+            readonly gates?: readonly {
+                readonly series: Series;
+                readonly op: Comparison;
+                readonly edge: number;
+            }[];
+            /** The term is its gates alone: 1 times its weight where they hold. */
+            readonly one?: true;
         }[];
         readonly constant: number;
     };
