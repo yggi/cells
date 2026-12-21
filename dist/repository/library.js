@@ -31,6 +31,7 @@ const FOLDERS = [
     'styles',
     'modules',
     'laws',
+    'generators',
     'codes',
 ];
 export const PARTS = Object.entries(EXAMPLES).flatMap(([key, e]) => signatureHeads(e.source).flatMap((name) => {

@@ -354,7 +354,16 @@ export function pushStep(s: LineScanner, tokens: Token[], t: Token): void {
 /** A step's modifiers, each at most once; the parser reads them through this table (and ? for chance). */
 export const MODIFIERS = {
   '!': { field: 'repeat', syntax: syntax('modifier', 'x!n', 'Repeat: n copies of the step, each as long as one.', ['&beat step=4 0!4 2!2'], 'cell.md') },
-  '*': { field: 'subdivide', syntax: syntax('modifier', 'x*n', 'Ratchet: the step played n times within its own length.', ['&hats step=2 0 0*2 0 0*3'], 'cell.md') },
+  '*': {
+    field: 'subdivide',
+    syntax: syntax(
+      'modifier',
+      'x*n',
+      'Ratchet: the step played n times within its own length; x*&r reads the count from a stepped cell where the step begins (decision 143).',
+      ['&hats step=2 0 0*2 0 0*3', '&r step=4 1 2 1 3\n&hats step=4 0*&r 0*&r 0*&r 0*&r'],
+      'cell.md',
+    ),
+  },
   '@': { field: 'elongate', syntax: syntax('modifier', 'x@n', 'Hold: the step lasts n steps.', ['&tune step=2 0@2 2 4@3'], 'cell.md') },
 } as const;
 type ModKey = keyof typeof MODIFIERS;
@@ -375,8 +384,8 @@ export const EUCLID_SYNTAX = syntax(
 export const CHANCE_SYNTAX = syntax(
   'modifier',
   'x? · x?p',
-  "Chance, as Strudel's degradeBy: the step is dropped with probability p (x? alone: the cell's chance=, ½ unless set). Reproducible: the same every time the piece is played; seed= gives another sequence.",
-  ['&hats step=4 0 0? 0?.3 0', '&ghost chance=.8 step=4 0? 0? 0? 0?'],
+  "Chance, as Strudel's degradeBy: the step is dropped with probability p (x? alone: the cell's chance=, ½ unless set). Reproducible: the same every time the piece is played; seed= gives another sequence. x?&p, and chance=&p, read the chance from a stepped cell where the step begins (decision 143).",
+  ['&hats step=4 0 0? 0?.3 0', '&ghost chance=.8 step=4 0? 0? 0? 0?', '&p step=4 1 .5 1 .2\n&hats step=4 0?&p 0?&p 0?&p 0?&p'],
   'cell.md',
 );
 
@@ -394,6 +403,9 @@ export function parseToken(s: LineScanner, depth = 0): Token {
   const atomSpan = s.span(start);
   const mods = { repeat: 1, subdivide: 1, elongate: 1 };
   let chance: number | null | undefined;
+  // (x?&p, x*&r: a moving amount, read at the step, decision 143)
+  let chanceFrom: string | undefined;
+  let subdivideBy: string | undefined;
   let level: number | undefined;
   let slow: number | undefined;
   const seen = new Set<string>();
@@ -417,6 +429,11 @@ export function parseToken(s: LineScanner, depth = 0): Token {
       if (chance !== undefined) s.fail(`'?' can only appear once per step`);
       s.i++;
       const at = s.i;
+      const moving = s.movingRef();
+      if (moving) {
+        [chance, chanceFrom] = [0, moving];
+        continue;
+      }
       const f = s.freeNumber(NUMBER_PLACES.drop);
       const p = f === null ? s.match(/(?:0?\.[0-9]+|0|1(?:\.0+)?)(?![0-9])/y) : String(f);
       chance = p === null ? null : parseFloat(p);
@@ -428,6 +445,11 @@ export function parseToken(s: LineScanner, depth = 0): Token {
     seen.add(op);
     s.i++;
     const at = s.i;
+    const moving = op === '*' ? s.movingRef() : null;
+    if (moving) {
+      subdivideBy = moving;
+      continue;
+    }
     const n = s.int(`a count after ${op}`, NUMBER_PLACES.modifier, MODIFIERS[op].field);
     if (n < 1 || n > MAX_REPS) s.fail(`Count must be between 1 and ${MAX_REPS}`, at, s.i - at);
     mods[MODIFIERS[op].field] = n;
@@ -443,5 +465,13 @@ export function parseToken(s: LineScanner, depth = 0): Token {
       atom.kind === 'seq' && !atom.bare ? { ...atom, ...how } : { kind: 'seq', layers: [[{ atom, repeat: 1, subdivide: 1, elongate: 1, span: atomSpan }]], ...how, bare: true };
   }
   if (lapsOf(atom) > MAX_LAPS) s.fail(`A step comes round after ${MAX_LAPS.toLocaleString('en')} laps at most: its <…> and /n multiplied out`, start, s.i - start);
-  return { atom, ...mods, ...(chance !== undefined ? { chance } : {}), ...(level !== undefined ? { level } : {}), span: s.span(start) };
+  return {
+    atom,
+    ...mods,
+    ...(chance !== undefined ? { chance } : {}),
+    ...(chanceFrom !== undefined ? { chanceFrom } : {}),
+    ...(subdivideBy !== undefined ? { subdivideBy } : {}),
+    ...(level !== undefined ? { level } : {}),
+    span: s.span(start),
+  };
 }

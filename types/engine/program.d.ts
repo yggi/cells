@@ -40,6 +40,10 @@ export interface Unit {
     readonly elongate: number;
     /** x?p: the probability it is dropped; null: the cell's chance=. */
     readonly chance?: number | null;
+    /** x?&p: the probability read from a stepped cell where the step begins (decision 143); `chance` is then 0. */
+    readonly chanceFrom?: string;
+    /** x*&r: the ratchet's count read from a stepped cell where the step begins (decision 143); `subdivide` is then 1. */
+    readonly subdivideBy?: string;
     /** &x:0:g: a hit's own gain (.5 half). */
     readonly level?: number;
 }
@@ -77,6 +81,8 @@ export interface ResolvedCell {
     readonly loops: boolean;
     /** What a bare x? means here: the probability it is dropped (½ unless chance= says). */
     readonly chance: number;
+    /** chance=&p: a bare x?'s probability read from a stepped cell where the step begins, `chance` where it rests (decision 143). */
+    readonly chanceFrom?: string;
     /** Its sequence of chance (seed=, else from its name). */
     readonly seed: number;
     /** Whether the cell writes a `seed=`: its draws are then keyed on it alone, not on what the cell carries (decision 098, #779). */
