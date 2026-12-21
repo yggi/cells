@@ -45,6 +45,7 @@ const FOLDERS = [
   'styles',
   'modules',
   'laws',
+  'generators',
   'codes',
 ];
 

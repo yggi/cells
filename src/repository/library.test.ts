@@ -51,7 +51,7 @@ const ranked = (found: ReturnType<typeof library.query>) => found.map((f) => [f.
 describe('the library', () => {
   const facetsOf = (f: Fragment) => [...new Set(f.association.map((wp) => wp.facet))];
   it('is the law five_to_twelve (#772), the twelve meters (#902: bar, three style meters, the odd ones), the thirty-three rhythms (#799: the breathing pulse), the seventeen bass lines, the twenty-two harmonies (#947: four; the quick-change blues), the thirty-three instruments (#1086: the ensemble’s four), the vibrato, the envelopes and the metric accent (#799), the nine modes, the five melodic scales (#719), the eight fills and the four counts (#718, #720), the six endings (#720), the five performers, the three stab lines, the fifty-six motifs, the six forms, the twelve section kinds and the eight song forms (#810), the band, the styles and the eight modules, the morse code (#968), the five guides (#1035, #1053: held_arp), every point associated as its facet, the bell and scale as two: two hundred and fifty-nine (#572, #542, #540, #646, #719, #718, #720, #947, #968, #1035, #1053, #1086)', () => {
-    expect(LIBRARY).toHaveLength(279); // (the quick-change blues; #1129: the seven engines and twelve patches)
+    expect(LIBRARY).toHaveLength(280); // (#1217: progression; the quick-change blues; #1129: the seven engines and twelve patches)
     expect(LIBRARY.filter((f) => facetsOf(f).join() === 'meter')).toEqual(METER_FRAGMENTS);
     // (E31's eight grooves are found as their fills too, #718)
     expect(LIBRARY.filter((f) => facetsOf(f)[0] === 'rhythm')).toEqual(RHYTHM_FRAGMENTS);
@@ -205,8 +205,8 @@ describe('the points proposed for two more presets (#349)', () => {
   // 076's axes Swing jazz (ionian) and Spooky (harmonic minor) are told apart by their mood, so the dark cadence no
   // longer reaches it, and nothing moves, #572)
   it('change nothing Jambot’s eight presets find first, in any facet, nor how far it is', () => {
-    // (seventeen with the section kinds, which no query returns, and the song forms, which are new: #810; eighteen with the melodic scales, #719; twenty with the fills and the counts, #718 and #720; twenty-one with the endings, #720; twenty-two with the codes, #968; twenty-three with the guides, #1035)
-    expect(facets).toHaveLength(23);
+    // (seventeen with the section kinds, which no query returns, and the song forms, which are new: #810; eighteen with the melodic scales, #719; twenty with the fills and the counts, #718 and #720; twenty-one with the endings, #720; twenty-two with the codes, #968; twenty-three with the guides, #1035; twenty-four with the generators, which no query returns, #1217)
+    expect(facets).toHaveLength(24);
     const NAMES = ['Synth-pop', 'Techno', 'Deep house', 'Ambient', 'Lo-fi hip hop', 'Funk', 'Bossa nova', 'Swing jazz'];
     const first = (r: typeof library, point: StylePoint, facet: string) => ranked(r.query(point, 1, {}, { facet }));
     const moved = PRESETS.flatMap((point, i) =>
