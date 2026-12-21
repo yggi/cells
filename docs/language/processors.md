@@ -43,7 +43,7 @@ Steps over the root of the chord in force, a braid left free (decision 018), res
 
 ## Transpose
 
-Every note of a score moved, each with its own start and length: a pitch held on the notes' mix moves each of its voices (decision 006). Over the keys, `&shift step=&in free(0, -48..48)` and `[(&in + &shift) * &inLevel * &lead]`: a line stepped by the keys held is one step that lasts, struck again where they change (#1234), so a key held is struck again beside a new one.
+Every note of a score moved, each with its own start and length: a pitch held on the notes' mix moves each of its voices (decision 006).
 
 ```cells
 &keys from (&inNotes, &bar)
@@ -55,6 +55,18 @@ Every note of a score moved, each with its own start and length: a pitch held on
 &inNotes [&bass * &bassVoice * .25, &tune * &tuneVoice * .25]
 &shift hold step=1m free(0, -48..48)
 &keys map=midi [&inNotes * &shift]
+```
+
+Over the keys, a line stepped by the keys held is one step that lasts, struck again where they change (#1234), so a key held is struck again beside a new one. Its defaults are keys held as `withHeldNotes` writes them, a chord with no step: a stepped `&in` and a line stepped by it would both start notes.
+
+```cells
+&keys from (&in, &inLevel, &bar)
+&bar meter("4/4") step=120bpm
+&in [0,4,7]
+&inLevel map=amp 1
+&shift step=&in free(0, -48..48)
+&lead loop=C4
+&keys map=midi [(&in + &shift) * &inLevel * &lead]
 ```
 
 ## Chords
@@ -97,4 +109,8 @@ What a native reader (yggi/microcell, profile 0 today) needs for the processors 
 | `free(…)`, a braid left free | all | 2 |
 | `hold` | Sequencer, Transpose | 1 (#1239: how a stepped line reads, profile 1's by its word) |
 
-None needs physics (profile 4, the Tape echo's). The figures, `gaps` and `on=` are profile 2's since #1219 and #1221; their vectors would come from `npm run vectors:native`, as the instruments' do (#1175).
+None needs physics (profile 4, the Tape echo's). The figures, `gaps` and `on=` are profile 2's since #1219 and #1221.
+
+## Vectors over the keys
+
+`npm run vectors:native` writes each processor of events played over the keys (#1238): `fixtures/native/processor-<name>.json`, its core cored up to its signature, its bytecode, and the notes the live player plays over a fixed timeline of keys (`HELD_TIMELINE` in `tools/native-vectors.ts`: 8 s at 120 bpm, 9 keys, a chord, a key added to one held, keys let go mid-step), each change loaded at its time into `&in` as a host holds them. A native reader is held to them as to the instruments' (#1175). Moved by k semitones, the keys give the notes moved by k, but for Chords, whose key is its own (law L30).

@@ -691,6 +691,22 @@
    "id": "wales_bleep",
    "kind": "instrument",
    "voice": "lead"
+  },
+  {
+   "id": "processor-arpeggiator",
+   "kind": "processor"
+  },
+  {
+   "id": "processor-sequencer",
+   "kind": "processor"
+  },
+  {
+   "id": "processor-transpose",
+   "kind": "processor"
+  },
+  {
+   "id": "processor-chords",
+   "kind": "processor"
   }
  ]
 }
