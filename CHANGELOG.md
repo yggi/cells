@@ -10,6 +10,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.40.1 — 2026-12-21
+
+### Added
+
+- `takeover(heard, next, at)` and `lastingAt(plan, at)` on the root index (#1273): a host that plans its windows itself takes a load of the keys held over as the live player does, with the plan to lay (`led` set), the lasting notes to strike, the heard ones tied and kept, and the rest to let go. The live player takes over through them.
+
+### Fixed
+
+- A line under `on=` counts its degrees from the note it reads whether its braid is written there, a reference (`&shape`) or a voicing of one (`invert(&shape, n)`, `drop`, `spread`): processors.md's voicing block plays A C E G over A minor, not C E G B (#1272). A line's `tie`, `lead` and `each` are read off the line itself where its braid is a reference, not off the cell it reads.
+
+- A lasting note (a line stepped by the keys held, #1234) is one step long, `HELD_STEP` (600 s), struck again there as a drone's is, rather than tied over 256 steps: `eventsBetween` over the start of a held chord takes about 2 ms, not 400 to 600 (#1274).
+
 ## v0.40.0 — 2026-12-21
 
 ### Added
