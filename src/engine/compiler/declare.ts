@@ -1,7 +1,7 @@
 /** Phase 1: the declarations — one per name, the default grid and scale() tables added, over= chains known and acyclic. */
 import { valueSumOf } from '../valuesum';
 import { builtNumber, unreadHoles } from './built';
-import { refLabel, type Atom, type Braid, type CellDecl, type Expr, type Ref, type Span, type Token } from '../ast';
+import { refLabel, type Atom, type Braid, type CellDecl, type FreeSpec, type Expr, type Ref, type Span, type Token } from '../ast';
 import { MAX_SPLICE_DEPTH, ROOT } from '../program';
 import { evenProblem, evenSteps, parseGenerator, SCALE_KEY } from '../parser/generators';
 import { LineError, LineScanner } from '../parser/scanner';
@@ -291,20 +291,28 @@ function meters(ctx: Ctx, decls: Map<string, CellDecl>): void {
           return t.slice(0, r.from) + (values ? String(values[lap % values.length]!) : fixed.get(r.from)!) + t.slice(r.to);
         }, call);
     // (read where the call is written, so the braid's steps point at it)
-    const parsed = (text: string): Braid => {
+    // (the call's own sliders, free(…) beside a cell read, as lap 0 reads them: placed where the call writes them)
+    let frees: FreeSpec[] = [];
+    const parsed = (text: string, lap: number): Braid => {
       const again = new LineScanner(text, at.line, at.col - 1);
       again.i = generator.length; // (at its '(', as a cell's line hands it over)
-      return parseGenerator(again, generator, 0);
+      const braid = parseGenerator(again, generator, 0);
+      if (lap === 0) {
+        const filledLength = (r: (typeof reads)[number]) => (moving.has(r.from) ? String(moving.get(r.from)![0]) : fixed.get(r.from)!).length;
+        const written = (col: number) => col - reads.filter((r) => r.from < col - at.col).reduce((n, r) => n + filledLength(r) - (r.to - r.from), 0);
+        frees = again.frees.map((f) => ({ ...f, span: { ...f.span, col: written(f.span.col) } }));
+      }
+      return braid;
     };
     const valueReads = [...(d.valueReads ?? []), ...reads.map((r) => r.ref.name)];
     const laps = [...moving.values()].reduce((m, v) => lcm(m, v.length), 1);
     let text = call;
     try {
       const braids: Braid[] = [];
-      for (let lap = 0; lap < laps; lap++) braids.push(parsed((text = fill(lap))));
+      for (let lap = 0; lap < laps; lap++) braids.push(parsed((text = fill(lap)), lap));
       const braid = moving.size ? lapAlternation(ctx, d, generator, braids, at) : braids[0]!;
       if (braid) {
-        decls.set(name, { ...d, valueReads, braid });
+        decls.set(name, { ...d, valueReads, braid, ...(frees.length ? { frees: [...(d.frees ?? []), ...frees] } : {}) });
         // (its digits by name were made before it was filled: count what it writes now)
         for (const digit of ['step', 'hit'] as const) {
           const c = decls.get(digitCell(name, digit));

@@ -21,7 +21,8 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
 
 // law L30
 describe('a processor commutes with transposition: the keys moved by k, its notes moved by k (decision 143)', () => {
-  it('has the five processors over the keys', () => expect([...cores.keys()].sort()).toEqual(['Arpeggiator', 'Chords', 'Scale lock', 'Sequencer', 'Transpose']));
+  it('has the six processors over the keys', () =>
+    expect([...cores.keys()].sort()).toEqual(['Arpeggiator', 'Chords', 'Euclid', 'Scale lock', 'Sequencer', 'Transpose']));
   it.each([...cores.keys()])('%s', (name) => {
     const core = cores.get(name)!;
     const at = heldOf(core) as Note[];
