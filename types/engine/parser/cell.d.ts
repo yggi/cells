@@ -85,6 +85,9 @@ export declare const WORD_CHOICES: {
     readonly mirror: readonly ["once", "plays there and back"];
     readonly gaps: readonly ["latch", "rests where the harmony rests"];
     readonly edge: readonly ["round", "holds a ramp’s last value to the end of its lap"];
+    readonly tie: readonly ["strike", "holds a tone two steps share"];
+    readonly lead: readonly ["jump", "leads each tone to the octave nearest the chord before"];
+    readonly each: readonly ["lowest", "builds a chord on every note held"];
 };
 /** The lines' own syntax: what a line is, comments, continuing, off. */
 export declare const LINE_SYNTAX: readonly Syntax[];

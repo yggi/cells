@@ -66,6 +66,16 @@ export interface RenderOptions {
    * takes over, as its drones are, not only those of voices that change; a key held goes on.
    */
   readonly seek?: boolean;
+  /**
+   * With `from`: the lasting notes it ties (#1244), each by the voice it sounds on here and its frequency: held on where
+   * it takes over, not let go as a lasting note is, for the new piece doesn't strike them again.
+   */
+  readonly keep?: readonly { readonly voice: string; readonly freq: number }[];
+  /**
+   * Told of each lasting note a takeover lets go (#1244), by the voice it sounded on and its frequency at the start, at
+   * the frame it is let go: where a probe's lasting note (its onset's end a drone's) ends.
+   */
+  readonly onRelease?: (release: { readonly frame: number; readonly voice: string; readonly freq: number }) => void;
   /** Build every voice it hears and every instrument they play through now, not at their first note (a live player). */
   readonly ready?: boolean;
   /**
@@ -1729,13 +1739,19 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         }
       for (const [name, v] of ahead.voices()) if (!voices.has(name)) voices.set(name, { ...v, sends: rebind(v.sends), chains: [] });
     }
-    // (a drone is let go here: the new piece strikes its own; under a seek, every note is)
+    // (a drone is let go here: the new piece strikes its own; under a seek, every note is; a lasting note the new piece
+    // ties holds on, #1244)
     const now = position / rate;
+    const names = new Map<Voice, string>([...was.map(([n, v]): [Voice, string] => [v, n]), ...[...voices].map(([n, v]): [Voice, string] => [v, n])]);
+    const kept = (v: Voice, n: Note) =>
+      !options.seek && voices.get(names.get(v) ?? '') === v && (options.keep ?? []).some((k) => k.voice === names.get(v) && Math.abs(1200 * Math.log2(k.freq / n.freq)) < 1);
     for (const v of [...voices.values(), ...retired])
       for (const ch of v.chains)
-        ch.notes = ch.notes.map((n) =>
-          (n.held || options.seek) && !n.press && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n,
-        );
+        ch.notes = ch.notes.map((n) => {
+          if (!((n.held || options.seek) && !n.press && n.gateEnd > now) || kept(v, n)) return n;
+          if (n.held && !n.press) options.onRelease?.({ frame: position, voice: names.get(v) ?? '', freq: n.freq });
+          return { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 };
+        });
   }
   {
     // (each its own name's, where built alike; else the one built ahead; else made now)
