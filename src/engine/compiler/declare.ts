@@ -552,7 +552,8 @@ export const VOICE_KIT = 'kit:voices';
 export function voiceGrooves(decls: ReadonlyMap<string, CellDecl>): { voices: Ref[]; cells: Map<string, Token[]> } | null {
   const sounds = (d: CellDecl | undefined) => makesVoice(d);
   const isVoiceDecl = (n: string) => sounds(decls.get(n));
-  const plain = (r: { pick: unknown; shift: number; transpose?: number; degree?: number; values?: unknown }) => !r.pick && !r.shift && !r.transpose && !r.degree && !r.values;
+  const plain = (r: { pick: unknown; shift: number; transpose?: number; degree?: number; values?: unknown; voicing?: unknown }) =>
+    !r.pick && !r.shift && !r.transpose && !r.degree && !r.values && !r.voicing;
   const asTable = new Set([...decls.values()].flatMap((d) => (d.over ? [d.over.name] : [])));
   // what a cell may hold to be a groove or a motif: rests, voices, chords of voices, and references to motifs; 'voiced'
   // where it strikes a voice, 'silent' where it holds rests alone (a bar of rest, spliced: #342), else false
@@ -564,7 +565,7 @@ export function voiceGrooves(decls: ReadonlyMap<string, CellDecl>): { voices: Re
     for (const a of d.braid.tokens.flatMap((t) => leaves(t.atom))) {
       if (a.kind === 'rest') continue;
       if (a.kind === 'ref' && isVoiceDecl(a.name) && plain(a)) voiced = true;
-      else if (a.kind === 'ref' && !a.shift && !a.transpose && !a.values) {
+      else if (a.kind === 'ref' && !a.shift && !a.transpose && !a.values && !a.voicing) {
         const m = motif(a.name, [...seen, d.name]);
         if (!m) return false;
         if (m === 'voiced') voiced = true;
@@ -650,7 +651,7 @@ function gates(decls: Map<string, CellDecl>, implicit: Set<string>, error: Ctx['
     const notesSpan = d.paramSpans[port] ?? d.span;
     const move = d.playMove;
     // what it plays: a chord of voices (all), one voice or kit, or several bare voices (a kit)
-    const plain = (a: Atom) => a.kind === 'ref' && !a.pick && !a.shift && !a.transpose && !a.values;
+    const plain = (a: Atom) => a.kind === 'ref' && !a.pick && !a.shift && !a.transpose && !a.values && !a.voicing;
     const chord = tokens.length === 1 && tokens[0].atom.kind === 'mix' && tokens[0].atom.exprs.every((e) => e.k === 'ref' && !e.ref.pick) ? tokens[0].atom.exprs : null;
     const bare = tokens.every((t) => plain(t.atom) && t.repeat === 1 && t.subdivide === 1 && t.elongate === 1);
     if (!chord && !bare) {
@@ -904,7 +905,7 @@ function sectionTables(decls: Map<string, CellDecl>, error: Ctx['error']): Map<s
     const names: string[] = [];
     for (const t of d.braid.tokens) {
       const a = t.atom;
-      if (a.kind !== 'ref' || a.pick || a.shift || a.transpose || a.values || t.repeat !== 1 || t.subdivide !== 1 || t.elongate !== 1) break;
+      if (a.kind !== 'ref' || a.pick || a.shift || a.transpose || a.values || a.voicing || t.repeat !== 1 || t.subdivide !== 1 || t.elongate !== 1) break;
       const known = decls.get(a.name);
       if (known && !bare(known) && (!known.step || sections.has(a.name))) {
         // (a section given a line of steps or a table: the table would be a braid of unknown names — say which line,

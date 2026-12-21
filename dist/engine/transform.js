@@ -11,6 +11,8 @@ export function stepLabel(s) {
             return `^${s.by}`;
         case 'inverse':
             return 'inverse';
+        case 'voicing':
+            return `${s.voicing.kind} ${s.voicing.n}`;
         case 'transpose':
             return s.unit === 'grid' ? `^$${s.by}` : signed(s.by);
         case 'negate':

@@ -320,6 +320,14 @@ export const NUMBER_PLACES = {
     fills: { placeholder: 0, read: 'a move' },
     example: '&tune step=2 &motif &motif^free(1, -7..7)',
   }),
+  voicing: place({
+    form: 'invert(&x, n) · drop(&x, k) · spread(&x, n)',
+    name: 'voicing',
+    whole: true,
+    cell: FILLED,
+    fills: { placeholder: 0, read: 'a voicing' },
+    example: '&chord step=1 invert(&shape, free(1, -3..3))',
+  }),
   // a number left as it is
   hitNumber: place({ form: '&x:n (a hit’s number)', name: 'hit', fixed: 'a pitched hit is not yet: it is 0', cell: BUILT, example: '&beat step=8 &bd:0' }),
 } as const satisfies Readonly<Record<string, NumberPlace>>;

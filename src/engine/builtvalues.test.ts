@@ -31,11 +31,11 @@ const PLACES: readonly (readonly [string, string, string, string[]])[] = [
 ];
 
 describe('the places that fill a cell are the table’s', () => {
-  it('six attributes, a clock’s restart and ten braid, rate and table places, each with the number it holds until compile fills it', () => {
+  it('six attributes, a clock’s restart and eleven braid, rate and table places, each with the number it holds until compile fills it', () => {
     const filling = Object.values(NUMBER_PLACES).flatMap((p) => (p.fills ? [p.fills.read] : []));
     expect(filling.filter((r) => r.endsWith('=')).sort()).toEqual(PLACES.map((p) => `${p[0]}=`).sort());
     expect(filling).toContain('%');
-    expect(filling).toHaveLength(17);
+    expect(filling).toHaveLength(18);
   });
 });
 

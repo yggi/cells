@@ -73,6 +73,13 @@ export const REFERENCE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'reference',
+    'invert(&name, n) · drop(&name, k) · spread(&name, n)',
+    'In a braid, a stack voiced: its tones moved by octaves of the table it is read through (a lap of it: 7 steps over a diatonic key), counted from the lowest at each onset. invert turns it n times (the lowest tone up an octave each time; −n the highest down), drop moves the k-th tone from the top down an octave (drop-2), spread moves every other tone from the second up n octaves (an open voicing at 1). They nest with each other and with degree(…) and inverse(…).',
+    ['&chord over=scale(major, C) step=1 invert(&([0,2,4,6]), 1) drop(&([0,2,4,6]), 2) spread(&([0,2,4]), 1)'],
+    'braid.md',
+  ),
+  syntax(
+    'reference',
     '&( … )',
     'An unnamed cell, written where it is used, with attributes and a braid of its own.',
     ['&lead s=saw loop=C4 env=&(map=adsr .01 .3 .5 .4)'],

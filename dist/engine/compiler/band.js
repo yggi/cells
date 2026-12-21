@@ -17,7 +17,7 @@ export function performersOf(ctx, decls, implicit) {
             const g = decls.get(a.name);
             if (!g)
                 continue;
-            if (!g.gate || a.pick || a.shift || a.transpose !== undefined || a.values || t.repeat !== 1 || t.elongate !== 1 || t.subdivide !== 1) {
+            if (!g.gate || a.pick || a.shift || a.transpose !== undefined || a.values || a.voicing || t.repeat !== 1 || t.elongate !== 1 || t.subdivide !== 1) {
                 error(`&${a.name}: a role's entries are gates, as written (&player play=&part &voice), and &${a.name} is not one`, t.span);
                 continue;
             }
@@ -47,7 +47,15 @@ export function bandsOf(ctx, decls) {
         if (!t || t.map || t.braid.kind !== 'list' || !t.braid.tokens.length)
             continue;
         const tokens = t.braid.tokens;
-        const plain = (x) => x.atom.kind === 'ref' && !x.atom.pick && !x.atom.shift && x.atom.transpose === undefined && !x.atom.values && x.repeat === 1 && x.subdivide === 1 && x.elongate === 1;
+        const plain = (x) => x.atom.kind === 'ref' &&
+            !x.atom.pick &&
+            !x.atom.shift &&
+            x.atom.transpose === undefined &&
+            !x.atom.values &&
+            !x.atom.voicing &&
+            x.repeat === 1 &&
+            x.subdivide === 1 &&
+            x.elongate === 1;
         if (!tokens.every((x) => plain(x) && x.atom.kind === 'ref' && isPerformer(decls, x.atom.name)))
             continue;
         const entries = tokens.map((x) => (x.atom.kind === 'ref' ? x.atom.name : ''));

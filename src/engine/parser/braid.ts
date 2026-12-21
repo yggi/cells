@@ -1,5 +1,5 @@
 /** A braid's steps: numbers, rests, chords, subsequences, choices, cells (picked, shifted, transposed) and their modifiers. */
-import type { Atom, Euclid, Token, ValueMap } from '../ast';
+import type { Atom, Euclid, Token, ValueMap, Voicing } from '../ast';
 import { lapsOf } from '../subseq';
 import { bjorklund } from './generators';
 import { MAX_NESTING, MAX_REPS, type LineScanner } from './scanner';
@@ -82,13 +82,23 @@ export const STEP_SYNTAX: readonly Syntax[] = [
   ),
 ];
 
-/** Operations on a reference's values, by name: degree(&x, n), inverse(&x) — nested as you like. */
-export const OPERATIONS = ['degree', 'inverse'] as const;
-const OPERATION = /(degree|inverse)\(/y;
+/**
+ * Operations on a reference's values, by name: degree(&x, n), inverse(&x), and the voicings of a stack, invert(&x, n),
+ * drop(&x, k), spread(&x, n) (#1247) — nested as you like.
+ */
+export const OPERATIONS = ['degree', 'inverse', 'invert', 'drop', 'spread'] as const;
+const OPERATION = /(degree|inverse|invert|drop|spread)\(/y;
+/** An operation starts here (a reference's place). */
+const atOperation = (s: LineScanner) => OPERATIONS.some((o) => s.text.startsWith(`${o}(`, s.i));
+const VOICINGS: Readonly<Record<Voicing['kind'], string>> = {
+  invert: 'how many times the stack turns: its lowest tone up an octave of the table each time (−n: its highest down)',
+  drop: 'which tone from the top drops an octave of the table (2: drop-2; 0: none)',
+  spread: 'how many octaves of the table every other tone from the second goes up (1: an open voicing)',
+};
 
 type RefAtom = Extract<Atom, { kind: 'ref' }>;
 
-/** &x, or an operation on one: its values moved before its tables read them (v → mul·v + add, the outer after the inner). */
+/** &x, or an operation on one: its values moved before its tables read them (v → mul·v + add, the outer after the inner), its stacks voiced. */
 function parseRefOrOperation(s: LineScanner): RefAtom {
   const op = s.match(OPERATION);
   if (op === null) {
@@ -105,14 +115,22 @@ function parseRefOrOperation(s: LineScanner): RefAtom {
       ...(r.degree ? { values: { mul: 1, add: r.degree } } : {}),
     };
   }
-  const name = op.slice(0, -1);
+  const name = op.slice(0, -1) as (typeof OPERATIONS)[number];
   s.skipSpace();
-  if (s.peek() !== '&' && !s.text.startsWith('degree(', s.i) && !s.text.startsWith('inverse(', s.i))
-    s.fail(name === 'degree' ? 'degree(&cell, n): a cell, then how many steps of its table up (−n down)' : 'inverse(&cell): a cell, mirrored round 0', s.i);
+  if (s.peek() !== '&' && !atOperation(s))
+    s.fail(
+      name === 'degree'
+        ? 'degree(&cell, n): a cell, then how many steps of its table up (−n down)'
+        : name === 'inverse'
+          ? 'inverse(&cell): a cell, mirrored round 0'
+          : `${name}(&cell, n): a cell, then ${VOICINGS[name]}`,
+      s.i,
+    );
   const inner = parseRefOrOperation(s);
   s.skipSpace();
   const was: ValueMap = inner.values ?? { mul: 1, add: 0 };
-  let m: ValueMap;
+  let m: ValueMap = was;
+  let voicing = inner.voicing ?? [];
   if (name === 'degree') {
     s.expect(',', `',' then the steps: degree(&${inner.name}, 1)`);
     s.skipSpace();
@@ -122,7 +140,19 @@ function parseRefOrOperation(s: LineScanner): RefAtom {
     const n = f === null ? s.match(/[-+]?\s*[0-9]+(?![0-9.])/y) : String(f);
     if (n === null) s.fail(`degree(&${inner.name}, n) moves it n whole steps of its table, a whole number: degree(&${inner.name}, 1), degree(&${inner.name}, -2)`, s.i);
     m = { mul: was.mul, add: was.add + parseInt(n!.replace(/\s+/g, ''), 10) };
-  } else m = { mul: was.mul === 1 ? -1 : 1, add: -was.add };
+  } else if (name === 'inverse') m = { mul: was.mul === 1 ? -1 : 1, add: -was.add };
+  else {
+    // (a voicing: its count whole, left free or filled by a cell as a move's is)
+    s.expect(',', `',' then ${VOICINGS[name]}: ${name}(&${inner.name}, ${name === 'drop' ? 2 : 1})`);
+    s.skipSpace();
+    const at = s.i;
+    const f = s.freeNumber(NUMBER_PLACES.voicing);
+    const n = f === null ? s.match(/[-+]?\s*[0-9]+(?![0-9.])/y) : String(f);
+    if (n === null) s.fail(`${name}(&${inner.name}, n): a whole number, ${VOICINGS[name]}`, s.i);
+    const k = parseInt(n!.replace(/\s+/g, ''), 10);
+    if (name === 'drop' && k < 0) s.fail(`drop(&${inner.name}, k) counts tones from the top, from 1: ${VOICINGS.drop}`, at, s.i - at);
+    voicing = [...voicing, { kind: name, n: k, mul: was.mul }];
+  }
   s.skipSpace();
   s.expect(')', `')' to close ${name}(…)`);
   return {
@@ -134,12 +164,13 @@ function parseRefOrOperation(s: LineScanner): RefAtom {
     ...(inner.digit ? { digit: inner.digit } : {}),
     ...(inner.transpose ? { transpose: inner.transpose } : {}),
     ...(m.mul === 1 && m.add === 0 ? {} : { values: m }),
+    ...(voicing.length ? { voicing } : {}),
   };
 }
 
 function parseAtom(s: LineScanner, depth: number): Atom {
   const c = s.peek();
-  if (c === '&' || s.text.startsWith('degree(', s.i) || s.text.startsWith('inverse(', s.i)) return parseRefOrOperation(s);
+  if (c === '&' || atOperation(s)) return parseRefOrOperation(s);
   if (c === '~') {
     s.i++;
     return { kind: 'rest' };

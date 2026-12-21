@@ -3,7 +3,7 @@
  * 044): the transform written where a name is read, as data. A wire of the graph (engine/graph.ts) carries one per place its name is written; its label is
  * drawn from them (`edgeLabel`), so the label and the transform can't disagree.
  */
-import { type Pick, type RateOp } from './ast';
+import { type Pick, type RateOp, type Voicing } from './ast';
 /** One step of a transform, applied in order (as the language applies them: a pick, a shift, the values' operations, then the tables, then a transposition). */
 export type TransformStep = 
 /** A slice or a pick of the steps as written: `[a:b]`, `[i]`, `[::-1]`; a slot by its name, `&style[bite]` (`slot`, decision 063: the pick is its position, the label says the name). */
@@ -29,6 +29,11 @@ export type TransformStep =
 /** `inverse(…)`: the values mirrored round 0, before the tables read them. */
  | {
     readonly kind: 'inverse';
+}
+/** `invert(…, n)`, `drop(…, k)`, `spread(…, n)`: a stack's tones moved by octaves of its table (#1247). */
+ | {
+    readonly kind: 'voicing';
+    readonly voicing: Voicing;
 }
 /** A transposition after the tables: `^$n` grid steps, or `+n` semitones (a number in a pitch sum). */
  | {
