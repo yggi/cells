@@ -45,6 +45,7 @@ export const FOLDER_FACETS: Readonly<Record<string, string>> = {
   expression: 'expression',
   fills: 'fill',
   forms: 'form',
+  generators: 'generator',
   guides: 'guide',
   harmony: 'harmony',
   instruments: 'instrument',
