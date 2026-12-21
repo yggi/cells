@@ -219,7 +219,7 @@ export function readStyles(parsed: ParseResult, scope: Scope | null): { parsed: 
       const layRefs = (t: Token): Token | null => {
         const x = t.atom;
         if (x.kind === 'ref') {
-          if (x.pick || x.slot || x.values || x.transpose) return t;
+          if (x.pick || x.slot || x.values || x.voicing || x.transpose) return t;
           const into = laid(x.name, a, b, `${name}_${x.name}`, span);
           return into === null ? null : { ...t, atom: { ...x, name: into } };
         }

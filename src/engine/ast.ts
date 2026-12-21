@@ -43,6 +43,20 @@ export interface ValueMap {
   readonly add: number;
 }
 
+/**
+ * A voicing of a stack (#1247, decision 143): its tones moved by octaves of the table they are read through (an octave: a
+ * lap of it, 7 steps over a diatonic key), counted from the lowest at each onset. `invert` turns the stack n times (the
+ * lowest tone up an octave each time; negative, the highest down), `drop` moves the k-th tone from the top down an octave
+ * (drop-2, drop-3), `spread` moves every other tone from the second up n octaves (an open voicing at 1). `mul`: the sign of
+ * the values' operations inside it (an `inverse(…)` there turns the stack upside down, so its lowest is the highest
+ * written). Applied innermost first, after the values' map of what is inside each.
+ */
+export interface Voicing {
+  readonly kind: 'invert' | 'drop' | 'spread';
+  readonly n: number;
+  readonly mul: 1 | -1;
+}
+
 export const refLabel = (r: { pick: Pick | null; shift: number; transpose?: number; degree?: number; slot?: string }) =>
   (r.slot ? `[${r.slot}]` : pickLabel(r.pick) || shiftLabel(r.shift)) + (r.degree ? `^${r.degree}` : '') + (r.transpose ? `^$${r.transpose}` : '');
 
@@ -123,6 +137,7 @@ export type Atom =
   | { readonly kind: 'choice'; readonly values: readonly number[]; readonly alters: readonly number[] }
   /** transpose: grid steps up (or down) after its tables, absolute: &subject^$7, &subject^$-12 (&subject^1 is a degree: values). */
   /** values: degree(…) / inverse(…) around it — its values moved before its tables read them. */
+  /** voicing: invert(…) / drop(…) / spread(…) around it — its stacks' tones moved by octaves of their table, innermost first. */
   | {
       readonly kind: 'ref';
       readonly name: string;
@@ -130,6 +145,7 @@ export type Atom =
       readonly shift: number;
       readonly transpose?: number;
       readonly values?: ValueMap;
+      readonly voicing?: readonly Voicing[];
       readonly slot?: string;
       readonly digit?: string;
     }

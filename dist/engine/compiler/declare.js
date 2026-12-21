@@ -455,7 +455,7 @@ export const VOICE_KIT = 'kit:voices';
 export function voiceGrooves(decls) {
     const sounds = (d) => makesVoice(d);
     const isVoiceDecl = (n) => sounds(decls.get(n));
-    const plain = (r) => !r.pick && !r.shift && !r.transpose && !r.degree && !r.values;
+    const plain = (r) => !r.pick && !r.shift && !r.transpose && !r.degree && !r.values && !r.voicing;
     const asTable = new Set([...decls.values()].flatMap((d) => (d.over ? [d.over.name] : [])));
     const shape = (d, seen) => {
         if (!d || d.over || d.map || sounds(d) || d.braid.kind !== 'list' || d.braid.tokens.length === 0 || seen.length > MAX_SPLICE_DEPTH || seen.includes(d.name))
@@ -466,7 +466,7 @@ export function voiceGrooves(decls) {
                 continue;
             if (a.kind === 'ref' && isVoiceDecl(a.name) && plain(a))
                 voiced = true;
-            else if (a.kind === 'ref' && !a.shift && !a.transpose && !a.values) {
+            else if (a.kind === 'ref' && !a.shift && !a.transpose && !a.values && !a.voicing) {
                 const m = motif(a.name, [...seen, d.name]);
                 if (!m)
                     return false;
@@ -544,7 +544,7 @@ function gates(decls, implicit, error) {
         const port = 'play';
         const notesSpan = d.paramSpans[port] ?? d.span;
         const move = d.playMove;
-        const plain = (a) => a.kind === 'ref' && !a.pick && !a.shift && !a.transpose && !a.values;
+        const plain = (a) => a.kind === 'ref' && !a.pick && !a.shift && !a.transpose && !a.values && !a.voicing;
         const chord = tokens.length === 1 && tokens[0].atom.kind === 'mix' && tokens[0].atom.exprs.every((e) => e.k === 'ref' && !e.ref.pick) ? tokens[0].atom.exprs : null;
         const bare = tokens.every((t) => plain(t.atom) && t.repeat === 1 && t.subdivide === 1 && t.elongate === 1);
         if (!chord && !bare) {
@@ -762,7 +762,7 @@ function sectionTables(decls, error) {
         const names = [];
         for (const t of d.braid.tokens) {
             const a = t.atom;
-            if (a.kind !== 'ref' || a.pick || a.shift || a.transpose || a.values || t.repeat !== 1 || t.subdivide !== 1 || t.elongate !== 1)
+            if (a.kind !== 'ref' || a.pick || a.shift || a.transpose || a.values || a.voicing || t.repeat !== 1 || t.subdivide !== 1 || t.elongate !== 1)
                 break;
             const known = decls.get(a.name);
             if (known && !bare(known) && (!known.step || sections.has(a.name))) {

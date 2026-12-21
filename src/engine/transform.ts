@@ -3,7 +3,7 @@
  * 044): the transform written where a name is read, as data. A wire of the graph (engine/graph.ts) carries one per place its name is written; its label is
  * drawn from them (`edgeLabel`), so the label and the transform can't disagree.
  */
-import { pickLabel, shiftLabel, type Pick, type RateOp } from './ast';
+import { pickLabel, shiftLabel, type Pick, type RateOp, type Voicing } from './ast';
 
 /** One step of a transform, applied in order (as the language applies them: a pick, a shift, the values' operations, then the tables, then a transposition). */
 export type TransformStep =
@@ -18,6 +18,8 @@ export type TransformStep =
   | { readonly kind: 'degree'; readonly by: number }
   /** `inverse(…)`: the values mirrored round 0, before the tables read them. */
   | { readonly kind: 'inverse' }
+  /** `invert(…, n)`, `drop(…, k)`, `spread(…, n)`: a stack's tones moved by octaves of its table (#1247). */
+  | { readonly kind: 'voicing'; readonly voicing: Voicing }
   /** A transposition after the tables: `^$n` grid steps, or `+n` semitones (a number in a pitch sum). */
   | { readonly kind: 'transpose'; readonly by: number; readonly unit: 'grid' | 'semitone' }
   /** Subtracted in a pitch sum (`− &x`). */
@@ -56,6 +58,8 @@ export function stepLabel(s: TransformStep): string {
       return `^${s.by}`;
     case 'inverse':
       return 'inverse';
+    case 'voicing':
+      return `${s.voicing.kind} ${s.voicing.n}`;
     case 'transpose':
       return s.unit === 'grid' ? `^$${s.by}` : signed(s.by);
     case 'negate':

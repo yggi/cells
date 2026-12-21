@@ -21,6 +21,8 @@ Five general rules answer all of them, and two are already open lines of the lan
 
 The rulings that go with it, each as recommended: a rest in a line an attribute reads means "not set here" (the voice's own value: a lock that is off; for a moving amount, the step as if the amount weren't written; measured before it was built, no example or seed fragment writes a rest in a stepped line an attribute reads, 0 of 372 texts and 156 reads, 2026-12-21); a lane's first hit is read by a digit that counts a line's hits within its lap (`.hit`, beside `.step`); manual flips are two braids left free, a mask of levels and the hits added, with no new operator (an XOR, and logic gates generally, are a discussion of their own); mutation is a generator's argument moving at its lap.
 
+A chord's voicings (#1247) are operations on a stack beside `degree(…)` and `inverse(…)`, not one `voicing=` choice: `invert(&x, n)`, `drop(&x, k)` and `spread(&x, n)` move a stack's tones by octaves of the table it is read through (a lap of it), counted from the lowest at each onset, so they hold over any table and compose, and a voice leading can choose the inversion ([braid.md](../language/braid.md#voicings-a-stacks-tones-by-octaves)).
+
 ## Why not
 
 - **A rule on names** for the stand-ins (`&in` is the keys): it breaks I10, under which a renamed text is the same text.
@@ -32,4 +34,5 @@ The rulings that go with it, each as recommended: a rest in a line an attribute 
 
 - The laws grow: L28 (a profile is a join), L29 (the header is the interface); the moving amount, the processors' symmetries and a lane written in follow with their rungs.
 - A reader of version 1 refuses a version 2 bytecode by its version; yggi/microcell reads the new tables, and its profile 1 plays `hold`.
+- The dictionary grows by `invert`, `drop` and `spread` (profile 2, as `degree` and `inverse`); yggi/microcell's reader learns them.
 - Each processor's header names its stand-ins whatever the core calls them: cored with no interface, `&in` is a letter and still a harmony.

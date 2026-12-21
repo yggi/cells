@@ -67,6 +67,7 @@ const ROWS: Readonly<Record<keyof typeof NUMBER_PLACES, readonly [string, string
   pick: ['&tune step=2 &motif[X]', '0', 'free(0, 0..3)', 'ok', BUILT],
   turn: ['&canon step=2 &theme[>>X]', '4', 'free(4, 0..7)', 'ok', BUILT],
   move: ['&tune step=2 &motif^X', '1', 'free(1, -7..7)', 'ok', BUILT],
+  voicing: ['&tune step=2 invert(&shape, X)', '1', 'free(1, -3..3)', 'ok', BUILT],
   hitNumber: ['&beat step=8 &bd:X', '0', 'free(0, 0..1)', BUILT, BUILT, FIXED],
 };
 
