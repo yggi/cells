@@ -57,13 +57,13 @@ Every note of a score moved, each with its own start and length: a pitch held on
 &keys map=midi [&inNotes * &shift]
 ```
 
-Over the keys, a line stepped by the keys held is one step that lasts, struck again where they change (#1234), so a key held is struck again beside a new one:
+Over the keys, a line stepped by the keys held is one step that lasts, struck again where they change (#1234), so a key held is struck again beside a new one. Its defaults are keys held as `withHeldNotes` writes them, a chord with no step: a stepped `&in` and a line stepped by it would both start notes.
 
 ```cells
 &keys from (&in, &inLevel, &bar)
 &bar meter("4/4") step=120bpm
-&in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
-&inLevel map=amp step=1m 1 .6 .8 .6
+&in [0,4,7]
+&inLevel map=amp 1
 &shift step=&in free(0, -48..48)
 &lead loop=C4
 &keys map=midi [(&in + &shift) * &inLevel * &lead]
