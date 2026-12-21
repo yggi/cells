@@ -18,7 +18,7 @@ export const STUBS = new Set([
 export const PENDING = new Set([
     'attribute on',
     'attribute snap',
-    'line gaps=n',
+    'line word=n',
     'parameter begin',
     'parameter end',
     'parameter root',

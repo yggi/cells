@@ -256,6 +256,11 @@ export const KEYS = {
         form: 'chance=p · chance=free(p, 0..1)',
         examples: ['&ghost chance=.8 step=4 0? 0? 0? 0?', '&ghost chance=free(.7, 0..1) step=4 0? 0?'],
         read: (s, b) => {
+            const moving = s.movingRef();
+            if (moving) {
+                b.chanceFrom = moving;
+                return;
+            }
             const f = s.freeNumber(NUMBER_PLACES.chance);
             if (f !== null)
                 b.chance = f;
@@ -725,6 +730,14 @@ const RETIRED_KEYS = {
     cycle: 'cycle= is retired (decision 113): a clock comes round with % (step=1m%4m after four bars, step=cycle(&theme)%12 after twelve steps), a table read through with % on its reader (over=&key%2: two laps, then round; %0 its first entry), a grid’s size is its map’s (map=edo(19))',
     ...RETIRED_PARAMS,
 };
+export const WORD_CHOICES = {
+    off: ['on', 'switched off'],
+    ramp: ['steps', 'ramps from each value to the next'],
+    hold: ['notes', 'holds its values, starting no notes'],
+    mirror: ['once', 'plays there and back'],
+    gaps: ['latch', 'rests where the harmony rests'],
+    edge: ['round', 'holds a ramp’s last value to the end of its lap'],
+};
 export const LINE_SYNTAX = [
     syntax('line', '&name …', 'A cell: one per line, its name first, then its attributes (key=value) and its braid, in any order.', ['&theme over=&major step=&bar 0 2 4 5'], 'cell.md'),
     syntax('line', '&name label="…"', 'A note: a cell with only a label= (and tags=, about=) explains, in the graph; it does nothing.', ['&why label="The bass walks down a fifth each bar."'], 'display.md'),
@@ -732,7 +745,7 @@ export const LINE_SYNTAX = [
     syntax('line', 'hold', 'Values held, a signal that starts no notes: chord changes under a melody, a stepped vibrato, a stepped wave (#1027). Without it (or ramp) a line with written steps starts notes, whether its rate is step= or loop=; a voice and a wave (an audio rate) read their loop= as a frequency, a meter and the sound card as a rate, and need none.', ['&changes hold loop=cycle(&bar)/8 0 0 -5 0', '&vibrato hold loop=5 0 .1 0 -.1'], 'time.md'),
     syntax('line', 'mirror', "The braid there and back (#1030): each lap the other way, its ends once each. Held steps reflect at the end of the braid, so each end sounds twice (0 1 2 plays 0 1 2 2 1 0); ramped values are points, reflected at the last one and come round (0 1 2 ramps up to 2 and back down to 0). Two laps of the braid's steps; on a lap rate (loop=), out and back is one lap.", ['&arp mirror step=8n 0 2 4 7', '&arc ramp mirror step=1m 0 .5 1'], 'sound.md'),
     syntax('line', 'gaps', 'A reader of a harmony that rests where the harmony rests (decision 120): without it a rest between stacks keeps the chord struck before it in force (#1052), an arpeggiator latched; with it, unlatched, silent until the next chord.', ['&arp over=&chords gaps step=16n up(2)'], 'time.md'),
-    syntax('line', 'gaps=n', 'gaps as a choice (#1222): gaps=1 is gaps, gaps=0 latched, so a performer\'s control switches between them: gaps=free(1, 0..1, "latch gaps"). Read as the piece is built.', ['&arp over=&chords gaps=free(1, 0..1, "latch gaps") step=16n up(2)'], 'time.md'),
+    syntax('line', 'word=n', 'A line\'s word as a choice (decision 143, point 6; gaps= first, #1222): word=1 is the word, word=0 the line without it, so a performer\'s control switches between them: gaps=free(1, 0..1, "latch gaps"), mirror=free(0, 0..1, "once mirror"). Every word: off, ramp, hold, mirror, gaps, edge. Read as the piece is built.', ['&arp over=&chords gaps=free(1, 0..1, "latch gaps") step=16n up(2)', '&run mirror=free(0, 0..1, "once mirror") step=8n 0 2 4 7', '&fade ramp=1 edge=0 step=1m/4 1 0'], 'time.md'),
     syntax('line', 'edge', "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). Without it a ramp comes round, its last step ramping to the next lap's first, as that lap draws it (#1030; a one-step chance cell so ramped is a smooth random value).", ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'], 'sound.md'),
     syntax('line', 'off', 'Switched off: it, and everything that reads through it or plays it, is silent (and hidden from the graph).', ['&drums off over=&kit step=&bar 0 1'], 'cell.md'),
     syntax('line', '# … · // …', 'A comment, to the end of the line: # at the start of a line or after a space (a # glued to a number is a sharp), // anywhere.', ['&tune step=2 0 2 4  # the opening'], 'cell.md'),
@@ -846,14 +859,29 @@ export function parseBody(s, head) {
         const word = s.match(IDENT);
         if (word !== null && s.peek() === '=') {
             s.i++;
-            if (word === 'gaps') {
-                if (gaps)
-                    s.fail('gaps is given twice', at, word.length);
-                const on = s.int('gaps=1 (rests where the harmony rests) or gaps=0 (latched), or free(1, 0..1, "latch gaps")', NUMBER_PLACES.gaps);
+            if (Object.hasOwn(WORD_CHOICES, word)) {
+                const given = { off, ramp, hold, mirror, gaps, edge }[word];
+                if (given)
+                    s.fail(`${word} is given twice`, at, word.length);
+                const [no, yes] = WORD_CHOICES[word];
+                const on = s.int(`${word}=1 (${yes}) or ${word}=0 (${no}), or free(1, 0..1, "${no} ${word}")`, NUMBER_PLACES.word, word);
                 if (on !== 0 && on !== 1)
-                    s.fail(`gaps=${on}: 1 rests where the harmony rests, 0 latches`, at, s.i - at);
-                if (on === 1)
-                    gaps = { at, len: s.i - at };
+                    s.fail(`${word}=${on}: 1 ${yes}, 0 ${no}`, at, s.i - at);
+                const where = { at, len: s.i - at };
+                if (on === 1) {
+                    if (word === 'off')
+                        off = true;
+                    else if (word === 'ramp')
+                        ramp = where;
+                    else if (word === 'hold')
+                        hold = where;
+                    else if (word === 'mirror')
+                        mirror = where;
+                    else if (word === 'gaps')
+                        gaps = where;
+                    else
+                        edge = where;
+                }
                 continue;
             }
             const key = word in KEYS || word in PARAMS ? word : (PARAM_ALIASES[word] ?? null);
@@ -1272,6 +1300,7 @@ export function parseBody(s, head) {
         ...(b.helix !== null ? { helix: b.helix } : {}),
         laps,
         chance,
+        ...(b.chanceFrom ? { chanceFrom: b.chanceFrom } : {}),
         seed,
         size,
         ...(swing ? { swing } : {}),

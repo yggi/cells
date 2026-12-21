@@ -274,6 +274,27 @@ export function heldAt(p, m, at) {
     const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate;
     return inForce(m, Number.isFinite(c) ? c : 0);
 }
+export function soundingAt(p, m, at) {
+    if (m.events.length === 0)
+        return null;
+    if (!m.clock)
+        return m.events[0];
+    const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate;
+    if (!Number.isFinite(c))
+        return null;
+    const lap0 = lapOf(c, m.period);
+    for (const lap of [lap0, lap0 - 1]) {
+        let found = null;
+        for (const e of m.events) {
+            const s = lap * m.period + e.step;
+            if (s <= c + EPS && c < s + e.duration - EPS)
+                found = drawnOf(m, e, lap) ?? found;
+        }
+        if (found)
+            return found;
+    }
+    return null;
+}
 const INDEXES = new WeakMap();
 function stepIndex(events) {
     const known = INDEXES.get(events);

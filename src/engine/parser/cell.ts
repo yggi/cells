@@ -43,6 +43,7 @@ interface Body {
   style: StyleSpec | null;
   reach: Record<string, number> | null;
   chance: number | null;
+  chanceFrom?: string;
   seed: number | null;
   size: number | null;
   swing: { level: string; share: number }[] | null;
@@ -321,7 +322,13 @@ export const KEYS: Readonly<Record<keyof typeof CORE, Key>> = {
     form: 'chance=p · chance=free(p, 0..1)',
     examples: ['&ghost chance=.8 step=4 0? 0? 0? 0?', '&ghost chance=free(.7, 0..1) step=4 0? 0?'],
     read: (s, b) => {
-      // what a bare x? means in this cell: the probability it is dropped, or a slider for one
+      // what a bare x? means in this cell: the probability it is dropped, or a slider for one; a stepped cell, read at
+      // each step (decision 143), ½ where it rests
+      const moving = s.movingRef();
+      if (moving) {
+        b.chanceFrom = moving;
+        return;
+      }
       const f = s.freeNumber(NUMBER_PLACES.chance);
       if (f !== null) b.chance = f;
       else {
@@ -846,6 +853,19 @@ const RETIRED_KEYS: Readonly<Record<string, string>> = {
   ...RETIRED_PARAMS,
 };
 
+/**
+ * A line's words that may be written as a choice (decision 143, point 6): `word=1` the word, `word=0` its absence, each
+ * as a choice's two names say (`gaps=free(1, 0..1, "latch gaps")`): what the line does without it, and with it.
+ */
+export const WORD_CHOICES = {
+  off: ['on', 'switched off'],
+  ramp: ['steps', 'ramps from each value to the next'],
+  hold: ['notes', 'holds its values, starting no notes'],
+  mirror: ['once', 'plays there and back'],
+  gaps: ['latch', 'rests where the harmony rests'],
+  edge: ['round', 'holds a ramp’s last value to the end of its lap'],
+} as const satisfies Readonly<Record<string, readonly [string, string]>>;
+
 /** The lines' own syntax: what a line is, comments, continuing, off. */
 export const LINE_SYNTAX: readonly Syntax[] = [
   syntax(
@@ -892,9 +912,9 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'line',
-    'gaps=n',
-    'gaps as a choice (#1222): gaps=1 is gaps, gaps=0 latched, so a performer\'s control switches between them: gaps=free(1, 0..1, "latch gaps"). Read as the piece is built.',
-    ['&arp over=&chords gaps=free(1, 0..1, "latch gaps") step=16n up(2)'],
+    'word=n',
+    'A line\'s word as a choice (decision 143, point 6; gaps= first, #1222): word=1 is the word, word=0 the line without it, so a performer\'s control switches between them: gaps=free(1, 0..1, "latch gaps"), mirror=free(0, 0..1, "once mirror"). Every word: off, ramp, hold, mirror, gaps, edge. Read as the piece is built.',
+    ['&arp over=&chords gaps=free(1, 0..1, "latch gaps") step=16n up(2)', '&run mirror=free(0, 0..1, "once mirror") step=8n 0 2 4 7', '&fade ramp=1 edge=0 step=1m/4 1 0'],
     'time.md',
   ),
   syntax(
@@ -1053,12 +1073,23 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     const word = s.match(IDENT);
     if (word !== null && s.peek() === '=') {
       s.i++;
-      if (word === 'gaps') {
-        // gaps as a control (#1222): gaps=1 rests where the harmony rests, gaps=0 latches, a performer's choice between them
-        if (gaps) s.fail('gaps is given twice', at, word.length);
-        const on = s.int('gaps=1 (rests where the harmony rests) or gaps=0 (latched), or free(1, 0..1, "latch gaps")', NUMBER_PLACES.gaps);
-        if (on !== 0 && on !== 1) s.fail(`gaps=${on}: 1 rests where the harmony rests, 0 latches`, at, s.i - at);
-        if (on === 1) gaps = { at, len: s.i - at };
+      if (Object.hasOwn(WORD_CHOICES, word)) {
+        // a line's word as a choice (decision 143, point 6; gaps= first, #1222): word=1 is the word, word=0 its absence, so a
+        // performer's control switches between them, gaps=free(1, 0..1, "latch gaps"); read as the piece is built
+        const given = { off, ramp, hold, mirror, gaps, edge }[word as keyof typeof WORD_CHOICES];
+        if (given) s.fail(`${word} is given twice`, at, word.length);
+        const [no, yes] = WORD_CHOICES[word as keyof typeof WORD_CHOICES];
+        const on = s.int(`${word}=1 (${yes}) or ${word}=0 (${no}), or free(1, 0..1, "${no} ${word}")`, NUMBER_PLACES.word, word);
+        if (on !== 0 && on !== 1) s.fail(`${word}=${on}: 1 ${yes}, 0 ${no}`, at, s.i - at);
+        const where = { at, len: s.i - at };
+        if (on === 1) {
+          if (word === 'off') off = true;
+          else if (word === 'ramp') ramp = where;
+          else if (word === 'hold') hold = where;
+          else if (word === 'mirror') mirror = where;
+          else if (word === 'gaps') gaps = where;
+          else edge = where;
+        }
         continue;
       }
       // (an alias, Strudel's or dough's other name, reads as ours: cutoff= is lpf=)
@@ -1513,6 +1544,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     ...(b.helix !== null ? { helix: b.helix } : {}),
     laps,
     chance,
+    ...(b.chanceFrom ? { chanceFrom: b.chanceFrom } : {}),
     seed,
     size,
     ...(swing ? { swing } : {}),

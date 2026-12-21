@@ -29,12 +29,14 @@ export const unitsOf = (decls, d) => {
     if (o === null)
         return Array.from({ length: gridSteps(d) }, (_, i) => note(i));
     if (b.kind === 'list')
-        return b.tokens.map(({ atom, repeat, subdivide, elongate, chance, level }) => ({
+        return b.tokens.map(({ atom, repeat, subdivide, elongate, chance, chanceFrom, subdivideBy, level }) => ({
             atom,
             repeat,
             subdivide,
             elongate,
             ...(chance !== undefined ? { chance } : {}),
+            ...(chanceFrom !== undefined ? { chanceFrom } : {}),
+            ...(subdivideBy !== undefined ? { subdivideBy } : {}),
             ...(level !== undefined ? { level } : {}),
         }));
     if (b.kind === 'scan')

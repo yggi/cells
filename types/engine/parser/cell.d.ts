@@ -27,6 +27,7 @@ interface Body {
     style: StyleSpec | null;
     reach: Record<string, number> | null;
     chance: number | null;
+    chanceFrom?: string;
     seed: number | null;
     size: number | null;
     swing: {
@@ -78,6 +79,18 @@ interface Key {
 }
 /** The core attributes, each with a syntax of its own: the parser reads a cell's line through this table. */
 export declare const KEYS: Readonly<Record<keyof typeof CORE, Key>>;
+/**
+ * A line's words that may be written as a choice (decision 143, point 6): `word=1` the word, `word=0` its absence, each
+ * as a choice's two names say (`gaps=free(1, 0..1, "latch gaps")`): what the line does without it, and with it.
+ */
+export declare const WORD_CHOICES: {
+    readonly off: readonly ["on", "switched off"];
+    readonly ramp: readonly ["steps", "ramps from each value to the next"];
+    readonly hold: readonly ["notes", "holds its values, starting no notes"];
+    readonly mirror: readonly ["once", "plays there and back"];
+    readonly gaps: readonly ["latch", "rests where the harmony rests"];
+    readonly edge: readonly ["round", "holds a ramp’s last value to the end of its lap"];
+};
 /** The lines' own syntax: what a line is, comments, continuing, off. */
 export declare const LINE_SYNTAX: readonly Syntax[];
 /** A cell's body: attributes and braid, up to the end of the scanner's text. */

@@ -390,6 +390,28 @@ export function heldAt(p: Plan, m: Series, at: number): StepEvent | null {
 }
 
 /**
+ * The step a series sounds at a time, as drawn on its lap: null where it rests there (decision 143: a moving amount read
+ * at a step, where a rest sets nothing). A static one sounds its first.
+ */
+export function soundingAt(p: Pick<Plan, 'result' | 'statics'>, m: Series, at: number): StepEvent | null {
+  if (m.events.length === 0) return null;
+  if (!m.clock) return m.events[0];
+  const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate;
+  if (!Number.isFinite(c)) return null;
+  const lap0 = lapOf(c, m.period);
+  // (this lap's step under c, or a step of the lap before held into it)
+  for (const lap of [lap0, lap0 - 1]) {
+    let found: StepEvent | null = null;
+    for (const e of m.events) {
+      const s = lap * m.period + e.step;
+      if (s <= c + EPS && c < s + e.duration - EPS) found = drawnOf(m, e, lap) ?? found;
+    }
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
  * A ramped series (ramp) over [from, to): the value at `from`, a ramp to each
  * step's value as it starts, and to the value at `to`. Values ramp from one
  * step's start to the next; the last holds until the braid starts again (a
