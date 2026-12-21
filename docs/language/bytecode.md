@@ -49,7 +49,7 @@ A reader refuses an opcode it lacks, naming its number and its byte, and refuses
 
 ## The dictionary
 
-The keys of the parser's tables in their order: the attributes (`CORE`, then `PARAMS`), the generators, the map kinds, the sources, the bodies, the rate units; then the flags and modes a core writes (`LINE_WORDS`); each once. 323 words (versions 1 and 2), hash `a0124352` (`figure`, `on`, `invert`, `drop`, `spread` and `snap` added, #1219, #1221, #1247, #1246). A form added to any table changes the hash, and `bytecode.test.ts` fails until the snapshot is updated.
+The keys of the parser's tables in their order: the attributes (`CORE`, then `PARAMS`), the generators, the map kinds, the sources, the bodies, the rate units; then the flags and modes a core writes (`LINE_WORDS`); each once. 325 words (versions 1 and 2), hash `5e6b7f7f` (`figure`, `on`, `invert`, `drop`, `spread`, `tie`, `lead`, `each` and `snap` added, #1219, #1221, #1247, #1243 to #1245, #1246). A form added to any table changes the hash, and `bytecode.test.ts` fails until the snapshot is updated.
 
 ## Profiles
 
