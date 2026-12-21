@@ -337,6 +337,14 @@ function rampedSeries(p, m, from, to, valueOf) {
     out.push({ at: to, v: valueAt(c1 - 1e-6), ramp: true });
     return out;
 }
+function throughTable(result, e) {
+    const t = result.cells.get(e.table);
+    if (!t || t.root || !t.units.length)
+        return e.value + e.alter;
+    const i = Math.min(t.units.length - 1, Math.max(0, Math.round(e.value + e.alter)));
+    const a = t.units[i].atom;
+    return a.kind === 'note' ? a.value + a.alter : a.kind === 'chord' ? a.notes[0] + a.alters[0] : e.value + e.alter;
+}
 export function levelSeries(p, m, from, to, written, signed = false) {
     if (m.sum) {
         const { terms, constant } = m.sum;
@@ -348,7 +356,10 @@ export function levelSeries(p, m, from, to, written, signed = false) {
             ...(parts.some((s) => s.some((x) => x.ramp && Math.abs(x.at - at) < EPS)) ? { ramp: true } : {}),
         }));
     }
-    const val = (e) => (m.db ? Math.pow(10, (e.value + e.alter) / 20) : signed ? e.value + e.alter : Math.max(0, e.value + e.alter));
+    const val = (e) => {
+        const v = throughTable(p.result, e);
+        return m.db ? Math.pow(10, v / 20) : signed ? v : Math.max(0, v);
+    };
     const none = signed ? -Infinity : -1;
     if (m.events.length === 0)
         return [{ at: from, level: 0 }];

@@ -106,11 +106,6 @@ export declare function heldAt(p: Plan, m: Series, at: number): StepEvent | null
  * at a step, where a rest sets nothing). A static one sounds its first.
  */
 export declare function soundingAt(p: Pick<Plan, 'result' | 'statics'>, m: Series, at: number): StepEvent | null;
-/**
- * A volume stream over [from, to): its level at `from`, then each change.
- * Levels are the values as written (map=amp: 1 full, 0 silent); a rest is
- * silence; a stream that doesn't move holds its first value.
- */
 export declare function levelSeries(p: Plan, m: Series, from: number, to: number, written?: number, signed?: boolean): {
     at: number;
     level: number;

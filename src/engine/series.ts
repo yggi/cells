@@ -475,6 +475,19 @@ function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e:
  * Levels are the values as written (map=amp: 1 full, 0 silent); a rest is
  * silence; a stream that doesn't move holds its first value.
  */
+/**
+ * A level's value: as written, or, where the line reads a table of levels (`over=&accent`, #1261), that table's entry
+ * at its index, the last past its end and the first before its start (an index held at the table's edge, not turned):
+ * `&accent map=amp 1 .6` read by `&hits.hit` is 1 on a lap's first hit and .6 on every other.
+ */
+function throughTable(result: CompileResult, e: StepEvent): number {
+  const t = result.cells.get(e.table);
+  if (!t || t.root || !t.units.length) return e.value + e.alter;
+  const i = Math.min(t.units.length - 1, Math.max(0, Math.round(e.value + e.alter)));
+  const a = t.units[i]!.atom;
+  return a.kind === 'note' ? a.value + a.alter : a.kind === 'chord' ? a.notes[0]! + a.alters[0]! : e.value + e.alter;
+}
+
 export function levelSeries(p: Plan, m: Series, from: number, to: number, written?: number, signed = false): { at: number; level: number; ramp?: boolean }[] {
   // a sum of values (decision 079): its terms' levels, each by its weight, and the constant, at each change of any term;
   // held to 0…1, the share a factor reads it as
@@ -496,7 +509,10 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
     }));
   }
   // (a value is what it says: at 0 or above as written, below 0 held at 0 as a level or a factor, signed as a term of a sum)
-  const val = (e: StepEvent) => (m.db ? Math.pow(10, (e.value + e.alter) / 20) : signed ? e.value + e.alter : Math.max(0, e.value + e.alter));
+  const val = (e: StepEvent) => {
+    const v = throughTable(p.result, e);
+    return m.db ? Math.pow(10, v / 20) : signed ? v : Math.max(0, v);
+  };
   const none = signed ? -Infinity : -1;
   if (m.events.length === 0) return [{ at: from, level: 0 }];
   // (a line that splices sums of values, decision 097: each step that reads one is that sum while it lasts)

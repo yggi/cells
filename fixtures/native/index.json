@@ -701,6 +701,10 @@
    "kind": "processor"
   },
   {
+   "id": "processor-euclid",
+   "kind": "processor"
+  },
+  {
    "id": "processor-transpose",
    "kind": "processor"
   },
