@@ -2,6 +2,7 @@ import { rereadLine } from "../parser/index.js";
 import { LineError } from "../parser/scanner.js";
 import { NUMBER_PLACES } from "../parser/numbers.js";
 import { constantOf } from "../valuesum.js";
+import { innerSteps, lapsOf } from "../subseq.js";
 export function builtProblem(read, c) {
     return c.step
         ? `&${c.name} is read as ${read}: a stepped one is not yet a form; write one number (&${c.name} 3)`
@@ -32,6 +33,18 @@ export function placeProblem(place, value) {
     if ((place.min !== undefined && value < place.min) || (place.max !== undefined && value > place.max))
         return `it takes ${place.min ?? 'any'} to ${place.max ?? 'any'}, not ${value}`;
     return null;
+}
+function movesHere(h, text) {
+    if (h.form === NUMBER_PLACES.drop.form || h.form === NUMBER_PLACES.chance.form)
+        return true;
+    return h.form === NUMBER_PLACES.modifier.form && text[h.from - 1] === '*';
+}
+function movingOverLaps(d) {
+    if (d.braid.kind !== 'list')
+        return null;
+    const all = d.braid.tokens.flatMap((t) => [t, ...innerSteps(t.atom)]);
+    const chooses = (a) => a.kind === 'seq' && (a.mode === 'choose' || a.layers.some((l) => l.some((t) => chooses(t.atom))));
+    return all.find((t) => t.subdivideBy && (lapsOf(t.atom) > 1 || chooses(t.atom))) ?? null;
 }
 const FILLING = new Map(Object.values(NUMBER_PLACES).flatMap((p) => (p.fills ? [[p.form, p]] : [])));
 const numberText = (v) => String(Math.round(v * 1e9) / 1e9).replace(/^(-?)0\./, '$10.');
@@ -78,13 +91,13 @@ function respanned(x, line, back, seen = new Map()) {
         out[k] = respanned(v, line, back, seen);
     return out;
 }
-function filledLine(b, texts, strikes) {
+function filledLine(b, texts, strikes, moving) {
     const sorted = [...texts].sort((a, c) => c.hole.from - a.hole.from);
     let filled = b.text;
     for (const t of sorted)
         filled = filled.slice(0, t.hole.from) + t.text + filled.slice(t.hole.to);
     try {
-        const again = rereadLine(b, filled, strikes);
+        const again = rereadLine(b, filled, strikes, moving);
         if (b.parts.length > 1)
             return again;
         const back = unfilled([...texts].sort((a, c) => a.hole.from - c.hole.from).map((t) => ({ from: t.hole.from, to: t.hole.to, length: t.text.length })));
@@ -110,6 +123,7 @@ export function fillBuilt(parsed) {
             continue;
         const texts = [];
         const strikes = new Set();
+        const moving = new Set();
         let ok = true;
         for (const h of b.holes) {
             const place = FILLING.get(h.form);
@@ -121,6 +135,11 @@ export function fillBuilt(parsed) {
             }
             if (place === NUMBER_PLACES.restart && c?.step && !(c.fill && c.braid.kind === 'blank') && constantOf(decls, c.name) === null) {
                 strikes.add(c.name);
+                texts.push({ hole: h, text: `&${c.name}` });
+                continue;
+            }
+            if (movesHere(h, b.text) && c?.step && !(c.fill && c.braid.kind === 'blank') && constantOf(decls, c.name) === null) {
+                moving.add(c.name);
                 texts.push({ hole: h, text: `&${c.name}` });
                 continue;
             }
@@ -141,9 +160,18 @@ export function fillBuilt(parsed) {
         }
         if (!ok)
             continue;
-        const again = filledLine(b, texts, strikes);
+        const again = filledLine(b, texts, strikes, moving);
         if ('problem' in again) {
             diagnostics.push({ severity: 'error', message: again.problem, span: d.span });
+            continue;
+        }
+        const alternates = movingOverLaps(again.decl);
+        if (alternates) {
+            diagnostics.push({
+                severity: 'error',
+                message: `a moving ratchet (*&${alternates.subdivideBy}) over steps that alternate or choose (<a b>, x/n, [a|b]) is not yet a form: its count is read at each step, and their laps would be its copies' (write the count, or ratchet each step)`,
+                span: alternates.span,
+            });
             continue;
         }
         for (const l of b.lambdas)

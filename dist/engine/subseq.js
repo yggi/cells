@@ -95,16 +95,17 @@ const lv = (outer, own) => {
 };
 function place(u, at, foot, id, outer, leaf) {
     const ctx = {
-        chances: u.chance === undefined ? outer.chances : [...outer.chances, u.chance],
+        chances: u.chance === undefined ? outer.chances : [...outer.chances, u.chanceFrom ?? u.chance],
         level: u.level === undefined ? outer.level : u.level * (outer.level ?? 1),
     };
-    const n = u.subdivide;
+    const n = u.subdivideBy ? 1 : u.subdivide;
     const dur = foot / n;
+    const framed = (h, from) => u.subdivideBy ? { ...h, ratchets: [{ cell: u.subdivideBy, offset: (h.at - from) / dur, share: h.dur / dur }, ...(h.ratchets ?? [])] } : h;
     const out = [];
     for (let r = 0; r < u.repeat; r++)
         for (let j = 0; j < n; j++) {
             const from = at + r * foot + j * dur;
-            for (const h of holds(u.atom, from, dur, id, ctx, leaf)) {
+            for (const h of holds(u.atom, from, dur, id, ctx, leaf).map((x) => framed(x, from))) {
                 if (n === 1 || (h.of === 1 && !h.picks.length)) {
                     out.push(h);
                     continue;
@@ -146,6 +147,7 @@ export function placed(units, unit, leaf, id = '') {
                 at: h.at,
                 dur: h.dur,
                 chances: h.chances,
+                ...(h.ratchets ? { ratchets: h.ratchets } : {}),
                 top,
                 ...(h.level === undefined ? {} : { level: h.level }),
                 ...(h.of > 1 ? { laps: { of: h.of, is: h.is } } : {}),

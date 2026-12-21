@@ -16,8 +16,29 @@ interface Step {
   readonly subdivide: number;
   readonly elongate: number;
   readonly chance?: number | null;
+  /** x?&p: the probability read from a stepped cell at the step (decision 143). */
+  readonly chanceFrom?: string;
+  /** x*&r: the ratchet's count read from a stepped cell at the step (decision 143). */
+  readonly subdivideBy?: string;
   /** &x:0:g: a hit's own gain. */
   readonly level?: number;
+}
+
+/**
+ * A step's chance as a slot holds it: a probability, the cell's chance= (null), or a stepped cell's name, read where the
+ * step begins (`x?&p`, decision 143).
+ */
+export type Odds = number | null | string;
+
+/**
+ * A ratchet whose count a stepped cell gives (`x*&r`, decision 143): what plays in it is placed once, the frame's whole
+ * length, and copied as many times as the cell reads where the frame begins. Where a slot sits in its frame, as shares of
+ * the frame: from `offset`, `share` of it long, so a frame moved or stretched with its slot is still found from it.
+ */
+export interface Ratchet {
+  readonly cell: string;
+  readonly offset: number;
+  readonly share: number;
 }
 
 /** What a step holds at the bottom, in order (a subsequence's steps, layer by layer, nested ones opened). */
@@ -66,8 +87,10 @@ export interface Slot<A = Leaf> {
   readonly atom: A;
   readonly at: number;
   readonly dur: number;
-  /** The x?p of the steps it is in, outermost first (null: the cell's chance=). */
-  readonly chances: readonly (number | null)[];
+  /** The x?p of the steps it is in, outermost first (null: the cell's chance=; a name: a stepped cell's, decision 143). */
+  readonly chances: readonly Odds[];
+  /** The x*&r it is in, outermost first (decision 143). */
+  readonly ratchets?: readonly Ratchet[];
   /** The step of the braid it is in (its index in `units`). */
   readonly top: number;
   /** Its gain (&x:0:g), times the gains of the steps it is in; none written: absent. */
@@ -90,7 +113,8 @@ export interface Hit<A> {
   readonly dur: number;
   readonly of: number;
   readonly is: number;
-  readonly chances: readonly (number | null)[];
+  readonly chances: readonly Odds[];
+  readonly ratchets?: readonly Ratchet[];
   readonly level?: number;
   readonly picks: readonly Chosen[];
 }
@@ -196,7 +220,7 @@ function holds<A>(a: Atom, from: number, dur: number, id: string, ctx: Ctx, leaf
 
 /** The x?p and gain of the steps a step is in, outermost first. */
 interface Ctx {
-  readonly chances: readonly (number | null)[];
+  readonly chances: readonly Odds[];
   readonly level: number | undefined;
 }
 const lv = (outer: number | undefined, own: number | undefined) => {
@@ -210,16 +234,19 @@ const lv = (outer: number | undefined, own: number | undefined) => {
  */
 function place<A>(u: Step, at: number, foot: number, id: string, outer: Ctx, leaf: LeafHits<A>): Hit<A>[] {
   const ctx: Ctx = {
-    chances: u.chance === undefined ? outer.chances : [...outer.chances, u.chance],
+    chances: u.chance === undefined ? outer.chances : [...outer.chances, u.chanceFrom ?? u.chance],
     level: u.level === undefined ? outer.level : u.level * (outer.level ?? 1),
   };
-  const n = u.subdivide;
+  // (x*&r: placed once, its frame the whole step, each slot marked with where it sits in it: copied as it plays)
+  const n = u.subdivideBy ? 1 : u.subdivide;
   const dur = foot / n;
+  const framed = (h: Hit<A>, from: number): Hit<A> =>
+    u.subdivideBy ? { ...h, ratchets: [{ cell: u.subdivideBy, offset: (h.at - from) / dur, share: h.dur / dur }, ...(h.ratchets ?? [])] } : h;
   const out: Hit<A>[] = [];
   for (let r = 0; r < u.repeat; r++)
     for (let j = 0; j < n; j++) {
       const from = at + r * foot + j * dur;
-      for (const h of holds(u.atom, from, dur, id, ctx, leaf)) {
+      for (const h of holds(u.atom, from, dur, id, ctx, leaf).map((x) => framed(x, from))) {
         if (n === 1 || (h.of === 1 && !h.picks.length)) {
           out.push(h);
           continue;
@@ -270,6 +297,7 @@ export function placed<A>(units: readonly Step[], unit: (a: Leaf) => number, lea
         at: h.at,
         dur: h.dur,
         chances: h.chances,
+        ...(h.ratchets ? { ratchets: h.ratchets } : {}),
         top,
         ...(h.level === undefined ? {} : { level: h.level }),
         ...(h.of > 1 ? { laps: { of: h.of, is: h.is } } : {}),

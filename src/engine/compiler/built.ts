@@ -8,11 +8,12 @@
  * so the line it hands on is the line a text of the number would have been. A generator's argument (decision 101,
  * `meters`) and `even`'s (093, `evens`) read the same way, through `builtNumber`.
  */
-import type { BuiltHole, BuiltLine, CellDecl, ParseResult, Ref, Span } from '../ast';
+import type { Atom, BuiltHole, BuiltLine, CellDecl, ParseResult, Ref, Span, Token } from '../ast';
 import { rereadLine } from '../parser';
 import { LineError } from '../parser/scanner';
 import { NUMBER_PLACES, type NumberPlace } from '../parser/numbers';
 import { constantOf } from '../valuesum';
+import { innerSteps, lapsOf } from '../subseq';
 
 /** What a read says of a cell: its number, or why not, and where it is said (a name read that no cell declares, a fill not answered yet). */
 export type Read = { readonly value: number; readonly cell: CellDecl } | { readonly unknown: Ref } | { readonly blank: true } | { readonly problem: string; readonly at: Span };
@@ -58,6 +59,23 @@ export function placeProblem(place: NumberPlace, value: number): string | null {
   if ((place.min !== undefined && value < place.min) || (place.max !== undefined && value > place.max))
     return `it takes ${place.min ?? 'any'} to ${place.max ?? 'any'}, not ${value}`;
   return null;
+}
+
+/**
+ * Whether a hole is a moving amount's place (decision 143, point 3): a ratchet's count (`x*&r`), a step's chance (`x?&p`)
+ * or a line's (`chance=&p`), each read at the step; `x!n`, `x@n` and `x/n` shape the braid, so stay read as it is built.
+ */
+function movesHere(h: BuiltHole, text: string): boolean {
+  if (h.form === NUMBER_PLACES.drop.form || h.form === NUMBER_PLACES.chance.form) return true;
+  return h.form === NUMBER_PLACES.modifier.form && text[h.from - 1] === '*';
+}
+
+/** A step whose moving ratchet holds steps that alternate or choose (decision 143: their laps are not yet read through one), or null. */
+function movingOverLaps(d: CellDecl): Token | null {
+  if (d.braid.kind !== 'list') return null;
+  const all = d.braid.tokens.flatMap((t) => [t, ...innerSteps<Token>(t.atom)]);
+  const chooses = (a: Atom): boolean => a.kind === 'seq' && (a.mode === 'choose' || a.layers.some((l) => l.some((t) => chooses(t.atom))));
+  return all.find((t) => t.subdivideBy && (lapsOf(t.atom) > 1 || chooses(t.atom))) ?? null;
 }
 
 /** The places that fill cells, by the form each is written as. */
@@ -115,12 +133,13 @@ function filledLine(
   b: BuiltLine,
   texts: readonly { readonly hole: BuiltHole; readonly text: string }[],
   strikes: ReadonlySet<string>,
+  moving: ReadonlySet<string>,
 ): { decl: CellDecl; lambdas: readonly CellDecl[] } | { problem: string } {
   const sorted = [...texts].sort((a, c) => c.hole.from - a.hole.from);
   let filled = b.text;
   for (const t of sorted) filled = filled.slice(0, t.hole.from) + t.text + filled.slice(t.hole.to);
   try {
-    const again = rereadLine(b, filled, strikes);
+    const again = rereadLine(b, filled, strikes, moving);
     // (the line's single physical line, its spans given back where they were written; a continued line keeps the filled ones)
     if (b.parts.length > 1) return again;
     const back = unfilled([...texts].sort((a, c) => a.hole.from - c.hole.from).map((t) => ({ from: t.hole.from, to: t.hole.to, length: t.text.length })));
@@ -149,6 +168,7 @@ export function fillBuilt(parsed: ParseResult): ParseResult {
     if (!b) continue;
     const texts: { hole: BuiltHole; text: string }[] = [];
     const strikes = new Set<string>();
+    const moving = new Set<string>();
     let ok = true;
     for (const h of b.holes) {
       const place = FILLING.get(h.form)!;
@@ -161,6 +181,12 @@ export function fillBuilt(parsed: ParseResult): ParseResult {
       }
       if (place === NUMBER_PLACES.restart && c?.step && !(c.fill && c.braid.kind === 'blank') && constantOf(decls, c.name) === null) {
         strikes.add(c.name);
+        texts.push({ hole: h, text: `&${c.name}` });
+        continue;
+      }
+      // (a stepped cell where a step's modifier or chance= reads it: a moving amount, read at the step, decision 143)
+      if (movesHere(h, b.text) && c?.step && !(c.fill && c.braid.kind === 'blank') && constantOf(decls, c.name) === null) {
+        moving.add(c.name);
         texts.push({ hole: h, text: `&${c.name}` });
         continue;
       }
@@ -179,9 +205,18 @@ export function fillBuilt(parsed: ParseResult): ParseResult {
       texts.push({ hole: h, text: numberText(place.whole || place.rounds ? Math.round(got.value) : got.value) });
     }
     if (!ok) continue;
-    const again = filledLine(b, texts, strikes);
+    const again = filledLine(b, texts, strikes, moving);
     if ('problem' in again) {
       diagnostics.push({ severity: 'error', message: again.problem, span: d.span });
+      continue;
+    }
+    const alternates = movingOverLaps(again.decl);
+    if (alternates) {
+      diagnostics.push({
+        severity: 'error',
+        message: `a moving ratchet (*&${alternates.subdivideBy}) over steps that alternate or choose (<a b>, x/n, [a|b]) is not yet a form: its count is read at each step, and their laps would be its copies' (write the count, or ratchet each step)`,
+        span: alternates.span,
+      });
       continue;
     }
     for (const l of b.lambdas) gone.add(l);
