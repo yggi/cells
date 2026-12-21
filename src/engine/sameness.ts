@@ -5,7 +5,7 @@
  *
  *  - S1 `soundsIdentical`: every event alike to the ear (decision 070, `HEARD`), voice (by its sound, and on a MIDI card
  *    what it sends: decision 057), onset, length, pitch, gains, bends, levels, moving parameters, envelope, a noise by its
- *    colour and level; the snapshot's hashes stay exact, stricter than S1; over
+ *    colour and level; and a sound tape's read head, which plays no event, by what it plays back (#1242); the snapshot's hashes stay exact, stricter than S1; over
  *    the whole piece (`wholeWindow`): what the tools check a rewrite by. `samePiece` is S1 over the first minute, kept for the tests of equal spellings and its public subpath.
  *  - S2 `playsSameNotes`: every event's voice (as S1 reads it), onset, length and pitch alike to the ear, gains and the rest free.
  *  - S3 `sameNotes`: the named cells' flattened steps alike.
@@ -23,6 +23,8 @@ import { pieceTime } from './duration';
 import { CELL_PARAMS, NOT_HEARD } from './attributes';
 import { channelTable, midiNote, router, routesOf } from './midi';
 import { knobNumber, type ParamTrack } from './series';
+import { resonatorWiring } from './render';
+import { tapeSpeeds } from './schedule';
 
 type Result = ReturnType<typeof compileSource>;
 
@@ -251,7 +253,8 @@ function hearBoth(
   if (!ra.ok || !rb.ok) return null;
   const to = typeof until === 'number' ? until : until(ra, rb);
   const played = (r: Result) => {
-    const events = eventsBetween(plan(r, codeShifts(r), r.off), 0, to, true);
+    const p = plan(r, codeShifts(r), r.off);
+    const events = eventsBetween(p, 0, to, true);
     // (each voice heard read as what it sounds like, not by its name or place: two voices alike are one, decision 057;
     // and, sent on a MIDI card, what MIDI out sends: its entry's output slot and channel, and a kit member's drum note,
     // its name's, which its output tells; #273)
@@ -264,7 +267,7 @@ function hearBoth(
         })
         .join(',');
     const memo = new Map<string, ReadonlyMap<string, number>>();
-    return { r, events, sent: events.map(sent), sound: soundOf(r), params: events.map((e) => eventParams(r, e, memo)) };
+    return { r, events, sent: events.map(sent), sound: soundOf(r), params: events.map((e) => eventParams(r, e, memo)), heads: tapeHeads(r, p, to) };
   };
   const pa = played(ra);
   const pb = played(rb);
@@ -285,12 +288,15 @@ function hearBoth(
   // (first the exact pass, as the snapshot reads numbers: most rewrites play the same numbers, and it is quick)
   const exact = (p: typeof pa, side: string) => {
     const voice = voiceOf(p, side);
-    return p.events
-      .map((e, i) => {
+    const heads = reading === 'note' ? [] : p.heads.map((h) => `head ${JSON.stringify([h.gains, h.heard(voice)], nine)}`);
+    return [
+      ...p.events.map((e, i) => {
         const v = `${voice(e.voice)} ${p.sent[i]}`;
         const n = `${v} ${e.at.toFixed(5)} ${e.dur.toFixed(5)} ${e.freq.toFixed(3)}`;
         return reading === 'note' ? n : `${n} ${e.gains.map((g) => g.toFixed(5)).join(',')} ${JSON.stringify([e.bends, e.levels, p.params[i], e.env ?? null], nine)}`;
-      })
+      }),
+      ...heads,
+    ]
       .sort()
       .join('\n');
   };
@@ -298,9 +304,56 @@ function hearBoth(
   const within = (h: Heard) => h.at < to - HEARD.seconds;
   return {
     exact: exact(pa, 'a') === exact(pb, 'b'),
-    a: () => heard(pa, voiceOf(pa, 'a'), reading).filter(within),
-    b: () => heard(pb, voiceOf(pb, 'b'), reading).filter(within),
+    a: () => [...heard(pa, voiceOf(pa, 'a'), reading), ...headsHeard(pa.heads, voiceOf(pa, 'a'), to, reading)].filter(within).sort((x, y) => x.at - y.at),
+    b: () => [...heard(pb, voiceOf(pb, 'b'), reading), ...headsHeard(pb.heads, voiceOf(pb, 'b'), to, reading)].filter(within).sort((x, y) => x.at - y.at),
   };
+}
+
+/**
+ * A sound tape's read head as S1 hears it (#1242): what it plays is no event, so it is heard as the renderer wires it, a
+ * sound held from the start, at its gains, read by what it plays back: the tape (its length, erase, tone, drive, hiss,
+ * print-through, dropouts, strip and speed), what records onto it (each voice by its sound, at its gain), where the head
+ * sits and wanders, the processors it takes, and where it goes (the card, or the resonator it drives, by its sound). No
+ * name enters it, so a tape or a head renamed sounds as it did; a head that gives nothing (off, or at no gain) isn't heard.
+ */
+interface HeadHeard {
+  readonly name: string;
+  readonly gains: readonly [number, number];
+  readonly heard: (voice: (name: string) => number) => unknown;
+}
+
+/** A piece's read heads as S1 hears them, to `to` seconds (`HeadHeard`): those back to the card, and those that drive a resonator. */
+function tapeHeads(r: Result, p: ReturnType<typeof plan>, to: number): HeadHeard[] {
+  if (!r.tapes.length) return [];
+  const wired = resonatorWiring(r, r.off);
+  const speeds = new Map(tapeSpeeds(p, 0, to).map((s) => [s.tape, s.points.map((x) => [x.at, x.speed])]));
+  const of = (tape: string, head: string, where: (voice: (name: string) => number) => unknown) => {
+    const t = wired.tapes.find((x) => x.name === tape)!;
+    const h = t.heads.find((x) => x.head === head)!;
+    return (voice: (name: string) => number) => {
+      const records = [...wired.records].flatMap(([v, rs]) => rs.filter((x) => x.tape === tape).map((x) => [voice(v), x.gain] as const)).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const processors = Object.entries(h.processors).sort(([a], [b]) => a.localeCompare(b));
+      return [
+        [t.length, t.erase, t.tone, t.drive, t.hiss, t.print, t.printgap, t.dropout, t.strip ?? null],
+        records,
+        speeds.get(tape) ?? null,
+        [h.at, h.start ?? null, h.wander, h.wanderhz, processors],
+        where(voice),
+      ];
+    };
+  };
+  return [
+    ...wired.returns.map((x) => ({ name: x.head, gains: x.gains, heard: of(x.tape, x.head, () => 'card') })),
+    ...wired.heads.map((x) => ({ name: x.head, gains: [x.gain, x.gain] as const, heard: of(x.tape, x.head, (voice) => ['drives', voice(x.to)]) })),
+  ];
+}
+
+/** Read heads as events S1 matches (`HeadHeard`): each held from 0 to `to`, of no pitch, its voice the class of what it plays back; none to S2, which hears notes. */
+function headsHeard(heads: readonly HeadHeard[], voice: (name: string) => number, to: number, reading: Reading): Heard[] {
+  if (reading === 'note') return [];
+  return heads
+    .map((h) => ({ voice: -1, name: h.name, at: 0, dur: to, freq: null, gains: h.gains, rest: h.heard(voice), sent: '' }))
+    .filter((h) => h.gains.some((g) => Math.abs(g) >= HEARD.silent));
 }
 
 /** Do two texts compile and play the same events to the ear, read as `reading` says, from 0 to `until` seconds? Their `from` lines read through `options`. */

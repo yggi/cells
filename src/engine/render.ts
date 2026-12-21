@@ -1147,7 +1147,7 @@ function heardVoices(result: CompileResult, muted: ReadonlySet<string>): Set<str
  * rings in alone; the pairs coupled (`couple=`, at `coupling=`); the voices whose sound drives one (`excite=`, at their
  * gain in the mix that drives it). A link is made only while its ends, and every cell on the flows it carries, are on.
  */
-interface ResonatorWiring {
+export interface ResonatorWiring {
   readonly bodies: readonly string[];
   readonly levels: ReadonlyMap<string, readonly [number, number]>;
   /** Each resonator's outputs and mixes it rings in, for its shares of a card's entries. */
@@ -1184,7 +1184,8 @@ function addMixes(into: Map<string, Map<string, readonly [number, number]>>, nam
   }
 }
 
-function resonatorWiring(result: CompileResult, muted: ReadonlySet<string>): ResonatorWiring {
+/** How the resonators and sound tapes are wired, with what `muted` turns off: what the renderer sounds them by, and what S1 hears a tape by (`sameness.ts`). */
+export function resonatorWiring(result: CompileResult, muted: ReadonlySet<string>): ResonatorWiring {
   const off = (name: string) => muted.has(cellId(name));
   const bodies = [...result.cells.values()].filter((c) => isBody(c)).map((c) => c.name);
   const levels = new Map<string, readonly [number, number]>();
