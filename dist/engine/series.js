@@ -10,8 +10,8 @@ export function knobNumber(result, cell) {
     const a = c.units[0].atom;
     return a.kind === 'note' && typeof a.value === 'number' && Number.isFinite(a.value) && !a.alter ? a.value : null;
 }
-export function paramAt(p, prm, at) {
-    const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1), at, (x) => x.level), 1);
+export function paramAt(p, prm, at, unset = false) {
+    const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1, undefined, false, unset), at, (x) => x.level), 1);
     return prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * product : product;
 }
 export function paramTracks(p, voice, at, dur, sent = false) {
@@ -24,7 +24,7 @@ export function paramTracks(p, voice, at, dur, sent = false) {
             continue;
         if (SENT_PARAMS.has(key) !== sent)
             continue;
-        const series = prm.series.map((m) => levelSeries(p, m, at, at + dur));
+        const series = prm.series.map((m) => levelSeries(p, m, at, at + dur, undefined, false, true));
         const scaled = (x) => (prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * x : x);
         const track = (ones) => {
             const product = (time) => series.reduce((a, s, i) => (ones.has(i) ? a : a * valueThen(s, time, (x) => x.level)), 1);
@@ -44,7 +44,7 @@ export function paramTracks(p, voice, at, dur, sent = false) {
     }
     return Object.keys(out).length ? out : undefined;
 }
-export function pitchOf(p, e, at) {
+export function pitchOf(p, e, at, nth = 0) {
     const now = shiftsAt(p.result, p.statics, at + EPS);
     const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
     const reader = p.result.cells.get(e.cell);
@@ -53,7 +53,7 @@ export function pitchOf(p, e, at) {
     const read = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
     if (!Number.isFinite(read.value))
         return NaN;
-    const from = reader?.on ? degreeOn(p, e, reader.on, own) : 0;
+    const from = reader?.on ? degreeOn(p, e, reader.on, own, nth) : 0;
     if (!Number.isFinite(from))
         return NaN;
     const t = from ? { ...read, value: read.value + from } : read;
@@ -62,16 +62,29 @@ export function pitchOf(p, e, at) {
     return semitones(p.result, r.root, r.position);
 }
 const ON_REACH = 70;
-function degreeOn(p, e, on, own) {
+function heldOn(p, on, own) {
     if (restsAt(p.result, on, own(on)))
-        return NaN;
-    const held = entries(p.result, on, own(on), true);
+        return [];
+    const pitch = (r) => semitones(p.result, r.root, r.position);
+    const held = entries(p.result, on, own(on), true).map((x) => pitch(resolvePitch(p.result, on, x.value, x.alter, own)));
+    if (held.some((x) => !Number.isFinite(x)))
+        return [];
+    return [...new Set(held)].sort((a, b) => a - b);
+}
+export function chordsOn(p, e, at) {
+    const reader = p.result.cells.get(e.cell);
+    if (!reader?.each || !reader.on)
+        return 1;
+    const now = shiftsAt(p.result, p.statics, at + EPS);
+    const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
+    return Math.max(1, heldOn(p, reader.on, own).length);
+}
+function degreeOn(p, e, on, own, nth) {
+    const held = heldOn(p, on, own);
     if (!held.length)
         return NaN;
     const pitch = (r) => semitones(p.result, r.root, r.position);
-    const lowest = Math.min(...held.map((x) => pitch(resolvePitch(p.result, on, x.value, x.alter, own))));
-    if (!Number.isFinite(lowest))
-        return NaN;
+    const lowest = held[Math.min(nth, held.length - 1)];
     let best = 0;
     let gap = Infinity;
     for (let d = -ON_REACH; d <= ON_REACH; d++) {
@@ -345,7 +358,7 @@ function throughTable(result, e) {
     const a = t.units[i].atom;
     return a.kind === 'note' ? a.value + a.alter : a.kind === 'chord' ? a.notes[0] + a.alters[0] : e.value + e.alter;
 }
-export function levelSeries(p, m, from, to, written, signed = false) {
+export function levelSeries(p, m, from, to, written, signed = false, unset = false) {
     if (m.sum) {
         const { terms, constant } = m.sum;
         const parts = terms.map((t) => levelSeries(p, t.series, from, to, written, true));
@@ -389,7 +402,7 @@ export function levelSeries(p, m, from, to, written, signed = false) {
             if (d)
                 best = Math.max(best, val(d));
         }
-        return best === none ? 0 : best;
+        return best === none ? (unset ? NaN : 0) : best;
     };
     const w = written === undefined ? NaN : clocking(p.result, p.statics).written(m.clock).stepAt(Math.max(0, written)) * m.rate;
     const out = [{ at: from, level: levelAt(Number.isFinite(w) ? w : c0) }];
@@ -405,7 +418,7 @@ export function levelSeries(p, m, from, to, written, signed = false) {
     }
     for (const s of [...edges].sort((a, b) => a - b)) {
         const level = levelAt(s + EPS * 10);
-        if (level !== out[out.length - 1].level)
+        if (!Object.is(level, out[out.length - 1].level))
             out.push({ at: tm.q(s / m.rate), level });
     }
     return out;

@@ -51,11 +51,13 @@ function readAt(x, pos, from, to) {
 const NOTE_SLACK = 1e-6;
 class Auto {
     initial;
+    own;
     events = [];
     j = -1;
     start;
-    constructor(initial) {
+    constructor(initial, own = initial) {
         this.initial = initial;
+        this.own = own;
         this.start = initial;
     }
     cancel(at) {
@@ -263,12 +265,16 @@ class Ladder {
     constructor(drive) {
         this.drive = Math.min(2000, Math.max(0.1, Math.exp(drive)));
     }
+    through = false;
     set(freq, q, rate) {
+        this.through = Number.isNaN(freq);
         this.cutoff = Math.min(1, (freq * 2 * Math.PI) / rate);
         this.k = Math.min(8, q * 0.13);
         this.makeup = (1 / this.drive) * Math.min(1.75, 1 + this.k);
     }
     run(x, ch) {
+        if (this.through)
+            return x;
         const p = this.p[ch];
         const out = p[3] * 0.360891 + p[4] * 0.41729 + p[5] * 0.177896 + p[6] * 0.0439725;
         p[6] = p[5];
@@ -509,8 +515,8 @@ function filtersOf(c, keep) {
     const has = Object.fromEntries(FILTERS.map(({ key }) => [key, keep(key) && (typeof c.params[key] === 'number' || !!moves[key])]));
     for (const { key, q, from } of FILTERS)
         if (has[key]) {
-            autos[key] = new Auto(start(key, from));
-            autos[q] = new Auto(start(q, 1));
+            autos[key] = new Auto(start(key, from), NaN);
+            autos[q] = new Auto(start(q, 1), 1);
         }
     const model = keep('ftype') ? filterModel(c.params.ftype) : '12db';
     const drive = keep('drive') && typeof c.params.drive === 'number' ? c.params.drive : LADDER_DRIVE;
@@ -541,7 +547,11 @@ function schedule(auto, key, track, time, dur) {
     auto.cancel(time);
     if (track.kind === 'points') {
         track.points.forEach((x, i) => {
-            if (!finite(x.at) || !finite(x.value))
+            if (!finite(x.at))
+                return;
+            if (Number.isNaN(x.value))
+                return void auto.push({ at: Math.max(time, x.at), value: auto.own, kind: 'set' });
+            if (!finite(x.value))
                 return;
             auto.push({ at: Math.max(time, x.at), value: v(x.value), kind: i > 0 && x.ramp ? ramp : 'set' });
         });
@@ -559,7 +569,9 @@ function schedule(auto, key, track, time, dur) {
 function pitchShape(track, time, dur, a = new Auto(0)) {
     if (track.kind === 'points') {
         track.points.forEach((x, i) => {
-            if (finite(x.at) && finite(x.value))
+            if (finite(x.at) && Number.isNaN(x.value))
+                a.push({ at: Math.max(time, x.at), value: 0, kind: 'set' });
+            else if (finite(x.at) && finite(x.value))
                 a.push({ at: Math.max(time, x.at), value: x.value, kind: i > 0 && x.ramp ? 'lin' : 'set' });
         });
         return a;
@@ -777,11 +789,11 @@ export function createRenderer(result, shifts, options = {}) {
             for (const k of Object.keys(autos)) {
                 const at = standing(c, k);
                 if (at !== undefined)
-                    autos[k] = new Auto(k === 'lpf' || k === 'hpf' || k === 'bpf' ? Math.max(1, at) : at);
+                    autos[k] = new Auto(k === 'lpf' || k === 'hpf' || k === 'bpf' ? Math.max(1, at) : at, autos[k].own);
             }
             sends = sends.map((sd) => {
                 const at = standing(c, sd.key);
-                return at === undefined ? sd : { ...sd, level: new Auto(at) };
+                return at === undefined ? sd : { ...sd, level: new Auto(at, sd.level.own) };
             });
         }
         const v = {
@@ -865,10 +877,10 @@ export function createRenderer(result, shifts, options = {}) {
         if (own || ((typeof c.params.delay === 'number' || !!c.paramCells?.delay) && keep('delay'))) {
             const feedback = typeof c.params.delayfeedback === 'number' && keep('delayfeedback') ? c.params.delayfeedback : SHARED_ECHO.feedback;
             const to = own ? echoOf(`echo:${name}`, c.params.delaytime, feedback) : echoOf('echo', SHARED_ECHO.time, SHARED_ECHO.feedback);
-            out.push({ key: 'delay', to, level: new Auto(start('delay') ?? (own ? OWN_ECHO_SEND : 0)) });
+            out.push({ key: 'delay', to, level: new Auto(start('delay') ?? (own ? OWN_ECHO_SEND : 0), own ? OWN_ECHO_SEND : 0) });
         }
         if ((typeof c.params.room === 'number' || !!c.paramCells?.room) && keep('room'))
-            out.push({ key: 'room', to: returnOf('reverb', () => new Reverb('reverb', rate)), level: new Auto(start('room') ?? 0) });
+            out.push({ key: 'room', to: returnOf('reverb', () => new Reverb('reverb', rate)), level: new Auto(start('room') ?? 0, 0) });
         return out;
     };
     const stages = new Map();
@@ -1098,9 +1110,17 @@ export function createRenderer(result, shifts, options = {}) {
                     voices.set(name, { ...v, sends: rebind(v.sends), chains: [] });
         }
         const now = position / rate;
+        const names = new Map([...was.map(([n, v]) => [v, n]), ...[...voices].map(([n, v]) => [v, n])]);
+        const kept = (v, n) => !options.seek && voices.get(names.get(v) ?? '') === v && (options.keep ?? []).some((k) => k.voice === names.get(v) && Math.abs(1200 * Math.log2(k.freq / n.freq)) < 1);
         for (const v of [...voices.values(), ...retired])
             for (const ch of v.chains)
-                ch.notes = ch.notes.map((n) => (n.held || options.seek) && !n.press && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n);
+                ch.notes = ch.notes.map((n) => {
+                    if (!((n.held || options.seek) && !n.press && n.gateEnd > now) || kept(v, n))
+                        return n;
+                    if (n.held && !n.press)
+                        options.onRelease?.({ frame: position, voice: names.get(v) ?? '', freq: n.freq });
+                    return { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 };
+                });
     }
     {
         const was = prior?.resonators() ?? [];
@@ -1275,7 +1295,8 @@ export function createRenderer(result, shifts, options = {}) {
                 opened(open, a, params.pitch, () => pitchShape(params.pitch, e.at, dur, a));
                 return a;
             };
-            const shareOf = params.s?.kind === 'points' ? params.s.points[0]?.value : undefined;
+            const first = params.s?.kind === 'points' ? params.s.points[0]?.value : undefined;
+            const shareOf = first !== undefined && Number.isNaN(first) ? 0 : first;
             const blended = v.blend && shareOf !== undefined ? blendWave(v.blend.from, v.blend.to, shareOf) : undefined;
             const through = lay(e, v, c, dur, open);
             if (options.onOnset) {

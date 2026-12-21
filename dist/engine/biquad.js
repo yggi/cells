@@ -11,6 +11,10 @@ export class Biquad {
         this.type = type;
     }
     set(freq, q, rate) {
+        if (Number.isNaN(freq)) {
+            [this.b0, this.b1, this.b2, this.a1, this.a2] = [1, 0, 0, 0, 0];
+            return;
+        }
         const f = Math.min(Math.max(freq, 1), rate / 2 - 1);
         const w0 = (2 * Math.PI * f) / rate;
         const cos = Math.cos(w0);

@@ -66,6 +66,16 @@ export interface RenderOptions {
    * takes over, as its drones are, not only those of voices that change; a key held goes on.
    */
   readonly seek?: boolean;
+  /**
+   * With `from`: the lasting notes it ties (#1244), each by the voice it sounds on here and its frequency: held on where
+   * it takes over, not let go as a lasting note is, for the new piece doesn't strike them again.
+   */
+  readonly keep?: readonly { readonly voice: string; readonly freq: number }[];
+  /**
+   * Told of each lasting note a takeover lets go (#1244), by the voice it sounded on and its frequency at the start, at
+   * the frame it is let go: where a probe's lasting note (its onset's end a drone's) ends.
+   */
+  readonly onRelease?: (release: { readonly frame: number; readonly voice: string; readonly freq: number }) => void;
   /** Build every voice it hears and every instrument they play through now, not at their first note (a live player). */
   readonly ready?: boolean;
   /**
@@ -312,7 +322,14 @@ class Auto {
   private events: AutoEvent[] = [];
   private j = -1;
   private start: number;
-  constructor(private readonly initial: number) {
+  /**
+   * `own`: the parameter's value where a point is not set (NaN, decision 143, #1252: a rest in a line it reads), as if it
+   * weren't written; a filter's cutoff NaN, the filter let through.
+   */
+  constructor(
+    private readonly initial: number,
+    readonly own = initial,
+  ) {
     this.start = initial;
   }
   /** Events from `at` on dropped (a note scheduling its own track on the voice's parameter). */
@@ -563,12 +580,16 @@ class Ladder {
   constructor(drive: number) {
     this.drive = Math.min(2000, Math.max(0.1, Math.exp(drive)));
   }
+  /** Let through, its cutoff not set (decision 143, #1252): as if the voice had no low-pass. */
+  private through = false;
   set(freq: number, q: number, rate: number): void {
+    this.through = Number.isNaN(freq);
     this.cutoff = Math.min(1, (freq * 2 * Math.PI) / rate);
     this.k = Math.min(8, q * 0.13);
     this.makeup = (1 / this.drive) * Math.min(1.75, 1 + this.k);
   }
   run(x: number, ch: 0 | 1): number {
+    if (this.through) return x;
     // (p: the four stages, then the last stage's three samples before; as the core's p0 p1 p2 p3 p32 p33 p34)
     const p = this.p[ch];
     const out = p[3]! * 0.360891 + p[4]! * 0.41729 + p[5]! * 0.177896 + p[6]! * 0.0439725;
@@ -935,8 +956,9 @@ function filtersOf(
   const has = Object.fromEntries(FILTERS.map(({ key }) => [key, keep(key) && (typeof c.params[key] === 'number' || !!moves[key])])) as Record<Filter, boolean>;
   for (const { key, q, from } of FILTERS)
     if (has[key]) {
-      autos[key] = new Auto(start(key, from));
-      autos[q] = new Auto(start(q, 1));
+      // (where a line moving it rests, its own: the cutoff not set, the filter let through, and the Q's default)
+      autos[key] = new Auto(start(key, from), NaN);
+      autos[q] = new Auto(start(q, 1), 1);
     }
   // (its model: 24db two stages; a ladder its low-pass, driven by drive=, its high- and band-pass biquads)
   const model = keep('ftype') ? filterModel(c.params.ftype) : '12db';
@@ -1095,7 +1117,10 @@ function schedule(auto: Auto, key: Moved | Send['key'] | 'index', track: ParamTr
   auto.cancel(time);
   if (track.kind === 'points') {
     track.points.forEach((x, i) => {
-      if (!finite(x.at) || !finite(x.value)) return;
+      if (!finite(x.at)) return;
+      // (a point not set: the parameter's own value, set there, decision 143, #1252)
+      if (Number.isNaN(x.value)) return void auto.push({ at: Math.max(time, x.at), value: auto.own, kind: 'set' });
+      if (!finite(x.value)) return;
       auto.push({ at: Math.max(time, x.at), value: v(x.value), kind: i > 0 && x.ramp ? ramp : 'set' });
     });
     return;
@@ -1114,7 +1139,9 @@ function schedule(auto: Auto, key: Moved | Send['key'] | 'index', track: ParamTr
 function pitchShape(track: ParamTrack, time: number, dur: number, a = new Auto(0)): Auto {
   if (track.kind === 'points') {
     track.points.forEach((x, i) => {
-      if (finite(x.at) && finite(x.value)) a.push({ at: Math.max(time, x.at), value: x.value, kind: i > 0 && x.ramp ? 'lin' : 'set' });
+      // (a point not set: no shape there, 0 semitones, decision 143, #1252)
+      if (finite(x.at) && Number.isNaN(x.value)) a.push({ at: Math.max(time, x.at), value: 0, kind: 'set' });
+      else if (finite(x.at) && finite(x.value)) a.push({ at: Math.max(time, x.at), value: x.value, kind: i > 0 && x.ramp ? 'lin' : 'set' });
     });
     return a;
   }
@@ -1353,11 +1380,11 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       for (const k of RES) if (c.paramCells?.[k] && !c.inherited?.[k]) autos[k] = new Auto(k === 'ring' ? 4 : 0.5);
       for (const k of Object.keys(autos) as Moved[]) {
         const at = standing(c, k);
-        if (at !== undefined) autos[k] = new Auto(k === 'lpf' || k === 'hpf' || k === 'bpf' ? Math.max(1, at) : at);
+        if (at !== undefined) autos[k] = new Auto(k === 'lpf' || k === 'hpf' || k === 'bpf' ? Math.max(1, at) : at, autos[k]!.own);
       }
       sends = sends.map((sd) => {
         const at = standing(c, sd.key);
-        return at === undefined ? sd : { ...sd, level: new Auto(at) };
+        return at === undefined ? sd : { ...sd, level: new Auto(at, sd.level.own) };
       });
     }
     const v: Voice = {
@@ -1459,10 +1486,10 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     if (own || ((typeof c.params.delay === 'number' || !!c.paramCells?.delay) && keep('delay'))) {
       const feedback = typeof c.params.delayfeedback === 'number' && keep('delayfeedback') ? c.params.delayfeedback : SHARED_ECHO.feedback;
       const to = own ? echoOf(`echo:${name}`, c.params.delaytime as number, feedback) : echoOf('echo', SHARED_ECHO.time, SHARED_ECHO.feedback);
-      out.push({ key: 'delay', to, level: new Auto(start('delay') ?? (own ? OWN_ECHO_SEND : 0)) });
+      out.push({ key: 'delay', to, level: new Auto(start('delay') ?? (own ? OWN_ECHO_SEND : 0), own ? OWN_ECHO_SEND : 0) });
     }
     if ((typeof c.params.room === 'number' || !!c.paramCells?.room) && keep('room'))
-      out.push({ key: 'room', to: returnOf('reverb', () => new Reverb('reverb', rate)), level: new Auto(start('room') ?? 0) });
+      out.push({ key: 'room', to: returnOf('reverb', () => new Reverb('reverb', rate)), level: new Auto(start('room') ?? 0, 0) });
     return out;
   };
 
@@ -1712,13 +1739,19 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         }
       for (const [name, v] of ahead.voices()) if (!voices.has(name)) voices.set(name, { ...v, sends: rebind(v.sends), chains: [] });
     }
-    // (a drone is let go here: the new piece strikes its own; under a seek, every note is)
+    // (a drone is let go here: the new piece strikes its own; under a seek, every note is; a lasting note the new piece
+    // ties holds on, #1244)
     const now = position / rate;
+    const names = new Map<Voice, string>([...was.map(([n, v]): [Voice, string] => [v, n]), ...[...voices].map(([n, v]): [Voice, string] => [v, n])]);
+    const kept = (v: Voice, n: Note) =>
+      !options.seek && voices.get(names.get(v) ?? '') === v && (options.keep ?? []).some((k) => k.voice === names.get(v) && Math.abs(1200 * Math.log2(k.freq / n.freq)) < 1);
     for (const v of [...voices.values(), ...retired])
       for (const ch of v.chains)
-        ch.notes = ch.notes.map((n) =>
-          (n.held || options.seek) && !n.press && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n,
-        );
+        ch.notes = ch.notes.map((n) => {
+          if (!((n.held || options.seek) && !n.press && n.gateEnd > now) || kept(v, n)) return n;
+          if (n.held && !n.press) options.onRelease?.({ frame: position, voice: names.get(v) ?? '', freq: n.freq });
+          return { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 };
+        });
   }
   {
     // (each its own name's, where built alike; else the one built ahead; else made now)
@@ -1905,7 +1938,9 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         return a;
       };
       // (a blend's share where the note starts: the wave it plays through)
-      const shareOf = params.s?.kind === 'points' ? params.s.points[0]?.value : undefined;
+      // (not set there, decision 143: the voice's own wave, the first)
+      const first = params.s?.kind === 'points' ? params.s.points[0]?.value : undefined;
+      const shareOf = first !== undefined && Number.isNaN(first) ? 0 : first;
       const blended = v.blend && shareOf !== undefined ? blendWave(v.blend.from, v.blend.to, shareOf) : undefined;
       const through = lay(e, v, c, dur, open);
       if (options.onOnset) {

@@ -50,6 +50,11 @@ export function createPlayer(options = {}) {
         if (probing)
             laidOnsets.push(o);
     };
+    let releases = [];
+    const onRelease = (r) => {
+        if (probing)
+            releases.push(r);
+    };
     const inputs = new Inputs(rate, options.inputReach ?? INPUT_REACH);
     const made = { sampleRate: rate, tracks, onOnset, inputs, ...(options.sounds ? { sounds: options.sounds } : {}) };
     let compiles = 0;
@@ -158,13 +163,29 @@ export function createPlayer(options = {}) {
             if (under.length)
                 strike = retime({ from: seek, to: seek, events: under, tapes: [], clock: null }, T / rate, 1).events;
         }
-        else if (heard && !asked.fed) {
+        let led;
+        const keep = [];
+        if (!(seek !== undefined && seek > 0) && heard && !asked.fed) {
             const at = start / rate + offset;
-            const under = lastingAt(p, at);
-            if (under.length)
-                strike = retime({ from: at, to: at, events: under, tapes: [], clock: null }, start / rate, 1).events;
+            const was = lastingAt(heard.plan, start / rate + heard.offset);
+            if (was.length) {
+                const by = new Map();
+                for (const w of was)
+                    if (w.output)
+                        by.set(w.output, [...(by.get(w.output) ?? []), 69 + 12 * Math.log2(w.freq / 440)]);
+                led = new Map([...by].map(([o, notes]) => [o, { at, notes }]));
+            }
+            const under = lastingAt(led ? { ...p, led } : p, at);
+            const struck = under.filter((n) => {
+                const on = n.ties ? was.find((w) => w.voice === n.voice && Math.abs(1200 * Math.log2(w.freq / n.freq)) < 1) : undefined;
+                if (on)
+                    keep.push({ voice: on.voice, freq: on.freq });
+                return !on;
+            });
+            if (struck.length)
+                strike = retime({ from: at, to: at, events: struck, tapes: [], clock: null }, start / rate, 1).events;
         }
-        let planned = p;
+        let planned = led ? { ...p, led } : p;
         if (heard && seek === undefined && !asked.fed) {
             const anew = [];
             const carried = new Map();
@@ -178,9 +199,22 @@ export function createPlayer(options = {}) {
                     carried.set(name, heard.plan.struck.get(name) - heard.offset + offset);
             }
             if (anew.length || carried.size)
-                planned = struckAnew({ ...p, struck: carried }, anew, start / rate + offset);
+                planned = struckAnew({ ...planned, struck: carried }, anew, start / rate + offset);
         }
-        const piece = { ...asked, own, starts, result, plan: planned, offset, start, built, behind, strike, ...(seek !== undefined ? { heardFrom: seek } : {}) };
+        const piece = {
+            ...asked,
+            own,
+            starts,
+            result,
+            plan: planned,
+            offset,
+            start,
+            built,
+            behind,
+            strike,
+            ...(keep.length ? { keep } : {}),
+            ...(seek !== undefined ? { heardFrom: seek } : {}),
+        };
         pending.push(piece);
         return piece;
     };
@@ -244,7 +278,16 @@ export function createPlayer(options = {}) {
         const was = current?.renderer.pressed ?? [];
         const shifts = codeShifts(next.result);
         const renderer = current
-            ? createRenderer(next.result, shifts, { ...made, from: current.renderer, built: next.built, ready: true, onBuild, ...(next.from !== undefined ? { seek: true } : {}) })
+            ? createRenderer(next.result, shifts, {
+                ...made,
+                from: current.renderer,
+                built: next.built,
+                onRelease,
+                ready: true,
+                onBuild,
+                ...(next.from !== undefined ? { seek: true } : {}),
+                ...(next.keep ? { keep: next.keep } : {}),
+            })
             : (() => {
                 if (position === 0)
                     return next.built;
@@ -592,11 +635,16 @@ export function createPlayer(options = {}) {
         probe: (on) => {
             probing = on;
             if (!on)
-                laidOnsets = [];
+                [laidOnsets, releases] = [[], []];
         },
         onsets: () => {
             const got = laidOnsets;
             laidOnsets = [];
+            return got;
+        },
+        released: () => {
+            const got = releases;
+            releases = [];
             return got;
         },
         input: (name, at, channels) => inputs.write(name, at, channels),

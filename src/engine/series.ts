@@ -53,6 +53,10 @@ export interface VoiceParam {
  * A parameter over one note: points (held, or ramp: glide there), or an
  * envelope from `from` up to `peak` and down to its sustain, released after the note.
  */
+/**
+ * A voice's moving parameter over one note. A point whose value is NaN is not set there (decision 143, #1252: a rest in a
+ * line the parameter reads): the voice's own value, as if the parameter weren't written; each reader says what that is.
+ */
 export type ParamTrack = (
   | { readonly kind: 'points'; readonly points: readonly { readonly at: number; readonly value: number; readonly ramp?: boolean }[] }
   | { readonly kind: 'env'; readonly from: number; readonly peak: number; readonly attack: number; readonly decay: number; readonly sustain: number; readonly release: number }
@@ -73,9 +77,10 @@ export function knobNumber(result: CompileResult, cell: string): number | null {
 }
 
 /** A moving value at one moment: its factors multiplied there, laid on its range (an envelope's slot at a note's start, #411). */
-export function paramAt(p: Plan, prm: VoiceParam, at: number): number {
-  // (read over a span past it, as a note's are: a span of EPS ends on a point that may already be the next lap's)
-  const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1), at, (x) => x.level), 1);
+export function paramAt(p: Plan, prm: VoiceParam, at: number, unset = false): number {
+  // (read over a span past it, as a note's are: a span of EPS ends on a point that may already be the next lap's; `unset`:
+  // an attribute's, a rest NaN, not set there, decision 143)
+  const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1, undefined, false, unset), at, (x) => x.level), 1);
   return prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * product : product;
 }
 
@@ -90,7 +95,8 @@ export function paramTracks(p: Plan, voice: string, at: number, dur: number, sen
     // (what MIDI sends of a voice, its controllers, isn't the note's sound: laid by `midiControls`, decision 125, which
     // asks for those alone, `sent`)
     if (SENT_PARAMS.has(key) !== sent) continue;
-    const series = prm.series.map((m) => levelSeries(p, m, at, at + dur));
+    // (a rest in a factor's line sets nothing there: the point's value NaN, the voice's own, decision 143, #1252)
+    const series = prm.series.map((m) => levelSeries(p, m, at, at + dur, undefined, false, true));
     const scaled = (x: number) => (prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * x : x);
     // the factors, multiplied, at a time (those in `ones` read as 1: a knob written 0, for its `unit`)
     const track = (ones: ReadonlySet<number>): ParamTrack => {
@@ -112,8 +118,11 @@ export function paramTracks(p: Plan, voice: string, at: number, dur: number, sen
   return Object.keys(out).length ? out : undefined;
 }
 
-/** Pitch of a step event, in semitones, looking tables up as they stand at `at`. */
-export function pitchOf(p: Plan, e: StepEvent, at: number): number {
+/**
+ * Pitch of a step event, in semitones, looking tables up as they stand at `at`. `nth`: under `each` (#1245), the chord
+ * built on the nth lowest note its `on=` holds, not the lowest.
+ */
+export function pitchOf(p: Plan, e: StepEvent, at: number, nth = 0): number {
   // (the tables it reads through as they stand, turning whether they also play or not: #167; its own cell, if played, as written)
   const now = shiftsAt(p.result, p.statics, at + EPS);
   const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
@@ -123,7 +132,7 @@ export function pitchOf(p: Plan, e: StepEvent, at: number): number {
   const read = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
   if (!Number.isFinite(read.value)) return NaN;
   // (on=&in: its degrees count from the table's degree nearest the lowest note &in holds in force, #1221; none held, a rest)
-  const from = reader?.on ? degreeOn(p, e, reader.on, own) : 0;
+  const from = reader?.on ? degreeOn(p, e, reader.on, own, nth) : 0;
   if (!Number.isFinite(from)) return NaN;
   const t = from ? { ...read, value: read.value + from } : read;
   const found = resolveIn(p.result, e.table, e.tableShift, t.value, t.alter, own);
@@ -134,18 +143,35 @@ export function pitchOf(p: Plan, e: StepEvent, at: number): number {
 /** How far each way `on=` looks for the table's degree nearest the note held (#1221): ten octaves of a heptatonic scale. */
 const ON_REACH = 70;
 
-/**
- * The degree of the table `e` reads nearest the lowest note `on` holds in force (#1221), the nearer below on a tie: the
- * degree a chord on the key held is built from. NaN where `on` holds none.
- */
-function degreeOn(p: Plan, e: StepEvent, on: string, own: (name: string) => number): number {
+/** The notes `on` holds in force at `at`, in semitones, low to high, each once (#1221, #1245); none where it rests. */
+function heldOn(p: Plan, on: string, own: (name: string) => number): number[] {
   // (where the line rests, none is held: a rest, unlatched, as gaps= is)
-  if (restsAt(p.result, on, own(on))) return NaN;
-  const held = entries(p.result, on, own(on), true);
+  if (restsAt(p.result, on, own(on))) return [];
+  const pitch = (r: { root: string; position: number }) => semitones(p.result, r.root, r.position);
+  const held = entries(p.result, on, own(on), true).map((x) => pitch(resolvePitch(p.result, on, x.value, x.alter, own)));
+  // (a note that can't be placed places none: a rest, as before #1245)
+  if (held.some((x) => !Number.isFinite(x))) return [];
+  return [...new Set(held)].sort((a, b) => a - b);
+}
+
+/** How many chords a line under `each` builds where `e` starts, at `at` (#1245): one on each note its `on=` holds, at least one. */
+export function chordsOn(p: Plan, e: StepEvent, at: number): number {
+  const reader = p.result.cells.get(e.cell);
+  if (!reader?.each || !reader.on) return 1;
+  const now = shiftsAt(p.result, p.statics, at + EPS);
+  const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
+  return Math.max(1, heldOn(p, reader.on, own).length);
+}
+
+/**
+ * The degree of the table `e` reads nearest the nth lowest note `on` holds in force (#1221; the lowest but under `each`,
+ * #1245), the nearer below on a tie: the degree a chord on the key held is built from. NaN where `on` holds none.
+ */
+function degreeOn(p: Plan, e: StepEvent, on: string, own: (name: string) => number, nth: number): number {
+  const held = heldOn(p, on, own);
   if (!held.length) return NaN;
   const pitch = (r: { root: string; position: number }) => semitones(p.result, r.root, r.position);
-  const lowest = Math.min(...held.map((x) => pitch(resolvePitch(p.result, on, x.value, x.alter, own))));
-  if (!Number.isFinite(lowest)) return NaN;
+  const lowest = held[Math.min(nth, held.length - 1)]!;
   let best = 0;
   let gap = Infinity;
   for (let d = -ON_REACH; d <= ON_REACH; d++) {
@@ -471,11 +497,6 @@ function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e:
 }
 
 /**
- * A volume stream over [from, to): its level at `from`, then each change.
- * Levels are the values as written (map=amp: 1 full, 0 silent); a rest is
- * silence; a stream that doesn't move holds its first value.
- */
-/**
  * A level's value: as written, or, where the line reads a table of levels (`over=&accent`, #1261), that table's entry
  * at its index, the last past its end and the first before its start (an index held at the table's edge, not turned):
  * `&accent map=amp 1 .6` read by `&hits.hit` is 1 on a lap's first hit and .6 on every other.
@@ -488,7 +509,12 @@ function throughTable(result: CompileResult, e: StepEvent): number {
   return a.kind === 'note' ? a.value + a.alter : a.kind === 'chord' ? a.notes[0]! + a.alters[0]! : e.value + e.alter;
 }
 
-export function levelSeries(p: Plan, m: Series, from: number, to: number, written?: number, signed = false): { at: number; level: number; ramp?: boolean }[] {
+/**
+ * A volume stream over [from, to): its level at `from`, then each change.
+ * Levels are the values as written (map=amp: 1 full, 0 silent); a rest is
+ * silence; a stream that doesn't move holds its first value.
+ */
+export function levelSeries(p: Plan, m: Series, from: number, to: number, written?: number, signed = false, unset = false): { at: number; level: number; ramp?: boolean }[] {
   // a sum of values (decision 079): its terms' levels, each by its weight, and the constant, at each change of any term;
   // held to 0…1, the share a factor reads it as
   if (m.sum) {
@@ -538,7 +564,8 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
       const d = drawnOf(m, e, lap);
       if (d) best = Math.max(best, val(d));
     }
-    return best === none ? 0 : best;
+    // (a rest: silence in a mix; read by an attribute, `unset`, not set there, decision 143, #1252)
+    return best === none ? (unset ? NaN : 0) : best;
   };
   // (a note's level is read where it is written, before a swung meter's swing (#287): at the step of this line, as written,
   // that holds the note's written time; a level line on 16n under a lean gives a straight stroke its own level)
@@ -555,7 +582,7 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
   }
   for (const s of [...edges].sort((a, b) => a - b)) {
     const level = levelAt(s + EPS * 10);
-    if (level !== out[out.length - 1].level) out.push({ at: tm.q(s / m.rate), level });
+    if (!Object.is(level, out[out.length - 1].level)) out.push({ at: tm.q(s / m.rate), level });
   }
   return out;
 }

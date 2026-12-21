@@ -17,7 +17,7 @@
  *   "weight": 1, "facet": "form", "reach": { "harm": 0.1 } }] }`. A point's weight is 1 where it says none.
  * - `--distance` is how a fragment's point is measured from a style (`distanceOf`):
  *   - `today`, the repository's (`pointDistance`): over the axes both name, a missing axis dropped from the mean, and 0
- *     inside a point's area (decision 132);
+ *     inside a point's area, blended in over one reach past its edge (decisions 132, 145);
  *   - `window`, #644 as filed: each axis's distance measured from the edge of the point's reach (0 inside it), a missing
  *     axis still dropped, so with no reach written every query returns what it does today;
  *   - `hinge`, a softer window: inside the reach the distance grows at a quarter of its slope outside (`HINGE`), so two

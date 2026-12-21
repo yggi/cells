@@ -171,21 +171,22 @@ export function heldOf(core: string, timeline: typeof HELD_TIMELINE = HELD_TIMEL
   const at = (s: number) => Math.round(s * RATE);
   let next = 0;
   const total = at(HELD_SECONDS);
-  const takeovers: number[] = [];
   for (let frame = 0; frame < total; frame += DEFAULT_WINDOW) {
     // (each change asked for in the window it falls in, as a host's keys are: the player takes it over there)
     while (next < timeline.length && at(timeline[next]!.at) < frame + DEFAULT_WINDOW) {
       const { at: t, keys, velocities } = timeline[next++]!;
       const loaded = player.load(withHeldNotes(core, keys, velocities, { into: 'in' }), t);
       if (!loaded.ok) throw new Error(`the processor doesn't load over ${keys}: ${core.slice(0, 80)}`);
-      if (t > 0) takeovers.push(loaded.at!);
     }
     player.render(Math.min(DEFAULT_WINDOW, total - frame));
   }
-  // (a lasting note, a drone's, is let go where the next piece takes over, #1234: its end is that frame, not the drone's)
+  // (a lasting note, a drone's, is let go where a later piece takes over, #1234, one that doesn't tie it, #1244: its end
+  // is that frame, not the drone's)
+  const released = player.released();
   return player.onsets().map((o) => {
     const start = o.frame / RATE;
-    const over = takeovers.find((t) => t > start + 1e-9);
+    const go = released.findIndex((r) => r.frame > o.frame && r.voice === o.voice && Math.abs(1200 * Math.log2(r.freq / o.freq)) < 1);
+    const over = go < 0 ? undefined : released.splice(go, 1)[0]!.frame / RATE;
     const end = o.end === null ? null : o.end / RATE > HELD_SECONDS ? Math.min(o.end / RATE, over ?? Infinity) : o.end / RATE;
     return plain({ at: start, end, voice: o.voice, freq: o.freq, level: o.level }) as unknown;
   });

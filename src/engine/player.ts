@@ -259,6 +259,11 @@ export interface Player {
    * each note's frame on the player's frames, a window ahead of `position` at most.
    */
   onsets(): NoteOnset[];
+  /**
+   * The lasting notes let go at a takeover since the last call, while probing (#1244): a lasting note's onset ends where
+   * the piece it was struck in is taken over by one that doesn't tie it, at that frame.
+   */
+  released(): { readonly frame: number; readonly voice: string; readonly freq: number }[];
   stats(): PlayerStats;
 }
 
@@ -320,6 +325,8 @@ interface Piece extends Asked {
   readonly behind: ReadonlyMap<string, number>;
   /** A seek's notes under way where it takes over, struck there (`struckAt`), on the player's seconds. */
   readonly strike: readonly Played[];
+  /** The heard piece's lasting notes this one ties (#1244): held on where it takes over, not let go. */
+  readonly keep?: readonly { readonly voice: string; readonly freq: number }[];
   /** A seek's `from`, within the piece. */
   readonly heardFrom?: number;
 }
@@ -358,6 +365,10 @@ export function createPlayer(options: PlayerOptions = {}): Player {
   let laidOnsets: NoteOnset[] = [];
   const onOnset = (o: NoteOnset) => {
     if (probing) laidOnsets.push(o);
+  };
+  let releases: { readonly frame: number; readonly voice: string; readonly freq: number }[] = [];
+  const onRelease = (r: { readonly frame: number; readonly voice: string; readonly freq: number }) => {
+    if (probing) releases.push(r);
   };
   const inputs = new Inputs(rate, options.inputReach ?? INPUT_REACH);
   const made = { sampleRate: rate, tracks, onOnset, inputs, ...(options.sounds ? { sounds: options.sounds } : {}) };
@@ -485,15 +496,29 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       if (under.length) strike = retime({ from: seek, to: seek, events: under, tapes: [], clock: null }, T / rate, 1).events;
     }
     // (a line stepped by a stepless one, the keys held, #1234: its notes under way where the piece takes over are struck
-    // there, the heard piece's let go, as a drone's are)
-    else if (heard && !asked.fed) {
+    // there, the heard piece's let go, as a drone's are; but a tone the heard piece sounds there and the new one ties
+    // holds on, struck once, #1244, and a line under lead leads from the chord the heard piece sounds, #1243)
+    let led: Plan['led'];
+    const keep: { voice: string; freq: number }[] = [];
+    if (!(seek !== undefined && seek > 0) && heard && !asked.fed) {
       const at = start / rate + offset;
-      const under = lastingAt(p, at);
-      if (under.length) strike = retime({ from: at, to: at, events: under, tapes: [], clock: null }, start / rate, 1).events;
+      const was = lastingAt(heard.plan, start / rate + heard.offset);
+      if (was.length) {
+        const by = new Map<string, number[]>();
+        for (const w of was) if (w.output) by.set(w.output, [...(by.get(w.output) ?? []), 69 + 12 * Math.log2(w.freq / 440)]);
+        led = new Map([...by].map(([o, notes]) => [o, { at, notes }]));
+      }
+      const under = lastingAt(led ? { ...p, led } : p, at);
+      const struck = under.filter((n) => {
+        const on = n.ties ? was.find((w) => w.voice === n.voice && Math.abs(1200 * Math.log2(w.freq / n.freq)) < 1) : undefined;
+        if (on) keep.push({ voice: on.voice, freq: on.freq });
+        return !on;
+      });
+      if (struck.length) strike = retime({ from: at, to: at, events: struck, tapes: [], clock: null }, start / rate, 1).events;
     }
     // (a harmony a figure reads, loaded with other notes, is struck anew where the piece takes over: the keys held, #1222;
     // one loaded as it was goes on from where it was struck)
-    let planned = p;
+    let planned = led ? { ...p, led } : p;
     if (heard && seek === undefined && !asked.fed) {
       const anew: string[] = [];
       const carried = new Map<string, number>();
@@ -503,9 +528,22 @@ export function createPlayer(options: PlayerOptions = {}): Player {
         if (was !== line) anew.push(name);
         else if (heard.plan.struck?.has(name)) carried.set(name, heard.plan.struck.get(name)! - heard.offset + offset);
       }
-      if (anew.length || carried.size) planned = struckAnew({ ...p, struck: carried }, anew, start / rate + offset);
+      if (anew.length || carried.size) planned = struckAnew({ ...planned, struck: carried }, anew, start / rate + offset);
     }
-    const piece: Piece = { ...asked, own, starts, result, plan: planned, offset, start, built, behind, strike, ...(seek !== undefined ? { heardFrom: seek } : {}) };
+    const piece: Piece = {
+      ...asked,
+      own,
+      starts,
+      result,
+      plan: planned,
+      offset,
+      start,
+      built,
+      behind,
+      strike,
+      ...(keep.length ? { keep } : {}),
+      ...(seek !== undefined ? { heardFrom: seek } : {}),
+    };
     pending.push(piece);
     return piece;
   };
@@ -579,7 +617,16 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     const was = current?.renderer.pressed ?? [];
     const shifts = codeShifts(next.result);
     const renderer = current
-      ? createRenderer(next.result, shifts, { ...made, from: current.renderer, built: next.built, ready: true, onBuild, ...(next.from !== undefined ? { seek: true } : {}) })
+      ? createRenderer(next.result, shifts, {
+          ...made,
+          from: current.renderer,
+          built: next.built,
+          onRelease,
+          ready: true,
+          onBuild,
+          ...(next.from !== undefined ? { seek: true } : {}),
+          ...(next.keep ? { keep: next.keep } : {}),
+        })
       : (() => {
           // (the first piece: its renderer built ahead, moved to where play is)
           if (position === 0) return next.built;
@@ -917,11 +964,16 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     },
     probe: (on) => {
       probing = on;
-      if (!on) laidOnsets = [];
+      if (!on) [laidOnsets, releases] = [[], []];
     },
     onsets: () => {
       const got = laidOnsets;
       laidOnsets = [];
+      return got;
+    },
+    released: () => {
+      const got = releases;
+      releases = [];
       return got;
     },
     input: (name, at, channels) => inputs.write(name, at, channels),

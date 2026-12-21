@@ -189,26 +189,30 @@ describe('a line stepped by the keys held (#1234)', () => {
     expect(notes(withHeldNotes(TRANSPOSE, [60, 64], [100, 100], { into: 'in' }))).toEqual(['0:62:lasting', '0:66:lasting']);
   });
 
-  it('live, through the player: a key loaded strikes its chord where the piece takes over, and the chord before is let go', () => {
+  /** Dm held, then F from 0.6 s, on the live player: its onsets, `at:key`, the mix, and where F took over. */
+  const dThenF = (text: string) => {
     const player = createPlayer({ probe: true });
-    expect(player.load(withHeldNotes(CHORDS, [62], [100], { into: 'in' }), 0).ok).toBe(true);
+    expect(player.load(withHeldNotes(text, [62], [100], { into: 'in' }), 0).ok).toBe(true);
     const out = new Float32Array(1.5 * RATE);
     let loaded = 0;
     for (let at = 0; at < out.length; at += DEFAULT_WINDOW) {
-      if (!loaded && at + DEFAULT_WINDOW > 0.6 * RATE) loaded = player.load(withHeldNotes(CHORDS, [65], [100], { into: 'in' }), 0.6).at!;
+      if (!loaded && at + DEFAULT_WINDOW > 0.6 * RATE) loaded = player.load(withHeldNotes(text, [65], [100], { into: 'in' }), 0.6).at!;
       out.set(player.render(Math.min(DEFAULT_WINDOW, out.length - at)).mix[0], at);
     }
-    // (F major struck where the load takes over, a window after it is asked for at most)
+    return { onsets: player.onsets().map((o) => `${+(o.frame / RATE).toFixed(3)}:${key(o.freq)}`), out, loaded };
+  };
+
+  it('tie=0, live: a key loaded strikes its whole chord where the piece takes over, the chord before let go (#1234)', () => {
+    const { onsets, loaded } = dThenF(CHORDS.replace('step=&in', 'step=&in tie=0'));
+    expect(onsets).toEqual(['0:62', '0:65', '0:69', `${+loaded.toFixed(3)}:65`, `${+loaded.toFixed(3)}:69`, `${+loaded.toFixed(3)}:72`]);
+  });
+
+  it('live, through the player: a key loaded strikes the tones its chord adds where the piece takes over, ties those it shares, and lets the rest go (#1244)', () => {
+    const { onsets, out, loaded } = dThenF(CHORDS);
+    // (F major's C struck where the load takes over, a window after it is asked for at most; its F and A, Dm's, held on)
     expect(loaded).toBeGreaterThanOrEqual(0.6);
     expect(loaded).toBeLessThan(0.6 + DEFAULT_WINDOW / RATE + 1e-9);
-    expect(player.onsets().map((o) => `${+(o.frame / RATE).toFixed(3)}:${key(o.freq)}`)).toEqual([
-      '0:62',
-      '0:65',
-      '0:69',
-      `${+loaded.toFixed(3)}:65`,
-      `${+loaded.toFixed(3)}:69`,
-      `${+loaded.toFixed(3)}:72`,
-    ]);
+    expect(onsets).toEqual(['0:62', '0:65', '0:69', `${+loaded.toFixed(3)}:72`]);
     const energy = (f: number, from: number, to: number) => {
       let [re, im] = [0, 0];
       for (let i = Math.round(from * RATE); i < Math.round(to * RATE); i++)
