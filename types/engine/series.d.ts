@@ -50,6 +50,10 @@ export interface VoiceParam {
  * A parameter over one note: points (held, or ramp: glide there), or an
  * envelope from `from` up to `peak` and down to its sustain, released after the note.
  */
+/**
+ * A voice's moving parameter over one note. A point whose value is NaN is not set there (decision 143, #1252: a rest in a
+ * line the parameter reads): the voice's own value, as if the parameter weren't written; each reader says what that is.
+ */
 export type ParamTrack = ({
     readonly kind: 'points';
     readonly points: readonly {
@@ -75,7 +79,7 @@ export type ParamTrack = ({
 /** A knob's written number (decision 123): the value of a cell of one number on no clock (`&cutoff .5`), or null. */
 export declare function knobNumber(result: CompileResult, cell: string): number | null;
 /** A moving value at one moment: its factors multiplied there, laid on its range (an envelope's slot at a note's start, #411). */
-export declare function paramAt(p: Plan, prm: VoiceParam, at: number): number;
+export declare function paramAt(p: Plan, prm: VoiceParam, at: number, unset?: boolean): number;
 /** A voice's moving parameters over one note [at, at + dur). */
 export declare function paramTracks(p: Plan, voice: string, at: number, dur: number, sent?: boolean): Record<string, ParamTrack> | undefined;
 /** Pitch of a step event, in semitones, looking tables up as they stand at `at`. */
@@ -111,7 +115,7 @@ export declare function soundingAt(p: Pick<Plan, 'result' | 'statics'>, m: Serie
  * Levels are the values as written (map=amp: 1 full, 0 silent); a rest is
  * silence; a stream that doesn't move holds its first value.
  */
-export declare function levelSeries(p: Plan, m: Series, from: number, to: number, written?: number, signed?: boolean): {
+export declare function levelSeries(p: Plan, m: Series, from: number, to: number, written?: number, signed?: boolean, unset?: boolean): {
     at: number;
     level: number;
     ramp?: boolean;

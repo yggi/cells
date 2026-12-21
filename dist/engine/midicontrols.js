@@ -13,7 +13,7 @@ function valueAt(track, t) {
         return pts[0]?.value ?? 0;
     const p = pts[i];
     const next = pts[i + 1];
-    if (next?.ramp && next.at > p.at)
+    if (next?.ramp && next.at > p.at && !Number.isNaN(p.value) && !Number.isNaN(next.value))
         return p.value + ((next.value - p.value) * (t - p.at)) / (next.at - p.at);
     return p.value;
 }
@@ -62,7 +62,7 @@ export function midiControls(p, table, from, to) {
                     out.push({ at: 0, ...where, kind: 'control', controller, value: sent(fixed) });
                 continue;
             }
-            if (from <= 0 && to > 0)
+            if (from <= 0 && to > 0 && !Number.isNaN(valueAt(track, 0)))
                 out.push({ at: 0, ...where, kind: 'control', controller, value: sent(valueAt(track, 0)) });
             for (let j = Math.max(1, grid.index(from));; j++) {
                 const at = grid.at(j);
@@ -70,7 +70,10 @@ export function midiControls(p, table, from, to) {
                     break;
                 if (at < from - 1e-9)
                     continue;
-                const value = sent(valueAt(track, at));
+                const v = valueAt(track, at);
+                if (Number.isNaN(v))
+                    continue;
+                const value = sent(v);
                 if (value !== sent(valueAt(track, grid.at(j - 1))))
                     out.push({ at, ...where, kind: 'control', controller, value });
             }
