@@ -53,6 +53,10 @@ export interface VoiceParam {
  * A parameter over one note: points (held, or ramp: glide there), or an
  * envelope from `from` up to `peak` and down to its sustain, released after the note.
  */
+/**
+ * A voice's moving parameter over one note. A point whose value is NaN is not set there (decision 143, #1252: a rest in a
+ * line the parameter reads): the voice's own value, as if the parameter weren't written; each reader says what that is.
+ */
 export type ParamTrack = (
   | { readonly kind: 'points'; readonly points: readonly { readonly at: number; readonly value: number; readonly ramp?: boolean }[] }
   | { readonly kind: 'env'; readonly from: number; readonly peak: number; readonly attack: number; readonly decay: number; readonly sustain: number; readonly release: number }
@@ -73,9 +77,10 @@ export function knobNumber(result: CompileResult, cell: string): number | null {
 }
 
 /** A moving value at one moment: its factors multiplied there, laid on its range (an envelope's slot at a note's start, #411). */
-export function paramAt(p: Plan, prm: VoiceParam, at: number): number {
-  // (read over a span past it, as a note's are: a span of EPS ends on a point that may already be the next lap's)
-  const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1), at, (x) => x.level), 1);
+export function paramAt(p: Plan, prm: VoiceParam, at: number, unset = false): number {
+  // (read over a span past it, as a note's are: a span of EPS ends on a point that may already be the next lap's; `unset`:
+  // an attribute's, a rest NaN, not set there, decision 143)
+  const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1, undefined, false, unset), at, (x) => x.level), 1);
   return prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * product : product;
 }
 
@@ -90,7 +95,8 @@ export function paramTracks(p: Plan, voice: string, at: number, dur: number, sen
     // (what MIDI sends of a voice, its controllers, isn't the note's sound: laid by `midiControls`, decision 125, which
     // asks for those alone, `sent`)
     if (SENT_PARAMS.has(key) !== sent) continue;
-    const series = prm.series.map((m) => levelSeries(p, m, at, at + dur));
+    // (a rest in a factor's line sets nothing there: the point's value NaN, the voice's own, decision 143, #1252)
+    const series = prm.series.map((m) => levelSeries(p, m, at, at + dur, undefined, false, true));
     const scaled = (x: number) => (prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * x : x);
     // the factors, multiplied, at a time (those in `ones` read as 1: a knob written 0, for its `unit`)
     const track = (ones: ReadonlySet<number>): ParamTrack => {
@@ -463,7 +469,7 @@ function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e:
  * Levels are the values as written (map=amp: 1 full, 0 silent); a rest is
  * silence; a stream that doesn't move holds its first value.
  */
-export function levelSeries(p: Plan, m: Series, from: number, to: number, written?: number, signed = false): { at: number; level: number; ramp?: boolean }[] {
+export function levelSeries(p: Plan, m: Series, from: number, to: number, written?: number, signed = false, unset = false): { at: number; level: number; ramp?: boolean }[] {
   // a sum of values (decision 079): its terms' levels, each by its weight, and the constant, at each change of any term;
   // held to 0…1, the share a factor reads it as
   if (m.sum) {
@@ -510,7 +516,8 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
       const d = drawnOf(m, e, lap);
       if (d) best = Math.max(best, val(d));
     }
-    return best === none ? 0 : best;
+    // (a rest: silence in a mix; read by an attribute, `unset`, not set there, decision 143, #1252)
+    return best === none ? (unset ? NaN : 0) : best;
   };
   // (a note's level is read where it is written, before a swung meter's swing (#287): at the step of this line, as written,
   // that holds the note's written time; a level line on 16n under a lean gives a straight stroke its own level)
@@ -527,7 +534,7 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
   }
   for (const s of [...edges].sort((a, b) => a - b)) {
     const level = levelAt(s + EPS * 10);
-    if (level !== out[out.length - 1].level) out.push({ at: tm.q(s / m.rate), level });
+    if (!Object.is(level, out[out.length - 1].level)) out.push({ at: tm.q(s / m.rate), level });
   }
   return out;
 }

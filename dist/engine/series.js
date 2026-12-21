@@ -10,8 +10,8 @@ export function knobNumber(result, cell) {
     const a = c.units[0].atom;
     return a.kind === 'note' && typeof a.value === 'number' && Number.isFinite(a.value) && !a.alter ? a.value : null;
 }
-export function paramAt(p, prm, at) {
-    const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1), at, (x) => x.level), 1);
+export function paramAt(p, prm, at, unset = false) {
+    const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1, undefined, false, unset), at, (x) => x.level), 1);
     return prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * product : product;
 }
 export function paramTracks(p, voice, at, dur, sent = false) {
@@ -24,7 +24,7 @@ export function paramTracks(p, voice, at, dur, sent = false) {
             continue;
         if (SENT_PARAMS.has(key) !== sent)
             continue;
-        const series = prm.series.map((m) => levelSeries(p, m, at, at + dur));
+        const series = prm.series.map((m) => levelSeries(p, m, at, at + dur, undefined, false, true));
         const scaled = (x) => (prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * x : x);
         const track = (ones) => {
             const product = (time) => series.reduce((a, s, i) => (ones.has(i) ? a : a * valueThen(s, time, (x) => x.level)), 1);
@@ -327,7 +327,7 @@ function rampedSeries(p, m, from, to, valueOf) {
     out.push({ at: to, v: valueAt(c1 - 1e-6), ramp: true });
     return out;
 }
-export function levelSeries(p, m, from, to, written, signed = false) {
+export function levelSeries(p, m, from, to, written, signed = false, unset = false) {
     if (m.sum) {
         const { terms, constant } = m.sum;
         const parts = terms.map((t) => levelSeries(p, t.series, from, to, written, true));
@@ -368,7 +368,7 @@ export function levelSeries(p, m, from, to, written, signed = false) {
             if (d)
                 best = Math.max(best, val(d));
         }
-        return best === none ? 0 : best;
+        return best === none ? (unset ? NaN : 0) : best;
     };
     const w = written === undefined ? NaN : clocking(p.result, p.statics).written(m.clock).stepAt(Math.max(0, written)) * m.rate;
     const out = [{ at: from, level: levelAt(Number.isFinite(w) ? w : c0) }];
@@ -384,7 +384,7 @@ export function levelSeries(p, m, from, to, written, signed = false) {
     }
     for (const s of [...edges].sort((a, b) => a - b)) {
         const level = levelAt(s + EPS * 10);
-        if (level !== out[out.length - 1].level)
+        if (!Object.is(level, out[out.length - 1].level))
             out.push({ at: tm.q(s / m.rate), level });
     }
     return out;

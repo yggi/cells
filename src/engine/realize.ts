@@ -135,7 +135,7 @@ interface PlanTrack extends Series {
    * time map as its onset is (#120), a number (1: as written), or cells read at the note's onset (their product, scaled by
    * a range when one is written).
    */
-  readonly share: number | { readonly range: readonly [number, number] | null; readonly series: readonly Series[] };
+  readonly share: number | { readonly range: readonly [number, number] | null; readonly series: readonly Series[]; readonly own: number };
   /**
    * Its line's `pan=` (#739, as `legato=` is a line's): where the notes it plays sit, read at each onset, a balance after
    * its voice's own; null where the line writes none, or is the voice itself (a voice alone: its pan= is its voice's).
@@ -397,7 +397,10 @@ function movingPan(p: Plan, voices: readonly string[], at: number): [number, num
   for (const v of voices) {
     const prm = p.voiceParams.get(v)?.pan;
     if (!prm) continue;
-    const [a, b] = balance(paramAt(p, prm, at));
+    // (a rest in a line moving it sets nothing: the voice in the middle, as with no pan=, decision 143, #1252)
+    const share = paramAt(p, prm, at, true);
+    if (Number.isNaN(share)) continue;
+    const [a, b] = balance(share);
     [l, r] = [l * a, r * b];
   }
   return [l, r];
@@ -660,13 +663,9 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       // (none of its own: a tap's meter's, for its level, #94)
       const tapped = c.step?.tap ? result.cells.get(c.step.driver)?.meter : null;
       const ratio = c.step?.chain.reduce((r, x) => (x.op === '×' ? r * x.n : r / x.n), 1) ?? 1;
-      const share = lc
-        ? { range: lc.range, series: lc.factors.map((f) => series(f, null, 0, 1)) }
-        : typeof c.params.legato === 'number'
-          ? c.params.legato
-          : tapped
-            ? tapShare(tapped, c.step!.tap!, ratio)
-            : 1;
+      // (its own share, where a cell moving it rests: a tap's meter's, else whole, decision 143, #1252)
+      const own = tapped ? tapShare(tapped, c.step!.tap!, ratio) : 1;
+      const share = lc ? { range: lc.range, series: lc.factors.map((f) => series(f, null, 0, 1)), own } : typeof c.params.legato === 'number' ? c.params.legato : own;
       // (the line's own pan=, #739: none where the line is its voice, whose pan= is in the output's gains)
       const pc = o.cell !== o.voice ? c.paramCells.pan : undefined;
       const place = pc ? { range: pc.range, series: pc.factors.map((f) => series(f, null, 0, 1)) } : o.cell !== o.voice && typeof c.params.pan === 'number' ? c.params.pan : null;
@@ -1086,10 +1085,13 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     const shareAt = (s: number, at: number): number => {
       const l = t.share;
       if (typeof l === 'number') return l;
-      const x = l.series.reduce((a, m) => {
-        const e = heldAt(p, m, at);
-        return a * (e ? e.value + e.alter : 1);
-      }, 1);
+      // (each factor's step sounding at the onset; one resting there sets nothing: the line's own share, decision 143, #1252)
+      let x = 1;
+      for (const m of l.series) {
+        const e = soundingAt(p, m, at);
+        if (!e) return l.own;
+        x *= e.value + e.alter;
+      }
       return l.range ? l.range[0] + (l.range[1] - l.range[0]) * x : x;
     };
     // pan= on the line (#739): where a note starting at `at` sits, a balance after its voice's, read at its onset as a
@@ -1097,7 +1099,9 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     const placeAt = (at: number): [number, number] => {
       const l = t.place;
       if (l === null) return [1, 1];
-      return balance(typeof l === 'number' ? l : paramAt(p, { range: l.range, series: l.series, env: null }, at));
+      // (a rest in a line moving it sets nothing: the note where its voice puts it, decision 143, #1252)
+      const v = typeof l === 'number' ? l : paramAt(p, { range: l.range, series: l.series, env: null }, at, true);
+      return Number.isNaN(v) ? [1, 1] : balance(v);
     };
     // a note at step s, held until step `upto` as written, sounding its share of those steps (legato=, #120: Strudel's
     // reading, the share taken before the swing), its end then placed by the time map as its onset is: past the bar line,

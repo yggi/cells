@@ -34,7 +34,7 @@ function valueAt(track: ParamTrack, t: number): number {
   if (i < 0) return pts[0]?.value ?? 0;
   const p = pts[i]!;
   const next = pts[i + 1];
-  if (next?.ramp && next.at > p.at) return p.value + ((next.value - p.value) * (t - p.at)) / (next.at - p.at);
+  if (next?.ramp && next.at > p.at && !Number.isNaN(p.value) && !Number.isNaN(next.value)) return p.value + ((next.value - p.value) * (t - p.at)) / (next.at - p.at);
   return p.value;
 }
 
@@ -83,14 +83,17 @@ export function midiControls(p: Plan, table: ChannelTable, from: number, to: num
         if (typeof fixed === 'number' && from <= 0 && to > 0) out.push({ at: 0, ...where, kind: 'control', controller, value: sent(fixed) });
         continue;
       }
-      if (from <= 0 && to > 0) out.push({ at: 0, ...where, kind: 'control', controller, value: sent(valueAt(track, 0)) });
+      // (a value not set, NaN: a rest in a line it reads, decision 143, #1252: the lock is off, nothing is sent)
+      if (from <= 0 && to > 0 && !Number.isNaN(valueAt(track, 0))) out.push({ at: 0, ...where, kind: 'control', controller, value: sent(valueAt(track, 0)) });
       // (each sixteenth in the window: its value, where it differs, as sent, from the sixteenth's before; the first's,
       // at the start, sent above)
       for (let j = Math.max(1, grid.index(from)); ; j++) {
         const at = grid.at(j);
         if (!(at > grid.at(j - 1)) || at >= to - 1e-9) break;
         if (at < from - 1e-9) continue;
-        const value = sent(valueAt(track, at));
+        const v = valueAt(track, at);
+        if (Number.isNaN(v)) continue;
+        const value = sent(v);
         if (value !== sent(valueAt(track, grid.at(j - 1)))) out.push({ at, ...where, kind: 'control', controller, value });
       }
     }
