@@ -7,8 +7,12 @@
 import { describe, expect, it } from 'vitest';
 import { added, FACETS, LOCK_IN_BOUND, lockIn, lockInDraws } from './lockin';
 
-/** How far a draw of 8 may spread from the pool (the standard deviation of the 32 draws' values, about 0.15 at #533): the quick witness's bound is built on it. */
-const DRAW_SPREAD = 0.2;
+/**
+ * How far a draw of 8 may spread from the pool (the standard deviation of the 32 draws' values, about 0.15 at #533): the
+ * quick witness's bound is built on it. 21 % since decision 145 (the owner, 2026-12-21): the meter's was 19.64 % with
+ * an area read as a box and 20.16 % with its edge blended in, every blend tried landing between 20.06 and 20.30.
+ */
+const DRAW_SPREAD = 0.21;
 
 const LEARNINGS = { 'use moves': { move: true, together: false }, 'use moves and use together': { move: true, together: true } };
 const { baselines, learned } = lockInDraws(0, 31, Object.values(LEARNINGS));
@@ -38,7 +42,7 @@ describe('lock-in, over 32 draws of 8 runs, 320,000 sections at entropy 0.3', ()
     expect(l.pooled + 2 * l.standardError).toBeLessThanOrEqual(LOCK_IN_BOUND);
   });
 
-  it.each(cases)('%s spread by at most 20 % from one draw of 8 to the next: %s', (_, __, l) => {
+  it.each(cases)('%s spread by at most 21 % from one draw of 8 to the next: %s', (_, __, l) => {
     expect(l.standardError * Math.sqrt(l.perDraw.length)).toBeLessThanOrEqual(DRAW_SPREAD);
   });
 
