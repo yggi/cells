@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apart, CEILING, STALE_DB, TARGET_RMS, trimFor, withTrim, written } from './loudness';
+import { apart, CEILING, STALE_DB, stale, TARGET_RMS, trimFor, withTrim, written } from './loudness';
 
 describe('the loudness check (#1215)', () => {
   it('asks for the gain to the target average, or less where that takes the peak past the ceiling', () => {
@@ -9,6 +9,23 @@ describe('the loudness check (#1215)', () => {
     // (a crushed big beat: its peak decides)
     expect(trimFor(TARGET_RMS - 6, CEILING)).toBe(1);
     expect(trimFor(-Infinity, -Infinity)).toBe(1);
+  });
+
+  it('rounds down where the ceiling decides, so the peak stays under it as written (#1204)', () => {
+    // (Drums: the ceiling asks for 1.1349…, which rounds up to 1.135 past it; down, 1.13)
+    const peak = CEILING - 20 * Math.log10(1.1349);
+    expect(trimFor(TARGET_RMS - 6, peak)).toBe(1.13);
+    expect(20 * Math.log10(trimFor(TARGET_RMS - 6, peak)) + peak).toBeLessThanOrEqual(CEILING);
+    // (to three figures over every decade)
+    expect(trimFor(TARGET_RMS - 40, CEILING - 20 * Math.log10(12.68))).toBe(12.6);
+    expect(trimFor(TARGET_RMS - 6, CEILING - 20 * Math.log10(0.4129))).toBe(0.412);
+  });
+
+  it('is stale where the trim written takes the peak past the ceiling, however near the measured one (#1204)', () => {
+    const peak = CEILING - 20 * Math.log10(1.13);
+    expect(stale(1.13, { trim: 1.13, peak })).toBe(false);
+    expect(stale(1.14, { trim: 1.13, peak })).toBe(true);
+    expect(stale(1.1, { trim: 1.13, peak })).toBe(false);
   });
 
   it('writes a gain to three figures, as the files write numbers', () => {
