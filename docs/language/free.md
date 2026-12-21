@@ -54,6 +54,9 @@ The places, from the parser's own table:
 | fifths(n) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&circle fifths(free(1, 0..11))` |
 | meter(n, n) | ✓ | `&k`, filled as the piece is built (decision 101): a text cell for its signature (`&meter "3/4"`), a cell that is one number for its step | `&bar meter(free(2, 0..3, "2/4 3/4 4/4 6/8")) step=90bpm` |
 | gaps=n | ✓ whole | ✗ read as the piece is built | `&arp over=&in gaps=free(1, 0..1, "latch gaps") step=16n up(2)` |
+| tie=n | ✓ whole | ✗ read as the piece is built | `&chord over=&key on=&in step=&in tie=free(1, 0..1, "strike tie") [0,2,4]` |
+| lead=n | ✓ whole | ✗ read as the piece is built | `&chord over=&key on=&in step=&in lead=free(1, 0..1, "jump lead") [0,2,4,6]` |
+| each=n | ✓ whole | ✗ read as the piece is built | `&chord over=&key on=&in each=free(0, 0..1, "lowest each") step=&in [0,2,4]` |
 | figure(kind, n) (its kind) | ✓ whole | ✗ read as the piece is built | `&arp over=&in step=16n figure(free(0, 0..4, "up down updown played pick"), 2)` |
 | map=edo(n) · map=ed(n, r) · map=midi(c, p) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&edo map=edo(free(19, 5..31))` |
 | map=ed(r) | ✓ | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&bp map=ed(13, free(3, 1.5..4))` |

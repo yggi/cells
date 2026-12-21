@@ -44,6 +44,23 @@ export interface RenderOptions {
      * takes over, as its drones are, not only those of voices that change; a key held goes on.
      */
     readonly seek?: boolean;
+    /**
+     * With `from`: the lasting notes it ties (#1244), each by the voice it sounds on here and its frequency: held on where
+     * it takes over, not let go as a lasting note is, for the new piece doesn't strike them again.
+     */
+    readonly keep?: readonly {
+        readonly voice: string;
+        readonly freq: number;
+    }[];
+    /**
+     * Told of each lasting note a takeover lets go (#1244), by the voice it sounded on and its frequency at the start, at
+     * the frame it is let go: where a probe's lasting note (its onset's end a drone's) ends.
+     */
+    readonly onRelease?: (release: {
+        readonly frame: number;
+        readonly voice: string;
+        readonly freq: number;
+    }) => void;
     /** Build every voice it hears and every instrument they play through now, not at their first note (a live player). */
     readonly ready?: boolean;
     /**

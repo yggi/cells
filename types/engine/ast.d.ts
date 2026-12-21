@@ -643,6 +643,20 @@ export interface CellDecl {
     readonly pitch?: Ref | null;
     /** `on=&in` (#1221): its degrees count from the table's degree nearest the lowest note `&in` holds in force. */
     readonly on?: Ref;
+    /**
+     * `tie` (#1244): a tone the step before sounds up to this one's start is held on, not struck again. `tie=0` false;
+     * absent, a line stepped by the keys held ties and any other doesn't.
+     */
+    readonly tie?: boolean;
+    /**
+     * `lead` (#1243): each tone at the octave nearest a tone of the step before, within `range` (semitones from C4, each
+     * end in it); with none, an octave either side of the chord as written.
+     */
+    readonly lead?: {
+        readonly range?: readonly [number, number];
+    };
+    /** `each` (#1245): a chord on every note `on=` holds, not only the lowest, a tone two of them share sounding once. */
+    readonly each?: boolean;
     /** How the cell is shown (never how it sounds): notes, do, scale, pattern … — the default for everything below it. */
     readonly show?: string | null;
     /** A name to show instead of &name — or, on a cell with nothing else, a note in the graph. */

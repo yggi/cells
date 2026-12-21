@@ -112,8 +112,11 @@ export function paramTracks(p: Plan, voice: string, at: number, dur: number, sen
   return Object.keys(out).length ? out : undefined;
 }
 
-/** Pitch of a step event, in semitones, looking tables up as they stand at `at`. */
-export function pitchOf(p: Plan, e: StepEvent, at: number): number {
+/**
+ * Pitch of a step event, in semitones, looking tables up as they stand at `at`. `nth`: under `each` (#1245), the chord
+ * built on the nth lowest note its `on=` holds, not the lowest.
+ */
+export function pitchOf(p: Plan, e: StepEvent, at: number, nth = 0): number {
   // (the tables it reads through as they stand, turning whether they also play or not: #167; its own cell, if played, as written)
   const now = shiftsAt(p.result, p.statics, at + EPS);
   const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
@@ -123,7 +126,7 @@ export function pitchOf(p: Plan, e: StepEvent, at: number): number {
   const read = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
   if (!Number.isFinite(read.value)) return NaN;
   // (on=&in: its degrees count from the table's degree nearest the lowest note &in holds in force, #1221; none held, a rest)
-  const from = reader?.on ? degreeOn(p, e, reader.on, own) : 0;
+  const from = reader?.on ? degreeOn(p, e, reader.on, own, nth) : 0;
   if (!Number.isFinite(from)) return NaN;
   const t = from ? { ...read, value: read.value + from } : read;
   const found = resolveIn(p.result, e.table, e.tableShift, t.value, t.alter, own);
@@ -134,18 +137,35 @@ export function pitchOf(p: Plan, e: StepEvent, at: number): number {
 /** How far each way `on=` looks for the table's degree nearest the note held (#1221): ten octaves of a heptatonic scale. */
 const ON_REACH = 70;
 
-/**
- * The degree of the table `e` reads nearest the lowest note `on` holds in force (#1221), the nearer below on a tie: the
- * degree a chord on the key held is built from. NaN where `on` holds none.
- */
-function degreeOn(p: Plan, e: StepEvent, on: string, own: (name: string) => number): number {
+/** The notes `on` holds in force at `at`, in semitones, low to high, each once (#1221, #1245); none where it rests. */
+function heldOn(p: Plan, on: string, own: (name: string) => number): number[] {
   // (where the line rests, none is held: a rest, unlatched, as gaps= is)
-  if (restsAt(p.result, on, own(on))) return NaN;
-  const held = entries(p.result, on, own(on), true);
+  if (restsAt(p.result, on, own(on))) return [];
+  const pitch = (r: { root: string; position: number }) => semitones(p.result, r.root, r.position);
+  const held = entries(p.result, on, own(on), true).map((x) => pitch(resolvePitch(p.result, on, x.value, x.alter, own)));
+  // (a note that can't be placed places none: a rest, as before #1245)
+  if (held.some((x) => !Number.isFinite(x))) return [];
+  return [...new Set(held)].sort((a, b) => a - b);
+}
+
+/** How many chords a line under `each` builds where `e` starts, at `at` (#1245): one on each note its `on=` holds, at least one. */
+export function chordsOn(p: Plan, e: StepEvent, at: number): number {
+  const reader = p.result.cells.get(e.cell);
+  if (!reader?.each || !reader.on) return 1;
+  const now = shiftsAt(p.result, p.statics, at + EPS);
+  const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
+  return Math.max(1, heldOn(p, reader.on, own).length);
+}
+
+/**
+ * The degree of the table `e` reads nearest the nth lowest note `on` holds in force (#1221; the lowest but under `each`,
+ * #1245), the nearer below on a tie: the degree a chord on the key held is built from. NaN where `on` holds none.
+ */
+function degreeOn(p: Plan, e: StepEvent, on: string, own: (name: string) => number, nth: number): number {
+  const held = heldOn(p, on, own);
   if (!held.length) return NaN;
   const pitch = (r: { root: string; position: number }) => semitones(p.result, r.root, r.position);
-  const lowest = Math.min(...held.map((x) => pitch(resolvePitch(p.result, on, x.value, x.alter, own))));
-  if (!Number.isFinite(lowest)) return NaN;
+  const lowest = held[Math.min(nth, held.length - 1)]!;
   let best = 0;
   let gap = Infinity;
   for (let d = -ON_REACH; d <= ON_REACH; d++) {

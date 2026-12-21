@@ -50,6 +50,8 @@ export interface Played {
     readonly unheard?: true;
     /** A note of a line stepped by a stepless one (`Clock.held`, #1234): let go where a piece takes over, and struck there by the one taking over (`lastingAt`). */
     readonly lasting?: true;
+    /** A note of a line that ties (#1244): where the same note sounds up to its start, it holds on, not struck again. */
+    readonly ties?: true;
     /** The MIDI cards' entries it goes out on (those switched on): MIDI out sends it there and nowhere else. */
     readonly midi?: Output['midi'];
     /** The output it comes from (`Output.id`), when asked for (`eventsBetween(…, true)`): which mixes' wheels hear it (Cell studio's audio wiring). */
@@ -147,6 +149,15 @@ export interface Plan {
      * struck starts it again from its first note, as a score's chord does. Set by the player at a load (`struckAnew`).
      */
     readonly struck?: ReadonlyMap<string, number>;
+    /**
+     * The chord sounding where a live host's load took over, by output (#1243): its notes in semitones (MIDI's numbers),
+     * and the second of this piece it took over at. A line under `lead` leads the step under way there from it, as it
+     * leads any step from the one before. Set by the player at a load.
+     */
+    readonly led?: ReadonlyMap<string, {
+        readonly at: number;
+        readonly notes: readonly number[];
+    }>;
 }
 /**
  * The plan with `cells` struck anew at `at`, a second of the piece (#1222), beside those it says already: for a host that

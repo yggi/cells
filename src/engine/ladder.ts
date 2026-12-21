@@ -38,6 +38,13 @@ export const PENDING: ReadonlySet<string> = new Set([
   // a tutorial piece over a harmony that shows them goes on tier 3 with them)
   'attribute on',
   'line gaps=n',
+  // (how a line goes from one step's chord to the next, #1243 to #1245: shown by processors.md's Chords)
+  'line tie',
+  'line tie=n',
+  'line lead',
+  'line lead=n',
+  'line each',
+  'line each=n',
   // (a recording's part and pitch, decision 115, #1054: a tutorial piece can't carry a recording, cells holding none)
   'parameter begin',
   'parameter end',
@@ -616,6 +623,9 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
     // (a ramp round its lap, #931)
     if (d.edge) use('line edge');
     if (d.gaps) use('line gaps');
+    if (d.tie !== undefined) use('line tie');
+    if (d.lead) use('line lead');
+    if (d.each) use('line each');
     if (d.hold) use('line hold');
     if (d.mirror) use('line mirror');
     // map=

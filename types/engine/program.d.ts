@@ -116,6 +116,14 @@ export interface ResolvedCell {
     readonly pitch: string | null;
     /** `on=&in` (#1221): its degrees count from the table's degree nearest the lowest note `&in` holds in force. */
     readonly on?: string;
+    /** `tie` as written (#1244): true, false (`tie=0`), or absent (a line stepped by the keys held ties). */
+    readonly tie?: boolean;
+    /** `lead` as written (#1243): each tone at the octave nearest the step before's, within its range (semitones from C4). */
+    readonly lead?: {
+        readonly range?: readonly [number, number];
+    };
+    /** `each` as written (#1245): a chord on every note `on` holds. */
+    readonly each?: boolean;
     readonly braid: Braid['kind'];
     readonly units: readonly Unit[];
     /**

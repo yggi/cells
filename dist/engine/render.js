@@ -1098,9 +1098,17 @@ export function createRenderer(result, shifts, options = {}) {
                     voices.set(name, { ...v, sends: rebind(v.sends), chains: [] });
         }
         const now = position / rate;
+        const names = new Map([...was.map(([n, v]) => [v, n]), ...[...voices].map(([n, v]) => [v, n])]);
+        const kept = (v, n) => !options.seek && voices.get(names.get(v) ?? '') === v && (options.keep ?? []).some((k) => k.voice === names.get(v) && Math.abs(1200 * Math.log2(k.freq / n.freq)) < 1);
         for (const v of [...voices.values(), ...retired])
             for (const ch of v.chains)
-                ch.notes = ch.notes.map((n) => (n.held || options.seek) && !n.press && n.gateEnd > now ? { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 } : n);
+                ch.notes = ch.notes.map((n) => {
+                    if (!((n.held || options.seek) && !n.press && n.gateEnd > now) || kept(v, n))
+                        return n;
+                    if (n.held && !n.press)
+                        options.onRelease?.({ frame: position, voice: names.get(v) ?? '', freq: n.freq });
+                    return { ...n, gateEnd: Math.max(n.at, now), end: Math.max(n.at, now) + n.env.release * 4 + 0.05 };
+                });
     }
     {
         const was = prior?.resonators() ?? [];

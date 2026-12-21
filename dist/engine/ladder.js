@@ -18,6 +18,12 @@ export const STUBS = new Set([
 export const PENDING = new Set([
     'attribute on',
     'line gaps=n',
+    'line tie',
+    'line tie=n',
+    'line lead',
+    'line lead=n',
+    'line each',
+    'line each=n',
     'parameter begin',
     'parameter end',
     'parameter root',
@@ -565,6 +571,12 @@ export function formsUsed(source, options = {}) {
             use('line edge');
         if (d.gaps)
             use('line gaps');
+        if (d.tie !== undefined)
+            use('line tie');
+        if (d.lead)
+            use('line lead');
+        if (d.each)
+            use('line each');
         if (d.hold)
             use('line hold');
         if (d.mirror)

@@ -212,6 +212,15 @@ export interface Player {
      * each note's frame on the player's frames, a window ahead of `position` at most.
      */
     onsets(): NoteOnset[];
+    /**
+     * The lasting notes let go at a takeover since the last call, while probing (#1244): a lasting note's onset ends where
+     * the piece it was struck in is taken over by one that doesn't tie it, at that frame.
+     */
+    released(): {
+        readonly frame: number;
+        readonly voice: string;
+        readonly freq: number;
+    }[];
     stats(): PlayerStats;
 }
 export declare function createPlayer(options?: PlayerOptions): Player;

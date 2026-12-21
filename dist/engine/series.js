@@ -44,7 +44,7 @@ export function paramTracks(p, voice, at, dur, sent = false) {
     }
     return Object.keys(out).length ? out : undefined;
 }
-export function pitchOf(p, e, at) {
+export function pitchOf(p, e, at, nth = 0) {
     const now = shiftsAt(p.result, p.statics, at + EPS);
     const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
     const reader = p.result.cells.get(e.cell);
@@ -53,7 +53,7 @@ export function pitchOf(p, e, at) {
     const read = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
     if (!Number.isFinite(read.value))
         return NaN;
-    const from = reader?.on ? degreeOn(p, e, reader.on, own) : 0;
+    const from = reader?.on ? degreeOn(p, e, reader.on, own, nth) : 0;
     if (!Number.isFinite(from))
         return NaN;
     const t = from ? { ...read, value: read.value + from } : read;
@@ -62,16 +62,29 @@ export function pitchOf(p, e, at) {
     return semitones(p.result, r.root, r.position);
 }
 const ON_REACH = 70;
-function degreeOn(p, e, on, own) {
+function heldOn(p, on, own) {
     if (restsAt(p.result, on, own(on)))
-        return NaN;
-    const held = entries(p.result, on, own(on), true);
+        return [];
+    const pitch = (r) => semitones(p.result, r.root, r.position);
+    const held = entries(p.result, on, own(on), true).map((x) => pitch(resolvePitch(p.result, on, x.value, x.alter, own)));
+    if (held.some((x) => !Number.isFinite(x)))
+        return [];
+    return [...new Set(held)].sort((a, b) => a - b);
+}
+export function chordsOn(p, e, at) {
+    const reader = p.result.cells.get(e.cell);
+    if (!reader?.each || !reader.on)
+        return 1;
+    const now = shiftsAt(p.result, p.statics, at + EPS);
+    const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
+    return Math.max(1, heldOn(p, reader.on, own).length);
+}
+function degreeOn(p, e, on, own, nth) {
+    const held = heldOn(p, on, own);
     if (!held.length)
         return NaN;
     const pitch = (r) => semitones(p.result, r.root, r.position);
-    const lowest = Math.min(...held.map((x) => pitch(resolvePitch(p.result, on, x.value, x.alter, own))));
-    if (!Number.isFinite(lowest))
-        return NaN;
+    const lowest = held[Math.min(nth, held.length - 1)];
     let best = 0;
     let gap = Infinity;
     for (let d = -ON_REACH; d <= ON_REACH; d++) {
