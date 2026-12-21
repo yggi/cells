@@ -36,3 +36,5 @@ A chord's voicings (#1247) are operations on a stack beside `degree(…)` and `i
 - A reader of version 1 refuses a version 2 bytecode by its version; yggi/microcell reads the new tables, and its profile 1 plays `hold`.
 - The dictionary grows by `invert`, `drop` and `spread` (profile 2, as `degree` and `inverse`); yggi/microcell's reader learns them.
 - Each processor's header names its stand-ins whatever the core calls them: cored with no interface, `&in` is a letter and still a harmony.
+- A generator's argument moves at its lap as the alternation of the calls it gives, one a lap (`<[euclid(3,8)] [euclid(5,8)]>@8`), over the least common multiple of its moving cells' lengths; an argument that sets the braid's length (euclid's n) can't move at its lap, since a lap is that length. A drawn cell (`seed=4 brown(16, .2, 1..7)`) is a pattern that mutates, keyed on its seed and the lap.
+- A held term that alternates is one value a lap, never a chord of its laps' values (`<0 4>` read under a melody was both at once before): the `.hit` of a line whose laps differ needed it, and no example played one.

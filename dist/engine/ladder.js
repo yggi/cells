@@ -351,7 +351,7 @@ export function formsUsed(source, options = {}) {
         if (r.slot)
             use('reference &name[slot]');
         if (r.digit)
-            use(r.digit === 'step' ? 'reference &name.step' : 'reference &name.beat');
+            use(r.digit === 'step' || r.digit === 'hit' ? 'reference &name.step' : 'reference &name.beat');
         if (r.pick?.kind === 'at')
             use('reference &name[i]');
         if (r.pick?.kind === 'slice')
