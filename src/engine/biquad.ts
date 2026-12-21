@@ -16,6 +16,11 @@ export class Biquad {
   private readonly z2 = [0, 0];
   constructor(private readonly type: BiquadType) {}
   set(freq: number, q: number, rate: number): void {
+    // (a cutoff not set, NaN, decision 143, #1252: the filter lets the sound through, as if the voice had none)
+    if (Number.isNaN(freq)) {
+      [this.b0, this.b1, this.b2, this.a1, this.a2] = [1, 0, 0, 0, 0];
+      return;
+    }
     const f = Math.min(Math.max(freq, 1), rate / 2 - 1);
     const w0 = (2 * Math.PI * f) / rate;
     const cos = Math.cos(w0);

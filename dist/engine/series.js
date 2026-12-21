@@ -10,8 +10,8 @@ export function knobNumber(result, cell) {
     const a = c.units[0].atom;
     return a.kind === 'note' && typeof a.value === 'number' && Number.isFinite(a.value) && !a.alter ? a.value : null;
 }
-export function paramAt(p, prm, at) {
-    const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1), at, (x) => x.level), 1);
+export function paramAt(p, prm, at, unset = false) {
+    const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1, undefined, false, unset), at, (x) => x.level), 1);
     return prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * product : product;
 }
 export function paramTracks(p, voice, at, dur, sent = false) {
@@ -24,7 +24,7 @@ export function paramTracks(p, voice, at, dur, sent = false) {
             continue;
         if (SENT_PARAMS.has(key) !== sent)
             continue;
-        const series = prm.series.map((m) => levelSeries(p, m, at, at + dur));
+        const series = prm.series.map((m) => levelSeries(p, m, at, at + dur, undefined, false, true));
         const scaled = (x) => (prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * x : x);
         const track = (ones) => {
             const product = (time) => series.reduce((a, s, i) => (ones.has(i) ? a : a * valueThen(s, time, (x) => x.level)), 1);
@@ -210,8 +210,7 @@ export function modulation(p, m, from, to, pick) {
     if (m.lin)
         return rampedSeries(p, m, from, to, (e, at) => m.sign * pitchOf(p, e, at)).map((x) => ({ at: x.at, semis: x.v, ramp: x.ramp }));
     if (pick !== undefined) {
-        const firsts = m.events.filter((e, i) => m.events.findIndex((x) => x.step === e.step) === i);
-        return modulation(p, { ...m, events: firsts.map((e) => entryOf(m, e, pick)) }, from, to);
+        return modulation(p, { ...m, events: m.events.filter((e) => entryOf(m, e, pick) === e) }, from, to);
     }
     const tm = clocking(p.result, p.statics).map(m.clock);
     let c0 = tm.stepAt(Math.max(0, from)) * m.rate;
@@ -255,7 +254,7 @@ function inForce(m, c) {
     }
     return null;
 }
-const chordOf = (m, e) => m.events.filter((x) => Math.abs(x.step - e.step) < EPS);
+const chordOf = (m, e) => m.events.filter((x) => Math.abs(x.step - e.step) < EPS && (!x.laps || !e.laps || (x.laps.of === e.laps.of && x.laps.is === e.laps.is)));
 const entryOf = (m, e, pick) => {
     if (pick === undefined)
         return e;
@@ -265,8 +264,19 @@ const entryOf = (m, e, pick) => {
 export function chordSizeAt(p, m, at) {
     if (m.lin)
         return 1;
-    const e = heldAt(p, m, at);
-    return e ? chordOf(m, e).length : 1;
+    if (m.events.length === 0)
+        return 1;
+    if (!m.clock)
+        return chordOf(m, m.events[0]).length;
+    const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate;
+    const lap = lapOf(Number.isFinite(c) ? c : 0, m.period);
+    const e = inForce(m, Number.isFinite(c) ? c : 0);
+    if (!e)
+        return 1;
+    const on = [lap, lap - 1].find((l) => drawnOf(m, e, l));
+    if (on === undefined)
+        return chordOf(m, e).length;
+    return m.events.filter((x) => Math.abs(x.step - e.step) < EPS && (!x.laps || ((on % x.laps.of) + x.laps.of) % x.laps.of === x.laps.is)).length;
 }
 export function heldAt(p, m, at) {
     if (m.events.length === 0)
@@ -372,7 +382,7 @@ function rampedSeries(p, m, from, to, valueOf) {
     out.push({ at: to, v: valueAt(c1 - 1e-6), ramp: true });
     return out;
 }
-export function levelSeries(p, m, from, to, written, signed = false) {
+export function levelSeries(p, m, from, to, written, signed = false, unset = false) {
     if (m.sum) {
         const { terms, constant } = m.sum;
         const parts = terms.map((t) => levelSeries(p, t.series, from, to, written, true));
@@ -413,7 +423,7 @@ export function levelSeries(p, m, from, to, written, signed = false) {
             if (d)
                 best = Math.max(best, val(d));
         }
-        return best === none ? 0 : best;
+        return best === none ? (unset ? NaN : 0) : best;
     };
     const w = written === undefined ? NaN : clocking(p.result, p.statics).written(m.clock).stepAt(Math.max(0, written)) * m.rate;
     const out = [{ at: from, level: levelAt(Number.isFinite(w) ? w : c0) }];
@@ -429,7 +439,7 @@ export function levelSeries(p, m, from, to, written, signed = false) {
     }
     for (const s of [...edges].sort((a, b) => a - b)) {
         const level = levelAt(s + EPS * 10);
-        if (level !== out[out.length - 1].level)
+        if (!Object.is(level, out[out.length - 1].level))
             out.push({ at: tm.q(s / m.rate), level });
     }
     return out;

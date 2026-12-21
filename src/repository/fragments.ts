@@ -40,7 +40,7 @@ export interface WeightedPoint {
   readonly args?: Readonly<Record<string, string>>;
   /**
    * Its area on each axis it names one on, half its width: written `bite=0.45..0.65`, or `bite=.55 ± .1`, or carried by a
-   * style's name, `style=&pop` (decisions 089 §6, 132). A query inside it is at 0, outside it as far as from the point (`pointDistance`).
+   * style's name, `style=&pop` (decisions 089 §6, 132). A query inside it is at 0, outside it as far as from the point, blended in over one reach past its edge (`pointDistance`, decision 145).
    */
   readonly reach?: StylePoint;
 }
@@ -301,22 +301,39 @@ export function layerProblems(layer: LearnedLayer): string[] {
  * styles: a query's, `nearestStyle`'s, and a frontend's (a glow, a name for where a style is), so none keeps its own.
  *
  * With `reach`, `a` is an area (decision 132, #644, the owner 2026-12-13): `b` inside it on every axis both name is at
- * 0, and outside it is as far as from its centre, the point, as before. So a style anywhere in Pop's area finds what is
- * placed at Pop at 0, and Pop pulls nothing from outside its area. An axis with no reach is a point's: inside only at it.
+ * 0. Outside it, the distance from its centre is scaled by how far past the edge `b` lies (`edgeBlend`, decision 145,
+ * the owner 2026-12-21): 0 at the edge, the whole centre distance from one reach out. So a style anywhere in Pop's area
+ * finds what is placed at Pop at 0, the distance has no step at the edge, and Pop pulls nothing from past one reach. An
+ * axis with no reach is a point's: inside only at it, and any way off it is past one reach.
  */
 export function pointDistance(a: StylePoint, b: StylePoint, axisWeights: StylePoint = {}, reach?: StylePoint): number {
   let sum = 0;
   let weights = 0;
-  let inside = reach !== undefined;
+  // (how far past the area's edge `b` lies, in reaches, on the axis it lies farthest past: 0 inside on every axis)
+  let past = 0;
   for (const axis of Object.keys(a)) {
     if (!Object.hasOwn(b, axis)) continue;
     const w = axisWeights[axis] ?? 1;
     const off = Math.abs(a[axis]! - b[axis]!);
-    if (!(off <= (reach?.[axis] ?? 0) + 1e-12)) inside = false;
+    const r = reach?.[axis] ?? 0;
+    if (off > r + 1e-12) past = Math.max(past, r > 0 ? (off - r) / r : Infinity);
     sum += w * off ** 2;
     weights += w;
   }
-  return weights > 0 ? (inside ? 0 : Math.sqrt(sum / weights)) : Infinity;
+  if (!(weights > 0)) return Infinity;
+  const centre = Math.sqrt(sum / weights);
+  return reach === undefined ? centre : centre * edgeBlend(past);
+}
+
+/**
+ * The share of the centre distance a query is at, `past` reaches past an area's edge (decision 145, #1155): 0 at the
+ * edge, the whole from one reach out, and between them an ease-out, `1 − (1 − t)²`, which rises at twice a straight
+ * line's slope from the edge and meets the centre distance with no kink at one reach. So the distance is continuous at
+ * the edge, an area pulls a little past it, and nothing past one reach.
+ */
+export function edgeBlend(past: number): number {
+  const t = Math.min(1, Math.max(0, past));
+  return 1 - (1 - t) ** 2;
 }
 
 /**

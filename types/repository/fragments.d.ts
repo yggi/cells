@@ -14,7 +14,7 @@ export interface WeightedPoint {
     readonly args?: Readonly<Record<string, string>>;
     /**
      * Its area on each axis it names one on, half its width: written `bite=0.45..0.65`, or `bite=.55 ± .1`, or carried by a
-     * style's name, `style=&pop` (decisions 089 §6, 132). A query inside it is at 0, outside it as far as from the point (`pointDistance`).
+     * style's name, `style=&pop` (decisions 089 §6, 132). A query inside it is at 0, outside it as far as from the point, blended in over one reach past its edge (`pointDistance`, decision 145).
      */
     readonly reach?: StylePoint;
 }
@@ -194,10 +194,19 @@ export declare function layerProblems(layer: LearnedLayer): string[];
  * styles: a query's, `nearestStyle`'s, and a frontend's (a glow, a name for where a style is), so none keeps its own.
  *
  * With `reach`, `a` is an area (decision 132, #644, the owner 2026-12-13): `b` inside it on every axis both name is at
- * 0, and outside it is as far as from its centre, the point, as before. So a style anywhere in Pop's area finds what is
- * placed at Pop at 0, and Pop pulls nothing from outside its area. An axis with no reach is a point's: inside only at it.
+ * 0. Outside it, the distance from its centre is scaled by how far past the edge `b` lies (`edgeBlend`, decision 145,
+ * the owner 2026-12-21): 0 at the edge, the whole centre distance from one reach out. So a style anywhere in Pop's area
+ * finds what is placed at Pop at 0, the distance has no step at the edge, and Pop pulls nothing from past one reach. An
+ * axis with no reach is a point's: inside only at it, and any way off it is past one reach.
  */
 export declare function pointDistance(a: StylePoint, b: StylePoint, axisWeights?: StylePoint, reach?: StylePoint): number;
+/**
+ * The share of the centre distance a query is at, `past` reaches past an area's edge (decision 145, #1155): 0 at the
+ * edge, the whole from one reach out, and between them an ease-out, `1 − (1 − t)²`, which rises at twice a straight
+ * line's slope from the edge and meets the centre distance with no kink at one reach. So the distance is continuous at
+ * the edge, an area pulls a little past it, and nothing past one reach.
+ */
+export declare function edgeBlend(past: number): number;
 /**
  * How wide a point's area is where a query measures it: the weighted mean of its reach over the axes both name, 0 for a
  * point with none. A query ranks the narrower first of two at one score (decision 132): inside both, the more specific.
