@@ -70,8 +70,15 @@ export declare class LineScanner {
     holes?: BuiltHole[]);
     /** The stepped cells a `%&c` reads as where they strike (decision 121): given when a line is read again with its cells filled. */
     strikes?: ReadonlySet<string>;
+    /**
+     * The stepped cells a step's modifier or `chance=` reads at the step, a moving amount (decision 143, point 3: `x*&r`,
+     * `x?&p`, `chance=&p`): given when a line is read again with its cells filled.
+     */
+    moving?: ReadonlySet<string>;
     /** A scanner over part of this text (from `start`, its `depth` unnamed cells in), sharing what is found so far. */
     within(text: string, start: number, depth?: number): LineScanner;
+    /** A moving amount here (`&r` after `*`, `?` or `chance=`, a stepped cell read at the step): its name, read; else null. */
+    movingRef(): string | null;
     warn(message: string, start: number, len: number): void;
     /** The source position of text from `start` to here (across continued lines). */
     place(start: number): Span;

@@ -76,10 +76,7 @@ export declare const NUMBER_PLACES: {
     readonly evenArg: NumberPlace;
     readonly fifths: NumberPlace;
     readonly meter: NumberPlace;
-    readonly gaps: NumberPlace;
-    readonly tie: NumberPlace;
-    readonly lead: NumberPlace;
-    readonly each: NumberPlace;
+    readonly word: NumberPlace;
     readonly figure: NumberPlace;
     readonly grid: NumberPlace;
     readonly ratio: NumberPlace;

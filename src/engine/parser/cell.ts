@@ -42,6 +42,7 @@ interface Body {
   style: StyleSpec | null;
   reach: Record<string, number> | null;
   chance: number | null;
+  chanceFrom?: string;
   seed: number | null;
   size: number | null;
   swing: { level: string; share: number }[] | null;
@@ -309,7 +310,13 @@ export const KEYS: Readonly<Record<keyof typeof CORE, Key>> = {
     form: 'chance=p · chance=free(p, 0..1)',
     examples: ['&ghost chance=.8 step=4 0? 0? 0? 0?', '&ghost chance=free(.7, 0..1) step=4 0? 0?'],
     read: (s, b) => {
-      // what a bare x? means in this cell: the probability it is dropped, or a slider for one
+      // what a bare x? means in this cell: the probability it is dropped, or a slider for one; a stepped cell, read at
+      // each step (decision 143), ½ where it rests
+      const moving = s.movingRef();
+      if (moving) {
+        b.chanceFrom = moving;
+        return;
+      }
       const f = s.freeNumber(NUMBER_PLACES.chance);
       if (f !== null) b.chance = f;
       else {
@@ -834,6 +841,22 @@ const RETIRED_KEYS: Readonly<Record<string, string>> = {
   ...RETIRED_PARAMS,
 };
 
+/**
+ * A line's words that may be written as a choice (decision 143, point 6): `word=1` the word, `word=0` its absence, each
+ * as a choice's two names say (`gaps=free(1, 0..1, "latch gaps")`): what the line does without it, and with it.
+ */
+export const WORD_CHOICES = {
+  off: ['on', 'switched off'],
+  ramp: ['steps', 'ramps from each value to the next'],
+  hold: ['notes', 'holds its values, starting no notes'],
+  mirror: ['once', 'plays there and back'],
+  gaps: ['latch', 'rests where the harmony rests'],
+  edge: ['round', 'holds a ramp’s last value to the end of its lap'],
+  tie: ['strike', 'holds a tone two steps share'],
+  lead: ['jump', 'leads each tone to the octave nearest the chord before'],
+  each: ['lowest', 'builds a chord on every note held'],
+} as const satisfies Readonly<Record<string, readonly [string, string]>>;
+
 /** The lines' own syntax: what a line is, comments, continuing, off. */
 export const LINE_SYNTAX: readonly Syntax[] = [
   syntax(
@@ -880,9 +903,9 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'line',
-    'gaps=n',
-    'gaps as a choice (#1222): gaps=1 is gaps, gaps=0 latched, so a performer\'s control switches between them: gaps=free(1, 0..1, "latch gaps"). Read as the piece is built.',
-    ['&arp over=&chords gaps=free(1, 0..1, "latch gaps") step=16n up(2)'],
+    'word=n',
+    'A line\'s word as a choice (decision 143, point 6; gaps= first, #1222): word=1 is the word, word=0 the line without it, so a performer\'s control switches between them: gaps=free(1, 0..1, "latch gaps"), mirror=free(0, 0..1, "once mirror"). Every word: off, ramp, hold, mirror, gaps, edge, tie, lead, each. Read as the piece is built.',
+    ['&arp over=&chords gaps=free(1, 0..1, "latch gaps") step=16n up(2)', '&run mirror=free(0, 0..1, "once mirror") step=8n 0 2 4 7', '&fade ramp=1 edge=0 step=1m/4 1 0'],
     'time.md',
   ),
   syntax(
@@ -894,13 +917,6 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'line',
-    'tie=n',
-    'tie as a choice: tie=1 is tie, tie=0 strikes a shared tone again, the default\'s opposite over the keys held: tie=free(1, 0..1, "strike tie"). Read as the piece is built.',
-    ['&chord over=&key on=&in step=&in tie=free(1, 0..1, "strike tie") [0,2,4]'],
-    'time.md',
-  ),
-  syntax(
-    'line',
     'lead',
     'Voice leading (#1243): each tone of a new chord at the octave that moves the voices least from the chord before, within an octave either side of the chord as written; the first chord as written. Over the keys held, a load leads from the chord sounding.',
     ['&chord over=&key on=&in step=&in lead [0,2,4,6]'],
@@ -908,9 +924,9 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'line',
-    'lead=n',
-    'lead as a choice (lead=1, lead=0: as written), or the range its voices keep to, two notes an octave or more apart: lead=C3..C5.',
-    ['&chord over=&key on=&in step=&in lead=C3..C5 [0,2,4,6]', '&chord over=&key on=&in step=&in lead=free(1, 0..1, "jump lead") [0,2,4,6]'],
+    'lead=lo..hi',
+    'The range lead\'s voices keep to, two notes an octave or more apart (#1243): lead=C3..C5, where lead alone keeps an octave either side of the chord as written.',
+    ['&chord over=&key on=&in step=&in lead=C3..C5 [0,2,4,6]'],
     'time.md',
   ),
   syntax(
@@ -918,13 +934,6 @@ export const LINE_SYNTAX: readonly Syntax[] = [
     'each',
     'A chord on every note the line on= reads holds, not only the lowest (#1245): a melody harmonized over a bass, two lines in parallel; a tone two chords share sounds once.',
     ['&chord over=&key on=&in each step=&in [0,2,4]'],
-    'time.md',
-  ),
-  syntax(
-    'line',
-    'each=n',
-    'each as a choice: each=1 is each, each=0 the lowest note alone: each=free(0, 0..1, "lowest each").',
-    ['&chord over=&key on=&in each=free(0, 0..1, "lowest each") step=&in [0,2,4]'],
     'time.md',
   ),
   syntax(
@@ -1089,49 +1098,44 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     const word = s.match(IDENT);
     if (word !== null && s.peek() === '=') {
       s.i++;
-      if (word === 'gaps') {
-        // gaps as a control (#1222): gaps=1 rests where the harmony rests, gaps=0 latches, a performer's choice between them
-        if (gaps) s.fail('gaps is given twice', at, word.length);
-        const on = s.int('gaps=1 (rests where the harmony rests) or gaps=0 (latched), or free(1, 0..1, "latch gaps")', NUMBER_PLACES.gaps);
-        if (on !== 0 && on !== 1) s.fail(`gaps=${on}: 1 rests where the harmony rests, 0 latches`, at, s.i - at);
-        if (on === 1) gaps = { at, len: s.i - at };
-        continue;
-      }
-      if (word === 'tie') {
-        // tie as a control (#1244): tie=1 holds a tone two steps share, tie=0 strikes it again
-        if (tie) s.fail('tie is given twice', at, word.length);
-        const on = s.int('tie=1 (a tone two steps share held on) or tie=0 (struck again), or free(1, 0..1, "strike tie")', NUMBER_PLACES.tie);
-        if (on !== 0 && on !== 1) s.fail(`tie=${on}: 1 holds a tone two steps share, 0 strikes it again`, at, s.i - at);
-        tie = { at, len: s.i - at, on: on === 1 };
-        continue;
-      }
-      if (word === 'lead') {
-        // lead as a control, or the range its voices keep to (#1243): lead=1, lead=0, lead=C3..C5
+      if (word === 'lead' && s.noteName() !== null) {
+        // the range lead's voices keep to (#1243): lead=C3..C5, two notes an octave or more apart
         if (lead || leadOff) s.fail('lead is given twice', at, word.length);
-        const lo = s.noteName();
-        if (lo !== null) {
-          if (s.peek() !== '.' || s.text[s.i + 1] !== '.') s.fail('lead=lo..hi: the range its voices keep to, two notes, lead=C3..C5');
-          s.i += 2;
-          const hi = s.noteName();
-          if (hi === null) s.fail('lead=lo..hi: the range its voices keep to, two notes, lead=C3..C5');
-          if (hi! - lo < 12) s.fail(`lead=${s.text.slice(at + 5, s.i)}: the range spans at least an octave, so every tone has a place in it`, at, s.i - at);
-          lead = { at, len: s.i - at, range: [lo, hi!] };
-        } else {
-          const on = s.int('lead=1 (each tone nearest the last chord\'s), lead=0, a range, lead=C3..C5, or free(1, 0..1, "jump lead")', NUMBER_PLACES.lead);
-          if (on !== 0 && on !== 1) s.fail(`lead=${on}: 1 leads each tone to the nearest of the last chord's, 0 plays the chord as written`, at, s.i - at);
-          if (on === 1) lead = { at, len: s.i - at };
-          else leadOff = true;
-        }
+        s.i = at + 'lead='.length;
+        const lo = s.noteName()!;
+        if (s.peek() !== '.' || s.text[s.i + 1] !== '.') s.fail('lead=lo..hi: the range its voices keep to, two notes, lead=C3..C5');
+        s.i += 2;
+        const hi = s.noteName();
+        if (hi === null) s.fail('lead=lo..hi: the range its voices keep to, two notes, lead=C3..C5');
+        if (hi! - lo < 12) s.fail(`${s.text.slice(at, s.i)}: the range spans at least an octave, so every tone has a place in it`, at, s.i - at);
         if (!s.atBoundary()) s.fail(`Unexpected '${s.peek()}'`);
+        lead = { at, len: s.i - at, range: [lo, hi!] };
         continue;
       }
-      if (word === 'each') {
-        // each as a control (#1245): each=1 a chord on every note held, each=0 on the lowest
-        if (each || eachOff) s.fail('each is given twice', at, word.length);
-        const on = s.int('each=1 (a chord on every note held) or each=0 (on the lowest), or free(0, 0..1, "lowest each")', NUMBER_PLACES.each);
-        if (on !== 0 && on !== 1) s.fail(`each=${on}: 1 builds a chord on every note held, 0 on the lowest`, at, s.i - at);
-        if (on === 1) each = { at, len: s.i - at };
-        else eachOff = true;
+      if (Object.hasOwn(WORD_CHOICES, word)) {
+        // a line's word as a choice (decision 143, point 6; gaps= first, #1222): word=1 is the word, word=0 its absence, so a
+        // performer's control switches between them, gaps=free(1, 0..1, "latch gaps"); read as the piece is built
+        const given = { off, ramp, hold, mirror, gaps, edge, tie, lead: lead || leadOff, each: each || eachOff }[word as keyof typeof WORD_CHOICES];
+        if (given) s.fail(`${word} is given twice`, at, word.length);
+        const [no, yes] = WORD_CHOICES[word as keyof typeof WORD_CHOICES];
+        const on = s.int(`${word}=1 (${yes}) or ${word}=0 (${no}), or free(1, 0..1, "${no} ${word}")`, NUMBER_PLACES.word, word);
+        if (on !== 0 && on !== 1) s.fail(`${word}=${on}: 1 ${yes}, 0 ${no}`, at, s.i - at);
+        const where = { at, len: s.i - at };
+        if (on === 1) {
+          if (word === 'off') off = true;
+          else if (word === 'ramp') ramp = where;
+          else if (word === 'hold') hold = where;
+          else if (word === 'mirror') mirror = where;
+          else if (word === 'gaps') gaps = where;
+          else if (word === 'tie') tie = { ...where, on: true };
+          else if (word === 'lead') lead = where;
+          else if (word === 'each') each = where;
+          else edge = where;
+        }
+        // (tie=0 says no tie where it is the default, a line stepped by the keys held; lead=0 and each=0 as absent)
+        else if (word === 'tie') tie = { ...where, on: false };
+        else if (word === 'lead') leadOff = true;
+        else if (word === 'each') eachOff = true;
         continue;
       }
       // (an alias, Strudel's or dough's other name, reads as ours: cutoff= is lpf=)
@@ -1604,6 +1608,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     ...(b.helix !== null ? { helix: b.helix } : {}),
     laps,
     chance,
+    ...(b.chanceFrom ? { chanceFrom: b.chanceFrom } : {}),
     seed,
     size,
     ...(swing ? { swing } : {}),

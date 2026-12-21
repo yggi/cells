@@ -158,6 +158,11 @@ export interface Plan {
         readonly at: number;
         readonly notes: readonly number[];
     }>;
+    /**
+     * A moving amount (decision 143, point 3): the value a stepped cell sounds at a second, null where it rests (a rest sets
+     * nothing there). Read where a step begins by the steps whose ratchet or chance it gives (`x*&r`, `x?&p`, `chance=&p`).
+     */
+    readonly amountAt?: (cell: string, at: number) => number | null;
 }
 /**
  * The plan with `cells` struck anew at `at`, a second of the piece (#1222), beside those it says already: for a host that

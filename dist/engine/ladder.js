@@ -17,13 +17,11 @@ export const STUBS = new Set([
 ]);
 export const PENDING = new Set([
     'attribute on',
-    'line gaps=n',
+    'line word=n',
     'line tie',
-    'line tie=n',
     'line lead',
-    'line lead=n',
+    'line lead=lo..hi',
     'line each',
-    'line each=n',
     'parameter begin',
     'parameter end',
     'parameter root',

@@ -6,7 +6,17 @@
 import { pickLabel, type Atom, type Pick } from './ast';
 import { ROOT, MAX_EVENTS, pickIndices, pickSteps, type CompileResult, type Shifts } from './program';
 import { entries, isRelativePick, positionOf, resolveIn, rootOf, shiftedUnits } from './helix';
-import { placed, whole, type Chosen, type Hit, type Laps, type Leaf } from './subseq';
+import { placed, whole, type Chosen, type Hit, type Laps, type Leaf, type Ratchet } from './subseq';
+
+/**
+ * A step's chance read from stepped cells where it begins (decision 143, point 3): the first of `from` that sounds there
+ * (`x?&p`, then the line's `chance=&p`), else `otherwise`, the line's chance= as a number (½ unless set): a cell that
+ * rests at the step sets nothing there.
+ */
+export interface MovingChance {
+  readonly from: readonly string[];
+  readonly otherwise: number;
+}
 
 /** What a slot holds as flatten reads it: a leaf, or a note of a cell spliced in (by the reference that splices it). */
 type Held = Leaf | { readonly kind: 'spliced'; readonly e: StepEvent; readonly ref: Extract<Atom, { kind: 'ref' }> };
@@ -44,8 +54,12 @@ export interface StepEvent {
    * for its lap), times mul plus add (degree(…), inverse(…)); `value` is that entry as the code has it.
    */
   readonly via?: { readonly cell: string; readonly index: number; readonly ctx: string; readonly mul: 1 | -1; readonly add: number };
-  /** x?p: the probability it is dropped (each time round, reproducibly). */
+  /** x?p: the probability it is dropped (each time round, reproducibly); with `chanceReads`, the written ones' alone (0 if none). */
   readonly chance?: number;
+  /** x?&p, chance=&p: chances read from stepped cells where the step begins (decision 143), each dropping it on its own. */
+  readonly chanceReads?: readonly MovingChance[];
+  /** x*&r, outermost first: the ratchets it is in whose count a stepped cell gives, read where each begins (decision 143). */
+  readonly ratchets?: readonly Ratchet[];
   /** &x:0:g: its gain, times every level it was spliced at. */
   readonly level?: number;
   /**
@@ -139,7 +153,7 @@ export function flatten(
         }));
       };
       // (each leaf where it plays: a subsequence's steps squeezed into its one, on the laps it plays: subseq.ts)
-      for (const { atom: a, at, dur, chances, top, level, laps, chosen } of placed(units, unit, leaf, `${name}:`)) {
+      for (const { atom: a, at, dur, chances, ratchets, top, level, laps, chosen } of placed(units, unit, leaf, `${name}:`)) {
         const ev = {
           step: at,
           duration: dur,
@@ -150,11 +164,18 @@ export function flatten(
           // <a b>, x/n: the laps it plays on; [a b|c]: the choices it is in
           ...(laps ? { laps } : {}),
           ...(chosen ? { chosen } : {}),
+          ...(ratchets ? { ratchets } : {}),
         };
-        // x?p: the probability it is dropped (a bare ? takes the cell's chance=; inside a subsequence, each bracket's too: it sounds if none drops it)
-        const drop = chances.map((c) => (c === null ? (cell.chance ?? 0.5) : c));
+        // x?p: the probability it is dropped (a bare ? takes the cell's chance=; inside a subsequence, each bracket's too: it
+        // sounds if none drops it); x?&p and chance=&p read where the step begins (decision 143)
+        const line = cell.chanceFrom ? [cell.chanceFrom] : [];
+        const drop = chances.flatMap((c) => (typeof c === 'number' ? [c] : c === null && !line.length ? [cell.chance ?? 0.5] : []));
+        const moving = chances.flatMap((c): MovingChance[] =>
+          typeof c === 'string' ? [{ from: [c, ...line], otherwise: cell.chance }] : c === null && line.length ? [{ from: line, otherwise: cell.chance }] : [],
+        );
         const odds = {
-          ...(!drop.length ? {} : { chance: drop.length === 1 ? drop[0] : 1 - drop.reduce((keep, c) => keep * (1 - c), 1) }),
+          ...(!drop.length && !moving.length ? {} : { chance: drop.length === 1 ? drop[0] : 1 - drop.reduce((keep, c) => keep * (1 - c), 1) }),
+          ...(moving.length ? { chanceReads: moving } : {}),
           // &x:0:g: its gain
           ...(level === undefined ? {} : { level }),
         };
@@ -203,6 +224,8 @@ export function flatten(
             duration: dur,
             ...(laps ? { laps } : {}),
             ...(chosen ? { chosen } : {}),
+            // (the ratchets it is spliced in, outside its own)
+            ...(ratchets || e.ratchets ? { ratchets: [...(ratchets ?? []), ...(e.ratchets ?? [])] } : {}),
             ...(up || e.transpose ? { transpose: (e.transpose ?? 0) + up } : {}),
             // (a splice at a gain, &fill:0:.5: every step of it at that gain too)
             ...(level !== undefined ? { level: (e.level ?? 1) * level } : {}),

@@ -107,6 +107,11 @@ export declare function chordSizeAt(p: Plan, m: Series, at: number): number;
  */
 export declare function heldAt(p: Plan, m: Series, at: number): StepEvent | null;
 /**
+ * The step a series sounds at a time, as drawn on its lap: null where it rests there (decision 143: a moving amount read
+ * at a step, where a rest sets nothing). A static one sounds its first.
+ */
+export declare function soundingAt(p: Pick<Plan, 'result' | 'statics'>, m: Series, at: number): StepEvent | null;
+/**
  * A volume stream over [from, to): its level at `from`, then each change.
  * Levels are the values as written (map=amp: 1 full, 0 silent); a rest is
  * silence; a stream that doesn't move holds its first value.

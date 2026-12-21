@@ -244,6 +244,11 @@ export const KEYS = {
         form: 'chance=p · chance=free(p, 0..1)',
         examples: ['&ghost chance=.8 step=4 0? 0? 0? 0?', '&ghost chance=free(.7, 0..1) step=4 0? 0?'],
         read: (s, b) => {
+            const moving = s.movingRef();
+            if (moving) {
+                b.chanceFrom = moving;
+                return;
+            }
             const f = s.freeNumber(NUMBER_PLACES.chance);
             if (f !== null)
                 b.chance = f;
@@ -713,6 +718,17 @@ const RETIRED_KEYS = {
     cycle: 'cycle= is retired (decision 113): a clock comes round with % (step=1m%4m after four bars, step=cycle(&theme)%12 after twelve steps), a table read through with % on its reader (over=&key%2: two laps, then round; %0 its first entry), a grid’s size is its map’s (map=edo(19))',
     ...RETIRED_PARAMS,
 };
+export const WORD_CHOICES = {
+    off: ['on', 'switched off'],
+    ramp: ['steps', 'ramps from each value to the next'],
+    hold: ['notes', 'holds its values, starting no notes'],
+    mirror: ['once', 'plays there and back'],
+    gaps: ['latch', 'rests where the harmony rests'],
+    edge: ['round', 'holds a ramp’s last value to the end of its lap'],
+    tie: ['strike', 'holds a tone two steps share'],
+    lead: ['jump', 'leads each tone to the octave nearest the chord before'],
+    each: ['lowest', 'builds a chord on every note held'],
+};
 export const LINE_SYNTAX = [
     syntax('line', '&name …', 'A cell: one per line, its name first, then its attributes (key=value) and its braid, in any order.', ['&theme over=&major step=&bar 0 2 4 5'], 'cell.md'),
     syntax('line', '&name label="…"', 'A note: a cell with only a label= (and tags=, about=) explains, in the graph; it does nothing.', ['&why label="The bass walks down a fifth each bar."'], 'display.md'),
@@ -720,13 +736,11 @@ export const LINE_SYNTAX = [
     syntax('line', 'hold', 'Values held, a signal that starts no notes: chord changes under a melody, a stepped vibrato, a stepped wave (#1027). Without it (or ramp) a line with written steps starts notes, whether its rate is step= or loop=; a voice and a wave (an audio rate) read their loop= as a frequency, a meter and the sound card as a rate, and need none.', ['&changes hold loop=cycle(&bar)/8 0 0 -5 0', '&vibrato hold loop=5 0 .1 0 -.1'], 'time.md'),
     syntax('line', 'mirror', "The braid there and back (#1030): each lap the other way, its ends once each. Held steps reflect at the end of the braid, so each end sounds twice (0 1 2 plays 0 1 2 2 1 0); ramped values are points, reflected at the last one and come round (0 1 2 ramps up to 2 and back down to 0). Two laps of the braid's steps; on a lap rate (loop=), out and back is one lap.", ['&arp mirror step=8n 0 2 4 7', '&arc ramp mirror step=1m 0 .5 1'], 'sound.md'),
     syntax('line', 'gaps', 'A reader of a harmony that rests where the harmony rests (decision 120): without it a rest between stacks keeps the chord struck before it in force (#1052), an arpeggiator latched; with it, unlatched, silent until the next chord.', ['&arp over=&chords gaps step=16n up(2)'], 'time.md'),
-    syntax('line', 'gaps=n', 'gaps as a choice (#1222): gaps=1 is gaps, gaps=0 latched, so a performer\'s control switches between them: gaps=free(1, 0..1, "latch gaps"). Read as the piece is built.', ['&arp over=&chords gaps=free(1, 0..1, "latch gaps") step=16n up(2)'], 'time.md'),
+    syntax('line', 'word=n', 'A line\'s word as a choice (decision 143, point 6; gaps= first, #1222): word=1 is the word, word=0 the line without it, so a performer\'s control switches between them: gaps=free(1, 0..1, "latch gaps"), mirror=free(0, 0..1, "once mirror"). Every word: off, ramp, hold, mirror, gaps, edge, tie, lead, each. Read as the piece is built.', ['&arp over=&chords gaps=free(1, 0..1, "latch gaps") step=16n up(2)', '&run mirror=free(0, 0..1, "once mirror") step=8n 0 2 4 7', '&fade ramp=1 edge=0 step=1m/4 1 0'], 'time.md'),
     syntax('line', 'tie', "A tone the step before sounds up to this step's start held on, not struck again (#1244): over C then Am only the A is struck; a step that keeps its chord strikes nothing. The default on a line stepped by the keys held (a live host's stepless line, #1235), where tie=0 strikes each change anew.", ['&chord over=&key on=&in step=&in tie [0,2,4]', '&m tie step=8n 0 0 2 2'], 'time.md'),
-    syntax('line', 'tie=n', 'tie as a choice: tie=1 is tie, tie=0 strikes a shared tone again, the default\'s opposite over the keys held: tie=free(1, 0..1, "strike tie"). Read as the piece is built.', ['&chord over=&key on=&in step=&in tie=free(1, 0..1, "strike tie") [0,2,4]'], 'time.md'),
     syntax('line', 'lead', 'Voice leading (#1243): each tone of a new chord at the octave that moves the voices least from the chord before, within an octave either side of the chord as written; the first chord as written. Over the keys held, a load leads from the chord sounding.', ['&chord over=&key on=&in step=&in lead [0,2,4,6]'], 'time.md'),
-    syntax('line', 'lead=n', 'lead as a choice (lead=1, lead=0: as written), or the range its voices keep to, two notes an octave or more apart: lead=C3..C5.', ['&chord over=&key on=&in step=&in lead=C3..C5 [0,2,4,6]', '&chord over=&key on=&in step=&in lead=free(1, 0..1, "jump lead") [0,2,4,6]'], 'time.md'),
+    syntax('line', 'lead=lo..hi', 'The range lead\'s voices keep to, two notes an octave or more apart (#1243): lead=C3..C5, where lead alone keeps an octave either side of the chord as written.', ['&chord over=&key on=&in step=&in lead=C3..C5 [0,2,4,6]'], 'time.md'),
     syntax('line', 'each', 'A chord on every note the line on= reads holds, not only the lowest (#1245): a melody harmonized over a bass, two lines in parallel; a tone two chords share sounds once.', ['&chord over=&key on=&in each step=&in [0,2,4]'], 'time.md'),
-    syntax('line', 'each=n', 'each as a choice: each=1 is each, each=0 the lowest note alone: each=free(0, 0..1, "lowest each").', ['&chord over=&key on=&in each=free(0, 0..1, "lowest each") step=&in [0,2,4]'], 'time.md'),
     syntax('line', 'edge', "A ramp that stops at its edge: its last value holds to the end of the lap, and the next lap starts again as a step: a fade, a riser, an envelope restarted by each note (loop=&tune). Without it a ramp comes round, its last step ramping to the next lap's first, as that lap draws it (#1030; a one-step chance cell so ramped is a smooth random value).", ['&fade ramp edge step=1m/4 1 0', '&pluck ramp edge loop=&tune 1 .4 0'], 'sound.md'),
     syntax('line', 'off', 'Switched off: it, and everything that reads through it or plays it, is silent (and hidden from the graph).', ['&drums off over=&kit step=&bar 0 1'], 'cell.md'),
     syntax('line', '# … · // …', 'A comment, to the end of the line: # at the start of a line or after a space (a # glued to a number is a sharp), // anywhere.', ['&tune step=2 0 2 4  # the opening'], 'cell.md'),
@@ -844,62 +858,58 @@ export function parseBody(s, head) {
         const word = s.match(IDENT);
         if (word !== null && s.peek() === '=') {
             s.i++;
-            if (word === 'gaps') {
-                if (gaps)
-                    s.fail('gaps is given twice', at, word.length);
-                const on = s.int('gaps=1 (rests where the harmony rests) or gaps=0 (latched), or free(1, 0..1, "latch gaps")', NUMBER_PLACES.gaps);
-                if (on !== 0 && on !== 1)
-                    s.fail(`gaps=${on}: 1 rests where the harmony rests, 0 latches`, at, s.i - at);
-                if (on === 1)
-                    gaps = { at, len: s.i - at };
-                continue;
-            }
-            if (word === 'tie') {
-                if (tie)
-                    s.fail('tie is given twice', at, word.length);
-                const on = s.int('tie=1 (a tone two steps share held on) or tie=0 (struck again), or free(1, 0..1, "strike tie")', NUMBER_PLACES.tie);
-                if (on !== 0 && on !== 1)
-                    s.fail(`tie=${on}: 1 holds a tone two steps share, 0 strikes it again`, at, s.i - at);
-                tie = { at, len: s.i - at, on: on === 1 };
-                continue;
-            }
-            if (word === 'lead') {
+            if (word === 'lead' && s.noteName() !== null) {
                 if (lead || leadOff)
                     s.fail('lead is given twice', at, word.length);
+                s.i = at + 'lead='.length;
                 const lo = s.noteName();
-                if (lo !== null) {
-                    if (s.peek() !== '.' || s.text[s.i + 1] !== '.')
-                        s.fail('lead=lo..hi: the range its voices keep to, two notes, lead=C3..C5');
-                    s.i += 2;
-                    const hi = s.noteName();
-                    if (hi === null)
-                        s.fail('lead=lo..hi: the range its voices keep to, two notes, lead=C3..C5');
-                    if (hi - lo < 12)
-                        s.fail(`lead=${s.text.slice(at + 5, s.i)}: the range spans at least an octave, so every tone has a place in it`, at, s.i - at);
-                    lead = { at, len: s.i - at, range: [lo, hi] };
-                }
-                else {
-                    const on = s.int('lead=1 (each tone nearest the last chord\'s), lead=0, a range, lead=C3..C5, or free(1, 0..1, "jump lead")', NUMBER_PLACES.lead);
-                    if (on !== 0 && on !== 1)
-                        s.fail(`lead=${on}: 1 leads each tone to the nearest of the last chord's, 0 plays the chord as written`, at, s.i - at);
-                    if (on === 1)
-                        lead = { at, len: s.i - at };
-                    else
-                        leadOff = true;
-                }
+                if (s.peek() !== '.' || s.text[s.i + 1] !== '.')
+                    s.fail('lead=lo..hi: the range its voices keep to, two notes, lead=C3..C5');
+                s.i += 2;
+                const hi = s.noteName();
+                if (hi === null)
+                    s.fail('lead=lo..hi: the range its voices keep to, two notes, lead=C3..C5');
+                if (hi - lo < 12)
+                    s.fail(`${s.text.slice(at, s.i)}: the range spans at least an octave, so every tone has a place in it`, at, s.i - at);
                 if (!s.atBoundary())
                     s.fail(`Unexpected '${s.peek()}'`);
+                lead = { at, len: s.i - at, range: [lo, hi] };
                 continue;
             }
-            if (word === 'each') {
-                if (each || eachOff)
-                    s.fail('each is given twice', at, word.length);
-                const on = s.int('each=1 (a chord on every note held) or each=0 (on the lowest), or free(0, 0..1, "lowest each")', NUMBER_PLACES.each);
+            if (Object.hasOwn(WORD_CHOICES, word)) {
+                const given = { off, ramp, hold, mirror, gaps, edge, tie, lead: lead || leadOff, each: each || eachOff }[word];
+                if (given)
+                    s.fail(`${word} is given twice`, at, word.length);
+                const [no, yes] = WORD_CHOICES[word];
+                const on = s.int(`${word}=1 (${yes}) or ${word}=0 (${no}), or free(1, 0..1, "${no} ${word}")`, NUMBER_PLACES.word, word);
                 if (on !== 0 && on !== 1)
-                    s.fail(`each=${on}: 1 builds a chord on every note held, 0 on the lowest`, at, s.i - at);
-                if (on === 1)
-                    each = { at, len: s.i - at };
-                else
+                    s.fail(`${word}=${on}: 1 ${yes}, 0 ${no}`, at, s.i - at);
+                const where = { at, len: s.i - at };
+                if (on === 1) {
+                    if (word === 'off')
+                        off = true;
+                    else if (word === 'ramp')
+                        ramp = where;
+                    else if (word === 'hold')
+                        hold = where;
+                    else if (word === 'mirror')
+                        mirror = where;
+                    else if (word === 'gaps')
+                        gaps = where;
+                    else if (word === 'tie')
+                        tie = { ...where, on: true };
+                    else if (word === 'lead')
+                        lead = where;
+                    else if (word === 'each')
+                        each = where;
+                    else
+                        edge = where;
+                }
+                else if (word === 'tie')
+                    tie = { ...where, on: false };
+                else if (word === 'lead')
+                    leadOff = true;
+                else if (word === 'each')
                     eachOff = true;
                 continue;
             }
@@ -1337,6 +1347,7 @@ export function parseBody(s, head) {
         ...(b.helix !== null ? { helix: b.helix } : {}),
         laps,
         chance,
+        ...(b.chanceFrom ? { chanceFrom: b.chanceFrom } : {}),
         seed,
         size,
         ...(swing ? { swing } : {}),

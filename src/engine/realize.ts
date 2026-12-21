@@ -13,7 +13,7 @@ import { compile } from './compiler';
 import { adsrOf, balance, codeShifts, CV_LAPS, DEFAULT_ENV, type CompileResult, type Output, type Shifts } from './program';
 import { tableChain } from './helix';
 import { clocking, EPS, heldFrom, playedCells, readAmountsBy, strikeRatio, tapeMotion, turnLap, varispeedOf } from './clocking';
-import { ExpansionLimit, flatten, stepsOf, type StepEvent } from './flatten';
+import { ExpansionLimit, flatten, stepsOf, type MovingChance, type StepEvent } from './flatten';
 import { cellId } from './ids';
 import { refsOf, stepsPerSecond } from './readers';
 import { LIVE_KNOBS, VOICE_PARAMS } from './attributes';
@@ -23,6 +23,7 @@ import {
   chordsOn,
   chordSizeAt,
   heldAt,
+  soundingAt,
   knobNumber,
   levelSeries,
   modulation,
@@ -39,6 +40,7 @@ import { warpOf } from './physics';
 import { tapShare } from './meter';
 import { mod } from '../theory/modes';
 import { SILENT } from './silence';
+import { MAX_REPS } from './parser/scanner';
 
 export { SILENT } from './silence';
 /** A note's levels reach above silence somewhere. */
@@ -177,6 +179,49 @@ export interface Plan {
    * leads any step from the one before. Set by the player at a load.
    */
   readonly led?: ReadonlyMap<string, { readonly at: number; readonly notes: readonly number[] }>;
+  /**
+   * A moving amount (decision 143, point 3): the value a stepped cell sounds at a second, null where it rests (a rest sets
+   * nothing there). Read where a step begins by the steps whose ratchet or chance it gives (`x*&r`, `x?&p`, `chance=&p`).
+   */
+  readonly amountAt?: (cell: string, at: number) => number | null;
+}
+
+/** A moving amount's cells read where one step begins (`Plan.amountAt` at that second): null where a cell rests. */
+type Read = (cell: string) => number | null;
+
+/** A chance read from stepped cells (decision 143): the first that sounds at the step, from 0 to 1, else the line's chance=. */
+function movingChance(c: MovingChance, read: Read | undefined): number {
+  for (const name of c.from) {
+    const v = read?.(name);
+    if (v !== null && v !== undefined && Number.isFinite(v)) return Math.min(1, Math.max(0, v));
+  }
+  return c.otherwise;
+}
+
+/** A ratchet's count read from a stepped cell (decision 143): a whole count from 1, as `x*n` takes; a rest reads 1, the step as written. */
+function ratchetCount(v: number | null): number {
+  return v === null || !Number.isFinite(v) ? 1 : Math.min(MAX_REPS, Math.max(1, Math.round(v)));
+}
+
+/**
+ * A step in the ratchets a stepped cell counts (`x*&r`, decision 143), as copies: each ratchet, outermost first, read where
+ * its frame begins (`at(step, length)`, the second a step of the line falls on), copies its steps that many times within the
+ * frame, as `x*n` would with that n. A step in none is itself. `s` is where it stands in the line, `e.step` in its lap.
+ */
+function ratcheted(e: StepEvent, s: number, at: (step: number, length: number) => number, read: (cell: string, at: number) => number | null): { s: number; e: StepEvent }[] {
+  const [r, ...inner] = e.ratchets ?? [];
+  if (!r) return [{ s, e }];
+  const frame = e.duration / r.share;
+  const start = s - r.offset * frame;
+  const n = ratchetCount(read(r.cell, at(start, frame)));
+  const out: { s: number; e: StepEvent }[] = [];
+  for (let j = 0; j < n; j++) {
+    const moved = start + ((j + r.offset) * frame) / n - s;
+    const { ratchets: _all, ...rest } = e;
+    const copy: StepEvent = { ...rest, step: e.step + moved, duration: e.duration / n, ...(inner.length ? { ratchets: inner } : {}) };
+    out.push(...ratcheted(copy, s + moved, at, read));
+  }
+  return out;
 }
 
 /**
@@ -239,8 +284,8 @@ export function chanceOf(text: string): number {
  * moved onto another voice or a kit keeps its dice. A chord's notes share their
  * step, so they sound or rest together.
  */
-function thrown(result: CompileResult, t: PlanTrack, e: StepEvent, lap: number): StepEvent | null {
-  return thrownIn(result, t.output.cell, e, lap);
+function thrown(result: CompileResult, t: PlanTrack, e: StepEvent, lap: number, read?: Read): StepEvent | null {
+  return thrownIn(result, t.output.cell, e, lap, read);
 }
 
 /**
@@ -248,8 +293,8 @@ function thrown(result: CompileResult, t: PlanTrack, e: StepEvent, lap: number):
  * a helix (`helix=span`, decision 113), its value span higher for each lap of the braid before it, counted from where its
  * clock last came round (`%n`: the braid's laps within the restart).
  */
-function thrownIn(result: CompileResult, cell: string, e: StepEvent, lap: number): StepEvent | null {
-  const d = drawnIn(result, cell, e, lap);
+function thrownIn(result: CompileResult, cell: string, e: StepEvent, lap: number, read?: Read): StepEvent | null {
+  const d = drawnIn(result, cell, e, lap, read);
   const span = result.cells.get(cell)?.helix;
   if (!d || !span) return d;
   const c = result.cells.get(cell)!;
@@ -258,8 +303,8 @@ function thrownIn(result: CompileResult, cell: string, e: StepEvent, lap: number
   return k ? { ...d, value: d.value + span * k } : d;
 }
 
-/** A step drawn on its lap: `<a b>`, `x?`, `[a|b]` (decision 031), null where it doesn't play. */
-function drawnIn(result: CompileResult, cell: string, e: StepEvent, lap: number): StepEvent | null {
+/** A step drawn on its lap: `<a b>`, `x?`, `[a|b]` (decision 031), null where it doesn't play; `read`, its moving chance's cells at the step. */
+function drawnIn(result: CompileResult, cell: string, e: StepEvent, lap: number, read?: Read): StepEvent | null {
   // <a b>, x/n: not its lap
   if (e.laps && mod(lap, e.laps.of) !== e.laps.is) return null;
   if (e.chance === undefined && !e.options && !e.chosen) return e;
@@ -270,7 +315,10 @@ function drawnIn(result: CompileResult, cell: string, e: StepEvent, lap: number)
   for (const c of e.chosen ?? []) if (Math.floor(chanceOf(`${seed}|${lap + c.lap}|${c.at.toFixed(6)}|${c.id.replace(/^[^:/]*:/, '')}|picks`) * c.of) !== c.is) return null;
   if (e.chance === undefined && !e.options) return e;
   const key = `${seed}|${lap}|${e.step.toFixed(6)}`;
-  if (e.chance !== undefined && chanceOf(`${key}|sounds`) >= 1 - e.chance) return null;
+  // (x?&p, chance=&p: read where the step begins, each a chance of its own beside those written, decision 143)
+  const odds = e.chanceReads ? [...(e.chance ? [e.chance] : []), ...e.chanceReads.map((c) => movingChance(c, read))] : null;
+  const chance = !odds ? e.chance : odds.length === 1 ? odds[0]! : 1 - odds.reduce((keep, c) => keep * (1 - c), 1);
+  if (chance !== undefined && chanceOf(`${key}|sounds`) >= 1 - chance) return null;
   if (!e.options) return e;
   const o = e.options[Math.floor(chanceOf(`${key}|picks`) * e.options.length)];
   return { ...e, value: o.value, alter: o.alter };
@@ -512,9 +560,19 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
         sum: { terms: m.sum.terms.map((t) => ({ series: series(t.cell, null, 0, 1), weight: t.weight })), constant: m.sum.constant },
       };
     const events = muted.has(cellId(cell)) ? [] : flatten(result, cell, statics, pick, (n) => muted.has(cellId(n)), shift).filter((e) => !chainMuted(result, e.table, muted));
-    // (its steps drawn on each lap as a melody's are, where any is left to a lap, to chance or to a choice)
+    // (its steps drawn on each lap as a melody's are, where any is left to a lap, to chance or to a choice; a moving
+    // chance read where its step begins, decision 143)
+    const readAt = (e: StepEvent, lap: number): Read | undefined => {
+      if (!e.chanceReads || !m.clock) return undefined;
+      const at = clocking(result, statics)
+        .map(m.clock)
+        .q((lap * laid.period + e.step) / (m.rate || 1));
+      return (name) => amountAt(name, at);
+    };
     const drawn =
-      m.helix || events.some((e) => e.laps || e.chance !== undefined || e.options || e.chosen) ? (e: StepEvent, lap: number) => thrownIn(result, cell, e, lap) : undefined;
+      m.helix || events.some((e) => e.laps || e.chance !== undefined || e.options || e.chosen)
+        ? (e: StepEvent, lap: number) => thrownIn(result, cell, e, lap, readAt(e, lap))
+        : undefined;
     const db = m.map?.kind === 'db';
     const period = Math.max(1, stepsOf(result, cell, pick));
     // (the sums of values its steps splice, each read while its step lasts: decision 097)
@@ -523,6 +581,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
     const lap = m.restartOn ? null : turnLap(result, m).per;
     // (or where another line strikes, %&chords: decision 121)
     const struck = m.restartOn ? strikesOf(m.restartOn, m) : null;
+    const laid = struck ? strikeRound(events, period, struck.at, struck.lap) : lap ? comeRound(events, period, lap) : { period, events };
     return {
       sign,
       lin: m.map?.kind === 'lin',
@@ -530,10 +589,19 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       db,
       clock: m.clock,
       rate: m.rate,
-      ...(struck ? strikeRound(events, period, struck.at, struck.lap) : lap ? comeRound(events, period, lap) : { period, events }),
+      ...laid,
       ...(drawn ? { drawn } : {}),
       ...(readNames.length ? { reads: new Map(readNames.map((n) => [n, series(n, null, 0, 1)])) } : {}),
     };
+  };
+  // a moving amount (decision 143): a stepped cell's value at a second, null where it rests; each cell's series once
+  const amountSeries = new Map<string, Series>();
+  const amountAt = (name: string, at: number): number | null => {
+    if (!result.cells.has(name)) return null;
+    let m = amountSeries.get(name);
+    if (!m) amountSeries.set(name, (m = series(name, null, 0, 1)));
+    const e = soundingAt({ result, statics }, m, at);
+    return e ? e.value + e.alter : null;
   };
   // (a CV turning faster than CV_LAPS laps a second is read turning at that: #427, the compiler's warning says so)
   const capped = (m: Series, cell: string): Series => {
@@ -637,6 +705,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
     envParams,
     end: Math.min(lapsEnd, stops > -Infinity ? stops : Infinity),
     seriesOf: (cell) => (result.cells.has(cell) ? series(cell, null, 0, 1) : NO_SERIES),
+    amountAt,
   };
   // a swing whose share moves by cells (decision 081): its cells read as a moving parameter's, at each bar line the
   // clocks ask for; handed to them once the plan is whole (what was laid out before reads bar lines, which no share moves)
@@ -1186,6 +1255,16 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
         ...(lasting ? { lasting: true as const } : {}),
       };
     };
+    // a moving amount (decision 143): a step's chance read where it begins, a ratchet's count where its frame does
+    const amount = p.amountAt ?? (() => null);
+    const secondOf = (s: number, duration: number) => tm.q(s / t.rate, divisionOf(s, duration) / t.rate);
+    const readFor = (s: number, e: StepEvent): Read | undefined => {
+      if (!e.chanceReads) return undefined;
+      const at = secondOf(s, e.duration);
+      return (name) => amount(name, at);
+    };
+    // (a step as it plays: itself, or the copies its moving ratchets make, each where it stands in the line)
+    const copies = (s: number, e: StepEvent): { s: number; e: StepEvent }[] => (e.ratchets ? ratcheted(e, s, secondOf, amount) : [{ s, e }]);
     // ---- tie, lead and each (#1244, #1243, #1245): the line read a step at a time, the notes that start together as one ----
     // chord: each built on every note its on= holds (each), placed an octave at a time nearest the chord before (lead), a
     // tone the step before sounds up to its start held on, not struck again (tie: by default on a line stepped by the keys
@@ -1208,23 +1287,22 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       const written = (lap: number, g: number, base: number, bound: number): Played[] => {
         const notes: Played[] = [];
         const seen = new Set<string>();
-        for (const i of groups[g]!) {
-          const e = t.events[i]!;
-          const s = base + lap * t.period + e.step;
-          const r = thrown(result, t, e, lap);
-          if (!r) continue;
-          const at = tm.q(s / t.rate, divisionOf(s, e.duration) / t.rate);
-          const k = eachOn && Number.isFinite(at) ? chordsOn(p, r, at) : 1;
-          for (const picks of voicings(s, r))
-            for (let nth = 0; nth < k; nth++) {
-              const one = make(s, r, s + e.duration, bound, picks, nth);
-              if (!one) continue;
-              const key = `${one.voice}|${Math.round(100 * semitoneOf(one.freq))}`;
-              if (eachOn && seen.has(key)) continue;
-              seen.add(key);
-              notes.push(one);
-            }
-        }
+        for (const i of groups[g]!)
+          for (const { s, e } of copies(base + lap * t.period + t.events[i]!.step, t.events[i]!)) {
+            const r = thrown(result, t, e, lap, readFor(s, e));
+            if (!r) continue;
+            const at = tm.q(s / t.rate, divisionOf(s, e.duration) / t.rate);
+            const k = eachOn && Number.isFinite(at) ? chordsOn(p, r, at) : 1;
+            for (const picks of voicings(s, r))
+              for (let nth = 0; nth < k; nth++) {
+                const one = make(s, r, s + e.duration, bound, picks, nth);
+                if (!one) continue;
+                const key = `${one.voice}|${Math.round(100 * semitoneOf(one.freq))}`;
+                if (eachOn && seen.has(key)) continue;
+                seen.add(key);
+                notes.push(one);
+              }
+          }
         return notes;
       };
       // lead (#1243): each tone at the octave nearest a tone of the chord before, within the line's range (an octave either
@@ -1343,7 +1421,8 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
           tm.q((base + kl * t.period + t.events[k].step) / t.rate, divisionOf(base + kl * t.period + t.events[k].step, t.events[k].duration) / t.rate),
         ) >=
           1 - EPS &&
-        !!thrown(result, t, t.events[k], kl)
+        !t.events[k].ratchets &&
+        !!thrown(result, t, t.events[k], kl, readFor(base + kl * t.period + t.events[k].step, t.events[k]))
       );
     };
     // emit: a note, or (glide) the run it starts, up to `bound` (its window's end; `base` the window's first step)
@@ -1368,7 +1447,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
         [j, jl] = j < n - 1 ? [j + 1, jl] : [0, jl + 1];
         const sj = base + jl * t.period + t.events[j].step;
         if (sj >= bound - EPS || !tied(j, jl, minLap, base, notBefore)) break;
-        const r = thrown(result, t, t.events[j], jl);
+        const r = thrown(result, t, t.events[j], jl, readFor(sj, t.events[j]));
         // (a run is one note: placed whole at the tempo its first note starts in, as a live set's piece placed it, #1118)
         const next = r && voicings(sj, r).length === 1 && heldFrom(first.at, () => make(sj, r, sj + t.events[j].duration, bound));
         if (!next) break;
@@ -1393,12 +1472,12 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     };
     if (t.selects.length === 0) {
       for (let lap = Math.floor(w0 / t.period) - 1; lap * t.period < w1; lap++)
-        for (const [i, e] of t.events.entries()) {
-          const s = lap * t.period + e.step;
-          if (s < w0 - EPS || s >= w1 - EPS || !starts(s, e)) continue;
-          const r = thrown(result, t, e, lap);
-          if (r) emit(s, r, s + e.duration, i, lap);
-        }
+        for (const [i, written] of t.events.entries())
+          for (const { s, e } of copies(lap * t.period + written.step, written)) {
+            if (s < w0 - EPS || s >= w1 - EPS || !starts(s, e)) continue;
+            const r = thrown(result, t, e, lap, readFor(s, e));
+            if (r) emit(s, r, s + e.duration, e === written ? i : -1, lap);
+          }
       continue;
     }
     // picked by selectors: where they all pick it (reading a table splices). What switching on does to its time is
@@ -1443,17 +1522,20 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       const hi = Math.min(w1, sB);
       if (hi <= lo) continue;
       for (let lap = Math.floor((lo - base) / t.period) - 1; base + lap * t.period < hi; lap++)
-        for (const [i, e] of t.events.entries()) {
-          const s = base + lap * t.period + e.step;
-          if (lap < 0 || s < lo - EPS || s >= hi - EPS || !starts(s, e)) continue;
+        for (const [i, written] of t.events.entries()) {
           // (read a step at a time, tie, lead and each: once, at its first event)
           const stepped = stepwiseSelects.get(t);
           if (stepped) {
-            if (t.events.findIndex((x) => Math.abs(x.step - e.step) < EPS) === i) stepped(lap, e.step, base, 0, sB, sA);
+            const s = base + lap * t.period + written.step;
+            if (lap >= 0 && s >= lo - EPS && s < hi - EPS && starts(s, written) && t.events.findIndex((x) => Math.abs(x.step - written.step) < EPS) === i)
+              stepped(lap, written.step, base, 0, sB, sA);
             continue;
           }
-          const r = thrown(result, t, e, lap);
-          if (r) emit(s, r, s + e.duration, i, lap, base, 0, sB, sA);
+          for (const { s, e } of copies(base + lap * t.period + written.step, written)) {
+            if (lap < 0 || s < lo - EPS || s >= hi - EPS || !starts(s, e)) continue;
+            const r = thrown(result, t, e, lap, readFor(s, e));
+            if (r) emit(s, r, s + e.duration, e === written ? i : -1, lap, base, 0, sB, sA);
+          }
         }
     }
   }

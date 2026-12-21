@@ -61,11 +61,23 @@ export class LineScanner {
         this.holes = holes;
     }
     strikes;
+    moving;
     within(text, start, depth = this.depth) {
         const s = new LineScanner(text, this.line, this.offset + start, this.lambdas, this.parts, this.warnings, depth, this.body, this.holes);
         if (this.strikes)
             s.strikes = this.strikes;
+        if (this.moving)
+            s.moving = this.moving;
         return s;
+    }
+    movingRef() {
+        if (!this.moving || this.peek() !== '&')
+            return null;
+        const m = /^&([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])/.exec(this.text.slice(this.i));
+        if (!m || !this.moving.has(m[1]))
+            return null;
+        this.i += m[0].length;
+        return m[1];
     }
     warn(message, start, len) {
         this.warnings.push({ severity: 'warning', message, span: { ...this.place(start), len } });
