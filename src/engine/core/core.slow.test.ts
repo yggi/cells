@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toCore } from '.';
-import { decode, encode } from './bytecode';
+import { decode, encode, header, profileNeeds } from './bytecode';
+import { controlsOf } from '../addresses';
 import { normalise } from '../normalise';
 import { EXAMPLES } from '../examples';
 import { soundsIdentical } from '../sameness';
@@ -13,20 +14,34 @@ const O = { resolve: resolveSeed, library: LIBRARY };
 
 // The bytecode's size over the examples, each a fraction of its core text's bytes (decision 139, #1174's bound).
 const sizes: number[] = [];
+const cores: string[] = [];
+/** What `controlsOf` says of a core's controls, as its header must (law L29). */
+const controlsExpected = (core: string) =>
+  controlsOf(compileSource(core), core).map((c) => ({ address: c.address, value: c.value, lo: c.lo, hi: c.hi, unit: c.unit, played: c.played }));
 
-// law L2, L3, L5
+// law L2, L3, L5, L28, L29
 describe('the core of every example (decision 069)', () => {
   it.each(Object.entries(EXAMPLES))('%s: plays the same, is wholly core, is its own core, and is its normal form’s core', (_, p) => {
     const c = toCore(p.source, O);
     // (#1174: its bytecode reads back as its core, decision 139)
     const bytes = encode(c.source);
     expect(decode(bytes)).toBe(c.source);
+    // (decision 143: its header says every control as controlsOf does)
+    expect(header(bytes).controls.map(({ address, value, lo, hi, unit, played }) => ({ address, value, lo, hi, unit, played }))).toEqual(controlsExpected(c.source));
+    cores.push(c.source);
     sizes.push(bytes.length / new TextEncoder().encode(c.source).length);
     expect(soundsIdentical(p.source, c.source, undefined, O)).toBe(true);
     // (#1173: wholly core, no row of the table still written, decisions 134 and 135)
     expect(c.left).toEqual([]);
     expect(toCore(c.source, O).source).toBe(c.source);
     expect(toCore(normalise(p.source, O).source, O).source).toBe(c.source);
+  });
+  // (decision 143, #1239: every word has one profile, so two cores written together need the higher of theirs)
+  it('profiles each core written beside the next as the higher of the two', () => {
+    cores.forEach((a, i) => {
+      const b = cores[(i + 1) % cores.length]!;
+      expect(profileNeeds(`${a}\n${b}`).profile).toBe(Math.max(profileNeeds(a).profile, profileNeeds(b).profile));
+    });
   });
   // (0.58 on 2026-12-18)
   it('is as bytecode at most 60% of its core text in the median (#1174)', () => {

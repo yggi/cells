@@ -5,14 +5,15 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 ## The contract
 
 - **`&in`**, a stack in force at each change, semitones from C4 in the order struck: a score's harmony (`cellsFromMidi` with `harmony`, decision 119) or the keys held (`withHeldNotes(…, { into: 'in' })`, decision 128); its level `&inLevel`. **`&inNotes`**, a score's notes as one mix (`notes`, #1220). Neither holds drums: the frontend plays a kit's part past the processor.
-- **A stand-in** `&bar`, `&in`, `&inLevel` lets each play alone; a frontend replaces those lines.
+- **Its stand-ins are its signature's parameters** (decision 143, #1237): `&keys from (&in, &inLevel, &bar)` declares them, and each one's line is its default, so a processor plays alone. A frontend replaces a default's line, or passes its own cell by keyword where it takes the processor as a template (decision 065). What each stands for is read from its default's own line, never from its name (I4, I10): a meter, a level (`map=amp`), a mix of notes, a harmony (a line of notes or chords). The bytecode's header lists them so ([bytecode.md](bytecode.md)).
 - **A line stepped by `&in`** (`step=&in`) strikes at each change of it; over the keys, held with no step, it is one step that lasts, struck again at each load that changes them, and let go there (#1234).
 - **Out through `map=midi`**, a voice at C4 giving the pitch. Over the keys, a key struck is heard at most one step late (`heldnotes.test.ts`), and a figure starts again from its first note (#1222).
-- **Its controls are its `free()`s**, at most six, each with an address (`controlsOf`).
+- **Its controls are its `free()`s**, each with an address (`controlsOf`), all of them in the bytecode's header (#1236). No bound is set on how many (decision 143).
 
 ## Arpeggiator
 
 ```cells
+&keys from (&in, &inLevel, &bar)
 &bar meter("4/4") step=120bpm
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
@@ -28,6 +29,7 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 Steps over the root of the chord in force, a braid left free (decision 018), resting where nothing is held.
 
 ```cells
+&keys from (&in, &inLevel, &bar)
 &bar meter("4/4") step=120bpm
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
@@ -44,6 +46,7 @@ Steps over the root of the chord in force, a braid left free (decision 018), res
 Every note of a score moved, each with its own start and length: a pitch held on the notes' mix moves each of its voices (decision 006). Over the keys, `&shift step=&in free(0, -48..48)` and `[(&in + &shift) * &inLevel * &lead]`: a line stepped by the keys held is one step that lasts, struck again where they change (#1234), so a key held is struck again beside a new one.
 
 ```cells
+&keys from (&inNotes, &bar)
 &bar meter("4/4") step=120bpm
 &bass step=1m -12 -15 -19 -17
 &tune step=4n 4 7 12 7 0 4 9 4 0 5 9 12 -1 2 7 11
@@ -59,6 +62,7 @@ Every note of a score moved, each with its own start and length: a pitch held on
 The key's chord on each note held: `on=&in` counts the degrees from the key's degree nearest the lowest note held (#1221). Its shape is a braid left free (`[0,2,4]` a triad).
 
 ```cells
+&keys from (&in, &inLevel, &bar)
 &bar meter("4/4") step=120bpm
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
@@ -91,6 +95,6 @@ What a native reader (yggi/microcell, profile 0 today) needs for the processors 
 | `up(n)` `down(n)` `updown(n)` `played(n)` `pick(n)` `figure(kind, n)`, `gaps`, `gaps=n` | Arpeggiator | 2 |
 | `on=` | Chords | 2 |
 | `free(…)`, a braid left free | all | 2 |
-| `hold` | Sequencer, Transpose | 3 |
+| `hold` | Sequencer, Transpose | 1 (#1239: how a stepped line reads, profile 1's by its word) |
 
 None needs physics (profile 4, the Tape echo's). The figures, `gaps` and `on=` are profile 2's since #1219 and #1221; their vectors would come from `npm run vectors:native`, as the instruments' do (#1175).

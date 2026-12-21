@@ -1,6 +1,6 @@
 # The core as bytecode
 
-A core text (decision 068, written by `toCore`, decision 069) spelled for a native reader: `encode(core)`, and `decode(bytes)` gives the text back byte for byte (decision 139). Version 1. The code: `src/engine/core/bytecode.ts`, exported as `encodeCore`, `decodeCore` and `coreHeader`.
+A core text (decision 068, written by `toCore`, decision 069) spelled for a native reader: `encode(core)`, and `decode(bytes)` gives the text back byte for byte (decision 139). Version 2: its header is the piece's interface, its signature's parameters and every control (decision 143). The code: `src/engine/core/bytecode.ts`, exported as `encodeCore`, `decodeCore` and `coreHeader`.
 
 ## Layout
 
@@ -15,7 +15,8 @@ All numbers in the layout are unsigned LEB128 varints unless said otherwise; a *
 | cells | a text, the cells version that cored it (empty when not given) |
 | pools | four, each a varint count and its texts: the names (without `&`), the words no table lists, the numbers spelled otherwise, the texts (without quotes) |
 | instruments | a varint count; each a name (pool index), a flags byte (1 a range, 2 a oneshot), the range's low and high MIDI notes (zigzag varints), the oneshot (a number) |
-| frees | a varint count; each a name (pool index), its default, low and high (numbers), its unit (a text) |
+| parameters | a varint count; each a name (pool index) and a kind byte: what the parameter's default line is, 0 a meter, 1 a level (`map=amp`), 2 a mix of notes, 3 a harmony (a line of notes or chords), 4 a value (one number). A processor's stand-ins (`&in`, `&bar`, …) and an instrument's knobs, read from their lines, never their names (decision 143, #1237) |
+| controls | a varint count; each the control as `controlsOf` gives it (#1236): its address (a text, `arp/param:legato`, `steps/braid`), a kind byte (0 a number, 1 a choice, 2 a note by name, 3 a braid left free, 4 a text), a flags byte (1 played with no compile, 2 whole, 4 turned as a log), its default, low and high (numbers; a braid's high is its length in steps), its unit (a text); then a choice's or a note's names (a varint count and its texts), a braid's steps as written (a text), or a text's value (a text). A text that doesn't compile alone has none |
 | body | tokens to the end |
 
 A *number* in the tables is a byte of fractional digits `k` and a zigzag varint `m`, the value `m / 10^k`; `k = 255` is followed by a little-endian double instead.
@@ -48,16 +49,16 @@ A reader refuses an opcode it lacks, naming its number and its byte, and refuses
 
 ## The dictionary
 
-The keys of the parser's tables in their order: the attributes (`CORE`, then `PARAMS`), the generators, the map kinds, the sources, the bodies, the rate units; then the flags and modes a core writes (`LINE_WORDS`); each once. 319 words in version 1, hash `51ed8322` (`figure` and `on` added, #1219, #1221). A form added to any table changes the hash, and `bytecode.test.ts` fails until the snapshot is updated.
+The keys of the parser's tables in their order: the attributes (`CORE`, then `PARAMS`), the generators, the map kinds, the sources, the bodies, the rate units; then the flags and modes a core writes (`LINE_WORDS`); each once. 319 words (versions 1 and 2), hash `51ed8322` (`figure` and `on` added, #1219, #1221). A form added to any table changes the hash, and `bytecode.test.ts` fails until the snapshot is updated.
 
 ## Profiles
 
-The least a reader must play, by the first word or mark that needs it: yggi/microcell#61's steps (#62 to #66). A signature (`from (&a, &b)`, `from style=…`) is the interface and its place in style space, and needs nothing. `profileNeeds(core)` gives the profile and the word or mark that set it.
+The least a reader must play, by the first word or mark that needs it: each word has one profile, read with no context, so a piece's profile is the highest of its words' (law L28, decision 143; `hold` is how a stepped line reads its values, profile 1's, #1239): yggi/microcell#61's steps (#62 to #66). A signature (`from (&a, &b)`, `from style=…`) is the interface and its place in style space, and needs nothing. `profileNeeds(core)` gives the profile and the word or mark that set it.
 
 | Profile | Needs |
 | --- | --- |
 | 0 | instruments played by hand: voices (`s=` a wave or a noise), envelopes (`map=adsr`), levels, pan, filters, the effects, FM; numbers, rests, holds, names, lists |
-| 1 | stepped braids: `step=`, `over=`, `meter`, `scale`, `even`, `euclid`, `pulse`, `beat`, `laps`, `@`, `/`, `!`, `<…>` |
+| 1 | stepped braids: `step=`, `over=`, `meter`, `scale`, `even`, `euclid`, `pulse`, `beat`, `laps`, `hold`, `@`, `/`, `!`, `<…>` |
 | 2 | shifts, picks and sources: `free`, `chance=`, `cycle`, `stride=`, `shift=`, a noise read as a braid, `?`, `\|`, `^`, `^$`, `<<`, `>>`; the figures over the chord in force (`up` `down` `updown` `played` `pick` `figure`), `gaps` and `on=` (#1219, #1221, [processors.md](processors.md)) |
 | 3 | ramps and soft time: `ramp` and its modes, `map=lin`, `bend=`, `swing=`, `wow=`, `varispeed=` |
 | 4 | physics and recordings: bodies, tapes, `sound`, `input` |

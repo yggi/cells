@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BYTECODE_VERSION, DICTIONARY, FORMS, OP, SHORT_WORDS, decode, dictionaryHash, encode, header, profileNeeds } from './bytecode';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { BYTECODE_VERSION, DICTIONARY, FORMS, OP, SHORT_WORDS, decode, dictionaryHash, encode, header, profileNeeds, type ControlEntry } from './bytecode';
+import { toCore } from '.';
+import { controlsOf } from '../addresses';
+import { compileSource } from '../compile';
+import { LIBRARY, resolveSeed } from '../../repository/library';
 
 // Decision 139 (#1174): the bytecode is a spelling of the core. The whole sets (every example, every seed fragment) are
 // checked in `core.slow.test.ts` and `corefragment.slow.test.ts`; these are cores written out, one per table.
@@ -64,9 +70,18 @@ describe('the core as bytecode (decision 139)', () => {
     expect(header(encode(KIT)).instruments).toEqual([{ name: 'bd', oneshot: 1 }]);
   });
 
-  it('carries each free() a device binds to a knob: its cell, default, range and unit', () => {
-    expect(header(encode(FORKS)).frees).toEqual([{ name: 'e', value: 440, lo: 434, hi: 446, unit: 'hz' }]);
-    expect(header(encode('&a step=free(0.4, 0.2..0.8, unit=bpm)')).frees).toEqual([{ name: 'a', value: 0.4, lo: 0.2, hi: 0.8, unit: 'bpm' }]);
+  it('carries each control a device binds, as controlsOf gives it: its address, kind, default, range and unit (#1236)', () => {
+    expect(header(encode(FORKS)).controls).toEqual([{ address: 'e/loop', kind: 'number', value: 440, lo: 434, hi: 446, unit: 'hz', played: true, whole: false, log: false }]);
+    // (a choice's names, a braid's steps, a note by name and a text: each written in the table, #1236's left-outs)
+    const [mode, steps, tonic, text] = header(
+      encode('&a over=&k step=8n figure(free(0, 0..4, "up down updown played pick"), 2)\n&b step=8n free(0 2 ~ 4)\n&k scale(major, free(D))\n&d spell(free("12"), &k, "1 2")'),
+    ).controls;
+    expect(mode).toMatchObject({ address: 'a/choice', kind: 'choice', value: 0, lo: 0, hi: 4, choices: ['up', 'down', 'updown', 'played', 'pick'] });
+    expect(steps).toMatchObject({ address: 'b/braid', kind: 'braid', braid: '0 2 ~ 4', hi: 4 });
+    expect(tonic).toMatchObject({ address: 'k/tonic', kind: 'note', value: 2 });
+    expect(text).toMatchObject({ address: 'd/text', kind: 'text', text: '12' });
+    // (a text that doesn't compile has none, and still reads back)
+    expect(header(encode('&a free(')).controls).toEqual([]);
   });
 
   it('refuses an opcode it lacks, naming it, and another dictionary or version', () => {
@@ -98,9 +113,75 @@ describe('the core as bytecode (decision 139)', () => {
     expect({ version: BYTECODE_VERSION, words: DICTIONARY.length, hash: dictionaryHash().toString(16) }).toMatchInlineSnapshot(`
       {
         "hash": "51ed8322",
-        "version": 1,
+        "version": 2,
         "words": 319,
       }
     `);
+  });
+});
+
+/** The controls `controlsOf` gives a core: what its header must say, one for one (law L29). */
+const controlsExpected = (core: string): Pick<ControlEntry, 'address' | 'value' | 'lo' | 'hi' | 'unit' | 'played'>[] =>
+  controlsOf(compileSource(core), core).map((c) => ({ address: c.address, value: c.value, lo: c.lo, hi: c.hi, unit: c.unit, played: c.played }));
+const controlsSaid = (core: string) => header(encode(core)).controls.map(({ address, value, lo, hi, unit, played }) => ({ address, value, lo, hi, unit, played }));
+
+/** The processors of `docs/language/processors.md`, by their headings: each one's text. */
+const PROCESSORS = (() => {
+  const page = readFileSync(join(import.meta.dirname, '../../../docs/language/processors.md'), 'utf8');
+  return new Map(
+    page
+      .split(/^## /m)
+      .slice(1)
+      .flatMap((part) => {
+        const code = /```cells\n([\s\S]*?)```/.exec(part)?.[1];
+        return code ? [[part.split('\n')[0]!.trim(), code] as const] : [];
+      }),
+  );
+})();
+const O = { resolve: resolveSeed, library: LIBRARY };
+
+// law L29
+describe('the header is the interface: every control and every stand-in (decision 143)', () => {
+  it.each(['Arpeggiator', 'Sequencer', 'Transpose', 'Chords'])('%s: its stand-ins by what their lines are, and its controls as controlsOf’s (#1236, #1237)', (name) => {
+    const core = toCore(PROCESSORS.get(name)!, { ...O, interface: 'signature' }).source;
+    const h = header(encode(core));
+    expect(h.parameters).toEqual(
+      name === 'Transpose'
+        ? [
+            { name: 'inNotes', kind: 'notes' },
+            { name: 'bar', kind: 'meter' },
+          ]
+        : [
+            { name: 'in', kind: 'harmony' },
+            { name: 'inLevel', kind: 'level' },
+            { name: 'bar', kind: 'meter' },
+          ],
+    );
+    expect(controlsSaid(core)).toEqual(controlsExpected(core));
+    expect(h.controls.length).toBeGreaterThan(0);
+  });
+
+  it('reads what a stand-in is from its line, never its name: renamed, it is the same kind (I10)', () => {
+    const core = toCore(PROCESSORS.get('Arpeggiator')!, O).source;
+    // (cored with no interface, every name is the core's own: &c, &d, &a)
+    expect(core.split('\n')[0]).toMatch(/^&\w+ from \(&\w+, &\w+, &\w+\)$/);
+    expect(header(encode(core)).parameters.map((p) => p.kind)).toEqual(['harmony', 'level', 'meter']);
+    expect(header(encode(`&bass from (&cutoff)\n&cutoff .4\n&bass s=saw lpf=60..3000 * &cutoff`)).parameters).toEqual([{ name: 'cutoff', kind: 'value' }]);
+  });
+});
+
+// law L28
+describe('a profile is a join over words (decision 143, #1239)', () => {
+  const profile = (core: string) => header(encode(core)).profile;
+  it('profiles two texts written together as the higher of the two', () => {
+    const texts = [BASS, KIT, FORKS, ECHOTAPE, '&a step=pulse/2 0 2 4', '&a 0 2? 4', '&vib hold loop=5 0 .1', '&a loop=ramp'];
+    for (const a of texts) for (const b of texts) expect(profileNeeds(`${a}\n${b}`).profile).toBe(Math.max(profileNeeds(a).profile, profileNeeds(b).profile));
+  });
+
+  it('reads hold as profile 1’s, on a stepped line or anywhere (#1239)', () => {
+    expect(profileNeeds('&root over=&in gaps hold step=&in 0')).toMatchObject({ profile: 2 });
+    expect(profileNeeds('&shift hold step=1m 0 2')).toEqual({ profile: 1, why: 'hold' });
+    expect(profileNeeds('&vib hold loop=5 0 .1')).toEqual({ profile: 1, why: 'hold' });
+    expect(profile('&vib ramp loop=5 0 .1')).toBe(3);
   });
 });

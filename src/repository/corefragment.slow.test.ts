@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { coreFragment } from './corefragment';
-import { LIBRARY, resolveSeed } from './library';
+import { LIBRARY, ofFacet, resolveSeed } from './library';
 import { FAMILIES, LEFT, stillWritten, toCore } from '../engine/core';
-import { decode, encode } from '../engine/core/bytecode';
+import { decode, encode, header } from '../engine/core/bytecode';
+import { controlsOf } from '../engine/addresses';
+import { compileSource } from '../engine/compile';
 import { EXAMPLES } from '../engine/examples';
 import { soundsIdentical } from '../engine/sameness';
 import { identityOf, signatureOf } from '../engine/use';
@@ -52,5 +54,16 @@ describe('coring commutes with composition: the fragments cored first, the piece
     const whole = toCore(written(p.source, O), O).source;
     const parts = toCore(written(p.source, { ...O, resolve }), O).source;
     expect(cells(parts)).toBe(cells(whole));
+  });
+});
+
+// law L29
+describe('every seed instrument, standing alone, says its controls in its header as controlsOf does (decision 143)', () => {
+  const instruments = ofFacet('instrument');
+  it('has the 52 instruments or more', () => expect(instruments.length).toBeGreaterThanOrEqual(52));
+  it.each(instruments.map((f) => [f.id, f.text] as const))('%s', (_, text) => {
+    const core = coreFragment(text, { ...O, standalone: true }).source;
+    const said = header(encode(core)).controls.map(({ address, value, lo, hi, unit, played }) => ({ address, value, lo, hi, unit, played }));
+    expect(said).toEqual(controlsOf(compileSource(core), core).map((c) => ({ address: c.address, value: c.value, lo: c.lo, hi: c.hi, unit: c.unit, played: c.played })));
   });
 });

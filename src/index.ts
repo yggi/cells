@@ -51,7 +51,10 @@ export {
   BYTECODE_VERSION,
   type BytecodeHeader,
   type InstrumentEntry,
-  type FreeEntry,
+  type ControlEntry,
+  type ControlKind,
+  type ParameterEntry,
+  type ParameterKind,
 } from './engine/core/bytecode';
 export {
   anchorsOf,

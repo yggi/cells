@@ -9,7 +9,10 @@
  *    other than a whole number, the texts in quotes;
  *  - the instrument table (decision 123, and the owner's ruling of 2026-12-18 that `oneshot=` and `range=` belong to it):
  *    each instrument head's `range=` as two MIDI notes and its `oneshot=`;
- *  - the free table: each `free()` a device binds to a knob, its cell, default, range and unit;
+ *  - the parameter table (decision 143): the signature's parameters, each with what it stands for, read from its default's
+ *    own line (a meter, a level, a mix of notes, a harmony, a value), never from its name;
+ *  - the control table (decision 143): every control as `controlsOf` gives it, its address, kind, default, range, unit, a
+ *    choice's names and a braid's steps;
  *  - the body: the core's lines as tokens, each an opcode, one per form of the grammar (decision 068's *The core today*):
  *    a name, a word of the dictionary, a whole number, a number spelled, a text, and the punctuation of the forms
  *    (`@` dilate, `/` slow, `!` count, `^` shift, `^$` shift in grid steps, `<<` rotate, `?` maybe, `|` choose, …), with a
@@ -23,9 +26,14 @@ import { GENERATORS } from '../parser/generators';
 import { MAP_KINDS } from '../parser/values';
 import { RATE_UNITS } from '../parser/units';
 import { BODIES } from '../program';
+import type { CellDecl } from '../ast';
+import { controlsOf } from '../addresses';
+import { compileSource } from '../compile';
+import { parse } from '../parser';
+import { signatureOf } from '../use';
 
 /** The bytecode's version: a change to the layout or the opcodes, not to the dictionary (its hash says that). */
-export const BYTECODE_VERSION = 1;
+export const BYTECODE_VERSION = 2;
 
 /** The words a core writes that the parser's tables don't list, in a fixed order: flags, modes, note names' letters aside. */
 const LINE_WORDS = [
@@ -252,9 +260,10 @@ const PROFILE_WORDS: readonly [number, RegExp][] = [
     4,
     /^(?:body|ring|hard|board|couple|coupling|excite|write|read|length|erase|tone|hiss|print|printgap|dropout|at|wander|wanderhz|motor|mass|friction|wind|belt|damping|slip|sound|input|begin|end|root)$/,
   ],
-  [3, /^(?:ramp|edge|mirror|hold|lin|bend|swing|helix|wow|varispeed)$/],
+  [3, /^(?:ramp|edge|mirror|lin|bend|swing|helix|wow|varispeed)$/],
   [2, /^(?:free|chance|shift|stride|cycle|white|pink|brown|pick|degree|inverse|licence|accents|up|down|updown|played|figure|gaps|on)$/],
-  [1, /^(?:step|over|meter|scale|even|scan|euclid|pulse|beat|laps)$/],
+  // (`hold` is how a stepped line reads its values, no ramp in it: profile 1's by its word, as every word is, #1239)
+  [1, /^(?:step|over|meter|scale|even|scan|euclid|pulse|beat|laps|hold)$/],
 ];
 const PROFILE_MARKS: Readonly<Record<string, number>> = { SHIFT: 2, SHIFT_GRID: 2, ROT_LEFT: 2, ROT_RIGHT: 2, MAYBE: 2, CHOOSE: 2, ALT_OPEN: 1, DILATE: 1, SLOW: 1, COUNT: 1 };
 /** A voice's own wave or noise (`s=white`) is profile 0's: only a noise read as a braid is a source (profile 2). */
@@ -267,13 +276,40 @@ export interface InstrumentEntry {
   readonly oneshot?: number;
 }
 
-/** A `free()` a device binds to a knob: its cell, its default, its range, its unit. */
-export interface FreeEntry {
-  readonly name: string;
+/** What a control is, as a device draws it: a number, one of named choices, a note by name, a braid left free, a text. */
+export type ControlKind = 'number' | 'choice' | 'note' | 'braid' | 'text';
+const CONTROL_KINDS: readonly ControlKind[] = ['number', 'choice', 'note', 'braid', 'text'];
+
+/**
+ * A control a device binds (decision 143): `controlsOf`'s, so a device draws it without parsing the body. Its address is
+ * stable under edits elsewhere (`arp/param:legato`, `steps/braid`); a braid's steps as written, its length `hi`.
+ */
+export interface ControlEntry {
+  readonly address: string;
+  readonly kind: ControlKind;
   readonly value: number;
   readonly lo: number;
   readonly hi: number;
-  readonly unit?: string;
+  readonly unit: string;
+  /** Moved while the piece plays, with no compile (decision 122). */
+  readonly played: boolean;
+  /** A whole number: a count, an index, a turn. */
+  readonly whole: boolean;
+  /** A knob that multiplies as it turns (a frequency, a rate). */
+  readonly log: boolean;
+  readonly choices?: readonly string[];
+  readonly braid?: string;
+  readonly text?: string;
+}
+
+/** What a signature's parameter stands for, read from its default's own line (decision 143; I4, never its name: I10). */
+export type ParameterKind = 'meter' | 'level' | 'notes' | 'harmony' | 'value';
+const PARAMETER_KINDS: readonly ParameterKind[] = ['meter', 'level', 'notes', 'harmony', 'value'];
+
+/** A parameter of the piece's signature: a stand-in a host replaces (`&in`, `&bar`), or a panel's knob (`&cutoff`). */
+export interface ParameterEntry {
+  readonly name: string;
+  readonly kind: ParameterKind;
 }
 
 /** What a bytecode says before its body. */
@@ -283,7 +319,8 @@ export interface BytecodeHeader {
   readonly profile: number;
   readonly cells: string;
   readonly instruments: readonly InstrumentEntry[];
-  readonly frees: readonly FreeEntry[];
+  readonly parameters: readonly ParameterEntry[];
+  readonly controls: readonly ControlEntry[];
 }
 
 /** The options of `encode`: the cells version that cored the text. */
@@ -357,10 +394,9 @@ function tokens(text: string): Token[] {
   return out;
 }
 
-/** The instruments and the frees a core text's lines declare. */
-function interfaceOf(text: string): { instruments: InstrumentEntry[]; frees: FreeEntry[] } {
+/** The instruments a core text's lines declare. */
+function instrumentsOf(text: string): InstrumentEntry[] {
   const instruments: InstrumentEntry[] = [];
-  const frees: FreeEntry[] = [];
   for (const line of text.split('\n')) {
     const name = /^&([A-Za-z_][A-Za-z0-9_]*)\s/.exec(line)?.[1];
     if (!name) continue;
@@ -370,10 +406,56 @@ function interfaceOf(text: string): { instruments: InstrumentEntry[]; frees: Fre
     const hi = range ? midiOf(range[2]!) : null;
     if ((lo !== null && hi !== null) || oneshot)
       instruments.push({ name, ...(lo !== null && hi !== null ? { range: [lo, hi] as const } : {}), ...(oneshot ? { oneshot: +oneshot[1]! } : {}) });
-    for (const f of line.matchAll(/\bfree\((-?[0-9]*\.?[0-9]+), (-?[0-9]*\.?[0-9]+)\.\.(-?[0-9]*\.?[0-9]+)(?:, unit=([a-z]+))?\)/g))
-      frees.push({ name, value: +f[1]!, lo: +f[2]!, hi: +f[3]!, ...(f[4] ? { unit: f[4] } : {}) });
   }
-  return { instruments, frees };
+  return instruments;
+}
+
+/** What a default's line stands for: a meter, a level, a mix of notes, one number, or a harmony (a line of notes or chords). */
+function kindOf(d: CellDecl | undefined): ParameterKind {
+  if (!d) return 'value';
+  const b = d.braid;
+  if (b.kind === 'list' && b.perBeat !== undefined) return 'meter';
+  if (d.map?.kind === 'amp') return 'level';
+  if (b.kind === 'list' && b.tokens.length === 1 && b.tokens[0]!.atom.kind === 'mix') return 'notes';
+  if (!d.step && b.kind === 'list' && b.tokens.length === 1 && b.tokens[0]!.atom.kind === 'note') return 'value';
+  return 'harmony';
+}
+
+/** The signature's parameters, optional then main, each with what its default's line stands for. */
+function parametersOf(text: string): ParameterEntry[] {
+  const sig = signatureOf(text);
+  if (!sig) return [];
+  const decls = new Map(parse(text).cells.map((d) => [d.name, d]));
+  const bare = (n: string) => n.replace(/^&/, '');
+  return [...sig.optional, ...(sig.main ? [sig.main] : [])].map(bare).map((name) => ({ name, kind: kindOf(decls.get(name)) }));
+}
+
+/** Every control of a core text, as `controlsOf` gives it (decision 143): none where it doesn't compile. */
+function controlsIn(text: string): ControlEntry[] {
+  let result;
+  try {
+    result = compileSource(text);
+  } catch {
+    return [];
+  }
+  return controlsOf(result, text).map((c) => {
+    const f = c.spec;
+    const kind: ControlKind = f.key === 'braid' ? 'braid' : f.key === 'text' ? 'text' : f.byName ? 'note' : c.choices ? 'choice' : 'number';
+    return {
+      address: c.address,
+      kind,
+      value: c.value,
+      lo: c.lo,
+      hi: c.hi,
+      unit: c.unit,
+      played: c.played,
+      whole: !!f.whole,
+      log: c.scale === 'log',
+      ...(c.choices ? { choices: c.choices } : {}),
+      ...(f.braid !== undefined ? { braid: f.braid } : {}),
+      ...(f.text !== undefined ? { text: f.text } : {}),
+    };
+  });
 }
 
 /** The least profile a piece's tokens need. */
@@ -513,7 +595,9 @@ export function encode(core: string, options: EncodeOptions = {}): Uint8Array {
   const words = pool(ts, OP.POOL_WORD!);
   const numbers = pool(ts, OP.NUMBER!);
   const texts = pool(ts, OP.TEXT!);
-  const { instruments, frees } = interfaceOf(core);
+  const instruments = instrumentsOf(core);
+  const parameters = parametersOf(core);
+  const controls = controlsIn(core);
   const w = new Writer();
   for (const b of MAGIC) w.byte(b);
   w.byte(BYTECODE_VERSION);
@@ -536,13 +620,25 @@ export function encode(core: string, options: EncodeOptions = {}): Uint8Array {
     }
     if (e.oneshot !== undefined) w.number(e.oneshot);
   }
-  w.varint(frees.length);
-  for (const f of frees) {
-    w.varint(at[OP.NAME!]!.get(f.name) ?? 0);
-    w.number(f.value);
-    w.number(f.lo);
-    w.number(f.hi);
-    w.text(f.unit ?? '');
+  w.varint(parameters.length);
+  for (const p of parameters) {
+    w.varint(at[OP.NAME!]!.get(p.name) ?? 0);
+    w.byte(PARAMETER_KINDS.indexOf(p.kind));
+  }
+  w.varint(controls.length);
+  for (const c of controls) {
+    w.text(c.address);
+    w.byte(CONTROL_KINDS.indexOf(c.kind));
+    w.byte((c.played ? 1 : 0) | (c.whole ? 2 : 0) | (c.log ? 4 : 0));
+    w.number(c.value);
+    w.number(c.lo);
+    w.number(c.hi);
+    w.text(c.unit);
+    if (c.kind === 'choice' || c.kind === 'note') {
+      w.varint(c.choices?.length ?? 0);
+      for (const name of c.choices ?? []) w.text(name);
+    } else if (c.kind === 'braid') w.text(c.braid ?? '');
+    else if (c.kind === 'text') w.text(c.text ?? '');
   }
   const shortWords = new Map(SHORT_WORDS.map((s, k) => [s, k]));
   for (const t of ts) {
@@ -598,16 +694,43 @@ function read(bytes: Uint8Array): { header: BytecodeHeader; pools: string[][]; b
     const oneshot = flags & 2 ? r.number() : undefined;
     instruments.push({ name, ...(range ? { range } : {}), ...(oneshot !== undefined ? { oneshot } : {}) });
   }
-  const frees: FreeEntry[] = [];
+  const parameters: ParameterEntry[] = [];
   for (let k = r.varint(); k > 0; k--) {
     const name = pools[0]![r.varint()] ?? '';
+    const kind = PARAMETER_KINDS[r.byte()];
+    if (!kind) throw new Error(`bytecode: parameter &${name} has a kind this reader doesn't know`);
+    parameters.push({ name, kind });
+  }
+  const controls: ControlEntry[] = [];
+  for (let k = r.varint(); k > 0; k--) {
+    const address = r.text();
+    const kind = CONTROL_KINDS[r.byte()];
+    if (!kind) throw new Error(`bytecode: control ${address} has a kind this reader doesn't know`);
+    const flags = r.byte();
     const value = r.number();
     const lo = r.number();
     const hi = r.number();
     const unit = r.text();
-    frees.push({ name, value, lo, hi, ...(unit ? { unit } : {}) });
+    const choices: string[] = [];
+    if (kind === 'choice' || kind === 'note') for (let n = r.varint(); n > 0; n--) choices.push(r.text());
+    const braid = kind === 'braid' ? r.text() : undefined;
+    const text = kind === 'text' ? r.text() : undefined;
+    controls.push({
+      address,
+      kind,
+      value,
+      lo,
+      hi,
+      unit,
+      played: !!(flags & 1),
+      whole: !!(flags & 2),
+      log: !!(flags & 4),
+      ...(kind === 'choice' || kind === 'note' ? { choices } : {}),
+      ...(braid !== undefined ? { braid } : {}),
+      ...(text !== undefined ? { text } : {}),
+    });
   }
-  return { header: { version, dictionary, profile, cells, instruments, frees }, pools, body: r };
+  return { header: { version, dictionary, profile, cells, instruments, parameters, controls }, pools, body: r };
 }
 
 /** A bytecode as its core text (decision 139): `decode(encode(core)) === core`. An opcode this reader lacks is refused by its number. */
