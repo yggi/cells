@@ -7,6 +7,12 @@
  * until they are heard. While it probes (#1161), the onsets laid go to the page each time the worklet asks, with the
  * worklet's clock then; a worker that doesn't probe sends nothing more. What the worklet's inputs played (decision 118)
  * comes on the worklet's channel, before the blocks it is heard in are asked for, and goes to the player as it comes.
+ *
+ * A load compiles as its message arrives, and the worker renders nothing meanwhile (#1188): so before it compiles a piece
+ * while one plays, it renders ahead the blocks the compile would cost (`LOAD_COVER` times the longest load it has
+ * measured, `LOAD_AHEAD` at most) and sends them unasked, and answers that many of the worklet's asks with nothing after.
+ * The ring is deeper by them through the compile, and the worklet plays no late quantum; the new piece takes over after
+ * them, as it would after the quanta played late, but the clock doesn't slip.
  */
 import { createPlayer, type Player } from '../src/engine/player';
 import type { Window } from '../src/engine/schedule';
@@ -36,6 +42,11 @@ export interface ServeOptions {
   readonly sounds?: ReadonlyMap<string, ShellSound>;
 }
 
+/** How many times the longest load measured a load before another is covered by blocks rendered ahead (#1188). */
+export const LOAD_COVER = 1.5;
+/** The most rendered ahead for a load (s): a compile longer than that plays late quanta past it. */
+export const LOAD_AHEAD = 1;
+
 /** A port a block crosses: the worklet's end of the channel the page hands over. */
 interface BlockPort {
   postMessage(message: unknown, transfer: ArrayBuffer[]): void;
@@ -59,11 +70,21 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
   /** Blocks the worklet asked for before the first piece loaded: owed, so the first piece is heard from its start. */
   let owed = 0;
   let loaded = false;
+  /** Blocks sent ahead of a load (#1188): that many of the worklet's asks are answered already. */
+  let ahead = 0;
+  /** The longest a load has taken (ms). */
+  let longest = 0;
   let port: BlockPort | null = null;
   const reply = (m: FromWorker) => scope.postMessage(m);
 
-  const fill = (count: number) => {
-    if (!loaded) return void (owed += count);
+  /** The worklet asks for blocks: those sent ahead answer the first of them. */
+  const fill = (asked: number) => {
+    if (!loaded) return void (owed += asked);
+    const count = Math.max(0, asked - ahead);
+    ahead -= asked - count;
+    send(count);
+  };
+  const send = (count: number) => {
     const onsets: ShellOnset[] = [];
     for (let i = 0; i < count && player && port; i++) {
       const at = player.position;
@@ -115,12 +136,20 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
           return;
         }
         case 'load': {
+          // (the blocks the compile would cost, rendered first while a piece plays: #1188)
+          if (loaded && port && longest > 0) {
+            const cover = Math.ceil((Math.min(LOAD_AHEAD * 1000, longest * LOAD_COVER) * player!.sampleRate) / 1000 / chunk);
+            send(cover);
+            ahead += cover;
+          }
+          const t0 = performance.now();
           const l = player!.load(m.code, m.at, {
             ...(m.from === undefined ? {} : { from: m.from }),
             ...(m.paused ? { paused: true } : {}),
             ...(m.fed ? { fed: true } : {}),
             ...(m.trim === undefined ? {} : { trim: m.trim }),
           });
+          if (l.ok) longest = Math.max(longest, performance.now() - t0);
           reply({
             type: 'loaded',
             id: m.id,

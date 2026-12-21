@@ -1,6 +1,6 @@
 import { type Sound } from './sounds';
 import type { LiveInput } from './inputs';
-import { type CompileResult, type Shifts } from './program';
+import { type AudioTape, type CompileResult, type Output, type Shifts } from './program';
 import { type Played } from './realize';
 import type { BodyTuning, TapeSpeed } from './schedule';
 /** A render's sample rate when none is given (Hz): cells' `SAMPLE_RATE`. */
@@ -241,6 +241,53 @@ export declare class Compressor {
     /** The linear gain for a frame whose louder channel is `peak` (linear, full scale 1). */
     next(peak: number): number;
 }
+/**
+ * How a piece's resonators are wired (stage R3, #494), as Cell studio's wiring makes them (yggi/cell-studio
+ * src/audio/wiring.ts @ 55e03c8): each resonator's level per channel, of every output that strikes it and every mix it
+ * rings in alone; the pairs coupled (`couple=`, at `coupling=`); the voices whose sound drives one (`excite=`, at their
+ * gain in the mix that drives it). A link is made only while its ends, and every cell on the flows it carries, are on.
+ */
+export interface ResonatorWiring {
+    readonly bodies: readonly string[];
+    readonly levels: ReadonlyMap<string, readonly [number, number]>;
+    /** Each resonator's outputs and mixes it rings in, for its shares of a card's entries. */
+    readonly parts: ReadonlyMap<string, Output['parts']>;
+    readonly couples: readonly {
+        readonly a: string;
+        readonly b: string;
+        readonly k: number;
+    }[];
+    /** By the voice that drives: the resonators it drives, each at its gain. */
+    readonly excites: ReadonlyMap<string, readonly {
+        readonly to: string;
+        readonly gain: number;
+    }[]>;
+    /** The sound tapes threaded (those on: an off tape records nothing and its heads give nothing). */
+    readonly tapes: readonly AudioTape[];
+    /** By the voice (a resonator too) that records: the tapes it records onto, each at its gain in the mix written. */
+    readonly records: ReadonlyMap<string, readonly {
+        readonly tape: string;
+        readonly gain: number;
+    }[]>;
+    /** Read heads back to the card: each at its gains, left and right, and through which mixes and cards (its shares). */
+    readonly returns: readonly {
+        readonly head: string;
+        readonly tape: string;
+        readonly gains: readonly [number, number];
+        readonly parts: Output['parts'];
+    }[];
+    /** Read heads that drive a resonator, from a mix it is excited by: each at its gain there. */
+    readonly heads: readonly {
+        readonly head: string;
+        readonly tape: string;
+        readonly to: string;
+        readonly gain: number;
+    }[];
+    /** Each resonator's and read head's level at the mix cells it goes through (its outputs' and its own), for their taps (#1165). */
+    readonly mixes: ReadonlyMap<string, ReadonlyMap<string, readonly [number, number]>>;
+}
+/** How the resonators and sound tapes are wired, with what `muted` turns off: what the renderer sounds them by, and what S1 hears a tape by (`sameness.ts`). */
+export declare function resonatorWiring(result: CompileResult, muted: ReadonlySet<string>): ResonatorWiring;
 /** A renderer for a compiled piece's voices (see the module's comment). */
 export declare function createRenderer(result: CompileResult, shifts: Shifts, options?: RenderOptions): Renderer;
 export { knobNumber } from './series';

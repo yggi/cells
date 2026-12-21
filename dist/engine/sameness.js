@@ -7,6 +7,8 @@ import { pieceTime } from "./duration.js";
 import { CELL_PARAMS, NOT_HEARD } from "./attributes.js";
 import { channelTable, midiNote, router, routesOf } from "./midi.js";
 import { knobNumber } from "./series.js";
+import { resonatorWiring } from "./render.js";
+import { tapeSpeeds } from "./schedule.js";
 const stepsOf = (r, name) => flatten(r, name, codeShifts(r)).map((e) => `${e.step.toFixed(6)}:${e.duration.toFixed(6)}:${e.value + e.alter + (e.transpose ?? 0)}:${e.table}`);
 export function sameNotes(a, b, names, options = {}) {
     try {
@@ -131,7 +133,8 @@ function hearBoth(a, b, until, reading, options = {}) {
         return null;
     const to = typeof until === 'number' ? until : until(ra, rb);
     const played = (r) => {
-        const events = eventsBetween(plan(r, codeShifts(r), r.off), 0, to, true);
+        const p = plan(r, codeShifts(r), r.off);
+        const events = eventsBetween(p, 0, to, true);
         const route = router(r, channelTable(r));
         const sent = (e) => routesOf(e.midi ? route(e) : null)
             .map((x) => {
@@ -140,7 +143,7 @@ function hearBoth(a, b, until, reading, options = {}) {
         })
             .join(',');
         const memo = new Map();
-        return { r, events, sent: events.map(sent), sound: soundOf(r), params: events.map((e) => eventParams(r, e, memo)) };
+        return { r, events, sent: events.map(sent), sound: soundOf(r), params: events.map((e) => eventParams(r, e, memo)), heads: tapeHeads(r, p, to) };
     };
     const pa = played(ra);
     const pb = played(rb);
@@ -160,21 +163,56 @@ function hearBoth(a, b, until, reading, options = {}) {
     };
     const exact = (p, side) => {
         const voice = voiceOf(p, side);
-        return p.events
-            .map((e, i) => {
-            const v = `${voice(e.voice)} ${p.sent[i]}`;
-            const n = `${v} ${e.at.toFixed(5)} ${e.dur.toFixed(5)} ${e.freq.toFixed(3)}`;
-            return reading === 'note' ? n : `${n} ${e.gains.map((g) => g.toFixed(5)).join(',')} ${JSON.stringify([e.bends, e.levels, p.params[i], e.env ?? null], nine)}`;
-        })
+        const heads = reading === 'note' ? [] : p.heads.map((h) => `head ${JSON.stringify([h.gains, h.heard(voice)], nine)}`);
+        return [
+            ...p.events.map((e, i) => {
+                const v = `${voice(e.voice)} ${p.sent[i]}`;
+                const n = `${v} ${e.at.toFixed(5)} ${e.dur.toFixed(5)} ${e.freq.toFixed(3)}`;
+                return reading === 'note' ? n : `${n} ${e.gains.map((g) => g.toFixed(5)).join(',')} ${JSON.stringify([e.bends, e.levels, p.params[i], e.env ?? null], nine)}`;
+            }),
+            ...heads,
+        ]
             .sort()
             .join('\n');
     };
     const within = (h) => h.at < to - HEARD.seconds;
     return {
         exact: exact(pa, 'a') === exact(pb, 'b'),
-        a: () => heard(pa, voiceOf(pa, 'a'), reading).filter(within),
-        b: () => heard(pb, voiceOf(pb, 'b'), reading).filter(within),
+        a: () => [...heard(pa, voiceOf(pa, 'a'), reading), ...headsHeard(pa.heads, voiceOf(pa, 'a'), to, reading)].filter(within).sort((x, y) => x.at - y.at),
+        b: () => [...heard(pb, voiceOf(pb, 'b'), reading), ...headsHeard(pb.heads, voiceOf(pb, 'b'), to, reading)].filter(within).sort((x, y) => x.at - y.at),
     };
+}
+function tapeHeads(r, p, to) {
+    if (!r.tapes.length)
+        return [];
+    const wired = resonatorWiring(r, r.off);
+    const speeds = new Map(tapeSpeeds(p, 0, to).map((s) => [s.tape, s.points.map((x) => [x.at, x.speed])]));
+    const of = (tape, head, where) => {
+        const t = wired.tapes.find((x) => x.name === tape);
+        const h = t.heads.find((x) => x.head === head);
+        return (voice) => {
+            const records = [...wired.records].flatMap(([v, rs]) => rs.filter((x) => x.tape === tape).map((x) => [voice(v), x.gain])).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+            const processors = Object.entries(h.processors).sort(([a], [b]) => a.localeCompare(b));
+            return [
+                [t.length, t.erase, t.tone, t.drive, t.hiss, t.print, t.printgap, t.dropout, t.strip ?? null],
+                records,
+                speeds.get(tape) ?? null,
+                [h.at, h.start ?? null, h.wander, h.wanderhz, processors],
+                where(voice),
+            ];
+        };
+    };
+    return [
+        ...wired.returns.map((x) => ({ name: x.head, gains: x.gains, heard: of(x.tape, x.head, () => 'card') })),
+        ...wired.heads.map((x) => ({ name: x.head, gains: [x.gain, x.gain], heard: of(x.tape, x.head, (voice) => ['drives', voice(x.to)]) })),
+    ];
+}
+function headsHeard(heads, voice, to, reading) {
+    if (reading === 'note')
+        return [];
+    return heads
+        .map((h) => ({ voice: -1, name: h.name, at: 0, dur: to, freq: null, gains: h.gains, rest: h.heard(voice), sent: '' }))
+        .filter((h) => h.gains.some((g) => Math.abs(g) >= HEARD.silent));
 }
 function sameEvents(a, b, until, reading, options = {}) {
     try {

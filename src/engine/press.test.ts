@@ -104,6 +104,47 @@ describe('a key pressed into an instrument (decision 129)', () => {
     expect(p.release('v', 20)).toBe(true);
   });
 
+  it('a release sent ahead is taken back by an earlier one: no sound from the key after the earlier (#1190)', () => {
+    // (press at 0.05 s, let go at 10 s, then at 0.5 s: as the key let go at 0.5 s alone, to the bit)
+    const twice = createPlayer();
+    twice.load(piece('~'), 0);
+    expect(twice.press('v', 0, 1, 0.05).ok).toBe(true);
+    expect(twice.release('v', 0, 10)).toBe(true);
+    // (held until its release's frame)
+    expect(twice.pressed().get('v')).toEqual([0]);
+    expect(twice.release('v', 0, 0.5)).toBe(true);
+    // (one at or after the release waiting lets go of nothing more)
+    expect(twice.release('v', 0, 0.7)).toBe(false);
+    const once = createPlayer();
+    once.load(piece('~'), 0);
+    once.press('v', 0, 1, 0.05);
+    once.release('v', 0, 0.5);
+    const a = twice.render(RATE * 2).mix[0];
+    const b = once.render(RATE * 2).mix[0];
+    expect(apart(a, b)).toBe(-Infinity);
+    // (and silent from its release on: rung out within a second)
+    expect(rms(a, RATE * 1.5)).toBe(0);
+    expect(rms(a, 0, RATE / 2)).toBeGreaterThan(0.01);
+    expect(twice.pressed().get('v')).toBeUndefined();
+    expect(twice.release('v', 0)).toBe(false);
+  });
+
+  it('a key pressed again before its release sent ahead is held to its own release, not let go by the first (#1190)', () => {
+    const p = createPlayer();
+    p.load(piece('~'), 0);
+    p.press('v', 0, 1, 0);
+    p.release('v', 0, 0.5);
+    p.press('v', 0, 1, 0.25);
+    p.render(RATE);
+    // (the second press holds past the first's release)
+    expect(p.pressed().get('v')).toEqual([0]);
+    const again = createPlayer();
+    again.load(piece('~'), 0);
+    again.press('v', 0, 1, 0);
+    again.press('v', 0, 1, 0.25);
+    expect(apart(p.render(RATE).mix[0], (again.render(RATE), again.render(RATE)).mix[0])).toBe(-Infinity);
+  });
+
   it('says why where it can’t press', () => {
     const p = createPlayer();
     expect(p.press('v', 0).why).toMatch(/nothing is loaded/);

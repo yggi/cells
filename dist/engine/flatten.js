@@ -69,7 +69,7 @@ export function flatten(result, root, shifts, rootPick = null, silent = () => fa
                     picks: (e.chosen ?? []).map((c) => ({ ...c, at: at + c.at * k })),
                 }));
             };
-            for (const { atom: a, at, dur, chances, top, level, laps, chosen } of placed(units, unit, leaf, `${name}:`)) {
+            for (const { atom: a, at, dur, chances, ratchets, top, level, laps, chosen } of placed(units, unit, leaf, `${name}:`)) {
                 const ev = {
                     step: at,
                     duration: dur,
@@ -79,10 +79,14 @@ export function flatten(result, root, shifts, rootPick = null, silent = () => fa
                     ...(reads ? { via: { cell: name, index: reads[top], ctx: table, mul: 1, add: 0 } } : {}),
                     ...(laps ? { laps } : {}),
                     ...(chosen ? { chosen } : {}),
+                    ...(ratchets ? { ratchets } : {}),
                 };
-                const drop = chances.map((c) => (c === null ? (cell.chance ?? 0.5) : c));
+                const line = cell.chanceFrom ? [cell.chanceFrom] : [];
+                const drop = chances.flatMap((c) => (typeof c === 'number' ? [c] : c === null && !line.length ? [cell.chance ?? 0.5] : []));
+                const moving = chances.flatMap((c) => typeof c === 'string' ? [{ from: [c, ...line], otherwise: cell.chance }] : c === null && line.length ? [{ from: line, otherwise: cell.chance }] : []);
                 const odds = {
-                    ...(!drop.length ? {} : { chance: drop.length === 1 ? drop[0] : 1 - drop.reduce((keep, c) => keep * (1 - c), 1) }),
+                    ...(!drop.length && !moving.length ? {} : { chance: drop.length === 1 ? drop[0] : 1 - drop.reduce((keep, c) => keep * (1 - c), 1) }),
+                    ...(moving.length ? { chanceReads: moving } : {}),
                     ...(level === undefined ? {} : { level }),
                 };
                 const pitch = (semis) => ({
@@ -125,6 +129,7 @@ export function flatten(result, root, shifts, rootPick = null, silent = () => fa
                         duration: dur,
                         ...(laps ? { laps } : {}),
                         ...(chosen ? { chosen } : {}),
+                        ...(ratchets || e.ratchets ? { ratchets: [...(ratchets ?? []), ...(e.ratchets ?? [])] } : {}),
                         ...(up || e.transpose ? { transpose: (e.transpose ?? 0) + up } : {}),
                         ...(level !== undefined ? { level: (e.level ?? 1) * level } : {}),
                     });

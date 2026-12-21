@@ -5,7 +5,7 @@
  *
  *  - S1 `soundsIdentical`: every event alike to the ear (decision 070, `HEARD`), voice (by its sound, and on a MIDI card
  *    what it sends: decision 057), onset, length, pitch, gains, bends, levels, moving parameters, envelope, a noise by its
- *    colour and level; the snapshot's hashes stay exact, stricter than S1; over
+ *    colour and level; and a sound tape's read head, which plays no event, by what it plays back (#1242); the snapshot's hashes stay exact, stricter than S1; over
  *    the whole piece (`wholeWindow`): what the tools check a rewrite by. `samePiece` is S1 over the first minute, kept for the tests of equal spellings and its public subpath.
  *  - S2 `playsSameNotes`: every event's voice (as S1 reads it), onset, length and pitch alike to the ear, gains and the rest free.
  *  - S3 `sameNotes`: the named cells' flattened steps alike.

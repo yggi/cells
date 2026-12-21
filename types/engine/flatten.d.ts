@@ -5,7 +5,16 @@
  */
 import { type Pick } from './ast';
 import { type CompileResult, type Shifts } from './program';
-import { type Chosen, type Laps } from './subseq';
+import { type Chosen, type Laps, type Ratchet } from './subseq';
+/**
+ * A step's chance read from stepped cells where it begins (decision 143, point 3): the first of `from` that sounds there
+ * (`x?&p`, then the line's `chance=&p`), else `otherwise`, the line's chance= as a number (½ unless set): a cell that
+ * rests at the step sets nothing there.
+ */
+export interface MovingChance {
+    readonly from: readonly string[];
+    readonly otherwise: number;
+}
 /**
  * A cell's units as played: rotated by its shift (plus a [<<]/[>>] shift); a pick takes from them as they are turned
  * (wrapped entries climbing a lap), or as written (`$`).
@@ -36,8 +45,12 @@ export interface StepEvent {
         readonly mul: 1 | -1;
         readonly add: number;
     };
-    /** x?p: the probability it is dropped (each time round, reproducibly). */
+    /** x?p: the probability it is dropped (each time round, reproducibly); with `chanceReads`, the written ones' alone (0 if none). */
     readonly chance?: number;
+    /** x?&p, chance=&p: chances read from stepped cells where the step begins (decision 143), each dropping it on its own. */
+    readonly chanceReads?: readonly MovingChance[];
+    /** x*&r, outermost first: the ratchets it is in whose count a stepped cell gives, read where each begins (decision 143). */
+    readonly ratchets?: readonly Ratchet[];
     /** &x:0:g: its gain, times every level it was spliced at. */
     readonly level?: number;
     /**

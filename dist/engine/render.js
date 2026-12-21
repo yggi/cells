@@ -599,7 +599,7 @@ function addMixes(into, name, levels) {
         by.set(m.mix, [g[0] + m.gains[0], g[1] + m.gains[1]]);
     }
 }
-function resonatorWiring(result, muted) {
+export function resonatorWiring(result, muted) {
     const off = (name) => muted.has(cellId(name));
     const bodies = [...result.cells.values()].filter((c) => isBody(c)).map((c) => c.name);
     const levels = new Map();

@@ -6,8 +6,8 @@
  *   npm run loudness -- [--write] [<key>...]
  *
  * Every example where no key is given. It prints each one's written trim, the trim it measures and how far apart they are
- * in dB; `--write` writes the measured trim where it is more than `STALE_DB` from the written one (and leaves it out where
- * it comes to 1). `loudness.slow.test.ts` fails when an example's written trim is stale.
+ * in dB; `--write` writes the measured trim where it is more than `STALE_DB` from the written one, or where the written
+ * one takes the peak past `CEILING` (and leaves it out where it comes to 1). `loudness.slow.test.ts` fails when an example's written trim is stale.
  *
  * The convention (display.md): over the first `SECONDS` of the piece at its own level (its card's master, trim 1), about
  * `TARGET_RMS` average and a peak under `CEILING`; a piece that can't have both, like a crushed big beat, keeps the peak.
@@ -34,11 +34,22 @@ export const STALE_DB = 0.5;
 /** A gain to three figures, as the frontmatter writes numbers (`writePiece`): `0.412`, `1.6`, `12.6`. */
 export const written = (gain: number): string => String(Number(gain.toPrecision(3)));
 
-/** The trim a loudness asks for: to the target average, unless that takes the peak past the ceiling. */
+/**
+ * The trim a loudness asks for: to the target average, unless that takes the peak past the ceiling; where the ceiling
+ * decides, rounded down, so the peak stays under it as written (#1204).
+ */
 export function trimFor(rms: number, peak: number): number {
   if (!Number.isFinite(rms) || !Number.isFinite(peak)) return 1;
-  return Number(Math.min(10 ** ((TARGET_RMS - rms) / 20), 10 ** ((CEILING - peak) / 20)).toPrecision(3));
+  const average = 10 ** ((TARGET_RMS - rms) / 20);
+  const ceiling = 10 ** ((CEILING - peak) / 20);
+  if (average <= ceiling) return Number(average.toPrecision(3));
+  const step = 10 ** (Math.floor(Math.log10(ceiling)) - 2);
+  return Number((Math.floor(ceiling / step + 1e-9) * step).toPrecision(3));
 }
+
+/** Whether a trim written is stale: more than `STALE_DB` from the one measured, or taking the peak past the ceiling (#1204). */
+export const stale = (trim: number, measured: { readonly trim: number; readonly peak: number }): boolean =>
+  apart(trim, measured.trim) > STALE_DB || 20 * Math.log10(trim) + measured.peak > CEILING;
 
 /** Two gains apart, in dB. */
 export const apart = (a: number, b: number): number => Math.abs(20 * Math.log10(a / b));
@@ -73,9 +84,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const { rms, peak, trim } = measure(key);
     const now = pieceMeta(EXAMPLES[key as keyof typeof EXAMPLES].file)?.trim ?? 1;
     const off = apart(trim, now);
-    const stale = off > STALE_DB;
-    console.log(`${key}: ${rms.toFixed(2)} dB, peak ${peak.toFixed(2)} dB; trim ${written(now)}, measured ${written(trim)} (${off.toFixed(2)} dB)${stale ? ' stale' : ''}`);
-    if (write && stale) {
+    const old = stale(now, { trim, peak });
+    console.log(`${key}: ${rms.toFixed(2)} dB, peak ${peak.toFixed(2)} dB; trim ${written(now)}, measured ${written(trim)} (${off.toFixed(2)} dB)${old ? ' stale' : ''}`);
+    if (write && old) {
       const path = join(import.meta.dirname, '..', 'examples', `${key}.md`);
       writeFileSync(path, withTrim(readFileSync(path, 'utf8'), trim));
     }

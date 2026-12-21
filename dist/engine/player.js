@@ -347,14 +347,22 @@ export function createPlayer(options = {}) {
         const note = piece.offset === 0 ? got : retime({ from: when + piece.offset, to: when + piece.offset, events: [got], tapes: [], clock: null }, when, 1).events[0];
         const k = key ?? null;
         const id = idOf(voice, k);
-        const ks = (hands.get(voice) ?? []).filter((x) => x.id !== id);
+        const frame = frameOf(when);
+        const ks = (hands.get(voice) ?? []).filter((x) => {
+            if (x.off && x.off.frame <= frame)
+                return false;
+            if (x.id === id)
+                unqueue(x.off);
+            return x.id !== id;
+        });
         let stole;
         if (ks.length >= KEYS) {
             const oldest = ks.shift();
+            unqueue(oldest.off);
             letGo(oldest.id, when);
             stole = oldest.key;
         }
-        hand({ id, note, frame: frameOf(when) });
+        hand({ id, note, frame });
         ks.push({ key: k, id });
         hands.set(voice, ks);
         return { ok: true, at: when, ...(stole !== undefined ? { stole } : {}) };
@@ -424,20 +432,35 @@ export function createPlayer(options = {}) {
         hand({ laid: laidThere, frame: Math.max(position, frameOf(first)) });
         return { ok: true, at: when };
     };
-    const letGo = (id, when) => hand({ id, at: when, frame: frameOf(when) });
-    const release = (voice, key, at) => {
-        const id = idOf(voice, key ?? null);
-        const ks = hands.get(voice);
-        const when = Math.max(at ?? position / rate, position / rate);
-        const piece = inForce(when * rate);
-        if (!piece || !ks?.some((x) => x.id === id))
-            return false;
-        const left = ks.filter((x) => x.id !== id);
-        if (left.length)
-            hands.set(voice, left);
+    const letGo = (id, when) => {
+        const h = { id, at: when, frame: frameOf(when) };
+        hand(h);
+        return h;
+    };
+    const unqueue = (h) => {
+        const i = h ? queue.indexOf(h) : -1;
+        if (i >= 0)
+            queue.splice(i, 1);
+    };
+    const heldAt = (voice, frame) => {
+        const ks = (hands.get(voice) ?? []).filter((x) => !x.off || x.off.frame > frame);
+        if (ks.length)
+            hands.set(voice, ks);
         else
             hands.delete(voice);
-        letGo(id, when);
+        return ks;
+    };
+    const release = (voice, key, at) => {
+        const id = idOf(voice, key ?? null);
+        const when = Math.max(at ?? position / rate, position / rate);
+        const frame = frameOf(when);
+        const ks = heldAt(voice, position);
+        const held = ks.find((x) => x.id === id);
+        const piece = inForce(when * rate);
+        if (!piece || !held || (held.off && held.off.frame <= frame))
+            return false;
+        unqueue(held.off);
+        held.off = letGo(id, when);
         return true;
     };
     const lay = (to) => {
@@ -547,7 +570,7 @@ export function createPlayer(options = {}) {
         turned: () => current?.renderer.turned() ?? new Map(),
         press: (voice, key, velocity = 1, at) => press(voice, key, velocity, at),
         release: (voice, key, at) => release(voice, key, at),
-        pressed: () => new Map([...hands].map(([v, ks]) => [v, ks.map((k) => k.key)])),
+        pressed: () => new Map([...hands].flatMap(([v]) => (heldAt(v, position).length ? [[v, hands.get(v).map((k) => k.key)]] : []))),
         strike: (resonator, x = 0.5, exciter = 0, at) => touch(resonator, { kind: 'strike', x: Math.min(1, Math.max(0, x)), exciter }, at),
         damp: (resonator, on, at) => touch(resonator, { kind: 'damp', on }, at),
         bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),

@@ -289,6 +289,29 @@ ${bass}${more}
   });
 });
 
+describe('S1 hears a sound tape’s read head, which plays no event, as the renderer wires it (#1242)', () => {
+  const echo = (head = 'wander=.0005 wanderhz=.7', back = '&back * .5', names = ['tape', 'back']) =>
+    `&in s=input(in)\n&dry [&in]\n&time step=150bpm 0\n&${names[0]} write=&dry length=&time erase=.5 tone=4500 drive=.3 hiss=.002\n&${names[1]} read=&${names[0]} at=&time ${head}\n&out map=sample [&in, ${back.replace('back', names[1]!)}]`;
+  it('a tape echo is not its dry input alone', () => {
+    expect(soundsIdentical(echo(), '&in s=input(in)\n&out map=sample [&in]')).toBe(false);
+    expect(soundResidual(echo(), '&in s=input(in)\n&out map=sample [&in]', 2).missing.map((e) => e.voice)).toEqual(['back']);
+  });
+  it('hears the tape, the head, its level and what records onto it; not their names', () => {
+    expect(soundsIdentical(echo(), echo())).toBe(true);
+    expect(soundsIdentical(echo(), echo(undefined, undefined, ['t', 'h']))).toBe(true);
+    expect(soundsIdentical(echo(), echo('wander=.005 wanderhz=.7'))).toBe(false);
+    expect(soundsIdentical(echo(), echo(undefined, '&back * .25'))).toBe(false);
+    expect(soundsIdentical(echo(), echo().replace('tone=4500', 'tone=3000'))).toBe(false);
+    expect(soundsIdentical(echo(), echo().replace('&dry [&in]', '&dry [&in * .5]'))).toBe(false);
+    expect(soundsIdentical(echo(), echo().replace('&in s=input(in)', '&in s=input(in2)'))).toBe(false);
+  });
+  it('a head that gives nothing is not heard, and S2, which hears notes, hears none', () => {
+    const dry = '&in s=input(in)\n&dry [&in]\n&time step=150bpm 0\n&tape write=&dry length=&time\n&out map=sample [&in]';
+    expect(soundsIdentical(echo(undefined, '&back * 0'), dry)).toBe(true);
+    expect(playsSameNotes(echo(), '&in s=input(in)\n&out map=sample [&in]')).toBe(true);
+  });
+});
+
 describe('the residual: the notes one text plays and the other does not (#967)', () => {
   const piece = (line: string, voice = 'v') => `&bar meter("4/4") step=120bpm\n&t step=4n ${line}\n&${voice} s=tri loop=C4\n&out map=sample [&t * &${voice} * .4]`;
   const R = { resolve: resolveSeed };
