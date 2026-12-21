@@ -12,11 +12,17 @@
  * little-endian float32, pressed into `pressedPiece` (the core with a card that rests, `press.load`) so that the key
  * sounds alone. `index.json` lists them with the bytecode's version and dictionary.
  *
+ * A processor of `docs/language/processors.md` (#1238) is played over the keys instead: `HELD_TIMELINE`, keys struck and
+ * let go over 8 s, each change loaded into the live player at its time (`withHeldNotes(…, { into: 'in' })`, decision
+ * 128), and its vector holds the timeline and the notes the player plays (`onsets`: each note's start and end in
+ * seconds, its voice, frequency and level), as they go out through its `map=midi` card. A lasting note (a line stepped by
+ * the keys, #1234) ends where the next load takes over, where the player lets it go.
+ *
  * The events are the core's, not the source's: the core plays the same (S1, `core.slow.test.ts`), and it is the core a
  * device is sent. A device has no library, so a core stands alone (#1201): an instrument's `from` lines are written in
  * (`coreFragment`'s `standalone`), an example's declaration goes, and the events and the render are compiled with none. `native-vectors.slow.test.ts` fails when a vector is stale.
  */
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { toCore } from '../src/engine/core';
@@ -27,6 +33,8 @@ import { parse } from '../src/engine/parser';
 import { createPlayer } from '../src/engine/player';
 import { codeShifts } from '../src/engine/program';
 import { eventsBetween, plan } from '../src/engine/realize';
+import { withHeldNotes } from '../src/engine/heldnotes';
+import { DEFAULT_WINDOW } from '../src/engine/player';
 import { coreFragment } from '../src/repository/corefragment';
 import { LIBRARY, ofFacet, resolveSeed } from '../src/repository/library';
 
@@ -127,6 +135,62 @@ export function pressOf(core: string): { voice: string; load: string; mix: Float
   throw new Error(`no voice of the instrument takes a key: ${core.slice(0, 80)}`);
 }
 
+/**
+ * The keys a processor's vector is played over (#1238): at 120 bpm, 8 s, 9 keys. A chord struck, a key added to it, one
+ * let go mid-step, all let go; a key alone, two added mid-step; another alone, one added mid-step; all let go. Each is
+ * the keys held from `at` (s), MIDI notes in the order struck, and their velocities.
+ */
+export const HELD_TIMELINE: readonly { readonly at: number; readonly keys: readonly number[]; readonly velocities: readonly number[] }[] = [
+  { at: 0, keys: [60, 64, 67], velocities: [100, 100, 100] },
+  { at: 1, keys: [60, 64, 67, 72], velocities: [100, 100, 100, 90] },
+  { at: 2.06, keys: [60, 67, 72], velocities: [100, 100, 90] },
+  { at: 3, keys: [], velocities: [] },
+  { at: 3.5, keys: [62], velocities: [80] },
+  { at: 4.03, keys: [62, 65, 69], velocities: [80, 70, 70] },
+  { at: 5, keys: [57], velocities: [110] },
+  { at: 6.07, keys: [57, 55], velocities: [110, 60] },
+  { at: 7, keys: [], velocities: [] },
+];
+/** How long a processor's vector plays (s). */
+export const HELD_SECONDS = 8;
+
+/** The processors of events of `docs/language/processors.md` over the keys: each one's text that reads `&in` and plays out through `map=midi`, by its heading. */
+export function processorTexts(page = readFileSync('docs/language/processors.md', 'utf8')): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const part of page.split(/^## /m).slice(1)) {
+    const name = part.split('\n')[0]!.trim();
+    const code = [...part.matchAll(/```cells\n([\s\S]*?)```/g)].map((m) => m[1]!).find((c) => /^&in\b/m.test(c) && /map=midi/.test(c));
+    if (code) out.set(name, code);
+  }
+  return out;
+}
+
+/** A processor's core played over the keys (`HELD_TIMELINE`) on the live player: its notes, each change loaded at its time. */
+export function heldOf(core: string, timeline: typeof HELD_TIMELINE = HELD_TIMELINE): unknown[] {
+  const player = createPlayer({ probe: true });
+  const at = (s: number) => Math.round(s * RATE);
+  let next = 0;
+  const total = at(HELD_SECONDS);
+  const takeovers: number[] = [];
+  for (let frame = 0; frame < total; frame += DEFAULT_WINDOW) {
+    // (each change asked for in the window it falls in, as a host's keys are: the player takes it over there)
+    while (next < timeline.length && at(timeline[next]!.at) < frame + DEFAULT_WINDOW) {
+      const { at: t, keys, velocities } = timeline[next++]!;
+      const loaded = player.load(withHeldNotes(core, keys, velocities, { into: 'in' }), t);
+      if (!loaded.ok) throw new Error(`the processor doesn't load over ${keys}: ${core.slice(0, 80)}`);
+      if (t > 0) takeovers.push(loaded.at!);
+    }
+    player.render(Math.min(DEFAULT_WINDOW, total - frame));
+  }
+  // (a lasting note, a drone's, is let go where the next piece takes over, #1234: its end is that frame, not the drone's)
+  return player.onsets().map((o) => {
+    const start = o.frame / RATE;
+    const over = takeovers.find((t) => t > start + 1e-9);
+    const end = o.end === null ? null : o.end / RATE > HELD_SECONDS ? Math.min(o.end / RATE, over ?? Infinity) : o.end / RATE;
+    return plain({ at: start, end, voice: o.voice, freq: o.freq, level: o.level }) as unknown;
+  });
+}
+
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 const json = (x: unknown) => JSON.stringify(x) + '\n';
 
@@ -148,6 +212,15 @@ export function vectors(only?: ReadonlySet<string>): Map<string, string | Uint8A
   };
   for (const [key, { source }] of Object.entries(EXAMPLES)) one(key, 'example', () => toCore(source, O).source);
   for (const f of ofFacet('instrument')) one(f.id, 'instrument', () => coreFragment(f.text, { ...O, standalone: true }).source);
+  for (const [name, text] of processorTexts()) {
+    const id = `processor-${name.toLowerCase()}`;
+    if (only && !only.has(id)) continue;
+    // (cored up to its signature: the stand-ins keep their names, so a host holds the keys in &in)
+    const core = toCore(text, { ...O, interface: 'signature' }).source;
+    const held = { bpm: 120, seconds: HELD_SECONDS, rate: RATE, window: DEFAULT_WINDOW, into: 'in', timeline: HELD_TIMELINE };
+    files.set(`${id}.json`, json({ id, kind: 'processor', core, bytecode: base64(encode(core)), tree: treeOf(core), held, notes: heldOf(core) }));
+    index.push({ id, kind: 'processor' });
+  }
   if (!only)
     files.set(
       'index.json',
