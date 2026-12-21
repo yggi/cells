@@ -1,6 +1,6 @@
 {
  "bytecode": 2,
- "dictionary": "5aaa2cb6",
+ "dictionary": "95d40e36",
  "events": 40,
  "render": {
   "rate": 48000,
@@ -706,10 +706,6 @@
   },
   {
    "id": "processor-chords",
-   "kind": "processor"
-  },
-  {
-   "id": "processor-scale-lock",
    "kind": "processor"
   }
  ]

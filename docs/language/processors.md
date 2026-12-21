@@ -84,6 +84,20 @@ The key's chord on each note held: `on=&in` counts the degrees from the key's de
 &keys map=midi [&chord * &inLevel * &lead]
 ```
 
+Its voicing is the shape's, turned, dropped or spread by octaves of the key ([braid.md](braid.md#voicings-a-stacks-tones-by-octaves), #1247): `invert(&shape, free(0, -3..3))` turns the chord through its inversions, `drop(&shape, 2)` is its drop-2, `spread(&shape, 1)` opens it.
+
+```cells
+&keys from (&in, &inLevel, &bar)
+&bar meter("4/4") step=120bpm
+&in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
+&inLevel map=amp step=1m 1 .6 .8 .6
+&key scale(ionian, C)
+&shape free([0,2,4,6])
+&chord over=&key on=&in step=&in spread(invert(&shape, free(1, -3..3)), free(0, 0..2))
+&lead loop=C4
+&keys map=midi [&chord * &inLevel * &lead]
+```
+
 ## Scale lock
 
 Every note it is given moved onto a key (#1246): to the nearest degree, a tie going down, to the one below, to the one above, or left as it is (off), a choice of the performer's (`snap=`, [tables.md](tables.md)). Each note keeps its start and length, and the key is the text's own, a control as Chords' is. It runs over a score's notes, each voice moved, as the Transpose does, and a kit's drums go past it at their own pitches:

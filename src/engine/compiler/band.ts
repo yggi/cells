@@ -23,7 +23,7 @@ export function performersOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, imp
       const g = decls.get(a.name);
       // (a name no line declares: Unknown cell, said where the braid is read)
       if (!g) continue;
-      if (!g.gate || a.pick || a.shift || a.transpose !== undefined || a.values || t.repeat !== 1 || t.elongate !== 1 || t.subdivide !== 1) {
+      if (!g.gate || a.pick || a.shift || a.transpose !== undefined || a.values || a.voicing || t.repeat !== 1 || t.elongate !== 1 || t.subdivide !== 1) {
         error(`&${a.name}: a role's entries are gates, as written (&player play=&part &voice), and &${a.name} is not one`, t.span);
         continue;
       }
@@ -57,7 +57,15 @@ export function bandsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>): Map<str
     if (!t || t.map || t.braid.kind !== 'list' || !t.braid.tokens.length) continue;
     const tokens = t.braid.tokens;
     const plain = (x: (typeof tokens)[number]) =>
-      x.atom.kind === 'ref' && !x.atom.pick && !x.atom.shift && x.atom.transpose === undefined && !x.atom.values && x.repeat === 1 && x.subdivide === 1 && x.elongate === 1;
+      x.atom.kind === 'ref' &&
+      !x.atom.pick &&
+      !x.atom.shift &&
+      x.atom.transpose === undefined &&
+      !x.atom.values &&
+      !x.atom.voicing &&
+      x.repeat === 1 &&
+      x.subdivide === 1 &&
+      x.elongate === 1;
     if (!tokens.every((x) => plain(x) && x.atom.kind === 'ref' && isPerformer(decls, x.atom.name))) continue;
     const entries = tokens.map((x) => (x.atom.kind === 'ref' ? x.atom.name : ''));
     if (t.step) ctx.warn(`&${name} is a band, a table of performers: it needs no step=, the selector reading it steps (their parts keep their time)`, t.step.span);

@@ -19,6 +19,7 @@ export const PENDING = new Set([
     'attribute on',
     'attribute snap',
     'line word=n',
+    'reference invert(&name, n)',
     'parameter begin',
     'parameter end',
     'parameter root',
@@ -364,6 +365,8 @@ export function formsUsed(source, options = {}) {
             use('reference &name^n');
         if (r.values && r.values.mul < 0)
             use('reference inverse(&name)');
+        if (r.voicing)
+            use('reference invert(&name, n)');
     };
     const isMix = (name) => {
         const b = decls.get(name)?.braid;

@@ -65,6 +65,7 @@ The places, from the parser's own table:
 | &x[i] · &x[a:b:s] · &x[$i] | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&tune step=2 &motif[free(0, 0..3)]` |
 | &x[<<n] · &x[>>n] | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&canon step=2 &theme[>>free(4, 0..7)]` |
 | &x^n · &x^$n · degree(&x, n) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&tune step=2 &motif &motif^free(1, -7..7)` |
+| invert(&x, n) · drop(&x, k) · spread(&x, n) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&chord step=1 invert(&shape, free(1, -3..3))` |
 | &x:n (a hit’s number) | ✗ a pitched hit is not yet: it is 0 | ✗ read as the piece is built | `&beat step=8 &bd:0` |
 <!-- places:end -->
 

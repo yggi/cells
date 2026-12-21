@@ -40,6 +40,8 @@ export const PENDING: ReadonlySet<string> = new Set([
   // (the Scale lock's snap=, #1246: shown by docs/language/processors.md, a tutorial piece over a harmony goes on tier 3 with it)
   'attribute snap',
   'line word=n',
+  // (a chord's voicings, #1247: shown by docs/language/braid.md and processors.md's Chords, with on= on tier 3's piece over a harmony)
+  'reference invert(&name, n)',
   // (a recording's part and pitch, decision 115, #1054: a tutorial piece can't carry a recording, cells holding none)
   'parameter begin',
   'parameter end',
@@ -458,7 +460,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
   const ctx = context(parsed, DEFAULT_ENV);
   const seen = { decls, rateOf: ctx.rateOf };
 
-  const ref = (r: Pick<Ref, 'pick' | 'shift' | 'transpose' | 'slot' | 'digit'> & { values?: Extract<Atom, { kind: 'ref' }>['values'] }) => {
+  const ref = (r: Pick<Ref, 'pick' | 'shift' | 'transpose' | 'slot' | 'digit'> & Pick<Extract<Atom, { kind: 'ref' }>, 'values' | 'voicing'>) => {
     use('reference &name');
     if (r.slot) use('reference &name[slot]');
     if (r.digit) use(r.digit === 'step' ? 'reference &name.step' : 'reference &name.beat');
@@ -468,6 +470,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
     if (r.transpose) use('reference &name^$n');
     if (r.values?.add) use('reference &name^n');
     if (r.values && r.values.mul < 0) use('reference inverse(&name)');
+    if (r.voicing) use('reference invert(&name, n)');
   };
   const isMix = (name: string) => {
     const b = decls.get(name)?.braid;

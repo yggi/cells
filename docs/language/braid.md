@@ -63,6 +63,21 @@ A reference's numbers are indices into the table it is read through, so they can
 &tune over=&major step=4 &motif &motif^1 inverse(&motif) degree(inverse(&motif), 4)
 ```
 
+### Voicings: a stack's tones by octaves
+
+A stack keeps its chord while its tones move by octaves of the table it is read through: a lap of the table, 7 steps over a diatonic key, 5 over a pentatonic, the grid's own 12 where it reads none (#1247, [decision 143](https://github.com/yggi/cells/blob/main/docs/decisions/143-processors-as-templates-of-lanes.md)). Each onset of the cell is a stack, its tones counted from the lowest:
+
+- **`invert(&x, n)`** — turned n times: its lowest tone up an octave each time, so a triad turned once is its first inversion (C E G into E G C) and turned three times the same a whole octave up. A negative n turns it down, its highest tone an octave down each time.
+- **`drop(&x, k)`** — its k-th tone from the top down an octave: `drop(&x, 2)` is a drop-2 voicing (C E G B into G C E B), `drop(&x, 3)` a drop-3; 0, or past the stack, drops none.
+- **`spread(&x, n)`** — every other tone from the second up n octaves: an open voicing at 1 (C E G into C G E).
+- Each count is a whole number and may be left free (`invert(&x, free(0, -3..3))`) or filled by a cell, as a degree's is. They nest with each other and with `degree(…)` and `inverse(…)`, innermost first: `spread(invert(&x, 1), 1)` opens the first inversion; `degree(invert(&x, 1), 1)` moves the voiced stack a degree up, as `invert(degree(&x, 1), 1)` does; under an `inverse(…)` inside it the stack is upside down, and its lowest tone is the one it reads as lowest.
+
+```cells
+&key scale(major, C)
+&shape [0,2,4,6]
+&comp over=&key step=1 &shape invert(&shape, 1) drop(&shape, 2) spread(&shape, 1)
+```
+
 `&x^k` plays what a cell reading a shifted table plays (`&y over=&scale[>>k] &x`), without the cell. Mixes move pitch in semitones instead (`(&x + 12) * &lead`, [mix.md](mix.md)). The other operators are decided together, in one pass (#179).
 
 
