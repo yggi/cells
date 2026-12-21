@@ -277,8 +277,8 @@ export function modulation(p: Plan, m: Series, from: number, to: number, pick?: 
   if (m.lin) return rampedSeries(p, m, from, to, (e, at) => m.sign * pitchOf(p, e, at)).map((x) => ({ at: x.at, semis: x.v, ramp: x.ramp }));
   if (pick !== undefined) {
     // (one entry of each chord, the pick-th, wrapping where a chord has fewer: #978)
-    const firsts = m.events.filter((e, i) => m.events.findIndex((x) => x.step === e.step) === i);
-    return modulation(p, { ...m, events: firsts.map((e) => entryOf(m, e, pick)) }, from, to);
+    // (each step kept where it is that entry of its chord on the laps it plays: <[0,4] [2,5]> picks within each lap's)
+    return modulation(p, { ...m, events: m.events.filter((e) => entryOf(m, e, pick) === e) }, from, to);
   }
   const tm = clocking(p.result, p.statics).map(m.clock);
   let c0 = tm.stepAt(Math.max(0, from)) * m.rate;
@@ -326,8 +326,12 @@ function inForce(m: Series, c: number): StepEvent | null {
   return null;
 }
 
-/** The entries of the chord a step belongs to (a step alone: itself), in the order written. */
-const chordOf = (m: Series, e: StepEvent): StepEvent[] => m.events.filter((x) => Math.abs(x.step - e.step) < EPS);
+/**
+ * The entries of the chord a step belongs to (a step alone: itself), in the order written: those at its step that play
+ * on its laps (`<0 4>` is no chord, each a lap's; `[0, <2 4>]` is 0 with 2, then 0 with 4).
+ */
+const chordOf = (m: Series, e: StepEvent): StepEvent[] =>
+  m.events.filter((x) => Math.abs(x.step - e.step) < EPS && (!x.laps || !e.laps || (x.laps.of === e.laps.of && x.laps.is === e.laps.is)));
 
 /** A chord's pick-th entry, wrapping (no pick: the step itself). */
 const entryOf = (m: Series, e: StepEvent, pick?: number): StepEvent => {
@@ -343,8 +347,16 @@ const entryOf = (m: Series, e: StepEvent, pick?: number): StepEvent => {
  */
 export function chordSizeAt(p: Plan, m: Series, at: number): number {
   if (m.lin) return 1;
-  const e = heldAt(p, m, at);
-  return e ? chordOf(m, e).length : 1;
+  if (m.events.length === 0) return 1;
+  if (!m.clock) return chordOf(m, m.events[0]!).length;
+  const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate;
+  const lap = lapOf(Number.isFinite(c) ? c : 0, m.period);
+  const e = inForce(m, Number.isFinite(c) ? c : 0);
+  // (the entries at its step that play on the lap it is in force on: this lap's, or the lap before's held into it)
+  if (!e) return 1;
+  const on = [lap, lap - 1].find((l) => drawnOf(m, e, l));
+  if (on === undefined) return chordOf(m, e).length;
+  return m.events.filter((x) => Math.abs(x.step - e.step) < EPS && (!x.laps || ((on % x.laps.of) + x.laps.of) % x.laps.of === x.laps.is)).length;
 }
 
 /**

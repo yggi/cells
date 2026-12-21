@@ -6,7 +6,7 @@
  * How it is drawn (a cell's ring, petals, bulbs, belts) is the frontend's (decision 086: Cell studio's `layout/graph.ts`).
  */
 import { isMidiCard, keepsTime, type CompileResult, type Output, type ResolvedCell } from './program';
-import type { Atom, Binding, Expr, Pick, ValueMap } from './ast';
+import type { Atom, Binding, Expr, Pick, ValueMap, Voicing } from './ast';
 import { leaves } from './subseq';
 import { cellId, clockTapId, edgeId, junctionId, stepEdgeId } from './ids';
 import { VOICE_KIT } from './compiler/declare';
@@ -135,11 +135,13 @@ function refTransform(r: {
   readonly shift: number;
   readonly transpose?: number;
   readonly values?: ValueMap;
+  readonly voicing?: readonly Voicing[];
   readonly sign?: 1 | -1;
 }): Transform {
   return [
     ...(r.pick ? [{ kind: 'pick', pick: r.pick, ...(r.slot ? { slot: r.slot } : {}) } as const] : []),
     ...(r.shift ? [{ kind: 'delay', by: -r.shift, unit: 'step' } as const] : []),
+    ...(r.voicing ?? []).map((voicing) => ({ kind: 'voicing', voicing }) as const),
     ...(r.values && r.values.mul < 0 ? [{ kind: 'inverse' } as const] : []),
     ...(r.values?.add ? [{ kind: 'degree', by: r.values.add } as const] : []),
     ...(r.transpose ? [{ kind: 'transpose', by: r.transpose, unit: 'grid' } as const] : []),

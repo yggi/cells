@@ -87,5 +87,6 @@ export declare const NUMBER_PLACES: {
     readonly pick: NumberPlace;
     readonly turn: NumberPlace;
     readonly move: NumberPlace;
+    readonly voicing: NumberPlace;
     readonly hitNumber: NumberPlace;
 };

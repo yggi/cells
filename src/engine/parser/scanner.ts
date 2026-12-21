@@ -38,8 +38,8 @@ export const REFERENCE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'reference',
-    '&name.step',
-    "A line's own digit (decision 111): which of its entries is playing, counted from 0, on its clock (a repeat x!n is n entries, a subsequence one; each as long as it is). A cell, held, so a second line can follow the first one's place: &tune.step reads 0 1 2 3 under &tune step=8n 0 2 4 2.",
+    '&name.step · &name.hit',
+    "A line's own digits (decisions 111 and 143): .step, which of its entries is playing, counted from 0, on its clock (a repeat x!n is n entries, a subsequence one; each as long as it is); .hit, which of its hits, counted from 0 each lap (a rest holds the hit before it). A cell, held, so a second line can follow the first one's place: &tune.step reads 0 1 2 3 under &tune step=8n 0 2 4 2, &hit.hit 0 1 2 under &hit step=8n euclid(3, 8). A line whose generator moves at its lap counts each lap's own.",
     ['&mix [(&bass + &tune.step) * &low]'],
     'time.md',
   ),
@@ -69,6 +69,13 @@ export const REFERENCE_SYNTAX: readonly Syntax[] = [
     'inverse(&name)',
     'In a braid, mirrored: its values negated before the table reads them (inversion within the scale, round its first degree). Operations nest: degree(inverse(&x), 4) mirrors round the third degree.',
     ['&tune over=&major step=2 &motif inverse(&motif) degree(inverse(&motif), 4)'],
+    'braid.md',
+  ),
+  syntax(
+    'reference',
+    'invert(&name, n) · drop(&name, k) · spread(&name, n)',
+    'In a braid, a stack voiced: its tones moved by octaves of the table it is read through (a lap of it: 7 steps over a diatonic key), counted from the lowest at each onset. invert turns it n times (the lowest tone up an octave each time; −n the highest down), drop moves the k-th tone from the top down an octave (drop-2), spread moves every other tone from the second up n octaves (an open voicing at 1). They nest with each other and with degree(…) and inverse(…).',
+    ['&chord over=scale(major, C) step=1 invert(&([0,2,4,6]), 1) drop(&([0,2,4,6]), 2) spread(&([0,2,4]), 1)'],
     'braid.md',
   ),
   syntax(

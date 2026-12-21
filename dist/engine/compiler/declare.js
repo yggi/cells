@@ -5,7 +5,8 @@ import { MAX_SPLICE_DEPTH, ROOT } from "../program.js";
 import { evenProblem, evenSteps, parseGenerator, SCALE_KEY } from "../parser/generators.js";
 import { LineError, LineScanner } from "../parser/scanner.js";
 import { PLAYED_AS, makesVoice } from "../attributes.js";
-import { IMPLICIT, isRootDecl, tableOf } from "./tables.js";
+import { IMPLICIT, isRootDecl, tableOf, unitsOf } from "./tables.js";
+import { countedTokens, digitCell } from "./digits.js";
 import { leaves } from "../subseq.js";
 import { overdub } from "../parser/base.js";
 import { diatonicSteps, mod } from "../../theory/modes.js";
@@ -179,16 +180,25 @@ function meters(ctx, decls) {
         if (d.braid.kind !== 'list' || !d.braid.deferred)
             continue;
         const { generator, call, reads, at } = d.braid.deferred;
-        let filled = call;
         let ok = true;
-        for (const r of [...reads].sort((a, b) => b.from - a.from)) {
+        const fixed = new Map();
+        const moving = new Map();
+        for (const r of reads) {
             if (r.kind === 'number') {
-                const got = builtNumber(ctx, decls, r.ref, `${generator}(…)'s number`);
-                if (!got) {
-                    ok = false;
+                const stepped = decls.get(r.ref.name);
+                if (stepped?.step) {
+                    const values = lapValues(ctx, decls, name, generator, stepped, r.ref.span);
+                    if (values)
+                        moving.set(r.from, values);
+                    else
+                        ok = false;
                     continue;
                 }
-                filled = filled.slice(0, r.from) + String(got.value) + filled.slice(r.to);
+                const got = builtNumber(ctx, decls, r.ref, `${generator}(…)'s number`);
+                if (got)
+                    fixed.set(r.from, String(got.value));
+                else
+                    ok = false;
                 continue;
             }
             const c = decls.get(r.ref.name);
@@ -206,20 +216,42 @@ function meters(ctx, decls) {
                 ok = false;
                 continue;
             }
-            filled = filled.slice(0, r.from) + JSON.stringify(c.text) + filled.slice(r.to);
+            fixed.set(r.from, JSON.stringify(c.text));
         }
         if (!ok)
             continue;
-        try {
-            const again = new LineScanner(filled, at.line, at.col - 1);
+        const fill = (lap) => [...reads]
+            .sort((x, y) => y.from - x.from)
+            .reduce((t, r) => {
+            const values = moving.get(r.from);
+            return t.slice(0, r.from) + (values ? String(values[lap % values.length]) : fixed.get(r.from)) + t.slice(r.to);
+        }, call);
+        const parsed = (text) => {
+            const again = new LineScanner(text, at.line, at.col - 1);
             again.i = generator.length;
-            const braid = parseGenerator(again, generator, 0);
-            decls.set(name, { ...d, valueReads: [...(d.valueReads ?? []), ...reads.map((r) => r.ref.name)], braid });
+            return parseGenerator(again, generator, 0);
+        };
+        const valueReads = [...(d.valueReads ?? []), ...reads.map((r) => r.ref.name)];
+        const laps = [...moving.values()].reduce((m, v) => lcm(m, v.length), 1);
+        let text = call;
+        try {
+            const braids = [];
+            for (let lap = 0; lap < laps; lap++)
+                braids.push(parsed((text = fill(lap))));
+            const braid = moving.size ? lapAlternation(ctx, d, generator, braids, at) : braids[0];
+            if (braid) {
+                decls.set(name, { ...d, valueReads, braid });
+                for (const digit of ['step', 'hit']) {
+                    const c = decls.get(digitCell(name, digit));
+                    if (c?.braid.kind === 'list' && braid.kind === 'list')
+                        decls.set(c.name, { ...c, braid: { ...c.braid, tokens: countedTokens(braid.tokens, digit) } });
+                }
+            }
         }
         catch (e) {
             if (!(e instanceof LineError))
                 throw e;
-            ctx.error(`${call}, filled as ${filled}: ${e.message}`, at);
+            ctx.error(`${call}, filled as ${text}: ${e.message}`, at);
         }
     }
     const texts = new Set([...decls.values()].flatMap((d) => (d.text !== undefined ? [d.name] : [])));
@@ -242,6 +274,57 @@ function meters(ctx, decls) {
             for (const f of pc.factors)
                 elsewhere(f.name, f.span);
     }
+}
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const lcm = (a, b) => (a / gcd(a, b)) * b;
+function lapValues(ctx, decls, line, generator, c, at) {
+    const step = c.step;
+    if (step.kind !== 'driven' || !step.cycle || step.driver.name !== line || step.ratio !== 1 || step.restart) {
+        ctx.error(`&${c.name} moves ${generator}(…)'s argument: it moves at the line's lap, a step each time &${line} comes round (&${c.name} step=cycle(&${line}) 3 5)`, at);
+        return null;
+    }
+    const b = c.braid;
+    if (b.kind === 'noise' || b.kind === 'wave')
+        return unitsOf(decls, c).map((u) => (u.atom.kind === 'note' ? Math.round(u.atom.value) : 0));
+    const values = [];
+    for (const t of b.kind === 'list' ? b.tokens : []) {
+        const a = t.atom;
+        if (a.kind !== 'note' || a.pitched || a.alter !== 0 || t.subdivide !== 1 || !Number.isInteger(t.elongate) || t.chance != null || t.chanceFrom || t.subdivideBy) {
+            ctx.error(`&${c.name} moves ${generator}(…)'s argument at its lap: each entry one number, a lap each (&${c.name} step=cycle(&${line}) 3 5 2)`, t.span ?? c.span);
+            return null;
+        }
+        for (let i = 0; i < Math.max(1, t.repeat) * t.elongate; i++)
+            values.push(a.value);
+    }
+    if (!values.length) {
+        ctx.error(`&${c.name} moves ${generator}(…)'s argument at its lap and holds no value: write one a lap (&${c.name} step=cycle(&${line}) 3 5)`, c.span);
+        return null;
+    }
+    return values;
+}
+function lapAlternation(ctx, d, generator, braids, at) {
+    const laps = [];
+    for (const b of braids) {
+        if (b.kind === 'list' && !b.figure && !b.deferred)
+            laps.push([...b.tokens]);
+        else if (b.kind === 'noise' || b.kind === 'wave')
+            laps.push(unitsOf(new Map(), { ...d, braid: b }).map((u) => ({ ...u, span: at })));
+        else {
+            ctx.error(`${generator}(…) can't move at its lap: what it writes is no list of steps`, at);
+            return null;
+        }
+    }
+    const length = (ts) => ts.reduce((n, t) => n + Math.max(1, t.repeat) * t.elongate, 0);
+    const lengths = laps.map(length);
+    if (lengths.some((n) => n !== lengths[0])) {
+        ctx.error(`${generator}(…)'s argument moves its length (${[...new Set(lengths)].join(', ')} steps): a lap is that length, so it can't move at its lap; move the others (euclid's k and shift)`, at);
+        return null;
+    }
+    if (laps.length === 1)
+        return braids[0];
+    const one = (tokens) => ({ atom: { kind: 'seq', layers: [tokens] }, repeat: 1, subdivide: 1, elongate: 1, span: at });
+    const alternation = { atom: { kind: 'seq', layers: [laps.map(one)], mode: 'alt' }, repeat: 1, subdivide: 1, elongate: lengths[0], span: at };
+    return { kind: 'list', tokens: [alternation], span: at };
 }
 function evens(ctx, decls) {
     for (const [name, d] of decls) {
@@ -455,7 +538,7 @@ export const VOICE_KIT = 'kit:voices';
 export function voiceGrooves(decls) {
     const sounds = (d) => makesVoice(d);
     const isVoiceDecl = (n) => sounds(decls.get(n));
-    const plain = (r) => !r.pick && !r.shift && !r.transpose && !r.degree && !r.values;
+    const plain = (r) => !r.pick && !r.shift && !r.transpose && !r.degree && !r.values && !r.voicing;
     const asTable = new Set([...decls.values()].flatMap((d) => (d.over ? [d.over.name] : [])));
     const shape = (d, seen) => {
         if (!d || d.over || d.map || sounds(d) || d.braid.kind !== 'list' || d.braid.tokens.length === 0 || seen.length > MAX_SPLICE_DEPTH || seen.includes(d.name))
@@ -466,7 +549,7 @@ export function voiceGrooves(decls) {
                 continue;
             if (a.kind === 'ref' && isVoiceDecl(a.name) && plain(a))
                 voiced = true;
-            else if (a.kind === 'ref' && !a.shift && !a.transpose && !a.values) {
+            else if (a.kind === 'ref' && !a.shift && !a.transpose && !a.values && !a.voicing) {
                 const m = motif(a.name, [...seen, d.name]);
                 if (!m)
                     return false;
@@ -544,7 +627,7 @@ function gates(decls, implicit, error) {
         const port = 'play';
         const notesSpan = d.paramSpans[port] ?? d.span;
         const move = d.playMove;
-        const plain = (a) => a.kind === 'ref' && !a.pick && !a.shift && !a.transpose && !a.values;
+        const plain = (a) => a.kind === 'ref' && !a.pick && !a.shift && !a.transpose && !a.values && !a.voicing;
         const chord = tokens.length === 1 && tokens[0].atom.kind === 'mix' && tokens[0].atom.exprs.every((e) => e.k === 'ref' && !e.ref.pick) ? tokens[0].atom.exprs : null;
         const bare = tokens.every((t) => plain(t.atom) && t.repeat === 1 && t.subdivide === 1 && t.elongate === 1);
         if (!chord && !bare) {
@@ -762,7 +845,7 @@ function sectionTables(decls, error) {
         const names = [];
         for (const t of d.braid.tokens) {
             const a = t.atom;
-            if (a.kind !== 'ref' || a.pick || a.shift || a.transpose || a.values || t.repeat !== 1 || t.subdivide !== 1 || t.elongate !== 1)
+            if (a.kind !== 'ref' || a.pick || a.shift || a.transpose || a.values || a.voicing || t.repeat !== 1 || t.subdivide !== 1 || t.elongate !== 1)
                 break;
             const known = decls.get(a.name);
             if (known && !bare(known) && (!known.step || sections.has(a.name))) {

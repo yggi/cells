@@ -112,9 +112,9 @@ describe('the core as bytecode (decision 139)', () => {
   it('has the dictionary it was written for', () => {
     expect({ version: BYTECODE_VERSION, words: DICTIONARY.length, hash: dictionaryHash().toString(16) }).toMatchInlineSnapshot(`
       {
-        "hash": "8a11118f",
+        "hash": "158fd223",
         "version": 2,
-        "words": 321,
+        "words": 324,
       }
     `);
   });
