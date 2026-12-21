@@ -116,6 +116,7 @@ interface PlanTrack extends Series {
     readonly share: number | {
         readonly range: readonly [number, number] | null;
         readonly series: readonly Series[];
+        readonly own: number;
     };
     /**
      * Its line's `pan=` (#739, as `legato=` is a line's): where the notes it plays sit, read at each onset, a balance after

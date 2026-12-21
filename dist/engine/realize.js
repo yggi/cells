@@ -194,7 +194,10 @@ function movingPan(p, voices, at) {
         const prm = p.voiceParams.get(v)?.pan;
         if (!prm)
             continue;
-        const [a, b] = balance(paramAt(p, prm, at));
+        const share = paramAt(p, prm, at, true);
+        if (Number.isNaN(share))
+            continue;
+        const [a, b] = balance(share);
         [l, r] = [l * a, r * b];
     }
     return [l, r];
@@ -419,13 +422,8 @@ export function plan(result, statics, muted = new Set()) {
             const lc = c.paramCells.legato;
             const tapped = c.step?.tap ? result.cells.get(c.step.driver)?.meter : null;
             const ratio = c.step?.chain.reduce((r, x) => (x.op === '×' ? r * x.n : r / x.n), 1) ?? 1;
-            const share = lc
-                ? { range: lc.range, series: lc.factors.map((f) => series(f, null, 0, 1)) }
-                : typeof c.params.legato === 'number'
-                    ? c.params.legato
-                    : tapped
-                        ? tapShare(tapped, c.step.tap, ratio)
-                        : 1;
+            const own = tapped ? tapShare(tapped, c.step.tap, ratio) : 1;
+            const share = lc ? { range: lc.range, series: lc.factors.map((f) => series(f, null, 0, 1)), own } : typeof c.params.legato === 'number' ? c.params.legato : own;
             const pc = o.cell !== o.voice ? c.paramCells.pan : undefined;
             const place = pc ? { range: pc.range, series: pc.factors.map((f) => series(f, null, 0, 1)) } : o.cell !== o.voice && typeof c.params.pan === 'number' ? c.params.pan : null;
             if (main.events.length)
@@ -770,17 +768,21 @@ function plainEvents(p, from, to, outputs) {
             const l = t.share;
             if (typeof l === 'number')
                 return l;
-            const x = l.series.reduce((a, m) => {
-                const e = heldAt(p, m, at);
-                return a * (e ? e.value + e.alter : 1);
-            }, 1);
+            let x = 1;
+            for (const m of l.series) {
+                const e = soundingAt(p, m, at);
+                if (!e)
+                    return l.own;
+                x *= e.value + e.alter;
+            }
             return l.range ? l.range[0] + (l.range[1] - l.range[0]) * x : x;
         };
         const placeAt = (at) => {
             const l = t.place;
             if (l === null)
                 return [1, 1];
-            return balance(typeof l === 'number' ? l : paramAt(p, { range: l.range, series: l.series, env: null }, at));
+            const v = typeof l === 'number' ? l : paramAt(p, { range: l.range, series: l.series, env: null }, at, true);
+            return Number.isNaN(v) ? [1, 1] : balance(v);
         };
         const voicings = (s, e) => {
             if (!t.mods.length)

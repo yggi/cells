@@ -12,6 +12,7 @@ import {
   EMPTY_LAYER,
   fragmentDistance,
   fragmentProblems,
+  edgeBlend,
   pointDistance,
   type Fragment,
   type QueryOptions,
@@ -82,11 +83,31 @@ describe('an area, a point with a reach (decision 132, #644)', () => {
     association: [{ point: { x }, weight: 1, ...(reach === undefined ? {} : { reach: { x: reach } }) }],
   });
 
-  it('is 0 inside it on every axis, and outside it as far as from its centre, as a point with no reach is', () => {
+  it('is 0 inside it on every axis, and as far as from its centre from one reach past its edge, as a point with no reach is', () => {
     expect(pointDistance({ x: 0.3, y: 0 }, { x: 0.4, y: 0 }, {}, { x: 0.15 })).toBe(0);
+    // (off an axis with no reach is past one reach at once: a point's axis)
     expect(pointDistance({ x: 0.3, y: 0 }, { x: 0.4, y: 0.1 }, {}, { x: 0.15 })).toBeCloseTo(Math.sqrt(0.01), 12);
-    expect(pointDistance({ x: 0.3 }, { x: 0.5 }, {}, { x: 0.15 })).toBeCloseTo(0.2, 12);
+    expect(pointDistance({ x: 0.3 }, { x: 0.6 }, {}, { x: 0.15 })).toBeCloseTo(0.3, 12);
+    expect(pointDistance({ x: 0.3 }, { x: 0.9 }, {}, { x: 0.15 })).toBeCloseTo(0.6, 12);
     expect(pointDistance({ x: 0.3 }, { x: 0.5 }, {}, {})).toBe(pointDistance({ x: 0.3 }, { x: 0.5 }));
+  });
+
+  it('blends in past the edge, by an ease-out over one reach: no step at the edge, none at one reach (decision 145)', () => {
+    // (a third of a reach past the edge: 1 − (2/3)² = 5/9 of the centre distance)
+    expect(pointDistance({ x: 0.3 }, { x: 0.5 }, {}, { x: 0.15 })).toBeCloseTo((0.2 * 5) / 9, 12);
+    // (the axis it lies farthest past, in reaches, decides: y is a reach past, so the whole centre distance)
+    expect(pointDistance({ x: 0.3, y: 0.5 }, { x: 0.5, y: 0.7 }, {}, { x: 0.15, y: 0.1 })).toBeCloseTo(0.2, 12);
+    expect([0, 0.25, 0.5, 0.75, 1, 2].map(edgeBlend)).toEqual([0, 0.4375, 0.75, 0.9375, 1, 1]);
+    // (continuous: the distance just past the edge is near 0, and near the centre distance just short of one reach)
+    const d = (x: number) => pointDistance({ x: 0.3 }, { x }, {}, { x: 0.15 });
+    expect(d(0.45 + 1e-6)).toBeLessThan(1e-5);
+    expect(Math.abs(d(0.6 - 1e-6) - 0.3)).toBeLessThan(1e-5);
+    // (and never farther than the centre, nor nearer as the query moves away)
+    const xs = Array.from({ length: 101 }, (_, i) => 0.3 + (0.7 * i) / 100);
+    xs.forEach((x, i) => {
+      expect(d(x)).toBeLessThanOrEqual(pointDistance({ x: 0.3 }, { x }) + 1e-12);
+      if (i > 0) expect(d(x)).toBeGreaterThanOrEqual(d(xs[i - 1]!));
+    });
   });
 
   it('a narrow area beats a wide one inside both, and the wide one catches a query between narrow ones', () => {
@@ -117,11 +138,12 @@ describe('an area, a point with a reach (decision 132, #644)', () => {
   it('a query with an area finds what overlaps it at 0, the nearest its point first, and reach 0 keeps only those (decision 132)', () => {
     const repo = createRepository([area('wide', 0.7, 0.15), area('in', 0.6), area('edge', 0.45), area('out', 0.25), area('far', 0.95, 0.01)]);
     const found = (opts: object) => repo.query({ x: 0.5 }, 5, {}, opts).map((f) => [f.fragment.id, Math.round(f.distance * 1e9) / 1e9]);
-    // (as a point: each as far as from its point, the wide one's area .55 to .85 not reaching .5)
+    // (as a point: each as far as from its point, the wide one's area .55 to .85 not reaching .5, a third of a reach
+    // past its edge, so 5/9 of its centre's .2: decision 145)
     expect(found({})).toEqual([
       ['edge', 0.05],
       ['in', 0.1],
-      ['wide', 0.2],
+      ['wide', 0.111111111],
       ['out', 0.25],
       ['far', 0.45],
     ]);
