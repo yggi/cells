@@ -183,9 +183,13 @@ export interface Player {
    * sounds as it did, and is let go there where it doesn't.
    */
   press(voice: string, key?: number, velocity?: number, at?: number): Pressed;
-  /** A key let go at `at` seconds (now where left out); false where the voice holds no such key. */
+  /**
+   * A key let go at `at` seconds (now where left out); false where the voice holds no such key then. A key whose release
+   * was sent ahead is held until its frame: a release before it takes its place (the later one dropped, #1190), one at
+   * or after it lets go of nothing more.
+   */
   release(voice: string, key?: number, at?: number): boolean;
-  /** The keys held now, voice by voice, in the order pressed (null: the voice's 0). */
+  /** The keys held now, voice by voice, in the order pressed (null: the voice's 0): one let go ahead until its frame. */
   pressed(): ReadonlyMap<string, readonly (number | null)[]>;
   /**
    * A resonator of the piece playing struck at `at` seconds (decision 138; now where left out), at `x` (0 its rim, .5
@@ -369,8 +373,11 @@ export function createPlayer(options: PlayerOptions = {}): Player {
   /** The frame up to which notes are laid. */
   let laid = 0;
   let current: (Piece & { renderer: Renderer }) | null = null;
-  /** The keys held, voice by voice, in the order pressed: the renderer's ids. */
-  const hands = new Map<string, { key: number | null; id: string }[]>();
+  /**
+   * The keys held, voice by voice, in the order pressed: the renderer's ids, and the release waiting for its frame, if
+   * one was sent ahead (#1190): the key is held until that frame, and a release before it takes its place.
+   */
+  const hands = new Map<string, { key: number | null; id: string; off?: Hand }[]>();
   const idOf = (voice: string, key: number | null) => `${voice}\u0000${key ?? ''}`;
   /** The pieces loaded and waiting, by when each takes over: a load replaces those at or after its own. */
   let pending: Piece[] = [];
@@ -665,14 +672,22 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     const note = piece.offset === 0 ? got : retime({ from: when + piece.offset, to: when + piece.offset, events: [got], tapes: [], clock: null }, when, 1).events[0]!;
     const k = key ?? null;
     const id = idOf(voice, k);
-    const ks = (hands.get(voice) ?? []).filter((x) => x.id !== id);
+    const frame = frameOf(when);
+    // (the keys still held then: one let go by then is not; the same key pressed again is let go where this starts,
+    // its release sent ahead dropped, since it would let this one go)
+    const ks = (hands.get(voice) ?? []).filter((x) => {
+      if (x.off && x.off.frame <= frame) return false;
+      if (x.id === id) unqueue(x.off);
+      return x.id !== id;
+    });
     let stole: number | null | undefined;
     if (ks.length >= KEYS) {
       const oldest = ks.shift()!;
+      unqueue(oldest.off);
       letGo(oldest.id, when);
       stole = oldest.key;
     }
-    hand({ id, note, frame: frameOf(when) });
+    hand({ id, note, frame });
     ks.push({ key: k, id });
     hands.set(voice, ks);
     return { ok: true, at: when, ...(stole !== undefined ? { stole } : {}) };
@@ -748,18 +763,36 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     return { ok: true, at: when };
   };
 
-  const letGo = (id: string, when: number) => hand({ id, at: when, frame: frameOf(when) });
+  const letGo = (id: string, when: number): Hand => {
+    const h: Hand = { id, at: when, frame: frameOf(when) };
+    hand(h);
+    return h;
+  };
+  /** A hand waiting for its frame taken back: one given already stays given. */
+  const unqueue = (h: Hand | undefined) => {
+    const i = h ? queue.indexOf(h) : -1;
+    if (i >= 0) queue.splice(i, 1);
+  };
+  /** The keys of `voice` still held at `frame`: those let go by then dropped. */
+  const heldAt = (voice: string, frame: number) => {
+    const ks = (hands.get(voice) ?? []).filter((x) => !x.off || x.off.frame > frame);
+    if (ks.length) hands.set(voice, ks);
+    else hands.delete(voice);
+    return ks;
+  };
 
   const release = (voice: string, key: number | undefined, at: number | undefined): boolean => {
     const id = idOf(voice, key ?? null);
-    const ks = hands.get(voice);
     const when = Math.max(at ?? position / rate, position / rate);
+    const frame = frameOf(when);
+    const ks = heldAt(voice, position);
+    const held = ks.find((x) => x.id === id);
     const piece = inForce(when * rate);
-    if (!piece || !ks?.some((x) => x.id === id)) return false;
-    const left = ks.filter((x) => x.id !== id);
-    if (left.length) hands.set(voice, left);
-    else hands.delete(voice);
-    letGo(id, when);
+    // (a key let go at or before this frame already is let go of nothing more)
+    if (!piece || !held || (held.off && held.off.frame <= frame)) return false;
+    // (a release sent ahead, taken back for this earlier one: #1190)
+    unqueue(held.off);
+    held.off = letGo(id, when);
     return true;
   };
 
@@ -864,7 +897,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     turned: () => current?.renderer.turned() ?? new Map(),
     press: (voice, key, velocity = 1, at) => press(voice, key, velocity, at),
     release: (voice, key, at) => release(voice, key, at),
-    pressed: () => new Map([...hands].map(([v, ks]) => [v, ks.map((k) => k.key)])),
+    pressed: () => new Map([...hands].flatMap(([v]) => (heldAt(v, position).length ? [[v, hands.get(v)!.map((k) => k.key)] as const] : []))),
     strike: (resonator, x = 0.5, exciter = 0, at) => touch(resonator, { kind: 'strike', x: Math.min(1, Math.max(0, x)), exciter }, at),
     damp: (resonator, on, at) => touch(resonator, { kind: 'damp', on }, at),
     bow: (resonator, amount, at) => touch(resonator, { kind: 'bow', amount }, at),
