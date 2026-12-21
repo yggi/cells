@@ -142,21 +142,32 @@ const O = { resolve: resolveSeed, library: LIBRARY };
 
 // law L29
 describe('the header is the interface: every control and every stand-in (decision 143)', () => {
-  it.each(['Arpeggiator', 'Sequencer', 'Transpose', 'Chords'])('%s: its stand-ins by what their lines are, and its controls as controlsOf’s (#1236, #1237)', (name) => {
+  /** Each processor's stand-ins: a score's notes, the keys held (a harmony and its levels), or none (the Tape echo plays its audio input, `input(in)`). */
+  const NOTES = [
+    { name: 'inNotes', kind: 'notes' },
+    { name: 'bar', kind: 'meter' },
+  ];
+  const KEYS = [
+    { name: 'in', kind: 'harmony' },
+    { name: 'inLevel', kind: 'level' },
+    { name: 'bar', kind: 'meter' },
+  ];
+  const STANDINS: Record<string, readonly { name: string; kind: string }[]> = {
+    Arpeggiator: KEYS,
+    Sequencer: KEYS,
+    Euclid: KEYS,
+    Transpose: NOTES,
+    Chords: KEYS,
+    'Scale lock': NOTES,
+    'Tape echo': [],
+  };
+
+  it('covers every processor of the page', () => expect([...PROCESSORS.keys()]).toEqual(Object.keys(STANDINS)));
+
+  it.each(Object.keys(STANDINS))('%s: its stand-ins by what their lines are, and its controls as controlsOf’s (#1236, #1237)', (name) => {
     const core = toCore(PROCESSORS.get(name)!, { ...O, interface: 'signature' }).source;
     const h = header(encode(core));
-    expect(h.parameters).toEqual(
-      name === 'Transpose'
-        ? [
-            { name: 'inNotes', kind: 'notes' },
-            { name: 'bar', kind: 'meter' },
-          ]
-        : [
-            { name: 'in', kind: 'harmony' },
-            { name: 'inLevel', kind: 'level' },
-            { name: 'bar', kind: 'meter' },
-          ],
-    );
+    expect(h.parameters).toEqual(STANDINS[name]);
     expect(controlsSaid(core)).toEqual(controlsExpected(core));
     expect(h.controls.length).toBeGreaterThan(0);
   });
