@@ -19,6 +19,13 @@ export interface ServeOptions {
      * recording handed in before the load that plays it is heard (#1095).
      */
     readonly sounds?: ReadonlyMap<string, ShellSound>;
+    /**
+     * The most rendered ahead for a load while a piece plays (s; `LOAD_AHEAD` where left out, #1188). 0 for a host that
+     * presses keys ahead of the frames they fall on, as Jambot's band does: a key pressed for a frame rendered ahead
+     * already is heard late (`inputLate`), so its notes would land late through every load (#1279); such a host keeps a
+     * ring deep enough to play through a compile instead.
+     */
+    readonly loadAhead?: number;
 }
 /** How many times the longest load measured a load before another is covered by blocks rendered ahead (#1188). */
 export declare const LOAD_COVER = 1.5;
