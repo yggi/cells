@@ -166,7 +166,8 @@ function tonics(ctx: Ctx, decls: Map<string, CellDecl>): void {
  * dorian`) or its phase (`&mode 5`), 0 the darkest (locrian) to 6 the brightest (lydian), and the scale's steps are that
  * mode's, the tonic fixed (`even(7, 12, phase)`); or its table (`&mode 0 2 3 5 7 8 10`, `&mode scan(2 1 2 2 1 2 2)`,
  * `modeTable`), any mode of the twelve. A mode the text doesn't define is a hole, said as any unknown cell is; one that
- * holds anything else, or more than one mode, is an error (a stepped mode is not yet a form).
+ * holds anything else is an error. A stepped mode, `&mode step=1m major dorian`, is read at each bar line (decision 093 §5);
+ * one turned is not yet a form.
  */
 function modes(ctx: Ctx, decls: Map<string, CellDecl>): void {
   for (const [name, d] of decls) {
@@ -181,7 +182,7 @@ function modes(ctx: Ctx, decls: Map<string, CellDecl>): void {
     // (a fill not yet answered, a fragment's `&mode fill()` compiled alone: what its code writes is its mode, decision 085)
     if (m.fill && m.braid.kind === 'blank') continue;
     // (a turned table, `scale(&blues[<<1], &tonic)`, #942: the mode from that step, its intervals turned and the tonic
-    // kept, as `[<<n]` turns any table; a pick reads one step, no table, and a stepped mode turns at each bar line, not yet a form)
+    // kept, as `[<<n]` turns any table; a pick reads one step, no table, and a stepped mode turned is not yet a form)
     const { pick, shift } = d.braid.mode;
     if (pick) {
       ctx.error(`scale(&${m.name}[…], …): a pick reads one step of a table, and a scale takes a whole one; write &${m.name}, or turn it (&${m.name}[<<1])`, d.braid.mode.span);
