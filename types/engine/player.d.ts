@@ -136,9 +136,13 @@ export interface Player {
      * sounds as it did, and is let go there where it doesn't.
      */
     press(voice: string, key?: number, velocity?: number, at?: number): Pressed;
-    /** A key let go at `at` seconds (now where left out); false where the voice holds no such key. */
+    /**
+     * A key let go at `at` seconds (now where left out); false where the voice holds no such key then. A key whose release
+     * was sent ahead is held until its frame: a release before it takes its place (the later one dropped, #1190), one at
+     * or after it lets go of nothing more.
+     */
     release(voice: string, key?: number, at?: number): boolean;
-    /** The keys held now, voice by voice, in the order pressed (null: the voice's 0). */
+    /** The keys held now, voice by voice, in the order pressed (null: the voice's 0): one let go ahead until its frame. */
     pressed(): ReadonlyMap<string, readonly (number | null)[]>;
     /**
      * A resonator of the piece playing struck at `at` seconds (decision 138; now where left out), at `x` (0 its rim, .5

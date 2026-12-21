@@ -219,6 +219,52 @@ describe('the worker', () => {
     port1.close();
   });
 
+  it('renders ahead what a load costs before it compiles while a piece plays, and answers that many asks with nothing (#1188)', async () => {
+    const w = scope();
+    serve(w.scope, { resolve: resolveSeed });
+    const { port1, port2 } = new MessageChannel();
+    const got: ToWorklet[] = [];
+    port2.on('message', (m: ToWorklet) => got.push(m));
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+    const need = async (count: number) => (port2.postMessage({ type: 'need', count, frame: 0, context: 0, late: 0 }), await settle());
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, port: port1 });
+    // (the first load takes 20 ms as the worker's clock reads it: nothing plays yet, so nothing is rendered ahead)
+    const now = performance.now;
+    let t = 0;
+    performance.now = () => (t += 20);
+    try {
+      w.send({ type: 'load', id: 1, code: PIECE });
+    } finally {
+      performance.now = now;
+    }
+    await need(3);
+    expect(got).toHaveLength(3);
+    // (a load while it plays: 1.5 × 20 ms is 1440 frames, three blocks, sent before it compiles)
+    const NEXT = PIECE.replace('step=4', 'step=8');
+    w.send({ type: 'load', id: 2, code: NEXT });
+    await settle();
+    expect(got).toHaveLength(6);
+    const loaded = w.answer(2);
+    // (it takes over after them, where the beat falls)
+    expect(loaded?.type === 'loaded' && loaded.loaded.at).toBeGreaterThanOrEqual((6 * CHUNK) / RATE);
+    // (the worklet's next three asks are answered already; the fourth is rendered)
+    await need(2);
+    expect(got).toHaveLength(6);
+    await need(2);
+    expect(got).toHaveLength(7);
+    await need(23);
+    expect(got.map((b) => b.at)).toEqual(Array.from({ length: 30 }, (_, i) => i * CHUNK));
+    // (to the bit, the player loading the second piece after the six blocks, past where it takes over)
+    const reference = createPlayer({ sampleRate: RATE, compile: { resolve: resolveSeed } });
+    reference.load(PIECE);
+    for (const [i, b] of got.entries()) {
+      if (i === 6) expect(reference.load(NEXT).at).toBe(loaded?.type === 'loaded' && loaded.loaded.at);
+      expect(b.left).toEqual(reference.render(CHUNK).mix[0]);
+    }
+    expect(30 * CHUNK).toBeGreaterThan(((loaded?.type === 'loaded' && loaded.loaded.at) || 0) * RATE);
+    port1.close();
+  });
+
   it('plays the recordings the host hands in, a voice of sound(…) heard as the player hears it with the same map (#1095)', async () => {
     const ref = `sha256:${'ab'.repeat(32)}`;
     const piece = `&hit s=sound(${ref}) oneshot=1\n&n step=4 0 ~ 0 ~\n&out map=sample [&n * &hit]`;

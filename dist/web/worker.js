@@ -1,5 +1,7 @@
 import { createPlayer } from "../engine/player.js";
 import { createTaps, MIX } from "../engine/taps.js";
+export const LOAD_COVER = 1.5;
+export const LOAD_AHEAD = 1;
 export function serve(scope, options = {}) {
     let player = null;
     let taps = null;
@@ -14,11 +16,18 @@ export function serve(scope, options = {}) {
     let blocks = 0;
     let owed = 0;
     let loaded = false;
+    let ahead = 0;
+    let longest = 0;
     let port = null;
     const reply = (m) => scope.postMessage(m);
-    const fill = (count) => {
+    const fill = (asked) => {
         if (!loaded)
-            return void (owed += count);
+            return void (owed += asked);
+        const count = Math.max(0, asked - ahead);
+        ahead -= asked - count;
+        send(count);
+    };
+    const send = (count) => {
         const onsets = [];
         for (let i = 0; i < count && player && port; i++) {
             const at = player.position;
@@ -74,12 +83,20 @@ export function serve(scope, options = {}) {
                     return;
                 }
                 case 'load': {
+                    if (loaded && port && longest > 0) {
+                        const cover = Math.ceil((Math.min(LOAD_AHEAD * 1000, longest * LOAD_COVER) * player.sampleRate) / 1000 / chunk);
+                        send(cover);
+                        ahead += cover;
+                    }
+                    const t0 = performance.now();
                     const l = player.load(m.code, m.at, {
                         ...(m.from === undefined ? {} : { from: m.from }),
                         ...(m.paused ? { paused: true } : {}),
                         ...(m.fed ? { fed: true } : {}),
                         ...(m.trim === undefined ? {} : { trim: m.trim }),
                     });
+                    if (l.ok)
+                        longest = Math.max(longest, performance.now() - t0);
                     reply({
                         type: 'loaded',
                         id: m.id,
