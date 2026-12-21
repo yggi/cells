@@ -38,8 +38,8 @@ export const REFERENCE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'reference',
-    '&name.step',
-    "A line's own digit (decision 111): which of its entries is playing, counted from 0, on its clock (a repeat x!n is n entries, a subsequence one; each as long as it is). A cell, held, so a second line can follow the first one's place: &tune.step reads 0 1 2 3 under &tune step=8n 0 2 4 2.",
+    '&name.step · &name.hit',
+    "A line's own digits (decisions 111 and 143): .step, which of its entries is playing, counted from 0, on its clock (a repeat x!n is n entries, a subsequence one; each as long as it is); .hit, which of its hits, counted from 0 each lap (a rest holds the hit before it). A cell, held, so a second line can follow the first one's place: &tune.step reads 0 1 2 3 under &tune step=8n 0 2 4 2, &hit.hit 0 1 2 under &hit step=8n euclid(3, 8). A line whose generator moves at its lap counts each lap's own.",
     ['&mix [(&bass + &tune.step) * &low]'],
     'time.md',
   ),

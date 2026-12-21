@@ -459,7 +459,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
   const ref = (r: Pick<Ref, 'pick' | 'shift' | 'transpose' | 'slot' | 'digit'> & { values?: Extract<Atom, { kind: 'ref' }>['values'] }) => {
     use('reference &name');
     if (r.slot) use('reference &name[slot]');
-    if (r.digit) use(r.digit === 'step' ? 'reference &name.step' : 'reference &name.beat');
+    if (r.digit) use(r.digit === 'step' || r.digit === 'hit' ? 'reference &name.step' : 'reference &name.beat');
     if (r.pick?.kind === 'at') use('reference &name[i]');
     if (r.pick?.kind === 'slice') use('reference &name[a:b]');
     if (r.shift) use('reference &name[<<n]');
