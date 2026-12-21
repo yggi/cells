@@ -226,10 +226,17 @@ function meters(ctx, decls) {
             const values = moving.get(r.from);
             return t.slice(0, r.from) + (values ? String(values[lap % values.length]) : fixed.get(r.from)) + t.slice(r.to);
         }, call);
-        const parsed = (text) => {
+        let frees = [];
+        const parsed = (text, lap) => {
             const again = new LineScanner(text, at.line, at.col - 1);
             again.i = generator.length;
-            return parseGenerator(again, generator, 0);
+            const braid = parseGenerator(again, generator, 0);
+            if (lap === 0) {
+                const filledLength = (r) => (moving.has(r.from) ? String(moving.get(r.from)[0]) : fixed.get(r.from)).length;
+                const written = (col) => col - reads.filter((r) => r.from < col - at.col).reduce((n, r) => n + filledLength(r) - (r.to - r.from), 0);
+                frees = again.frees.map((f) => ({ ...f, span: { ...f.span, col: written(f.span.col) } }));
+            }
+            return braid;
         };
         const valueReads = [...(d.valueReads ?? []), ...reads.map((r) => r.ref.name)];
         const laps = [...moving.values()].reduce((m, v) => lcm(m, v.length), 1);
@@ -237,10 +244,10 @@ function meters(ctx, decls) {
         try {
             const braids = [];
             for (let lap = 0; lap < laps; lap++)
-                braids.push(parsed((text = fill(lap))));
+                braids.push(parsed((text = fill(lap)), lap));
             const braid = moving.size ? lapAlternation(ctx, d, generator, braids, at) : braids[0];
             if (braid) {
-                decls.set(name, { ...d, valueReads, braid });
+                decls.set(name, { ...d, valueReads, braid, ...(frees.length ? { frees: [...(d.frees ?? []), ...frees] } : {}) });
                 for (const digit of ['step', 'hit']) {
                     const c = decls.get(digitCell(name, digit));
                     if (c?.braid.kind === 'list' && braid.kind === 'list')

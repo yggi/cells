@@ -26,20 +26,73 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 
 ## Sequencer
 
-Steps over the root of the chord in force, a braid left free (decision 018), resting where nothing is held.
+A lane over the root of the chord in force (decision 143: a lane is the unit, a clock and the lines it steps, each a braid left free), resting where nothing is held.
 
 ```cells
 &keys from (&in, &inLevel, &bar)
-&bar meter("4/4") step=120bpm
+&bar meter("4/4") step=120bpm swing=16n:free(.5, .5..1)
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
 &clock step=4n*free(4, 1..8) 0
 &root over=&in gaps hold step=&in 0
-&steps step=&clock legato=free(.5, .1..1) free(0 0 12 0 3 ~ 7 0 0 12 ~ 10 0 7 12 3 0)
-&accent map=amp step=&clock free(1 .5 .5 .5)
-&lead loop=C4
-&keys map=midi [(&root + &steps + free(-24, -48..24)) * &accent * &inLevel * &lead]
+&notes step=&clock legato=&gate chance=&chance free(0*&ratchet? 0*&ratchet? 12*&ratchet? 0*&ratchet? 3*&ratchet? ~ 7*&ratchet? 0*&ratchet? 0*&ratchet? 12*&ratchet? ~ 10*&ratchet? 0*&ratchet? 7*&ratchet? 12*&ratchet? 3*&ratchet?)
+&velocity map=amp step=&clock free(1 .5 .5 .5 1 .5 .5 .5 1 .5 .5 .5 1 .5 .5 .5)
+&gate step=&clock free(.5!16)
+&chance step=&clock free(0!16)
+&ratchet step=&clock free(1!16)
+&cutoff step=&clock free(.5!16)
+&resonance step=&clock free(0!16)
+&send step=&clock free(0!16)
+&lead loop=C4 cc74=&cutoff cc71=&resonance cc91=&send
+&keys map=midi [(&root + &notes + free(-24, -48..24)) * &velocity * &inLevel * &lead]
 ```
+
+Each step's note, velocity, gate, chance and ratchet a braid left free on the lane's clock: a hit is written `x*&ratchet?`, its ratchet's count and its chance read at the step (decision 143's point 3), `x@n` or `_` a step tied over the next. A drum machine is a lane a sound, its lines written in, as many as it has: no bound (decision 143).
+
+## Euclid
+
+A lane on a generator: k hits spread over n steps, turned by a rotation that drifts at each lap.
+
+```cells
+&keys from (&in, &inLevel, &bar)
+&bar meter("4/4") step=120bpm swing=16n:free(.5, .5..1)
+&in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
+&inLevel map=amp step=1m 1 .6 .8 .6
+&root over=&in gaps hold step=&in 0
+&clock step=16n*free(1, 1..4) 0
+&rotation step=cycle(&hits) seed=free(1, 0..99) brown(16, free(.05, .01..1), 0..15)
+&hits step=&clock legato=free(.5, .1..1) euclid(free(5, 0..16), 16, &rotation)
+&accent map=amp free(1 .6)
+&flip map=amp step=&clock free(1!16)
+&add step=&clock free(~!16)
+&lead loop=C3
+&keys map=midi [(&root + &hits) * &(map=amp over=&accent hold step=&hits &hits.hit) * &flip * &inLevel * &lead, (&root + &add) * &inLevel * &lead]
+```
+
+**pulses** `euclid(k, …)`, **rotation** `&rotation`, moving at each lap (decision 143, point 3): a walk drawn from its seed, its **mutation** the walk's step; a still rotation writes `&rotation step=cycle(&hits) free(0)`. **Accent** the lap's first hit, a table of levels read by `&hits.hit` (#1261). **Flips** two braids left free: `&flip`, a level a step (0 mutes a hit), and `&add`, hits added.
+
+## What fifth's features are
+
+Each of fifth's sequencer features (yggi/microcell `seq/sequencer.h`, `seq/euclid.h`), spelled or refused (#1240):
+
+| Feature | Spelled | Where |
+| --- | --- | --- |
+| Step notes, rests, length (1 to 32) | a braid left free, its length its own | Sequencer |
+| Velocity, gate, probability, ratchet a step | `&velocity`, `legato=&gate`, `chance=&chance` with `x?`, `x*&ratchet` (decision 143, point 3) | Sequencer |
+| Tie over steps | `x@n`, `_` | Sequencer |
+| Track bias over the probabilities | refused: a sum over a lane's chances is no form; the chance braid is edited whole | |
+| Cutoff, resonance, send locks | `cc74=&cutoff`, `cc71=`, `cc91=`, a line a step | Sequencer |
+| Rate, swing | `step=4n*n` on the clock, `swing=` on the meter | both |
+| Transpose follow, transpose | `&root over=&in`, a number added | both |
+| Scale lock | `snap=` (#1246) | |
+| Euclid steps, pulses, rotation, rate | `euclid(k, n, r)` on its own clock | Euclid |
+| Mutation of rotation, pulses | a cell moving at the lap, drawn (decision 143) | Euclid |
+| Mutation of steps | refused: a lap is its steps, so its length can't move at its lap | |
+| First-hit accent | a table of levels read by `.hit` (#1261) | Euclid |
+| Manual flips | two braids left free, a mask of levels and the hits added | Euclid |
+| Melodic lane as chord, up, down, up-down, random | `figure(…)` over the keys (the Arpeggiator) | |
+| 16 drum lanes, 8 melodic | a lane per part, its lines written in, no bound (decision 143); a lane as a template waits on a fragment's braids left free (#1264) | |
+| Mute, solo, roll, kill, recording | the device's, outside the processor | |
 
 ## Transpose
 
@@ -127,8 +180,10 @@ What a native reader (yggi/microcell, profile 0 today) needs for the processors 
 | `on=`, `lead`, `each`, `tie` (and each as `word=n`) | Chords | 2 |
 | `free(…)`, a braid left free | all | 2 |
 | `hold` | Sequencer, Transpose | 1 (#1239: how a stepped line reads, profile 1's by its word) |
+| `x?`, `x*&r`, `chance=&p`, a generator's argument moving at its lap, `brown(…)` | Sequencer, Euclid | 2 |
+| `swing=` | Sequencer, Euclid | 3 (each processor's profile is its join, law L28: the Sequencer and the Euclid are 3's for their swing alone) |
 
-None needs physics (profile 4, the Tape echo's). The figures, `gaps` and `on=` are profile 2's since #1219 and #1221; `tie`, `lead` and `each` since #1243 to #1245. A line stepped by the keys held ties by default (#1244), whatever its profile: a reader holds a tone a load keeps on, as the vectors over the keys show.
+None needs physics (profile 4, the Tape echo's); a Sequencer or a Euclid without its swing is profile 2's. The figures, `gaps` and `on=` are profile 2's since #1219 and #1221; `tie`, `lead` and `each` since #1243 to #1245. A line stepped by the keys held ties by default (#1244), whatever its profile: a reader holds a tone a load keeps on, as the vectors over the keys show.
 
 ## Vectors over the keys
 
