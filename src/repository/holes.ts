@@ -144,17 +144,30 @@ const atomLineReads = (a: Atom): string[] =>
 export const readAsLine = (decls: readonly CellDecl[]): ReadonlySet<string> =>
   new Set(decls.flatMap((d) => (d.braid.kind === 'list' ? d.braid.tokens.flatMap((t) => atomLineReads(t.atom)) : [])).map((n) => `&${n}`));
 
+/** The cells an expression names. */
+const refsOf = (x: Expr): string[] =>
+  x.k === 'ref'
+    ? [x.ref.name]
+    : x.k === 'prod'
+      ? x.factors.flatMap(refsOf)
+      : x.k === 'sum'
+        ? x.items.flatMap((i) => refsOf(i.e))
+        : x.k === 'cmp'
+          ? [...refsOf(x.a), ...refsOf(x.b)]
+          : [];
+
 /**
  * The cells a mix's sum names beside a value (`[&song + -.3]`, `[&song + &fall * -.45]`, `(&theme + 12)`): a number
  * added, or a line of values the text declares, makes it a sum of values or a pitch sum, never a sum of sounds.
  */
 const addedToValue = (e: Expr, value: (name: string) => boolean): string[] => {
+  // (a comparison is a value, and so is what it gates, #1258: `[&w * (&w >= .3)]`)
+  if (e.k === 'cmp' || (e.k === 'prod' && e.factors.some((f) => f.k === 'cmp'))) return refsOf(e);
   if (e.k === 'prod') return e.factors.flatMap((f) => addedToValue(f, value));
   if (e.k !== 'sum') return [];
-  const refs = (x: Expr): string[] => (x.k === 'ref' ? [x.ref.name] : x.k === 'prod' ? x.factors.flatMap(refs) : x.k === 'sum' ? x.items.flatMap((i) => refs(i.e)) : []);
   const isValue = (x: Expr): boolean =>
     x.k === 'num' || (x.k === 'ref' && value(x.ref.name)) || (x.k === 'prod' && x.factors.every((f) => f.k === 'num' || (f.k === 'ref' && value(f.ref.name))));
-  return e.items.some((i) => isValue(i.e)) ? e.items.flatMap((i) => refs(i.e)) : e.items.flatMap((i) => addedToValue(i.e, value));
+  return e.items.some((i) => isValue(i.e)) ? e.items.flatMap((i) => refsOf(i.e)) : e.items.flatMap((i) => addedToValue(i.e, value));
 };
 const atomAdded = (a: Atom, value: (name: string) => boolean): string[] =>
   a.kind === 'mix' ? a.exprs.flatMap((e) => addedToValue(e, value)) : a.kind === 'seq' ? a.layers.flatMap((l) => l.flatMap((t) => atomAdded(t.atom, value))) : [];

@@ -142,20 +142,20 @@ export function readStyles(parsed: ParseResult, scope: Scope | null): { parsed: 
       return null;
     }
     /** A sum cell of laid terms by weight and a constant, made under `name` (decision 079): its cell's name. */
-    const sumCell = (name: string, terms: readonly { cell: string; weight: number }[], constant: number): string => {
+    const sumCell = (name: string, terms: readonly { cell: string; weight: number; shift: number }[], constant: number): string => {
       const at = r.span;
-      const item = (cell: string, weight: number) => ({
+      const item = (cell: string, weight: number, shift: number) => ({
         e: {
           k: 'prod' as const,
           factors: [
-            { k: 'ref' as const, ref: { name: cell, pick: null, shift: 0, span: at } },
+            { k: 'ref' as const, ref: { name: cell, pick: null, shift, span: at } },
             { k: 'num' as const, value: weight, span: at },
           ],
           span: at,
         },
         sign: 1 as const,
       });
-      const items = [...terms.map((t) => item(t.cell, t.weight)), ...(constant !== 0 ? [{ e: { k: 'num' as const, value: constant, span: at }, sign: 1 as const }] : [])];
+      const items = [...terms.map((t) => item(t.cell, t.weight, t.shift)), ...(constant !== 0 ? [{ e: { k: 'num' as const, value: constant, span: at }, sign: 1 as const }] : [])];
       const exprs = [{ k: 'sum' as const, items, span: at }];
       made.set(name, {
         ...(made.get(terms[0]!.cell) ?? decls.get(terms[0]!.cell))!,
@@ -200,10 +200,10 @@ export function readStyles(parsed: ParseResult, scope: Scope | null): { parsed: 
       }
       if (sum) {
         const w = sum.terms.reduce((s, t) => s + t.weight, 0);
-        const terms = sum.terms.map((t, k) => ({ cell: laid(t.cell, a, b, `${name}_${k}`, span), weight: t.weight }));
+        const terms = sum.terms.map((t, k) => ({ cell: laid(t.cell, a, b, `${name}_${k}`, span), weight: t.weight, shift: t.shift }));
         if (terms.some((t) => t.cell === null)) return null;
         // (a + (b − a)·(Σ wₖvₖ + c) = Σ wₖ(a + (b − a)vₖ) + a(1 − Σ wₖ) + (b − a)c)
-        return sumCell(name, terms as { cell: string; weight: number }[], a * (1 - w) + (b - a) * sum.constant);
+        return sumCell(name, terms as { cell: string; weight: number; shift: number }[], a * (1 - w) + (b - a) * sum.constant);
       }
       const written = decls.get(cell);
       if (!written) return null; // (an unknown cell: compile says so)
@@ -250,14 +250,14 @@ export function readStyles(parsed: ParseResult, scope: Scope | null): { parsed: 
       // (a mix of styles where one moves: Σ wⱼ·axisⱼ, a moving style's laid cell a term, a still one's value a constant)
       const name = `λ${r.name}_${i}`;
       if (made.has(name)) return name;
-      const terms: { cell: string; weight: number }[] = [];
+      const terms: { cell: string; weight: number; shift: number }[] = [];
       let constant = 0;
       for (const t of written.from.terms) {
         const m = movingOf(t.ref.name);
         if (m) {
           const c = movingCell(m, `λ${t.ref.name}_${i}`);
           if (c === null) return null;
-          terms.push({ cell: c, weight: t.weight });
+          terms.push({ cell: c, weight: t.weight, shift: 0 });
         } else constant += t.weight * (valuesOf(decls.get(t.ref.name))?.[i] ?? 0);
       }
       return sumCell(name, terms, constant);

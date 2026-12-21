@@ -98,7 +98,15 @@ export const SORT_RULES = [
     },
 ];
 export const SORT_SYNTAX = SORT_RULES.map((r) => syntax('sort', r.sort, r.is, [r.example[r.example.length - 1]], 'mix.md'));
-const refsIn = (e) => (e.k === 'ref' ? [e.ref] : e.k === 'sum' ? e.items.flatMap((x) => refsIn(x.e)) : e.k === 'prod' ? e.factors.flatMap(refsIn) : []);
+const refsIn = (e) => e.k === 'ref'
+    ? [e.ref]
+    : e.k === 'sum'
+        ? e.items.flatMap((x) => refsIn(x.e))
+        : e.k === 'prod'
+            ? e.factors.flatMap(refsIn)
+            : e.k === 'cmp'
+                ? [...refsIn(e.a), ...refsIn(e.b)]
+                : [];
 const refsOf = (e) => refsIn(e).map((r) => r.name);
 export function notesCells(ctx, decls) {
     const seen = { decls, rateOf: ctx.rateOf };

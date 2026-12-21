@@ -82,6 +82,9 @@ function namedByValue(d, decls, isNotes) {
         else if (e.k === 'prod')
             for (const f of e.factors)
                 walk(f, own);
+        else if (e.k === 'cmp')
+            for (const x of [e.a, e.b])
+                walk(x, own);
     };
     const own = isNotes(d.name);
     for (const e of exprs)

@@ -3,7 +3,15 @@ import { IMPLICIT } from "./tables.js";
 import { sortOfCells } from "./sorts.js";
 const BUILTIN_CARD = 'card:builtin';
 const BUILTIN_POSTGAIN = 0.32;
-const exprRefs = (e) => (e.k === 'ref' ? [e.ref.name] : e.k === 'sum' ? e.items.flatMap((x) => exprRefs(x.e)) : e.k === 'prod' ? e.factors.flatMap(exprRefs) : []);
+const exprRefs = (e) => e.k === 'ref'
+    ? [e.ref.name]
+    : e.k === 'sum'
+        ? e.items.flatMap((x) => exprRefs(x.e))
+        : e.k === 'prod'
+            ? e.factors.flatMap(exprRefs)
+            : e.k === 'cmp'
+                ? [...exprRefs(e.a), ...exprRefs(e.b)]
+                : [];
 const atomRefs = (a) => a.kind === 'ref' ? [a.name] : a.kind === 'mix' ? a.exprs.flatMap(exprRefs) : a.kind === 'seq' ? a.layers.flatMap((l) => l.flatMap((t) => atomRefs(t.atom))) : [];
 export const braidReadsOf = (d) => (d.braid.kind === 'list' ? d.braid.tokens.flatMap((t) => atomRefs(t.atom)) : []);
 export function otherReadsOf(d) {

@@ -28,7 +28,9 @@ const holds = (e: Expr, sortOf: (name: string) => Sort, sorts: readonly Sort[]):
       ? false
       : e.k === 'prod'
         ? e.factors.some((f) => holds(f, sortOf, sorts))
-        : e.items.some((it) => holds(it.e, sortOf, sorts));
+        : e.k === 'cmp'
+          ? holds(e.a, sortOf, sorts) || holds(e.b, sortOf, sorts)
+          : e.items.some((it) => holds(it.e, sortOf, sorts));
 
 export class AlgebraError extends Error {
   constructor(
@@ -88,9 +90,17 @@ function typeOf(e: Expr, sortOf: (name: string) => Sort, mode: Mode = 'auto'): T
     if (s === 'plain') return { ...ACT, plain: [e.ref] };
     return { ...ACT, terms: [{ ref: e.ref, sign: 1, inSum: false }] };
   }
+  if (e.k === 'cmp') {
+    // (a comparison is a value, 1 or 0, read in a sum of values alone: #1258)
+    if (holds(e, sortOf, ['signal', 'wave'])) throw new AlgebraError('A comparison reads values, not sounds: (&level >= .25) in a sum of values', e.span);
+    return { k: 'num', value: 1 };
+  }
   if (e.k === 'prod') {
     // beside a sound, a wave is a pitch (it modulates it); alone, it is the sound
     const m: Mode = mode === 'pitch' || holds(e, sortOf, ['signal']) ? 'pitch' : 'auto';
+    const cmp = e.factors.find((f) => f.k === 'cmp');
+    if (cmp && m === 'pitch')
+      throw new AlgebraError('A comparison gates a value, not a sound: name the gated value (&kept [&level * (&level >= .25)]) and play the sound at it', spanOf(cmp));
     return e.factors.map((f) => typeOf(f, sortOf, m)).reduce((a, b, i) => times(a, b, spanOf(e.factors[i])));
   }
   return sum(e, sortOf, mode);

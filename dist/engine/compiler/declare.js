@@ -666,7 +666,15 @@ function gates(decls, implicit, error) {
         });
     }
     const playedBy = new Map([...decls.values()].flatMap((d) => (d.gate?.lines ? [[d.gate.notes, d.name]] : [])));
-    const refsIn = (e) => (e.k === 'ref' ? [e.ref] : e.k === 'sum' ? e.items.flatMap((x) => refsIn(x.e)) : e.k === 'prod' ? e.factors.flatMap(refsIn) : []);
+    const refsIn = (e) => e.k === 'ref'
+        ? [e.ref]
+        : e.k === 'sum'
+            ? e.items.flatMap((x) => refsIn(x.e))
+            : e.k === 'prod'
+                ? e.factors.flatMap(refsIn)
+                : e.k === 'cmp'
+                    ? [...refsIn(e.a), ...refsIn(e.b)]
+                    : [];
     for (const d of decls.values()) {
         if (d.gate || d.braid.kind !== 'list')
             continue;
@@ -685,7 +693,7 @@ function stackOf(decls, d, error) {
     const a = d.braid.tokens[0].atom;
     if (a.kind !== 'mix' || a.gate || !a.exprs.length)
         return null;
-    const level = (f) => f.k === 'num' || (f.k === 'ref' && ['amp', 'db', 'lin'].includes(decls.get(f.ref.name)?.map?.kind ?? ''));
+    const level = (f) => f.k === 'num' || (f.k === 'ref' && (['amp', 'db', 'lin'].includes(decls.get(f.ref.name)?.map?.kind ?? '') || valueSumOf(f.ref.name, decls) !== null));
     const member = (e) => {
         if (e.k === 'ref')
             return 'level' in e && e.level !== undefined ? null : { line: e.ref, by: [] };
@@ -703,7 +711,7 @@ function stackOf(decls, d, error) {
         return null;
     const sound = (n) => {
         const x = decls.get(n);
-        return !!x && (!!x.gate || makesVoice(x) || (x.braid.kind === 'list' && x.braid.tokens.length === 1 && x.braid.tokens[0].atom.kind === 'mix'));
+        return !!x && (!!x.gate || makesVoice(x) || (x.braid.kind === 'list' && x.braid.tokens.length === 1 && x.braid.tokens[0].atom.kind === 'mix' && valueSumOf(n, decls) === null));
     };
     return members.map((m) => ({
         line: m.line,

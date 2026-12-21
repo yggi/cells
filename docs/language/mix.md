@@ -87,6 +87,33 @@ In a product with a voice, a sum of values is a level (decision 088): its weight
 
 In a pitch sum it is an error that says what it is.
 
+### A term shifted, and a threshold
+
+**A term may be shifted** (#1257): `&x[>>1]` in a sum reads each step's next value, `&x[<<1]` its previous one, as the same shift reads a line anywhere; past the line's end it comes round to its start, the value as it is (a shifted pitch line climbs a lap, a value doesn't). So a step leans toward the weight of the step after it:
+
+```cells
+&bar meter("4/4") step=120bpm
+&weight step=16n 1 .2 .4 .2 .6 .2 .4 .2 .8 .2 .4 .2 .6 .2 .4 .2
+&lean [&weight * .8 + &weight[>>1] * .2]
+&hat s=white loop=C6
+&hats step=16n &hat!16
+&out map=sample [&hats * &lean * .3]
+```
+
+**A comparison is 1 where it holds and 0 where it doesn't** (#1258): `(&w >= .25)`, with `>`, `>=`, `<` and `<=`, one side a cell and the other a number or a cell that is one. As a factor of a term it keeps the term where it holds, so a step plays only where its weight passes a threshold (`metric_accent`'s density):
+
+```cells
+&bar meter("4/4") step=120bpm
+&weight step=16n 1 .2 .4 .2 .6 .2 .4 .2 .8 .2 .4 .2 .6 .2 .4 .2
+&cut .3
+&kept [&weight * (&weight >= &cut)]
+&hat s=white loop=C6
+&hats step=16n &hat!16
+&out map=sample [&hats * &kept * .3]
+```
+
+It is read at each step, a value, never a sound: beside a voice it is an error that says so.
+
 ### A value spliced
 
 **A splice plays what the cell spliced is, in its step, whatever its sort** ([decision 097](https://github.com/yggi/cells/blob/main/docs/decisions/097-a-splice-plays-what-it-splices.md)). A melody spliced plays its notes, as it always has. A cell that carries a value plays its value:

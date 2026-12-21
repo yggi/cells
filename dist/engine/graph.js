@@ -518,7 +518,15 @@ export function writtenGraph(result, { card = false } = {}) {
     });
     return { nodes: [...placed, ...junctions], edges, through };
 }
-const exprRefs = (e) => (e.k === 'ref' ? [e.ref.name] : e.k === 'prod' ? e.factors.flatMap(exprRefs) : e.k === 'sum' ? e.items.flatMap((i) => exprRefs(i.e)) : []);
+const exprRefs = (e) => e.k === 'ref'
+    ? [e.ref.name]
+    : e.k === 'prod'
+        ? e.factors.flatMap(exprRefs)
+        : e.k === 'sum'
+            ? e.items.flatMap((i) => exprRefs(i.e))
+            : e.k === 'cmp'
+                ? [...exprRefs(e.a), ...exprRefs(e.b)]
+                : [];
 const valueSumRefs = (a) => a.kind === 'mix' ? a.exprs.flatMap(exprRefs) : a.kind === 'seq' ? a.layers.flatMap((l) => l.flatMap((t) => valueSumRefs(t.atom))) : [];
 const isLevel = (c, inSum) => c.map?.kind === 'amp' || c.map?.kind === 'db' || ((c.map?.kind === 'lin' || !!c.sum) && !inSum);
 const rateOf = (c) => rateTransform(c.step, typeof c.params.belt === 'number' ? c.params.belt : undefined);

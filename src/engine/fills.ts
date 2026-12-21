@@ -10,7 +10,6 @@
  * foreign code; a host does, behind this same interface.
  */
 import { FIVETO12 } from './fiveto12';
-import { METRIC_ACCENT } from './accent';
 import { PROGRESSION } from './themes';
 import type { CompileResult, ResolvedCell } from './program';
 import type { Expr } from './ast';
@@ -74,7 +73,7 @@ export const BUILT_IN: ReadonlyMap<string, PluginFragment> = new Map([[FIVETO12.
  * The built-ins by their fragment file's id (`five_to_twelve`, `metric_accent`): what a `from` line's copy names its
  * fills by. The laws, `BUILT_IN`, and the braid fills (#799), which no `law=` ever named.
  */
-export const BY_FRAGMENT: ReadonlyMap<string, PluginFragment> = new Map([...BUILT_IN.values(), METRIC_ACCENT, PROGRESSION].map((f) => [f.fragment, f]));
+export const BY_FRAGMENT: ReadonlyMap<string, PluginFragment> = new Map([...BUILT_IN.values(), PROGRESSION].map((f) => [f.fragment, f]));
 
 /**
  * The built-in a cell's `law=` names, or null. Since #792 no compiled cell has `law=` (the old spelling is read as its
@@ -123,7 +122,16 @@ export function anchorSteps(f: Pick<PluginFragment, 'origin' | 'stepSeconds'>, a
 export const textOf = (answer: string | Refusal): string => (typeof answer === 'string' ? answer : '');
 
 /** The cells an expression of a mix names. */
-const namedIn = (e: Expr): string[] => (e.k === 'ref' ? [e.ref.name] : e.k === 'sum' ? e.items.flatMap((x) => namedIn(x.e)) : e.k === 'prod' ? e.factors.flatMap(namedIn) : []);
+const namedIn = (e: Expr): string[] =>
+  e.k === 'ref'
+    ? [e.ref.name]
+    : e.k === 'sum'
+      ? e.items.flatMap((x) => namedIn(x.e))
+      : e.k === 'prod'
+        ? e.factors.flatMap(namedIn)
+        : e.k === 'cmp'
+          ? [...namedIn(e.a), ...namedIn(e.b)]
+          : [];
 
 /**
  * Whether a cell is a stream's (#792): a fill itself, or the head that names its fills (`&cycle [&cycle_notes *

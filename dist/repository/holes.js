@@ -44,14 +44,24 @@ export function clockNeeds(text, result, of, own) {
 }
 const atomLineReads = (a) => a.kind === 'ref' ? (a.pick || a.shift || a.transpose || a.values ? [a.name] : []) : a.kind === 'seq' ? a.layers.flatMap((l) => l.flatMap((t) => atomLineReads(t.atom))) : [];
 export const readAsLine = (decls) => new Set(decls.flatMap((d) => (d.braid.kind === 'list' ? d.braid.tokens.flatMap((t) => atomLineReads(t.atom)) : [])).map((n) => `&${n}`));
+const refsOf = (x) => x.k === 'ref'
+    ? [x.ref.name]
+    : x.k === 'prod'
+        ? x.factors.flatMap(refsOf)
+        : x.k === 'sum'
+            ? x.items.flatMap((i) => refsOf(i.e))
+            : x.k === 'cmp'
+                ? [...refsOf(x.a), ...refsOf(x.b)]
+                : [];
 const addedToValue = (e, value) => {
+    if (e.k === 'cmp' || (e.k === 'prod' && e.factors.some((f) => f.k === 'cmp')))
+        return refsOf(e);
     if (e.k === 'prod')
         return e.factors.flatMap((f) => addedToValue(f, value));
     if (e.k !== 'sum')
         return [];
-    const refs = (x) => (x.k === 'ref' ? [x.ref.name] : x.k === 'prod' ? x.factors.flatMap(refs) : x.k === 'sum' ? x.items.flatMap((i) => refs(i.e)) : []);
     const isValue = (x) => x.k === 'num' || (x.k === 'ref' && value(x.ref.name)) || (x.k === 'prod' && x.factors.every((f) => f.k === 'num' || (f.k === 'ref' && value(f.ref.name))));
-    return e.items.some((i) => isValue(i.e)) ? e.items.flatMap((i) => refs(i.e)) : e.items.flatMap((i) => addedToValue(i.e, value));
+    return e.items.some((i) => isValue(i.e)) ? e.items.flatMap((i) => refsOf(i.e)) : e.items.flatMap((i) => addedToValue(i.e, value));
 };
 const atomAdded = (a, value) => a.kind === 'mix' ? a.exprs.flatMap((e) => addedToValue(e, value)) : a.kind === 'seq' ? a.layers.flatMap((l) => l.flatMap((t) => atomAdded(t.atom, value))) : [];
 export const readAsAdded = (decls) => {

@@ -19,7 +19,7 @@ export interface MovingChance {
  * A cell's units as played: rotated by its shift (plus a [<<]/[>>] shift); a pick takes from them as they are turned
  * (wrapped entries climbing a lap), or as written (`$`).
  */
-export declare function unitsFor(result: CompileResult, name: string, shifts: Shifts, pick: Pick | null, table?: string, extra?: number): import("./program").Unit[];
+export declare function unitsFor(result: CompileResult, name: string, shifts: Shifts, pick: Pick | null, table?: string, extra?: number, climbs?: boolean): import("./program").Unit[];
 /** Steps taken by a (picked) cell. */
 export declare const stepsOf: (result: CompileResult, name: string, pick: Pick | null) => number;
 export interface StepEvent {
@@ -92,7 +92,7 @@ export declare class ExpansionLimit extends Error {
  * `&x+n` splices x shifted by n. A spliced cell without over= reads its
  * numbers through the table of whoever splices it.
  */
-export declare function flatten(result: CompileResult, root: string, shifts: Shifts, rootPick?: Pick | null, silent?: (name: string) => boolean, rootShift?: number, rootCtx?: string): StepEvent[];
+export declare function flatten(result: CompileResult, root: string, shifts: Shifts, rootPick?: Pick | null, silent?: (name: string) => boolean, rootShift?: number, rootCtx?: string, climbs?: boolean): StepEvent[];
 /** A step event's value and accidental: a relative pick's entry as its cell stands now (StepEvent.via), else as written. */
 export declare function tapped(result: CompileResult, e: StepEvent, shifts: Shifts): {
     value: number;

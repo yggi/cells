@@ -255,6 +255,7 @@ Every cell has a sort, decided by its own line, never by where it is written in 
 - `n`: A number takes its operator's sort: semitones in a sum (0 changes nothing), a gain in a product (1 changes nothing; a negative gain inverts the phase: * -.5 is half the level, upside down). [→](mix.md) `&mix [(&pedal + 12) * &bass * 0.8]`
 - `free(v, lo..hi)`: A gain left to the performer. [→](free.md) `&mix [&theme * &lead * free(.8, 0..1)]`
 - `( … )`: Grouping. By the laws, grouping and order don't change what plays. [→](mix.md) `&mix [&theme * (&lead + &organ) * 0.5]`
+- `(a >= b)`: A comparison, also >, < and <=: 1 where it holds and 0 where it does not, read at each step, one side a cell and the other a number or a cell that is one. A value, a factor of a sum of values, never a sound (#1258). [→](mix.md) `&kept [&weight * (&weight >= .3)]`
 
 ## Gates: a product with a name
 

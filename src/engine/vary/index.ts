@@ -58,7 +58,7 @@ import type { Rewrite } from '../rewrite';
 import { anchorsAmong, type Anchor } from './anchors';
 import { drumNoteOf, linesOf, moved, pitchKey, pitchOf, tapWhole, written, type Line, type LineNote } from './lines';
 import { referenceOf, type Reference } from './reference';
-import { answeredIn } from '../use';
+import { answeredIn } from '../answer';
 import { formsOf, FORM_FIXED, type Form } from './form';
 import { EMPTY, fixedOf, shiftMoves, SLOT_OPERATORS, slotMoves, slotReference } from './slots';
 import { progressionBraid, progressionCandidates, progressionNotes, progressionReference, progressionsOf, type Progression } from './progression';

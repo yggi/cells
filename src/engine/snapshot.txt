@@ -54,7 +54,7 @@ midi-out  184 notes  notes 4604886bcb280fd1  events 72e096ca86db2427  values 274
 midi-knobs  129 notes  notes 3def81d81b0e79e7  events e7b2e4500d42bf55  values 3bd4e8de0f48e098
 lullaby  52 notes  notes 7bd4bd55efe1623d  events 1a888f73f2003915  values fe5bda38f490e57d
 jazz  416 notes  notes 45909a9ce8510f80  events c0a53b8b78d87ac0  values 9f1e992e29f3e653
-funk  766 notes  notes a507f2d86a86d73f  events b67254d59e4b955a  values 6dd9dede2ea30427
+funk  766 notes  notes a507f2d86a86d73f  events b67254d59e4b955a  values bbb0b146aab760f6
 drumtrack  124 notes  notes f68b0b82a0cb8f48  events 0ff437767c1b5666  values df9faeb576896a33
 ending  112 notes  notes ae5a2b7475f56462  events 93ae54820afe3da3  values 9c9f81c7b8824108
 ensemble  87 notes  notes 037dbf14cefb4b34  events 18474663a0505e7e  values 15f0c1489a132a73

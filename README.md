@@ -49,7 +49,7 @@ The package ships TypeScript (Node won't strip it under `node_modules`: [#11](ht
 - [Attributes](docs/language/reference.md#attributes): 20 forms
 - [Parameters](docs/language/reference.md#parameters): 80 forms
 - [Sorts: what a cell is in a mix](docs/language/reference.md#sorts-what-a-cell-is-in-a-mix): 11 forms
-- [Mixes](docs/language/reference.md#mixes): 6 forms
+- [Mixes](docs/language/reference.md#mixes): 7 forms
 - [Gates: a product with a name](docs/language/reference.md#gates-a-product-with-a-name): 3 forms
 <!-- reference:end -->
 

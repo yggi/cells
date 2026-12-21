@@ -784,7 +784,16 @@ function gates(decls: Map<string, CellDecl>, implicit: Set<string>, error: Ctx['
   }
   // (a stack a gate plays is its part, not a sound: mixed or sent itself it would sound nothing, so say who plays it)
   const playedBy = new Map([...decls.values()].flatMap((d) => (d.gate?.lines ? [[d.gate.notes, d.name] as const] : [])));
-  const refsIn = (e: Expr): Ref[] => (e.k === 'ref' ? [e.ref] : e.k === 'sum' ? e.items.flatMap((x) => refsIn(x.e)) : e.k === 'prod' ? e.factors.flatMap(refsIn) : []);
+  const refsIn = (e: Expr): Ref[] =>
+    e.k === 'ref'
+      ? [e.ref]
+      : e.k === 'sum'
+        ? e.items.flatMap((x) => refsIn(x.e))
+        : e.k === 'prod'
+          ? e.factors.flatMap(refsIn)
+          : e.k === 'cmp'
+            ? [...refsIn(e.a), ...refsIn(e.b)]
+            : [];
   for (const d of decls.values()) {
     if (d.gate || d.braid.kind !== 'list') continue;
     for (const a of d.braid.tokens.flatMap((t) => leaves(t.atom))) {
@@ -806,7 +815,8 @@ function stackOf(decls: ReadonlyMap<string, CellDecl>, d: CellDecl | undefined, 
   const a = d.braid.tokens[0].atom;
   if (a.kind !== 'mix' || a.gate || !a.exprs.length) return null;
   // (a level is a number or a cell that is one by its own line, map=amp, map=db or ramp: decision 006, I4)
-  const level = (f: Expr) => f.k === 'num' || (f.k === 'ref' && ['amp', 'db', 'lin'].includes(decls.get(f.ref.name)?.map?.kind ?? ''));
+  // (or a voiceless mix of them, a value sum, decision 079: metric_accent's levels since #1248)
+  const level = (f: Expr) => f.k === 'num' || (f.k === 'ref' && (['amp', 'db', 'lin'].includes(decls.get(f.ref.name)?.map?.kind ?? '') || valueSumOf(f.ref.name, decls) !== null));
   const member = (e: Expr): { line: Ref; by: Expr[] } | null => {
     if (e.k === 'ref') return 'level' in e && e.level !== undefined ? null : { line: e.ref, by: [] };
     if (e.k !== 'prod') return null;
@@ -823,7 +833,7 @@ function stackOf(decls: ReadonlyMap<string, CellDecl>, d: CellDecl | undefined, 
   // (a level is no sound: a voice, a mix or a gate beside a line would make the member a sound, not a line)
   const sound = (n: string) => {
     const x = decls.get(n);
-    return !!x && (!!x.gate || makesVoice(x) || (x.braid.kind === 'list' && x.braid.tokens.length === 1 && x.braid.tokens[0].atom.kind === 'mix'));
+    return !!x && (!!x.gate || makesVoice(x) || (x.braid.kind === 'list' && x.braid.tokens.length === 1 && x.braid.tokens[0].atom.kind === 'mix' && valueSumOf(n, decls) === null));
   };
   // (said here, and left out of what the gate plays, so the product isn't refused again as two sounds)
   return (members as { line: Ref; by: Expr[] }[]).map((m) => ({

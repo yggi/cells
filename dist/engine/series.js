@@ -1,6 +1,7 @@
 import { entries, isStacks, resolveIn, resolvePitch, restsAt, semitones, struckTurn } from "./helix.js";
 import { clocking, EPS, playing, shiftsAt } from "./clocking.js";
 import { tapped } from "./flatten.js";
+import { holdsGate } from "./valuesum.js";
 import { SENT_PARAMS } from "./attributes.js";
 const drawnOf = (m, e, lap) => (m.drawn ? m.drawn(e, lap) : e);
 export function knobNumber(result, cell) {
@@ -331,10 +332,16 @@ export function levelSeries(p, m, from, to, written, signed = false) {
     if (m.sum) {
         const { terms, constant } = m.sum;
         const parts = terms.map((t) => levelSeries(p, t.series, from, to, written, true));
-        const times = [...new Set(parts.flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
+        const gates = terms.map((t) => (t.gates ?? []).map((g) => ({ ...g, part: levelSeries(p, g.series, from, to, written, true) })));
+        const times = [...new Set([...parts, ...gates.flatMap((gs) => gs.map((g) => g.part))].flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
+        const termAt = (i, at) => {
+            const t = terms[i];
+            const met = gates[i].every((g) => holdsGate(valueThen(g.part, at, (x) => x.level), g.op, g.edge));
+            return met ? (t.one ? 1 : valueThen(parts[i], at, (x) => x.level)) : 0;
+        };
         return (times.length ? times : [from]).map((at) => ({
             at,
-            level: Math.min(1, Math.max(0, terms.reduce((a, t, i) => a + t.weight * valueThen(parts[i], at, (x) => x.level), constant))),
+            level: Math.min(1, Math.max(0, terms.reduce((a, t, i) => a + t.weight * termAt(i, at), constant))),
             ...(parts.some((s) => s.some((x) => x.ramp && Math.abs(x.at - at) < EPS)) ? { ramp: true } : {}),
         }));
     }

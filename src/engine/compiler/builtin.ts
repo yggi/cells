@@ -19,7 +19,16 @@ const BUILTIN_CARD = 'card:builtin';
 const BUILTIN_POSTGAIN = 0.32;
 
 /** The cells an expression in a mix names. */
-const exprRefs = (e: Expr): string[] => (e.k === 'ref' ? [e.ref.name] : e.k === 'sum' ? e.items.flatMap((x) => exprRefs(x.e)) : e.k === 'prod' ? e.factors.flatMap(exprRefs) : []);
+const exprRefs = (e: Expr): string[] =>
+  e.k === 'ref'
+    ? [e.ref.name]
+    : e.k === 'sum'
+      ? e.items.flatMap((x) => exprRefs(x.e))
+      : e.k === 'prod'
+        ? e.factors.flatMap(exprRefs)
+        : e.k === 'cmp'
+          ? [...exprRefs(e.a), ...exprRefs(e.b)]
+          : [];
 /** The cells a step names: splices, a mix's terms, inside subsequences too. */
 const atomRefs = (a: Atom): string[] =>
   a.kind === 'ref' ? [a.name] : a.kind === 'mix' ? a.exprs.flatMap(exprRefs) : a.kind === 'seq' ? a.layers.flatMap((l) => l.flatMap((t: Token) => atomRefs(t.atom))) : [];

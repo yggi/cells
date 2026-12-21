@@ -16,6 +16,7 @@ export const STUBS = new Set([
         .map((k) => `parameter ${k}`),
 ]);
 export const PENDING = new Set([
+    'mix (a >= b)',
     'attribute on',
     'line word=n',
     'parameter begin',
@@ -388,6 +389,11 @@ export function formsUsed(source, options = {}) {
                     use('mix ( … )');
                 expr(f);
             }
+        }
+        else if (e.k === 'cmp') {
+            use('mix (a >= b)');
+            expr(e.a);
+            expr(e.b);
         }
         else {
             use('mix a + b');

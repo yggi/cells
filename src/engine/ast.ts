@@ -155,7 +155,12 @@ export type Expr =
   | { readonly k: 'ref'; readonly ref: Ref; readonly level?: number }
   | { readonly k: 'num'; readonly value: number; readonly span: Span }
   | { readonly k: 'sum'; readonly items: readonly { readonly e: Expr; readonly sign: 1 | -1 }[]; readonly span: Span }
-  | { readonly k: 'prod'; readonly factors: readonly Expr[]; readonly span: Span };
+  | { readonly k: 'prod'; readonly factors: readonly Expr[]; readonly span: Span }
+  /** `(&a >= .25)`: 1 where it holds, 0 where it doesn't, read as a factor of a sum of values (#1258). */
+  | { readonly k: 'cmp'; readonly op: Comparison; readonly a: Expr; readonly b: Expr; readonly span: Span };
+
+/** A comparison's operator (#1258): Strudel's gt, gte, lt and lte. */
+export type Comparison = '>' | '>=' | '<' | '<=';
 
 /**
  * One step of a braid, with Strudel-style modifiers:

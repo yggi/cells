@@ -1233,7 +1233,9 @@ function tokenWise(text: string, f: (token: string, cell: string) => string): st
 }
 
 /** A text that writes a meter of its own: `meter(…)`, or a scan with a rate (a meter scan, decision 080). */
-const OWN_METER = /\bmeter\(|^\s*&[A-Za-z_]\w*\s[^\n]*\bscan\([^\n]*\b(?:step|loop)=/m;
+// (a meter line that taps a note value itself, `&meter meter("4/4", 16n) step=16n`, metric_accent's grades, #1248, rides
+// its piece's meter: it is no meter of the text's own)
+const OWN_METER = /^(?![^\n]*\bstep=(?:&\w+:)?\d+[ntm]\.?(?![A-Za-z0-9_]))[^\n]*\bmeter\(|^\s*&[A-Za-z_]\w*\s[^\n]*\bscan\([^\n]*\b(?:step|loop)=/m;
 
 /** Is a row still written in a text: its test on the code, strings and comments aside (a label may say `step=8n`). */
 export const stillWritten = (row: (typeof LEFT)[number], text: string): boolean => {

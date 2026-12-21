@@ -9,6 +9,7 @@ export const MIX_SYNTAX = [
     syntax('mix', 'n', "A number takes its operator's sort: semitones in a sum (0 changes nothing), a gain in a product (1 changes nothing; a negative gain inverts the phase: * -.5 is half the level, upside down).", ['&mix [(&pedal + 12) * &bass * 0.8]'], 'mix.md'),
     syntax('mix', 'free(v, lo..hi)', 'A gain left to the performer.', ['&mix [&theme * &lead * free(.8, 0..1)]'], 'free.md'),
     syntax('mix', '( … )', "Grouping. By the laws, grouping and order don't change what plays.", ['&mix [&theme * (&lead + &organ) * 0.5]'], 'mix.md'),
+    syntax('mix', '(a >= b)', 'A comparison, also >, < and <=: 1 where it holds and 0 where it does not, read at each step, one side a cell and the other a number or a cell that is one. A value, a factor of a sum of values, never a sound (#1258).', ['&kept [&weight * (&weight >= .3)]'], 'mix.md'),
 ];
 export const GATE_SYNTAX = [
     syntax('gate', 'play=&x', 'A gate: it plays the notes of &x on the voices in its braid (one voice, a kit, or several), as the product [&x * &voice] does, moved as a braid moves it (&x^$-12). On a cell with no braid, play= is a read head.', ['&leadOut play=&tune &lead'], 'mix.md'),
@@ -108,6 +109,13 @@ function parseFactor(s, depth) {
         s.i++;
         const e = parseExpr(s, depth + 1);
         s.skipSpace();
+        const op = s.match(/>=|<=|>|</y);
+        if (op !== null) {
+            const b = parseExpr(s, depth + 1);
+            s.skipSpace();
+            s.expect(')', `')' to close the comparison`);
+            return { k: 'cmp', op, a: e, b, span: s.span(start) };
+        }
         s.expect(')', `')' to close the group`);
         return e;
     }

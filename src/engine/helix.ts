@@ -25,10 +25,11 @@ export function period(result: CompileResult, name: string, ctx?: string): numbe
 /**
  * The braid shifted by `shift`: list braids rotate (entries that wrap climb a
  * lap of the grid below); generated braids are read from index `shift` on.
- * Either way, entry i of the result is entry i + shift of the original helix.
+ * Either way, entry i of the result is entry i + shift of the original helix. Read as values (a term of a sum of
+ * values, `[&x[>>1] * .5]`, #1257), `climbs` is false: values have no lap to climb, and wrap as they are.
  */
-export function shiftedUnits(result: CompileResult, name: string, shift: number, ctx?: string): Unit[] {
-  return rotated(result.cells.get(name)!.units, shift, () => period(result, name, ctx));
+export function shiftedUnits(result: CompileResult, name: string, shift: number, ctx?: string, climbs = true): Unit[] {
+  return rotated(result.cells.get(name)!.units, shift, () => (climbs ? period(result, name, ctx) : 0));
 }
 
 /** `units` rotated by `shift`, the ones that wrap climbing `lap()` per lap (a subsequence with every number in it). */
