@@ -63,10 +63,10 @@ export function placeProblem(place: NumberPlace, value: number): string | null {
 
 /**
  * Whether a hole is a moving amount's place (decision 143, point 3): a ratchet's count (`x*&r`), a step's chance (`x?&p`)
- * or a line's (`chance=&p`), each read at the step; `x!n`, `x@n` and `x/n` shape the braid, so stay read as it is built.
+ * or a line's (`chance=&p`), each read at the step, and a scale lock's choice (`snap=&m`, #1246), read where each note starts; `x!n`, `x@n` and `x/n` shape the braid, so stay read as it is built.
  */
 function movesHere(h: BuiltHole, text: string): boolean {
-  if (h.form === NUMBER_PLACES.drop.form || h.form === NUMBER_PLACES.chance.form) return true;
+  if (h.form === NUMBER_PLACES.drop.form || h.form === NUMBER_PLACES.chance.form || h.form === NUMBER_PLACES.snap.form) return true;
   return h.form === NUMBER_PLACES.modifier.form && text[h.from - 1] === '*';
 }
 

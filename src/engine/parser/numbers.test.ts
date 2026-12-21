@@ -57,6 +57,7 @@ const ROWS: Readonly<Record<keyof typeof NUMBER_PLACES, readonly [string, string
   fifths: ['&circle fifths(X)', '1', 'free(1, 0..11)', 'ok', BUILT],
   meter: ['&bar meter(X) step=90bpm', '"4/4"', 'free(2, 0..3, "2/4 3/4 4/4 6/8")', 'ok', NOT_HERE],
   word: ['&in [0,4,7]\n&arp over=&in gaps=X step=16n up(2)', '1', 'free(1, 0..1, "latch gaps")', BUILT, BUILT],
+  snap: ['&key scale(major, C)\n&in [1]\n&lead loop=C4\n&locked over=&key snap=X [&in * &lead]', '0', 'free(0, 0..3, "nearest down up off")', 'ok', BUILT],
   figure: ['&in [0,4,7]\n&arp over=&in step=16n figure(X, 2)', '2', 'free(2, 0..4, "up down updown played pick")', BUILT, BUILT],
   grid: ['&edo map=edo(X)', '19', 'free(19, 5..31)', 'ok', BUILT],
   ratio: ['&bp map=ed(13, X)', '3', 'free(3, 1.5..4)', 'ok', BUILT],

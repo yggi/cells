@@ -26,6 +26,7 @@ import {
   soundingAt,
   knobNumber,
   levelSeries,
+  lockedPitch,
   modulation,
   paramAt,
   paramTracks,
@@ -597,6 +598,8 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       ...(readNames.length ? { reads: new Map(readNames.map((n) => [n, series(n, null, 0, 1)])) } : {}),
     };
   };
+  // (a pitch term inside its output's scale locks says how deep, #1246)
+  const deep = (m: Series, depth: number | undefined): Series => (depth ? { ...m, depth } : m);
   // a moving amount (decision 143): a stepped cell's value at a second, null where it rests; each cell's series once
   const amountSeries = new Map<string, Series>();
   const amountAt = (name: string, at: number): number | null => {
@@ -651,7 +654,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       if (o.drone) {
         drones.push({
           output: o,
-          mods: o.mods.map((t) => series(t.cell, t.pick, t.shift, t.sign)).filter((m) => m.events.length > 0),
+          mods: o.mods.map((t) => deep(series(t.cell, t.pick, t.shift, t.sign), t.depth)).filter((m) => m.events.length > 0),
           levels: o.levels.map((t) => series(t.cell, t.pick, t.shift, t.sign)),
         });
         continue;
@@ -659,7 +662,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       const main = series(o.cell, o.pick, o.shift, o.sign);
       const mods = o.mods
         .filter((t) => !t.picks)
-        .map((t) => series(t.cell, t.pick, t.shift, t.sign))
+        .map((t) => deep(series(t.cell, t.pick, t.shift, t.sign), t.depth))
         .filter((m) => m.events.length > 0);
       const picks = o.mods.find((t) => t.picks);
       const picker = picks ? series(picks.cell, picks.pick, picks.shift, 1) : undefined;
@@ -1176,7 +1179,24 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       let semis = selects || t.output.gate ? t.output.offset : t.sign * pitchOf(p, e, at, nth) + t.output.offset;
       // modulation: the sum at the start sets the pitch; later changes become bends
       const bends: { at: number; cents: number; ramp?: boolean }[] = [];
-      if (t.mods.length) {
+      if (t.output.locks) {
+        // (through scale locks, #1246: each term placed inside the locks it is in, the pitch at each time moved onto them)
+        const lead = semis - t.output.offset;
+        const series = t.mods.map((m, k) => modulation(p, m, at, at + dur, picks?.[k]));
+        const total = (time: number) =>
+          lockedPitch(
+            p,
+            t.output,
+            [{ depth: t.output.depth ?? 0, semis: lead }, ...series.map((s, k) => ({ depth: t.mods[k]!.depth ?? 0, semis: valueThen(s, time, (x) => x.semis) }))],
+            time,
+          );
+        semis = total(at);
+        const times = [...new Set(series.flatMap((s) => s.slice(1).map((x) => x.at)))].sort((a, b) => a - b);
+        for (const time of times) {
+          const ramp = series.some((s) => s.some((x) => x.ramp && Math.abs(x.at - time) < EPS));
+          bends.push({ at: time, cents: 100 * (total(time) - semis), ...(ramp ? { ramp } : {}) });
+        }
+      } else if (t.mods.length) {
         const series = t.mods.map((m, k) => modulation(p, m, at, at + dur, picks?.[k]));
         const start = series.reduce((a, s) => a + s[0].semis, 0);
         semis += start;
@@ -1605,8 +1625,18 @@ function droneEvents(p: Plan, from: number, to: number, outputs: boolean, held: 
         (a, b) => a + b,
         0,
       );
-      const start = bend[0]?.value ?? 0;
-      const bends = bend.slice(1).map((x) => ({ at: x.at, cents: 100 * (x.value - start), ...(x.ramp ? { ramp: true } : {}) }));
+      // (through scale locks, #1246: the sum placed inside them, the output's constant semitones with it)
+      const through = (time: number, sum: number) =>
+        o.locks
+          ? lockedPitch(
+              p,
+              o,
+              d.mods.map((m, k) => ({ depth: m.depth ?? 0, semis: valueThen(mods[k]!, time, (x) => x.semis) })),
+              time,
+            ) - o.offset
+          : sum;
+      const start = through(at, bend[0]?.value ?? 0);
+      const bends = bend.slice(1).map((x) => ({ at: x.at, cents: 100 * (through(x.at, x.value) - start), ...(x.ramp ? { ramp: true } : {}) }));
       const levels = d.levels.length
         ? merged(
             d.levels.map((m) => levelSeries(p, m, at, at + dur)),

@@ -256,6 +256,17 @@ export const NUMBER_PLACES = {
     cell: BUILT,
     example: '&arp over=&in gaps=free(1, 0..1, "latch gaps") step=16n up(2)',
   }),
+  snap: place({
+    form: 'snap=n',
+    name: 'snap',
+    key: 'choice',
+    whole: true,
+    min: 0,
+    max: 3,
+    cell: `${FILLED}; a stepped line, read where each note starts (decision 143: a rest there, off)`,
+    fills: { placeholder: 0, read: 'snap=' },
+    example: '&locked over=&key snap=free(0, 0..3, "nearest down up off") [&in * &lead]',
+  }),
   figure: place({
     form: 'figure(kind, n) (its kind)',
     name: 'figure',

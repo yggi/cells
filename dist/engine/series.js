@@ -61,6 +61,51 @@ export function pitchOf(p, e, at, nth = 0) {
     const r = e.transpose ? { ...found, position: found.position + e.transpose } : found;
     return semitones(p.result, r.root, r.position);
 }
+export function lockedPitch(p, o, parts, at) {
+    const locks = o.locks ?? [];
+    const by = new Array(locks.length + 1).fill(0);
+    for (const x of parts)
+        by[Math.min(x.depth, locks.length)] += x.semis;
+    let v = 0;
+    for (let d = locks.length; d >= 1; d--)
+        v = snapTo(p, locks[d - 1], v + by[d] + locks[d - 1].offset, at);
+    return v + by[0] + o.offset - locks.reduce((a, l) => a + l.offset, 0);
+}
+export function snapTo(p, lock, x, at) {
+    const read = lock.snapFrom ? p.amountAt?.(lock.snapFrom, at) : lock.snap;
+    const snap = read === null || read === undefined ? 3 : Math.round(read);
+    if (!(snap === 0 || snap === 1 || snap === 2) || !Number.isFinite(x))
+        return x;
+    const now = shiftsAt(p.result, p.statics, at + EPS);
+    const pitch = (d) => {
+        const r = resolveIn(p.result, lock.table, lock.tableShift, d, 0, now);
+        return semitones(p.result, r.root, r.position);
+    };
+    let d = 0;
+    let lo = pitch(0);
+    if (!Number.isFinite(lo))
+        return x;
+    while (lo > x + EPS) {
+        const q = pitch(d - 1);
+        if (!(q < lo))
+            break;
+        d--;
+        lo = q;
+    }
+    for (;;) {
+        const q = pitch(d + 1);
+        if (!(q > lo) || q > x + EPS)
+            break;
+        d++;
+        lo = q;
+    }
+    if (Math.abs(x - lo) <= EPS || lo > x)
+        return lo;
+    const hi = pitch(d + 1);
+    if (!(hi > lo))
+        return lo;
+    return snap === 1 ? lo : snap === 2 ? hi : x - lo <= hi - x + EPS ? lo : hi;
+}
 const ON_REACH = 70;
 function heldOn(p, on, own) {
     if (restsAt(p.result, on, own(on)))

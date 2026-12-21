@@ -10,7 +10,7 @@ import { refsOf, stepsPerSecond } from "./readers.js";
 import { LIVE_KNOBS, VOICE_PARAMS } from "./attributes.js";
 import { drawSeedOf } from "./drawkey.js";
 import { leadTones } from "./lead.js";
-import { chordsOn, chordSizeAt, heldAt, soundingAt, knobNumber, levelSeries, modulation, paramAt, paramTracks, pitchOf, valueThen, } from "./series.js";
+import { chordsOn, chordSizeAt, heldAt, soundingAt, knobNumber, levelSeries, lockedPitch, modulation, paramAt, paramTracks, pitchOf, valueThen, } from "./series.js";
 import { warpOf } from "./physics.js";
 import { tapShare } from "./meter.js";
 import { mod } from "../theory/modes.js";
@@ -348,6 +348,7 @@ export function plan(result, statics, muted = new Set()) {
             ...(readNames.length ? { reads: new Map(readNames.map((n) => [n, series(n, null, 0, 1)])) } : {}),
         };
     };
+    const deep = (m, depth) => (depth ? { ...m, depth } : m);
     const amountSeries = new Map();
     const amountAt = (name, at) => {
         if (!result.cells.has(name))
@@ -401,7 +402,7 @@ export function plan(result, statics, muted = new Set()) {
             if (o.drone) {
                 drones.push({
                     output: o,
-                    mods: o.mods.map((t) => series(t.cell, t.pick, t.shift, t.sign)).filter((m) => m.events.length > 0),
+                    mods: o.mods.map((t) => deep(series(t.cell, t.pick, t.shift, t.sign), t.depth)).filter((m) => m.events.length > 0),
                     levels: o.levels.map((t) => series(t.cell, t.pick, t.shift, t.sign)),
                 });
                 continue;
@@ -409,7 +410,7 @@ export function plan(result, statics, muted = new Set()) {
             const main = series(o.cell, o.pick, o.shift, o.sign);
             const mods = o.mods
                 .filter((t) => !t.picks)
-                .map((t) => series(t.cell, t.pick, t.shift, t.sign))
+                .map((t) => deep(series(t.cell, t.pick, t.shift, t.sign), t.depth))
                 .filter((m) => m.events.length > 0);
             const picks = o.mods.find((t) => t.picks);
             const picker = picks ? series(picks.cell, picks.pick, picks.shift, 1) : undefined;
@@ -822,7 +823,18 @@ function plainEvents(p, from, to, outputs) {
             const selects = t.output.kit && !t.picker;
             let semis = selects || t.output.gate ? t.output.offset : t.sign * pitchOf(p, e, at, nth) + t.output.offset;
             const bends = [];
-            if (t.mods.length) {
+            if (t.output.locks) {
+                const lead = semis - t.output.offset;
+                const series = t.mods.map((m, k) => modulation(p, m, at, at + dur, picks?.[k]));
+                const total = (time) => lockedPitch(p, t.output, [{ depth: t.output.depth ?? 0, semis: lead }, ...series.map((s, k) => ({ depth: t.mods[k].depth ?? 0, semis: valueThen(s, time, (x) => x.semis) }))], time);
+                semis = total(at);
+                const times = [...new Set(series.flatMap((s) => s.slice(1).map((x) => x.at)))].sort((a, b) => a - b);
+                for (const time of times) {
+                    const ramp = series.some((s) => s.some((x) => x.ramp && Math.abs(x.at - time) < EPS));
+                    bends.push({ at: time, cents: 100 * (total(time) - semis), ...(ramp ? { ramp } : {}) });
+                }
+            }
+            else if (t.mods.length) {
                 const series = t.mods.map((m, k) => modulation(p, m, at, at + dur, picks?.[k]));
                 const start = series.reduce((a, s) => a + s[0].semis, 0);
                 semis += start;
@@ -1204,8 +1216,11 @@ function droneEvents(p, from, to, outputs, held) {
                 continue;
             const mods = d.mods.map((m) => modulation(p, m, at, at + dur));
             const bend = merged(mods, (x) => x.semis, (a, b) => a + b, 0);
-            const start = bend[0]?.value ?? 0;
-            const bends = bend.slice(1).map((x) => ({ at: x.at, cents: 100 * (x.value - start), ...(x.ramp ? { ramp: true } : {}) }));
+            const through = (time, sum) => o.locks
+                ? lockedPitch(p, o, d.mods.map((m, k) => ({ depth: m.depth ?? 0, semis: valueThen(mods[k], time, (x) => x.semis) })), time) - o.offset
+                : sum;
+            const start = through(at, bend[0]?.value ?? 0);
+            const bends = bend.slice(1).map((x) => ({ at: x.at, cents: 100 * (through(x.at, x.value) - start), ...(x.ramp ? { ramp: true } : {}) }));
             const levels = d.levels.length
                 ? merged(d.levels.map((m) => levelSeries(p, m, at, at + dur)), (x) => x.level, (a, b) => a * b, 1).map((x) => ({ at: x.at, level: x.value, ...(x.ramp ? { ramp: true } : {}) }))
                 : [{ at, level: 1 }];

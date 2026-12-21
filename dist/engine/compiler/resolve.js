@@ -216,6 +216,8 @@ export function resolveCells(ctx, { decls, implicit, implicitRoot, overOk, stack
             ...(d.edge ? { rampEdge: true } : {}),
             ...(d.gaps ? { gaps: true } : {}),
             ...(d.on ? { on: d.on.name } : {}),
+            ...(d.snap !== undefined ? { snap: d.snap } : {}),
+            ...(d.snapFrom ? { snapFrom: d.snapFrom } : {}),
             ...(d.tie !== undefined ? { tie: d.tie } : {}),
             ...(d.lead ? { lead: d.lead } : {}),
             ...(d.each ? { each: true } : {}),

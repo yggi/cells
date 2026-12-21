@@ -38,8 +38,24 @@ export function bindVoices(ctx, decls, given, typed) {
         const own = decls.get(v.name)?.step;
         const first = own?.whole && own.kind !== 'driven' ? firstVoice(v.name) : null;
         const moved = first && first.freq > 0 && v.freq > 0 ? 12 * Math.log2(v.freq / first.freq) : 0;
-        return v.mix.flatMap((inner, k) => expand({ voice: inner.voice, pitches: [...b.pitches, ...inner.pitches], offset: b.offset + inner.offset + moved, gain: b.gain * inner.gain }, [...through, v.name], [...at.map((x) => x * inner.gain), inner.gain], [...route, `${v.name}#${k}`]));
+        return v.mix.flatMap((inner, k) => expand(lockedBy(v, b, {
+            voice: inner.voice,
+            pitches: [...b.pitches, ...inner.pitches],
+            offset: b.offset + inner.offset + moved,
+            gain: b.gain * inner.gain,
+            ...(b.locks ? { locks: b.locks } : {}),
+        }), [...through, v.name], [...at.map((x) => x * inner.gain), inner.gain], [...route, `${v.name}#${k}`]));
     };
+    const lockedBy = (mix, outer, b) => mix.snap === undefined || !mix.over
+        ? b
+        : {
+            ...b,
+            locks: [
+                ...(b.locks ?? []),
+                { table: mix.over, tableShift: mix.overShift, snap: mix.snap, ...(mix.snapFrom ? { snapFrom: mix.snapFrom } : {}), at: outer.pitches.length, offset: outer.offset },
+            ],
+        };
+    const ownBindings = (mix) => mix.mix.map((b) => lockedBy(mix, { pitches: [], offset: 0 }, b));
     const firstVoice = (name, depth = 0) => {
         const c = cells.get(name);
         if (!c || depth > 16)
@@ -56,7 +72,7 @@ export function bindVoices(ctx, decls, given, typed) {
             playings.set(voice, []);
         playings.get(voice).push(through);
     };
-    const termKey = (b) => [b.voice.name, b.offset, ...b.pitches.map((t) => `${t.sign}${t.ref.name}${JSON.stringify(t.ref.pick)}${t.ref.shift}`)].join('|');
+    const termKey = (b) => [b.voice.name, b.offset, ...b.pitches.map((t) => `${t.sign}${t.ref.name}${JSON.stringify(t.ref.pick)}${t.ref.shift}`), ...(b.locks ? [JSON.stringify(b.locks)] : [])].join('|');
     const stageKey = (through) => {
         const stages = [...through].filter((n) => {
             const d = decls.get(n);
@@ -79,7 +95,7 @@ export function bindVoices(ctx, decls, given, typed) {
                 return;
             }
             const mix = u.atom.kind === 'ref' ? cells.get(u.atom.name) : inPlace ? sink : undefined;
-            const bindings = inPlace ?? (u.atom.kind === 'ref' && mix?.mix && !mix.sink ? mix.mix : null);
+            const bindings = inPlace ?? (u.atom.kind === 'ref' && mix?.mix && !mix.sink ? ownBindings(mix) : null);
             if (!mix || !bindings) {
                 if (u.atom.kind === 'ref' && ctx.broken.has(u.atom.name))
                     return;
@@ -122,7 +138,7 @@ export function bindVoices(ctx, decls, given, typed) {
             }
         for (const name of sends) {
             const mix = cells.get(name);
-            for (const { b, through, at, route, index } of mix.mix.flatMap((x, index) => expand(x).map((e) => ({ ...e, index })))) {
+            for (const { b, through, at, route, index } of ownBindings(mix).flatMap((x, index) => expand(x).map((e) => ({ ...e, index })))) {
                 if (typeof cells.get(b.voice.name)?.params.play === 'string')
                     continue;
                 const key = 'send:' + termKey(b) + stageKey(through);
@@ -171,7 +187,7 @@ export function bindVoices(ctx, decls, given, typed) {
                     return;
                 const alone = { voice: { name, pick: u.atom.pick, shift: u.atom.shift, span }, pitches: [], offset: 0, gain: 1 };
                 if (c.mix && !c.sink)
-                    entry = { bindings: c.mix, mix: name };
+                    entry = { bindings: ownBindings(c), mix: name };
                 else if (throughKit(name) || c.voice || c.kit)
                     entry = { bindings: [alone], mix: null };
                 else {
