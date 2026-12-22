@@ -117,7 +117,7 @@ export class LineScanner {
             this.fail(`Expected ${what}`);
         return id;
     }
-    free(place, name = place.name) {
+    free(place, name = place.name, sets) {
         if (!this.text.startsWith('free(', this.i)) {
             const hole = this.builtHole(place);
             if (hole)
@@ -131,6 +131,7 @@ export class LineScanner {
         const key = place.key ?? 'param';
         const f = parseFree(this, key, !!place.units, {
             ...(key === 'param' ? { param: name } : {}),
+            ...(sets !== undefined ? { sets } : key === 'choice' ? { sets: name } : {}),
             ...(place.whole ? { whole: true } : {}),
             ...(place.moves ? { played: true } : {}),
         });
@@ -155,8 +156,8 @@ export class LineScanner {
         const value = place.fills.placeholder;
         return { key: 'param', value, unit: '', lo: value, hi: value, span: this.span(at) };
     }
-    freeNumber(place, name) {
-        const f = this.free(place, name);
+    freeNumber(place, name, sets) {
+        const f = this.free(place, name, sets);
         return f === null ? null : place.whole ? Math.round(f.value) : f.value;
     }
     refuseCell(place) {

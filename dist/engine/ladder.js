@@ -33,6 +33,8 @@ export const PENDING = new Set([
     'map map=lin',
     'parameter play',
     'rate step=lo..hi * &x',
+    'map map=style [&x + &(map=style …)] ± r',
+    'free free(…, label="name")',
 ]);
 export function formKey(e) {
     if (e.section === 'attribute' || e.section === 'parameter')
@@ -297,7 +299,7 @@ export const TIERS = [
         ],
     },
 ];
-const TEMPO_MARKINGS = /free\(\s*(largo|larghetto|adagio|andante|moderato|allegro|vivace|presto)\s*\)/;
+const TEMPO_MARKINGS = /free\(\s*(largo|larghetto|adagio|andante|moderato|allegro|vivace|presto)\s*[,)]/;
 const UNIT_AFTER = /^-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(bpm|hz|min|wk|h|d|k)\b/;
 export function formsUsed(source, options = {}) {
     const used = new Set();
@@ -600,9 +602,13 @@ export function formsUsed(source, options = {}) {
             use(m.channel === null ? 'map map=midi' : 'map map=midi(c)');
         else if (m?.kind === 'lin' && textOf(m.span) === 'ramp')
             use('line ramp');
+        else if (m?.kind === 'style' && d.sum)
+            use('map map=style [&x + &(map=style …)] ± r');
         else if (m)
             use(`map map=${m.kind === 'adsr' ? 'adsr a d s r' : m.kind}`);
         for (const f of d.frees ?? []) {
+            if (f.label !== undefined)
+                use('free free(…, label="name")');
             if (f.key === 'braid')
                 use('free free(0 2 4 ~ …)');
             else if (f.labels)

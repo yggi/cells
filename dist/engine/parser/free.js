@@ -17,6 +17,7 @@ export const FREE_SYNTAX = [
         .map(([k, [lo, hi]]) => `${k} ${lo}–${hi}`)
         .join(', ')} (bpm).`, ['&bar meter("4/4") step=free(andante)'], 'free.md'),
     syntax('free', 'free(v, lo..hi, "names")', 'Named choices: the names spread evenly over the range (one per value, or every 2nd …), shown instead of the numbers.', ['&bar meter(free(2, 0..3, "2/4 3/4 4/4 6/8")) step=90bpm'], 'free.md'),
+    syntax('free', 'free(…, label="name")', 'The control’s own name, last: what a frontend shows for it in place of what it sets. On a slider, a marking, a note, named choices or a text; a braid left free is its cell’s whole braid, named by the cell’s label=. Its address stays.', ['&bar meter("4/4") step=free(andante, label="pace")', '&lead s=saw loop=C4 lpf=free(1200, 200..5000, label="tone")'], 'free.md'),
     syntax('free', 'free(0 2 4 ~ …)', "A braid left to the performer: it plays as written until a take recorded from the keys (MIDI in, the computer's, the on-screen ones) is held in its place; Keep writes the take. Only as a cell's whole braid; its length in steps is the frame a take fills. Steps are numbers, rests and chords, held (@n) or repeated (!n).", ['&riff over=&key step=16n free(0 2 4 ~ 4 2 0 ~)'], 'free.md'),
     syntax('free', 'free("text")', 'A text left to the performer: a field to type in (for spell(…)).', ['&dial spell(free("867 5309"), &keys, "1 2 3 4 5 6 7 8 9 0")'], 'free.md'),
 ];
@@ -26,6 +27,19 @@ const numberOf = (text) => {
     const [n, d] = text.split('/');
     return d === undefined ? parseFloat(n) : parseFloat(n) / Number(d);
 };
+function readLabel(s) {
+    if (s.match(/,\s*label=/y) === null)
+        return null;
+    const at = s.i;
+    const q = s.match(/"[^"]*"/y);
+    const label = q?.slice(1, -1).trim();
+    if (!label)
+        s.fail('label= is the control\u2019s name, in quotes: free(0, -3..3, label="inversion")', at, Math.max(1, q?.length ?? 1));
+    if (/[()]/.test(label))
+        s.fail('label= is a name with no parentheses: free(0, -3..3, label="inversion")', at, q.length);
+    s.skipSpace();
+    return label;
+}
 export function parseFree(s, key, units, extra = {}) {
     const start = s.i;
     if (s.match(/free\(/y) === null)
@@ -34,8 +48,19 @@ export function parseFree(s, key, units, extra = {}) {
     if (s.peek() === '"') {
         const q = s.match(/"[^"]*"/y);
         s.skipSpace();
+        const label = readLabel(s);
         s.expect(')', `')' to close free("…")`);
-        const spec = { key: 'text', value: 0, unit: '', lo: 0, hi: 0, span: s.place(start), text: q.slice(1, -1) };
+        const spec = {
+            key: 'text',
+            ...(extra.sets ? { sets: extra.sets } : {}),
+            ...(label === null ? {} : { label }),
+            value: 0,
+            unit: '',
+            lo: 0,
+            hi: 0,
+            span: s.place(start),
+            text: q.slice(1, -1),
+        };
         s.frees.push(spec);
         return spec;
     }
@@ -108,7 +133,7 @@ export function parseFree(s, key, units, extra = {}) {
     };
     unitArg();
     let labels;
-    if (s.peek() === ',' && !/,\s*unit=/y.test(s.text.slice(s.i))) {
+    if (s.peek() === ',' && !/^,\s*(?:unit|label)=/.test(s.text.slice(s.i))) {
         s.i++;
         s.skipSpace();
         const q = s.match(/"[^"]*"/y);
@@ -126,6 +151,7 @@ export function parseFree(s, key, units, extra = {}) {
         s.skipSpace();
     }
     unitArg();
+    const label = readLabel(s);
     s.expect(')', `')' to close free(…)`);
     labels ??= names;
     const spec = {
@@ -136,6 +162,8 @@ export function parseFree(s, key, units, extra = {}) {
         hi,
         span: s.place(start),
         ...(extra.param !== undefined ? { param: extra.param } : {}),
+        ...(extra.sets !== undefined ? { sets: extra.sets } : {}),
+        ...(label === null ? {} : { label }),
         ...(extra.whole ? { whole: true } : {}),
         ...(extra.played ? { played: true } : {}),
         ...(labels ? { labels } : {}),

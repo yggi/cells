@@ -8,7 +8,7 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 - **Its stand-ins are its signature's parameters** (decision 143, #1237): `&keys from (&in, &inLevel, &bar)` declares them, and each one's line is its default, so a processor plays alone. A frontend replaces a default's line, or passes its own cell by keyword where it takes the processor as a template (decision 065). What each stands for is read from its default's own line, never from its name (I4, I10): a meter, a level (`map=amp`), a mix of notes, a harmony (a line of notes or chords). The bytecode's header lists them so ([bytecode.md](bytecode.md)).
 - **A line stepped by `&in`** (`step=&in`) strikes at each change of it; over the keys, held with no step, it is one step that lasts, struck again at each load that changes them, and let go there (#1234).
 - **Out through `map=midi`**, a voice at C4 giving the pitch. Over the keys, a key struck is heard at most one step late (`heldnotes.test.ts`), and a figure starts again from its first note (#1222).
-- **Its controls are its `free()`s**, each with an address (`controlsOf`), all of them in the bytecode's header (#1236). No bound is set on how many (decision 143).
+- **Its controls are its `free()`s**, each with an address (`controlsOf`), all of them in the bytecode's header (#1236), and each named for its performer where what it sets doesn't say it, `label="inversion"` ([free.md](free.md), decision 147). No bound is set on how many (decision 143).
 
 ## Arpeggiator
 
@@ -17,12 +17,12 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 &bar meter("4/4") step=120bpm
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
-&arp over=&in gaps=free(1, 0..1, "latch gaps") step=4n*free(4, 1..8) legato=free(.5, .1..1) figure(free(0, 0..4, "up down updown played pick"), free(2, 1..4))
+&arp over=&in gaps=free(1, 0..1, "latch gaps", label="latch") step=4n*free(4, 1..8, label="rate") legato=free(.5, .1..1, label="gate") figure(free(0, 0..4, "up down updown played pick", label="order"), free(2, 1..4, label="octaves"))
 &lead loop=C4
 &keys map=midi [&arp * &inLevel * &lead]
 ```
 
-**latch** `gaps=`, **mode** `figure(n, …)` (up 0, down 1, updown 2, played 3, pick 4), **octaves** its laps, **rate** notes a beat (`step=4n*n`), **gate** `legato=`.
+**latch** `gaps=`, **order** `figure(n, …)` (up 0, down 1, updown 2, played 3, pick 4), **octaves** its laps, **rate** notes a beat (`step=4n*n`), **gate** `legato=`.
 
 ## Sequencer
 
@@ -132,8 +132,8 @@ How it goes from one chord to the next is three words on its line, each a choice
 &bar meter("4/4") step=120bpm
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
-&key scale(even(7, 12, free(5, 0..6, "locrian phrygian aeolian dorian mixolydian ionian lydian")), free(C))
-&chord over=&key on=&in step=&in lead each=free(0, 0..1, "lowest each") free([0,2,4,6])
+&key scale(even(7, 12, free(5, 0..6, "locrian phrygian aeolian dorian mixolydian ionian lydian", label="mode")), free(C))
+&chord over=&key on=&in step=&in lead each=free(0, 0..1, "lowest each", label="chord on") free([0,2,4,6])
 &lead loop=C4
 &keys map=midi [&chord * &inLevel * &lead]
 ```
@@ -147,7 +147,7 @@ Its voicing is the shape's, turned, dropped or spread by octaves of the key ([br
 &inLevel map=amp step=1m 1 .6 .8 .6
 &key scale(ionian, C)
 &shape free([0,2,4,6])
-&chord over=&key on=&in step=&in spread(invert(&shape, free(1, -3..3)), free(0, 0..2))
+&chord over=&key on=&in step=&in spread(invert(&shape, free(1, -3..3, label="inversion")), free(0, 0..2, label="spread"))
 &lead loop=C4
 &keys map=midi [&chord * &inLevel * &lead]
 ```
@@ -164,7 +164,7 @@ Every note it is given moved onto a key (#1246): to the nearest degree, a tie go
 &bassVoice loop=C4
 &tuneVoice loop=C4
 &inNotes [&bass * &bassVoice * .25, &tune * &tuneVoice * .25]
-&key scale(even(7, 12, free(2, 0..6, "locrian phrygian aeolian dorian mixolydian ionian lydian")), free(C))
+&key scale(even(7, 12, free(2, 0..6, "locrian phrygian aeolian dorian mixolydian ionian lydian", label="mode")), free(C))
 &locked over=&key snap=free(0, 0..3, "nearest down up off") [&inNotes]
 &keys map=midi &locked
 ```
@@ -178,7 +178,7 @@ Over the keys held, each key struck is moved as it sounds:
 &inLevel map=amp 1
 &held step=&in &in
 &lead loop=C4
-&key scale(even(7, 12, free(2, 0..6, "locrian phrygian aeolian dorian mixolydian ionian lydian")), free(C))
+&key scale(even(7, 12, free(2, 0..6, "locrian phrygian aeolian dorian mixolydian ionian lydian", label="mode")), free(C))
 &locked over=&key snap=free(0, 0..3, "nearest down up off") [&held * &inLevel * &lead]
 &keys map=midi &locked
 ```

@@ -4,6 +4,7 @@ import { isPieceFile, readPiece } from "../piecefile.js";
 import { IDENT, LineError, LineScanner, placeIn, stripComment } from "./scanner.js";
 import { parseBody, parseCell } from "./cell.js";
 import { splitPlugins } from "../plugins.js";
+import { resolveStyleSums } from "./stylesum.js";
 import { FROM_FORM, isUse, readFrom, USE_RETIRED } from "./use.js";
 export { groupingOf, meterLevels } from "./generators.js";
 export { readFrom, USE_RETIRED } from "./use.js";
@@ -120,7 +121,7 @@ export function parse(whole) {
                 broken.push(name);
         }
     });
-    return applyBases({ cells, diagnostics, broken, plugins, ...(takes.length ? { takes } : {}), ...(offers.length ? { offers } : {}) });
+    return applyBases({ cells: resolveStyleSums(cells, diagnostics), diagnostics, broken, plugins, ...(takes.length ? { takes } : {}), ...(offers.length ? { offers } : {}) });
 }
 export const plainLabel = (label) => label
     .replace(/\{[^}]*\}/g, '')

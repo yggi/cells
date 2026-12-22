@@ -12,7 +12,8 @@
  * - **Use** (`useFragments`): the fragments a frontend kept together have each pair's count raised by one (decision 046),
  *   and each moves its association at the point it was kept: the point that finds it there (its least distance over
  *   weight, of the facet kept) is raised by `USE_STEP`, to `USE_CAP` at most. A seed point is cells' and stays as written:
- *   the layer raises it by a point of its own at the same place, which the merge then finds first. A fragment with no
+ *   the layer raises it by a point of its own at the same place, its area's reach with it (#1276), which the merge then
+ *   finds first. A fragment with no
  *   point of that facet gets one at the use's place, of weight `FILING_WEIGHT`. So use never adds a place a fragment is
  *   found at (a point added where it was kept would drag it along a walking style, one section behind, and lock the
  *   composer onto it: in each of 8 runs of 1,250 sections, its 3 most used meters and rhythms held every section, against

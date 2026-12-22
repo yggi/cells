@@ -43,9 +43,9 @@ The package ships TypeScript (Node won't strip it under `node_modules`: [#11](ht
 - [Modifiers](docs/language/reference.md#modifiers): 7 forms
 - [References](docs/language/reference.md#references): 12 forms
 - [Generators](docs/language/reference.md#generators): 11 forms
-- [free(): left to the performer](docs/language/reference.md#free-left-to-the-performer): 6 forms
+- [free(): left to the performer](docs/language/reference.md#free-left-to-the-performer): 7 forms
 - [step= and loop=](docs/language/reference.md#step--and-loop-): 18 forms
-- [map=](docs/language/reference.md#map-): 13 forms
+- [map=](docs/language/reference.md#map-): 14 forms
 - [Attributes](docs/language/reference.md#attributes): 21 forms
 - [Parameters](docs/language/reference.md#parameters): 80 forms
 - [Sorts: what a cell is in a mix](docs/language/reference.md#sorts-what-a-cell-is-in-a-mix): 11 forms

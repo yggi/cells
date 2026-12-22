@@ -2,6 +2,8 @@ import { ATTRIBUTES } from "./attributes.js";
 import { freeList } from "./held.js";
 const what = (f) => (f.key === 'param' ? `param:${f.param ?? ''}` : f.key);
 function keyOf(f) {
+    if (f.sets !== undefined)
+        return f.sets;
     switch (f.key) {
         case 'param':
             return f.param ?? 'value';
@@ -17,8 +19,8 @@ function keyOf(f) {
     }
 }
 function labelOf(f) {
-    if (f.key === 'choice')
-        return 'choose';
+    if (f.label !== undefined)
+        return f.label;
     if ((f.key === 'step' || f.key === 'loop') && f.unit === 'bpm')
         return 'tempo';
     return keyOf(f);

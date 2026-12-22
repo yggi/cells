@@ -135,6 +135,15 @@ Bar k of n begins at a + (b − a)·k/n, in a straight line sixteen steps a bar,
 With no meter, it glides in seconds.
 A factor written out, `* &curve`, sets where between the two ends instead: a line of numbers from 0 to 1, on its own clock.
 
+**A style may be a sum,** another style plus an offset, a sub-genre of its genre ([decision 146](https://github.com/yggi/cells/blob/main/docs/decisions/146-a-style-as-a-sum.md)):
+
+```cells
+&pop map=style sync=0.15..0.45 harm=0.2..0.6 bite=0.25..0.75 mood=0.4..1
+&synthPop map=style [&pop + &(map=style harm=.05 bite=.05 mood=-.2)] ± .1
+```
+
+Each axis is the sum of the terms that name it, held to the axis, so `&synthPop` follows `&pop` wherever it moves. `± .1` is its own area on every axis; with none it is a point, whatever area its genre has. It is sugar for its numbers, which a `from` line and the core write. A term is a style cell or an offset of plain numbers; one that moves is refused.
+
 A pick of a slot as a factor reads its value, held: `lpf=0..1000 * &pluck[sustain]` is 500 Hz with `&pluck map=adsr .01 .3 .5 .4`.
 
 **A frontend reads the style a piece plays at a time with `styleAt(text, seconds)`** (`src/engine/styleat.ts`, #576): a point, one value per axis in `AXES`' order, each as a voice reading `&style[axis]` would read it then.

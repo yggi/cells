@@ -15,6 +15,8 @@ Decision 132 reads an area as a box: a query inside it on every axis is at 0, an
 3. **The blend is an ease-out over one reach:** `1 − (1 − t)²`, `t` the `past` held to 0..1. So the distance is 0 at the edge, the whole centre distance from one reach out, and continuous at both; it never passes the centre distance, and never falls as the query moves away. Past one reach an area pulls nothing, as 132 says.
 4. **Lock-in's draw spread is bounded at 21 %**, not 20 % (`lockin.slow.test.ts`): see below.
 
+5. **A learned use keeps the area's reach** (added 2026-12-22, the owner on #1276: "learned use should carry the reach. reach 0 for stored layers by default"). A use raises the place that found it, by a point of the layer's with that place's reach, so learning scales the blended distance too. `useFragments` wrote the reach since 132; the merge dropped it, so just past an edge, where the blend is under 1/1.2, the seed's area was nearer than the point learned and no border moved. A stored point with no reach stays a point.
+
 A query with an area of its own (132 item 9) blends over the sum of the two reaches, as it reads their overlap by that sum.
 
 ## Why

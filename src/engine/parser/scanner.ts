@@ -211,7 +211,7 @@ export class LineScanner {
    * while the piece plays. Every place a number is written reads through this, before its own literal (a place that
    * reads cells reads them first).
    */
-  free(place: NumberPlace, name: string = place.name): FreeSpec | null {
+  free(place: NumberPlace, name: string = place.name, sets?: string): FreeSpec | null {
     if (!this.text.startsWith('free(', this.i)) {
       const hole = this.builtHole(place);
       if (hole) return hole;
@@ -223,6 +223,8 @@ export class LineScanner {
     const key = place.key ?? 'param';
     const f = parseFree(this, key, !!place.units, {
       ...(key === 'param' ? { param: name } : {}),
+      // (a choice's key says only that it is one, a voicing's name only that: what it sets is said beside it, #1282)
+      ...(sets !== undefined ? { sets } : key === 'choice' ? { sets: name } : {}),
       ...(place.whole ? { whole: true as const } : {}),
       ...(place.moves ? { played: true as const } : {}),
     });
@@ -255,8 +257,8 @@ export class LineScanner {
     return { key: 'param', value, unit: '', lo: value, hi: value, span: this.span(at) };
   }
   /** `free(place)`'s number: a whole place's rounded (a count, a turn). */
-  freeNumber(place: NumberPlace, name?: string): number | null {
-    const f = this.free(place, name);
+  freeNumber(place: NumberPlace, name?: string, sets?: string): number | null {
+    const f = this.free(place, name, sets);
     return f === null ? null : place.whole ? Math.round(f.value) : f.value;
   }
   /**

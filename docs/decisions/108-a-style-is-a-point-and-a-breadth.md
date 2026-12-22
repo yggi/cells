@@ -46,4 +46,5 @@ The owner, on #947, asked for Pop as a style, and for genres and sub-genres as s
   - Its meter is the plain 4/4 `bar`, found at 0.041: Pop's own point on `bar` spread the meters' lock-in past its bound (0.2012 against 0.2) and moved the meter halfway between Synth-pop and Ambient.
   - Of every other style, no first moves. Seconds move at Ambient (count), Dark ambient (drum bar) and Synth-pop (mode: ionian ties dorian at 0.106).
 - Tests: `styles.test.ts` (the breadth, within, and which styles lie within Pop).
-- Open: a query that reads the breadth (#644); a sub-genre written as its genre plus an offset (#954).
+- Open: a query that reads the breadth (#644).
+- A sub-genre written as its genre plus an offset (#954): built, [146](146-a-style-as-a-sum.md).

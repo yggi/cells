@@ -455,7 +455,7 @@ export function splitToken(token: string): [string, string] {
 }
 
 /** Replace the text at a span (1-based line and column) of the source. */
-function replaceSpan(source: string, span: { line: number; col: number; len: number }, text: string): string {
+export function replaceSpan(source: string, span: { line: number; col: number; len: number }, text: string): string {
   const lines = source.split('\n');
   const l = lines[span.line - 1];
   if (l === undefined) return source;
@@ -473,6 +473,7 @@ export function setFree(
     hi: number;
     span: { line: number; col: number; len: number };
     labels?: readonly string[];
+    label?: string;
     text?: string;
     byName?: true;
     braid?: string;
@@ -481,19 +482,21 @@ export function setFree(
 ): string {
   // a braid: free(0 4 7 ~), its steps as given (a take, or a default rewritten)
   if (spec.braid !== undefined) return replaceSpan(source, spec.span, `free(${String(value).replace(/[()]/g, '').trim() || spec.braid})`);
+  // (its own name, last, kept as the value moves: decision 147)
+  const label = spec.label === undefined ? '' : `, label="${spec.label}"`;
   // a text: free("…") (quotes can't be inside: they're dropped)
-  if (typeof value === 'string') return replaceSpan(source, spec.span, `free("${value.replace(/"/g, '')}")`);
+  if (typeof value === 'string') return replaceSpan(source, spec.span, `free("${value.replace(/"/g, '')}"${label})`);
   const v = Math.min(spec.hi, Math.max(spec.lo, value));
   // (a pitch class written by name stays one: free(D) → free(E))
   if (spec.byName) {
     const names = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
     const own = spec.labels && spec.labels.join(' ') !== names.join(' ') ? `, "${spec.labels.join(' ')}"` : '';
-    return replaceSpan(source, spec.span, `free(${names[Math.round(v) % 12]}${own})`);
+    return replaceSpan(source, spec.span, `free(${names[Math.round(v) % 12]}${own}${label})`);
   }
   const range = spec.hi - spec.lo;
   const digits = spec.labels ? 0 : range >= 20 ? 0 : range >= 2 ? 1 : 2;
   const named = spec.labels ? `, "${spec.labels.join(' ')}"` : '';
-  const text = `free(${+v.toFixed(digits)}${spec.unit}, ${spec.lo}..${spec.hi}${named})`;
+  const text = `free(${+v.toFixed(digits)}${spec.unit}, ${spec.lo}..${spec.hi}${named}${label})`;
   return replaceSpan(source, spec.span, text);
 }
 

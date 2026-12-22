@@ -97,7 +97,7 @@ export declare class LineScanner {
      * while the piece plays. Every place a number is written reads through this, before its own literal (a place that
      * reads cells reads them first).
      */
-    free(place: NumberPlace, name?: string): FreeSpec | null;
+    free(place: NumberPlace, name?: string, sets?: string): FreeSpec | null;
     /**
      * A cell where a number is read as the piece is built and the place fills cells (decision 105): its name is recorded
      * and the place holds its placeholder until compile reads the cell's value. Null where the text isn't a plain cell, or
@@ -105,7 +105,7 @@ export declare class LineScanner {
      */
     builtHole(place: NumberPlace): FreeSpec | null;
     /** `free(place)`'s number: a whole place's rounded (a count, a turn). */
-    freeNumber(place: NumberPlace, name?: string): number | null;
+    freeNumber(place: NumberPlace, name?: string, sets?: string): number | null;
     /**
      * A cell, or a range moved by cells, where only a number may stand: it fails, naming the rule (decision 078). (A place
      * whose cells are read before its number, `moves`, has none left here but a range it doesn't read.)

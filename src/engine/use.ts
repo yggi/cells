@@ -33,7 +33,7 @@
 import { splitComment } from './edit';
 import { NOT_HEARD } from './attributes';
 import { FROM_FORM, HEAD_FLAGS, isAttribute, readFrom, topTokens, type FromForm } from './parser/use';
-import { counts } from './core/desugar';
+import { counts, sumsWritten } from './core/desugar';
 import type { Diagnostic, Span } from './ast';
 import { STYLE } from './style';
 import type { CompileOptions, LockedAnswer, Origin, Resolve, Take } from './program';
@@ -1083,7 +1083,7 @@ function fragmentLines(path: readonly string[], text: string, resolve: Resolve, 
       const theirs = whole === null ? null : (pickPart(id, whole, entry.from, sayHere)?.text ?? null);
       if (whole === null) sayHere(`No fragment ${quoted(id)} to use`);
       else if (theirs !== null) {
-        const g = give(entry, next, theirs, resolve, { ...run, warn: (message: string) => run.warn(`${message}${where}`), context: withoutFrom(text) }, say, taken);
+        const g = give(entry, next, sumsWritten(theirs), resolve, { ...run, warn: (message: string) => run.warn(`${message}${where}`), context: withoutFrom(text) }, say, taken);
         const step = { id: here, line: l.line };
         copies.push(...via(g.copy, step));
         return [{ ...g.taken, lines: via(g.taken.lines, step) }];
@@ -1167,7 +1167,8 @@ export function expansion(text: string, { resolve, locked = [], plugins: theirs 
     const g = give(
       u,
       [id],
-      theirs,
+      // (a style that is a sum is taken as its numbers, decision 146: its genre isn't the piece's to define)
+      sumsWritten(theirs),
       resolve!,
       {
         plugins,

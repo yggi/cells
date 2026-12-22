@@ -9,6 +9,12 @@ export interface Family {
 export interface CoreContext extends CompileOptions {
     readonly keep?: ReadonlySet<string>;
 }
+/**
+ * A text with each style written as a sum (decision 146) as its four numbers, or its area's ends: what the core says, and
+ * what a `from` line takes, so a style taken from `styles` brings no genre along. One that runs over two lines, or whose
+ * terms the text doesn't define, stays as written.
+ */
+export declare function sumsWritten(text: string): string;
 /** The families written as functions of the text alone. */
 export declare const FAMILIES: readonly Family[];
 /**

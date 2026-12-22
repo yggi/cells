@@ -8,7 +8,8 @@ import { noteValue } from "../meter.js";
 import { noteFrequency } from "../program.js";
 import { expansion } from "../use.js";
 import { readFrom } from "../parser/use.js";
-import { declLine, declWords, deleteCell, splitComment } from "../edit.js";
+import { declLine, declWords, deleteCell, replaceSpan, splitComment } from "../edit.js";
+import { styleSumText } from "../parser/stylesum.js";
 import { waveValues } from "../parser/generators.js";
 const num = (x) => String(x);
 const AREA = new RegExp(`\\b(${AXIS_NAMES.join('|')})=(-?[0-9]*\\.?[0-9]+)\\s*(?:±|\\+-)\\s*([0-9]*\\.?[0-9]+)(?![0-9.])(?!\\s*\\*)`, 'g');
@@ -30,6 +31,20 @@ function textArguments(text, keep) {
         const parts = args.split(',');
         return `${g}(${parts.map((a, i) => (TEXT_ARGS[g].includes(i) ? fill(a) : a)).join(',')})`;
     }));
+}
+const withoutControlLabels = (code) => code.replace(/("[^"]*"\s*|[^"\s]\s*),\s*label="[^"]*"\s*(?=\))/g, '$1');
+export function sumsWritten(text) {
+    if (!/\bmap=style\b[^\n]*\[/.test(text))
+        return text;
+    const lines = text.split('\n');
+    return parse(text).cells.reduce((now, c) => {
+        const numbers = styleSumText(c);
+        if (numbers === null)
+            return now;
+        const { line, col, len } = c.sum.span;
+        const written = lines[line - 1].slice(col - 1);
+        return written.length < len ? now : replaceSpan(now, c.sum.span, numbers);
+    }, text);
 }
 const codeWise = (text, f) => text
     .split('\n')
@@ -62,6 +77,22 @@ export const FAMILIES = [
         rewrite: (text, options) => (options.resolve ? inPlace(text, options.resolve, options.plugins) : text),
     },
     {
+        key: 'control labels',
+        rows: 'a control’s own name, `free(…, label="…")` (decision 147)',
+        rewrite: (text) => text
+            .split('\n')
+            .map((raw) => {
+            const [code, comment] = splitComment(raw);
+            return /\bfree\(/.test(code) ? withoutControlLabels(code) + comment : raw;
+        })
+            .join('\n'),
+    },
+    {
+        key: 'style sums',
+        rows: 'a style as its genre plus an offset, `map=style [&x + &(map=style …)] ± r` (decision 146)',
+        rewrite: (text) => sumsWritten(text),
+    },
+    {
         key: 'text cells',
         rows: 'a generator’s text argument read from a text cell, `meter(&m)` with `&m "4/4"` (decision 101)',
         rewrite: (text, options) => textArguments(text, options.keep),
@@ -70,7 +101,7 @@ export const FAMILIES = [
         key: 'units',
         rows: '58–64 `bpm` `hz` `min` `h` `d` `wk` `k`',
         rewrite: (text) => codeWise(text, (c) => c
-            .split(/(\bfree\([^)]*\))/)
+            .split(/(\bfree\([^)]*(?:\)|$))/)
             .map((part, i) => (i % 2 ? part : part.replace(/(?<=[=(,\s*])(-?\d*\.?\d+)(bpm|hz|min|h|d|wk|k)(?![A-Za-z0-9_])/g, (_, n, u) => num(+n * UNIT[u]))))
             .join('')),
     },

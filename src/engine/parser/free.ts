@@ -51,6 +51,13 @@ export const FREE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'free',
+    'free(…, label="name")',
+    'The control’s own name, last: what a frontend shows for it in place of what it sets. On a slider, a marking, a note, named choices or a text; a braid left free is its cell’s whole braid, named by the cell’s label=. Its address stays.',
+    ['&bar meter("4/4") step=free(andante, label="pace")', '&lead s=saw loop=C4 lpf=free(1200, 200..5000, label="tone")'],
+    'free.md',
+  ),
+  syntax(
+    'free',
     'free(0 2 4 ~ …)',
     "A braid left to the performer: it plays as written until a take recorded from the keys (MIDI in, the computer's, the on-screen ones) is held in its place; Keep writes the take. Only as a cell's whole braid; its length in steps is the frame a take fills. Steps are numbers, rests and chords, held (@n) or repeated (!n).",
     ['&riff over=&key step=16n free(0 2 4 ~ 4 2 0 ~)'],
@@ -69,12 +76,25 @@ const numberOf = (text: string): number => {
   return d === undefined ? parseFloat(n!) : parseFloat(n!) / Number(d);
 };
 
+/** A control's own name, the last of a free()'s arguments: `, label="inversion"` (decision 147); null where it has none. */
+function readLabel(s: LineScanner): string | null {
+  if (s.match(/,\s*label=/y) === null) return null;
+  const at = s.i;
+  const q = s.match(/"[^"]*"/y);
+  const label = q?.slice(1, -1).trim();
+  if (!label) s.fail('label= is the control\u2019s name, in quotes: free(0, -3..3, label="inversion")', at, Math.max(1, q?.length ?? 1));
+  // (a text's rewrites find a free()'s end by its parenthesis)
+  if (/[()]/.test(label!)) s.fail('label= is a name with no parentheses: free(0, -3..3, label="inversion")', at, q!.length);
+  s.skipSpace();
+  return label!;
+}
+
 /**
  * free(default, lo..hi) or free(marking) at the scanner (it's at 'free'):
  * the value, its range, and where it's written. `units`: what the value may
  * carry (a rate: bpm, hz, k).
  */
-export function parseFree(s: LineScanner, key: FreeSpec['key'], units: boolean, extra: { param?: string; whole?: true; played?: true } = {}): FreeSpec {
+export function parseFree(s: LineScanner, key: FreeSpec['key'], units: boolean, extra: { param?: string; sets?: string; whole?: true; played?: true } = {}): FreeSpec {
   const start = s.i;
   if (s.match(/free\(/y) === null) s.fail('free(…)');
   s.skipSpace();
@@ -82,8 +102,19 @@ export function parseFree(s: LineScanner, key: FreeSpec['key'], units: boolean, 
   if (s.peek() === '"') {
     const q = s.match(/"[^"]*"/y)!;
     s.skipSpace();
+    const label = readLabel(s);
     s.expect(')', `')' to close free("…")`);
-    const spec: FreeSpec = { key: 'text', value: 0, unit: '', lo: 0, hi: 0, span: s.place(start), text: q.slice(1, -1) };
+    const spec: FreeSpec = {
+      key: 'text',
+      ...(extra.sets ? { sets: extra.sets } : {}),
+      ...(label === null ? {} : { label }),
+      value: 0,
+      unit: '',
+      lo: 0,
+      hi: 0,
+      span: s.place(start),
+      text: q.slice(1, -1),
+    };
     s.frees.push(spec);
     return spec;
   }
@@ -151,7 +182,7 @@ export function parseFree(s: LineScanner, key: FreeSpec['key'], units: boolean, 
   unitArg();
   // named choices: free(5, 0..15, "1 2 3 A …") — the names spread evenly over the range, a keypad
   let labels: string[] | undefined;
-  if (s.peek() === ',' && !/,\s*unit=/y.test(s.text.slice(s.i))) {
+  if (s.peek() === ',' && !/^,\s*(?:unit|label)=/.test(s.text.slice(s.i))) {
     s.i++;
     s.skipSpace();
     const q = s.match(/"[^"]*"/y);
@@ -177,6 +208,7 @@ export function parseFree(s: LineScanner, key: FreeSpec['key'], units: boolean, 
     s.skipSpace();
   }
   unitArg();
+  const label = readLabel(s);
   s.expect(')', `')' to close free(…)`);
   labels ??= names;
   const spec: FreeSpec = {
@@ -187,6 +219,8 @@ export function parseFree(s: LineScanner, key: FreeSpec['key'], units: boolean, 
     hi,
     span: s.place(start),
     ...(extra.param !== undefined ? { param: extra.param } : {}),
+    ...(extra.sets !== undefined ? { sets: extra.sets } : {}),
+    ...(label === null ? {} : { label }),
     ...(extra.whole ? { whole: true as const } : {}),
     ...(extra.played ? { played: true as const } : {}),
     ...(labels ? { labels } : {}),

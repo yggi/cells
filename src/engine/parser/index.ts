@@ -19,6 +19,7 @@ import type { BuiltLine, CellDecl, Diagnostic, ParseResult, TakeLine } from '../
 import { IDENT, LineError, LineScanner, placeIn, stripComment } from './scanner';
 import { parseBody, parseCell } from './cell';
 import { splitPlugins } from '../plugins';
+import { resolveStyleSums } from './stylesum';
 import { FROM_FORM, isUse, readFrom, USE_RETIRED } from './use';
 
 export { groupingOf, meterLevels } from './generators';
@@ -140,8 +141,8 @@ export function parse(whole: string): ParseResult {
       if (name) broken.push(name);
     }
   });
-  // (base=: each copy resolved into a plain cell, decision 026)
-  return applyBases({ cells, diagnostics, broken, plugins, ...(takes.length ? { takes } : {}), ...(offers.length ? { offers } : {}) });
+  // (a style as a sum: its numbers written in, decision 146; base=: each copy resolved into a plain cell, decision 026)
+  return applyBases({ cells: resolveStyleSums(cells, diagnostics), diagnostics, broken, plugins, ...(takes.length ? { takes } : {}), ...(offers.length ? { offers } : {}) });
 }
 
 /**

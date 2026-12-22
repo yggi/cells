@@ -86,6 +86,7 @@ Every form the parser reads, what it means and an example: generated from the pa
 - `free(v, lo..hi, unit=bpm)`: A rate’s slider in the core’s numbers, a second, its unit an argument: free(2, 1.5..2.5, unit=bpm) is free(120bpm, 90..150), the same slider shown in bpm. The core writes a slider so (decision 069); written after the number, the unit is its sugar. [→](free.md) `&tempo step=free(2, 1.5..2.5, unit=bpm)`
 - `free(marking)`: A rate as a tempo marking, a slider over its range: largo 40–60, larghetto 60–66, adagio 66–76, andante 76–108, moderato 108–120, allegro 120–156, vivace 156–176, presto 168–200 (bpm). [→](free.md) `&bar meter("4/4") step=free(andante)`
 - `free(v, lo..hi, "names")`: Named choices: the names spread evenly over the range (one per value, or every 2nd …), shown instead of the numbers. [→](free.md) `&bar meter(free(2, 0..3, "2/4 3/4 4/4 6/8")) step=90bpm`
+- `free(…, label="name")`: The control’s own name, last: what a frontend shows for it in place of what it sets. On a slider, a marking, a note, named choices or a text; a braid left free is its cell’s whole braid, named by the cell’s label=. Its address stays. [→](free.md) `&bar meter("4/4") step=free(andante, label="pace")` · `&lead s=saw loop=C4 lpf=free(1200, 200..5000, label="tone")`
 - `free(0 2 4 ~ …)`: A braid left to the performer: it plays as written until a take recorded from the keys (MIDI in, the computer's, the on-screen ones) is held in its place; Keep writes the take. Only as a cell's whole braid; its length in steps is the frame a take fills. Steps are numbers, rests and chords, held (@n) or repeated (!n). [→](free.md) `&riff over=&key step=16n free(0 2 4 ~ 4 2 0 ~)`
 - `free("text")`: A text left to the performer: a field to type in (for spell(…)). [→](free.md) `&dial spell(free("867 5309"), &keys, "1 2 3 4 5 6 7 8 9 0")`
 
@@ -124,6 +125,7 @@ Every form the parser reads, what it means and an example: generated from the pa
 - `map=role`: A role: its name is the role, its entries the gates that play it (two entries, two players); a gate no role names plays as written. [→](mix.md) `&comp map=role &violin2 &viola`
 - `map=ed(r)`: A grid: n equal steps to the ratio r (a number or a fraction), written map=ed(n, r): ed(12, 2) the octave, ed(7, 3/2) the fifth. [→](tuning.md) `&bp map=ed(13, 3)` · `&fifths map=ed(7, 3/2)`
 - `map=midi(c)` · `map=midi(c, p)`: A MIDI card on one channel c (1–16), and on output slot p (1–16; the nth output of the MIDI page, 1 the first). [→](midi.md) `&drums map=midi(10) &groove` · `&keys map=midi(1, 2) [&theme * &reed]`
+- `map=style [&x + &(map=style …)] ± r`: A style as another plus an offset, a sub-genre of its genre: each axis the sum of the terms that name it, held to the axis; ± r its area on every axis, none a point (decision 146). It is its numbers written out, and follows the style it names. [→](style.md) `&synthPop map=style [&(map=style sync=.3 harm=.4 bite=.5 mood=.7) + &(map=style harm=.05 bite=.05 mood=-.2)] ± .1`
 - `map=&table`: Each value looked up in a table cell first, then sounded as amp. [→](sound.md) `&shaped loop=220 map=&curve 0 1 2 3`
 
 ## Attributes
