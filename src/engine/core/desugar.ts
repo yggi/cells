@@ -15,7 +15,8 @@ import { noteFrequency, type CompileOptions } from '../program';
 import { expansion } from '../use';
 import { readFrom } from '../parser/use';
 import type { Resolve } from '../program';
-import { declLine, declWords, deleteCell, splitComment } from '../edit';
+import { declLine, declWords, deleteCell, replaceSpan, splitComment } from '../edit';
+import { styleSumText } from '../parser/stylesum';
 import { waveValues } from '../parser/generators';
 
 /** A number as a text writes it: every digit of the double, one spelling for one number (S1 would hear a few as the same, decision 070). */
@@ -61,6 +62,26 @@ function textArguments(text: string, keep?: ReadonlySet<string>): string {
   );
 }
 
+/** A line's code with the `label=` of each free() gone (`free(0, -3..3, label="inversion")`); a comma outside one, and a string, stay as written. */
+const withoutControlLabels = (code: string): string => code.replace(/("[^"]*"\s*|[^"\s]\s*),\s*label="[^"]*"\s*(?=\))/g, '$1');
+
+/**
+ * A text with each style written as a sum (decision 146) as its four numbers, or its area's ends: what the core says, and
+ * what a `from` line takes, so a style taken from `styles` brings no genre along. One that runs over two lines, or whose
+ * terms the text doesn't define, stays as written.
+ */
+export function sumsWritten(text: string): string {
+  if (!/\bmap=style\b[^\n]*\[/.test(text)) return text;
+  const lines = text.split('\n');
+  return parse(text).cells.reduce((now, c) => {
+    const numbers = styleSumText(c);
+    if (numbers === null) return now;
+    const { line, col, len } = c.sum!.span;
+    const written = lines[line - 1]!.slice(col - 1);
+    return written.length < len ? now : replaceSpan(now, c.sum!.span, numbers);
+  }, text);
+}
+
 /** Each line's code and comment, the code rewritten by `f` (a comment and a string stay as written). */
 const codeWise = (text: string, f: (code: string) => string) =>
   text
@@ -100,6 +121,25 @@ export const FAMILIES: readonly Family[] = [
     rewrite: (text, options) => (options.resolve ? inPlace(text, options.resolve, options.plugins) : text),
   },
   {
+    key: 'control labels',
+    rows: 'a control’s own name, `free(…, label="…")` (decision 147)',
+    // (shown and never heard, as a cell's label= is)
+    rewrite: (text) =>
+      text
+        .split('\n')
+        .map((raw) => {
+          const [code, comment] = splitComment(raw);
+          return /\bfree\(/.test(code) ? withoutControlLabels(code) + comment : raw;
+        })
+        .join('\n'),
+  },
+  {
+    key: 'style sums',
+    rows: 'a style as its genre plus an offset, `map=style [&x + &(map=style …)] ± r` (decision 146)',
+    // (its four numbers, or the area's ends: the terms, read by nothing then, fold away)
+    rewrite: (text) => sumsWritten(text),
+  },
+  {
     key: 'text cells',
     rows: 'a generator’s text argument read from a text cell, `meter(&m)` with `&m "4/4"` (decision 101)',
     // (filled as the piece is built: the text written into the call, as `meter("4/4")`; the cell, read by nothing then, folds away)
@@ -112,7 +152,7 @@ export const FAMILIES: readonly Family[] = [
       codeWise(text, (c) =>
         c
           // (a slider keeps its unit, the performer's: `CONTEXT`'s)
-          .split(/(\bfree\([^)]*\))/)
+          .split(/(\bfree\([^)]*(?:\)|$))/)
           .map((part, i) => (i % 2 ? part : part.replace(/(?<=[=(,\s*])(-?\d*\.?\d+)(bpm|hz|min|h|d|wk|k)(?![A-Za-z0-9_])/g, (_, n: string, u: string) => num(+n * UNIT[u]!))))
           .join(''),
       ),

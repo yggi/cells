@@ -1,7 +1,7 @@
 import { splitComment } from "./edit.js";
 import { NOT_HEARD } from "./attributes.js";
 import { FROM_FORM, HEAD_FLAGS, isAttribute, readFrom, topTokens } from "./parser/use.js";
-import { counts } from "./core/desugar.js";
+import { counts, sumsWritten } from "./core/desugar.js";
 import { STYLE } from "./style.js";
 import { BY_FRAGMENT } from "./fills.js";
 import { WIRE, wireArg } from "./wire.js";
@@ -774,7 +774,7 @@ function fragmentLines(path, text, resolve, run, say) {
             if (whole === null)
                 sayHere(`No fragment ${quoted(id)} to use`);
             else if (theirs !== null) {
-                const g = give(entry, next, theirs, resolve, { ...run, warn: (message) => run.warn(`${message}${where}`), context: withoutFrom(text) }, say, taken);
+                const g = give(entry, next, sumsWritten(theirs), resolve, { ...run, warn: (message) => run.warn(`${message}${where}`), context: withoutFrom(text) }, say, taken);
                 const step = { id: here, line: l.line };
                 copies.push(...via(g.copy, step));
                 return [{ ...g.taken, lines: via(g.taken.lines, step) }];
@@ -834,7 +834,7 @@ export function expansion(text, { resolve, locked = [], plugins: theirs = [], an
         hashes[i] = hash;
         if (recorded && !hashIs(recorded, theirs))
             diagnostics.push({ severity: 'warning', message: `${quoted(id)} has changed since this piece was saved: its current version plays`, span });
-        const g = give(u, [id], theirs, resolve, {
+        const g = give(u, [id], sumsWritten(theirs), resolve, {
             plugins,
             warn: (message) => diagnostics.push({ severity: 'warning', message, span }),
             context: [withoutFrom(text), ...copiedSoFar].join('\n'),

@@ -142,6 +142,7 @@ export const MAP_KINDS = {
 export const MAP_SYNTAX = [
     syntax('map', 'map=ed(r)', 'A grid: n equal steps to the ratio r (a number or a fraction), written map=ed(n, r): ed(12, 2) the octave, ed(7, 3/2) the fifth.', ['&bp map=ed(13, 3)', '&fifths map=ed(7, 3/2)'], 'tuning.md'),
     syntax('map', 'map=midi(c) · map=midi(c, p)', 'A MIDI card on one channel c (1–16), and on output slot p (1–16; the nth output of the MIDI page, 1 the first).', ['&drums map=midi(10) &groove', '&keys map=midi(1, 2) [&theme * &reed]'], 'midi.md'),
+    syntax('map', 'map=style [&x + &(map=style …)] ± r', 'A style as another plus an offset, a sub-genre of its genre: each axis the sum of the terms that name it, held to the axis; ± r its area on every axis, none a point (decision 146). It is its numbers written out, and follows the style it names.', ['&synthPop map=style [&(map=style sync=.3 harm=.4 bite=.5 mood=.7) + &(map=style harm=.05 bite=.05 mood=-.2)] ± .1'], 'style.md'),
     syntax('map', 'map=&table', 'Each value looked up in a table cell first, then sounded as amp.', ['&shaped loop=220 map=&curve 0 1 2 3'], 'sound.md'),
 ];
 const MAP_WORD = new RegExp(Object.keys(MAP_KINDS)

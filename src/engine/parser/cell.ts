@@ -1,6 +1,6 @@
 /** A cell's line: its name, then attributes and its braid, in any order. */
 import { leaves } from '../subseq';
-import type { Braid, CellDecl, FreeSpec, MapSpec, ParamCells, Ref, Restart, Span, StepSpec, StylePoint, StyleSpec, Token } from '../ast';
+import type { Braid, CellDecl, FreeSpec, MapSpec, ParamCells, Ref, Restart, Span, StepSpec, StylePoint, StyleSpec, StyleSum, Token } from '../ast';
 import { TIME_PARAMS } from '../attributes';
 import { RETIRED_PARAMS } from '../dough-params';
 import { LABEL_FIELDS, MAX_EVENTS } from '../program';
@@ -8,6 +8,7 @@ import { CELL_PARAMS, CORE, filterModel, PARAMS, PARAM_ALIASES, nearestAttribute
 import { IDENT, LineScanner } from './scanner';
 import { OPERATIONS, parseToken, pushStep } from './braid';
 import { FREE_BRAID_WHOLE } from './free';
+import { readStyleSum } from './stylesum';
 
 /** A tape's strip is its whole braid (decision 117). */
 const STRIP_WHOLE = "A tape's strip is its whole braid: recordings alone, &tape write=&mix sound(a) sound(b)";
@@ -1104,8 +1105,14 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
   let text: string | null = null;
   // a tape's strip (decision 117): its braid recordings laid end to end, `&tape write=&mix length=8 sound(a) sound(b)`
   const strip: string[] = [];
+  // a style as a sum, its genre plus an offset (decision 146): worked out once the whole text is read
+  let sum: StyleSum | null = null;
   while (!s.done()) {
     const at = s.i;
+    if (s.peek() === '[' && b.map?.kind === 'style' && !tokens.length && !generator && !sum) {
+      sum = readStyleSum(s);
+      continue;
+    }
     if (s.peek() === '"') {
       const quoted = s.match(/"[^"]*"/y);
       if (quoted === null) s.fail('A text in quotes ends with a quote: "3/4"', at, 1);
@@ -1416,6 +1423,8 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     pushStep(s, tokens, parseToken(s));
   }
 
+  if (sum && (axes.size || tokens.length || generator || text !== null))
+    s.fail('A style is its axes or a sum, not both: what moves an axis is a term, [&pop + &(map=style harm=.05)]', 0, s.text.trimEnd().length);
   if (axes.size) {
     const [first, { at }] = [...axes][0]!;
     if (b.map?.kind !== 'style') s.fail(`${first}= is an axis of a style: it goes on a map=style cell (&funk map=style sync=.3 harm=.45 bite=.55 mood=.5)`, at, first.length);
@@ -1605,6 +1614,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     over,
     ...(base ? { base } : {}),
     ...(b.reach ? { reach: b.reach } : {}),
+    ...(sum ? { sum } : {}),
     shift,
     off,
     ...(edge ? { edge: true } : {}),

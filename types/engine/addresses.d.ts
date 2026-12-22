@@ -19,8 +19,9 @@ export interface Control {
     readonly index: number;
     /** The cell it is written in. */
     readonly cell: string;
-    /** What it sets, short ("lpf", "bpm", "level") and over a large control ("tempo", "choose"). */
+    /** What it sets, exactly and short: `lpf`, `bpm`, `level`, a line's word (`gaps`), a voicing (`invert`), `figure`, `snap` (#1282). */
     readonly key: string;
+    /** Its name over a large control: the text's own, `free(…, label="inversion")` (decision 147), else what it sets ("tempo" for a rate in bpm). */
     readonly label: string;
     readonly value: number;
     readonly lo: number;

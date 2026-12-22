@@ -23,8 +23,9 @@ export interface Control {
   readonly index: number;
   /** The cell it is written in. */
   readonly cell: string;
-  /** What it sets, short ("lpf", "bpm", "level") and over a large control ("tempo", "choose"). */
+  /** What it sets, exactly and short: `lpf`, `bpm`, `level`, a line's word (`gaps`), a voicing (`invert`), `figure`, `snap` (#1282). */
   readonly key: string;
+  /** Its name over a large control: the text's own, `free(…, label="inversion")` (decision 147), else what it sets ("tempo" for a rate in bpm). */
   readonly label: string;
   readonly value: number;
   readonly lo: number;
@@ -51,6 +52,8 @@ export interface Control {
 const what = (f: FreeSpec) => (f.key === 'param' ? `param:${f.param ?? ''}` : f.key);
 
 function keyOf(f: FreeSpec): string {
+  // (a choice, a voicing: which one, #1282)
+  if (f.sets !== undefined) return f.sets;
   switch (f.key) {
     case 'param':
       return f.param ?? 'value';
@@ -68,7 +71,7 @@ function keyOf(f: FreeSpec): string {
 }
 
 function labelOf(f: FreeSpec): string {
-  if (f.key === 'choice') return 'choose';
+  if (f.label !== undefined) return f.label;
   if ((f.key === 'step' || f.key === 'loop') && f.unit === 'bpm') return 'tempo';
   return keyOf(f);
 }

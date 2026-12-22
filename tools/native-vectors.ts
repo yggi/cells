@@ -75,7 +75,8 @@ function bare(x: unknown): unknown {
   if (x && typeof x === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(x)) {
-      if (k === 'span' || k === 'paramSpans' || v === null || v === undefined || v === false) continue;
+      // (`sets`, what a control is called where `key` says only its kind, #1282: a frontend's word, no reader's)
+      if (k === 'span' || k === 'paramSpans' || k === 'sets' || v === null || v === undefined || v === false) continue;
       if ((k === 'repeat' || k === 'subdivide' || k === 'elongate') && v === 1) continue;
       const b = bare(v);
       if (Array.isArray(b) ? b.length === 0 : b && typeof b === 'object' && Object.keys(b).length === 0) continue;

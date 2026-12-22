@@ -6,6 +6,7 @@ import { CELL_PARAMS, CORE, filterModel, PARAMS, PARAM_ALIASES, nearestAttribute
 import { IDENT, LineScanner } from "./scanner.js";
 import { OPERATIONS, parseToken, pushStep } from "./braid.js";
 import { FREE_BRAID_WHOLE } from "./free.js";
+import { readStyleSum } from "./stylesum.js";
 const STRIP_WHOLE = "A tape's strip is its whole braid: recordings alone, &tape write=&mix sound(a) sound(b)";
 import { NUMBER_PLACES } from "./numbers.js";
 import { inputOf, readSoundRef } from "../sounds.js";
@@ -860,8 +861,13 @@ export function parseBody(s, head) {
     const adsr = new Map();
     let text = null;
     const strip = [];
+    let sum = null;
     while (!s.done()) {
         const at = s.i;
+        if (s.peek() === '[' && b.map?.kind === 'style' && !tokens.length && !generator && !sum) {
+            sum = readStyleSum(s);
+            continue;
+        }
         if (s.peek() === '"') {
             const quoted = s.match(/"[^"]*"/y);
             if (quoted === null)
@@ -1196,6 +1202,8 @@ export function parseBody(s, head) {
             s.fail(STRIP_WHOLE, at, 1);
         pushStep(s, tokens, parseToken(s));
     }
+    if (sum && (axes.size || tokens.length || generator || text !== null))
+        s.fail('A style is its axes or a sum, not both: what moves an axis is a term, [&pop + &(map=style harm=.05)]', 0, s.text.trimEnd().length);
     if (axes.size) {
         const [first, { at }] = [...axes][0];
         if (b.map?.kind !== 'style')
@@ -1343,6 +1351,7 @@ export function parseBody(s, head) {
         over,
         ...(base ? { base } : {}),
         ...(b.reach ? { reach: b.reach } : {}),
+        ...(sum ? { sum } : {}),
         shift,
         off,
         ...(edge ? { edge: true } : {}),

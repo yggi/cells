@@ -331,6 +331,21 @@ export type NoiseColor = 'white' | 'pink' | 'brown';
 /** A style as an attribute writes it (decision 063): a style cell (`&funk`, `&(map=style …)`), or a mix of them by weight. */
 export type StylePoint = { readonly kind: 'cell'; readonly ref: Ref } | { readonly kind: 'mix'; readonly terms: readonly { readonly ref: Ref; readonly weight: number }[] };
 
+/**
+ * A style cell written as a sum (decision 146): `[&pop + &(map=style harm=.05)] ± .1`, its terms style cells and offsets on
+ * the axes they name, and the reach of its area on every axis. Worked out as the text is parsed: the cell's braid is its
+ * four numbers and its `reach` the area's (`parser/stylesum.ts`).
+ */
+export interface StyleSum {
+  readonly terms: readonly ({ readonly ref: Ref } | { readonly offset: Readonly<Record<string, number>> })[];
+  readonly reach?: number;
+  /** What it comes to, an axis each; none where a term has no value. */
+  readonly value?: readonly number[];
+  /** Its terms no line declares: a template's holes, said by the compile. */
+  readonly unknown?: readonly Ref[];
+  readonly span: Span;
+}
+
 /** style=: a style, or a range from one to another over the cell's scope (`style=&funk..&bossa`). */
 export interface StyleSpec {
   readonly from: StylePoint;
@@ -480,6 +495,13 @@ export interface FreeSpec {
   readonly key: 'step' | 'loop' | 'shift' | 'stride' | 'gain' | 'interval' | 'chance' | 'text' | 'choice' | 'param' | 'tonic' | 'braid';
   /** For key 'param': which setting (lpf, swing …) it is. */
   readonly param?: string;
+  /**
+   * What it sets, said exactly, where `key` and `param` name only the kind of place (#1282): a line's word (`gaps`, `each`),
+   * `snap`, `figure`, `meter`, a voicing (`invert`, `drop`, `spread`). Its address keeps the kind, so bindings hold.
+   */
+  readonly sets?: string;
+  /** Its own name for a performer, `free(0, -3..3, label="inversion")` (decision 147): shown, never read. */
+  readonly label?: string;
   readonly value: number;
   /** Written unit of the value and range (bpm, hz, k), or ''. */
   readonly unit: string;
@@ -613,6 +635,8 @@ export interface CellDecl {
   readonly style?: StyleSpec;
   /** A style cell's reach on an axis, half its area's width: `bite=0.45..0.65`, or its sugar `bite=.55 ± .1` (decisions 089 §6, 132); its value is the centre. */
   readonly reach?: Readonly<Record<string, number>>;
+  /** A style cell written as a sum, its genre plus an offset (decision 146); its braid holds the numbers it comes to. */
+  readonly sum?: StyleSum;
   /**
    * Sound parameters that move: lpf=&sweep (the cell's values are the parameter's),
    * lpf=200..3000 * &fenv * &accent (a range, scaled by cells from 0 to 1 — an

@@ -146,7 +146,7 @@ function parseRefOrOperation(s: LineScanner): RefAtom {
     s.expect(',', `',' then ${VOICINGS[name]}: ${name}(&${inner.name}, ${name === 'drop' ? 2 : 1})`);
     s.skipSpace();
     const at = s.i;
-    const f = s.freeNumber(NUMBER_PLACES.voicing);
+    const f = s.freeNumber(NUMBER_PLACES.voicing, undefined, name);
     const n = f === null ? s.match(/[-+]?\s*[0-9]+(?![0-9.])/y) : String(f);
     if (n === null) s.fail(`${name}(&${inner.name}, n): a whole number, ${VOICINGS[name]}`, s.i);
     const k = parseInt(n!.replace(/\s+/g, ''), 10);

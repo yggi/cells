@@ -88,6 +88,12 @@ export declare function renameCell(source: string, from: string, to: string): st
  * anything else is doubled (`x` → `x x`, one step longer).
  */
 export declare function splitToken(token: string): [string, string];
+/** Replace the text at a span (1-based line and column) of the source. */
+export declare function replaceSpan(source: string, span: {
+    line: number;
+    col: number;
+    len: number;
+}, text: string): string;
 /** A free(…) with a new value, written back where it stands (a marking becomes explicit). */
 export declare function setFree(source: string, spec: {
     value: number;
@@ -100,6 +106,7 @@ export declare function setFree(source: string, spec: {
         len: number;
     };
     labels?: readonly string[];
+    label?: string;
     text?: string;
     byName?: true;
     braid?: string;

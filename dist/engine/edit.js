@@ -362,7 +362,7 @@ export function splitToken(token) {
     }
     return [token, token];
 }
-function replaceSpan(source, span, text) {
+export function replaceSpan(source, span, text) {
     const lines = source.split('\n');
     const l = lines[span.line - 1];
     if (l === undefined)
@@ -373,18 +373,19 @@ function replaceSpan(source, span, text) {
 export function setFree(source, spec, value) {
     if (spec.braid !== undefined)
         return replaceSpan(source, spec.span, `free(${String(value).replace(/[()]/g, '').trim() || spec.braid})`);
+    const label = spec.label === undefined ? '' : `, label="${spec.label}"`;
     if (typeof value === 'string')
-        return replaceSpan(source, spec.span, `free("${value.replace(/"/g, '')}")`);
+        return replaceSpan(source, spec.span, `free("${value.replace(/"/g, '')}"${label})`);
     const v = Math.min(spec.hi, Math.max(spec.lo, value));
     if (spec.byName) {
         const names = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
         const own = spec.labels && spec.labels.join(' ') !== names.join(' ') ? `, "${spec.labels.join(' ')}"` : '';
-        return replaceSpan(source, spec.span, `free(${names[Math.round(v) % 12]}${own})`);
+        return replaceSpan(source, spec.span, `free(${names[Math.round(v) % 12]}${own}${label})`);
     }
     const range = spec.hi - spec.lo;
     const digits = spec.labels ? 0 : range >= 20 ? 0 : range >= 2 ? 1 : 2;
     const named = spec.labels ? `, "${spec.labels.join(' ')}"` : '';
-    const text = `free(${+v.toFixed(digits)}${spec.unit}, ${spec.lo}..${spec.hi}${named})`;
+    const text = `free(${+v.toFixed(digits)}${spec.unit}, ${spec.lo}..${spec.hi}${named}${label})`;
     return replaceSpan(source, spec.span, text);
 }
 export function withFromArgs(line, id, args) {

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileSource } from './compile';
 import { controlAt, controlPosition, controlsOf, controlValue } from './addresses';
+import { setFree } from './edit';
 import { EXAMPLES } from './examples';
 import { resolveSeed } from '../repository/library';
 
@@ -81,5 +82,59 @@ describe('controls and their addresses (#1077)', () => {
       ['k/param:value', true],
       ['bass/param:lpq', false],
     ]);
+  });
+
+  // (#1282: every place whose control said only `choice` or `voicing`)
+  it('says exactly what each control sets, its address as it was', () => {
+    const text = [
+      '&bar meter(free(2, 0..3, "2/4 3/4 4/4 6/8")) step=120bpm',
+      '&in step=1m [0,4,7] [-3,0,4]',
+      '&key scale(dorian, C)',
+      '&shape [0,2,4,6]',
+      '&arp over=&in gaps=free(1, 0..1, "latch gaps") step=16n figure(free(0, 0..4, "up down updown played pick"), free(2, 1..4))',
+      '&chord over=&key on=&in step=&in tie=free(1, 0..1) lead=free(1, 0..1) each=free(0, 0..1, "lowest each") spread(drop(invert(&shape, free(0, -3..3)), free(0, 0..2)), free(0, 0..2))',
+      '&lead loop=C4',
+      '&locked over=&key snap=free(0, 0..3, "nearest down up off") [&arp * &lead * .5, &chord * &lead * .5]',
+      '&out map=midi &locked',
+    ].join('\n');
+    const r = compileSource(text);
+    expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    const controls = controlsOf(r, text);
+    expect(Object.fromEntries(controls.map((c) => [c.address, c.key]))).toEqual({
+      'bar/choice': 'meter',
+      'arp/choice': 'gaps',
+      'arp/choice#1': 'figure',
+      'arp/param:laps': 'laps',
+      'chord/choice': 'tie',
+      'chord/choice#1': 'lead',
+      'chord/choice#2': 'each',
+      'chord/param:voicing': 'invert',
+      'chord/param:voicing#1': 'drop',
+      'chord/param:voicing#2': 'spread',
+      'locked/choice': 'snap',
+    });
+    expect(controls.every((c) => c.label === c.key)).toBe(true);
+  });
+
+  it('shows a control by the name its text gives it, kept as its value is written back (decision 147)', () => {
+    const lines: [string, string, string, string][] = [
+      ['&bar meter("4/4") step=free(andante, label="pace")', 'bar/step', 'pace', 'free(76bpm, 76..108, label="pace")'],
+      ['&bar step=free(2, 1.5..2.5, unit=bpm, label="pace")', 'bar/step', 'pace', 'free(90bpm, 90..150, label="pace")'],
+      ['&key scale(dorian, free(D, label="root"))', 'key/tonic', 'root', 'free(C, label="root")'],
+      ['&v s=saw loop=C3 lpf=free(800, 200..5000, label="tone, dark")', 'v/param:lpf', 'tone, dark', 'free(200, 200..5000, label="tone, dark")'],
+      ['&c free(2, 0..3, "a b c d", label="which")', 'c/param:value', 'which', 'free(0, 0..3, "a b c d", label="which")'],
+    ];
+    for (const [text, address, label, low] of lines) {
+      const [control] = controlsOf(compileSource(text), text);
+      expect([control!.address, control!.label], text).toEqual([address, label]);
+      expect(setFree(text, control!.spec, control!.lo), text).toContain(low);
+    }
+    const said = (text: string) =>
+      compileSource(text)
+        .diagnostics.map((d) => d.message)
+        .join('; ');
+    expect(said('&c free(2, 0..3, label=which)')).toMatch(/in quotes/);
+    expect(said('&c free(2, 0..3, label="")')).toMatch(/in quotes/);
+    expect(said('&c free(2, 0..3, label="which (one)")')).toMatch(/no parentheses/);
   });
 });

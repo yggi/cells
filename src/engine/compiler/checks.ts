@@ -288,6 +288,7 @@ export function checkCells(
   // a style (decision 063): a value for each axis, in the table's order, each within its range
   for (const d of decls.values()) {
     if (d.map?.kind !== 'style') continue;
+    for (const r of d.sum?.unknown ?? []) unknownCell(r.name, r.span);
     const vals = d.braid.kind === 'list' ? d.braid.tokens.map((t) => (t.atom.kind === 'note' ? t.atom.value : NaN)) : [];
     if (vals.length !== AXES.length || vals.some((v, i) => !(v >= AXES[i]!.range[0] && v <= AXES[i]!.range[1])))
       error(

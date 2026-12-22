@@ -67,6 +67,11 @@ export const PENDING: ReadonlySet<string> = new Set([
   // (a meter's rate moved by cells, decision 130, #1102: what a take of a tempo writes; a tutorial piece shows it once
   // one is a take)
   'rate step=lo..hi * &x',
+  // (a style as a sum, decision 146, #954: it plays nothing itself, shown by docs/language/style.md and the seed's styles)
+  'map map=style [&x + &(map=style …)] ± r',
+  // (a control's own label, decision 147, #1282: shown by docs/language/free.md, a tutorial piece that names one of its
+  // sliders goes on tier 5 with it)
+  'free free(…, label="name")',
 ]);
 
 /**
@@ -409,7 +414,7 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
   },
 ];
 
-const TEMPO_MARKINGS = /free\(\s*(largo|larghetto|adagio|andante|moderato|allegro|vivace|presto)\s*\)/;
+const TEMPO_MARKINGS = /free\(\s*(largo|larghetto|adagio|andante|moderato|allegro|vivace|presto)\s*[,)]/;
 const UNIT_AFTER = /^-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(bpm|hz|min|wk|h|d|k)\b/;
 
 /** Every form a piece uses (formKey), read from its text as parsed and as compiled, its `from` lines through `options.resolve`. */
@@ -647,9 +652,11 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
     else if (m?.kind === 'midi') use(m.channel === null ? 'map map=midi' : 'map map=midi(c)');
     // (a ramp, map=lin's meaning, written ramp: #782's rung 4)
     else if (m?.kind === 'lin' && textOf(m.span) === 'ramp') use('line ramp');
+    else if (m?.kind === 'style' && d.sum) use('map map=style [&x + &(map=style …)] ± r');
     else if (m) use(`map map=${m.kind === 'adsr' ? 'adsr a d s r' : m.kind}`);
     // free(…)
     for (const f of d.frees ?? []) {
+      if (f.label !== undefined) use('free free(…, label="name")');
       if (f.key === 'braid') use('free free(0 2 4 ~ …)');
       else if (f.labels) use('free free(v, lo..hi, "names")');
       else if (f.text !== undefined) use('free free("text")');
