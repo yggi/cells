@@ -353,6 +353,51 @@ describe('use moves an association', () => {
     expect(r.query({ x: 0.55 }, 1, {}, { layer })[0]!.fragment.id).toBe('b'); // (0.55 / 0.45 ≈ 1.22)
   });
 
+  // (#1276: a use of an area is an area; before, the merge dropped its reach, so just past the edge, where the blend is under
+  // 1/1.2, the seed's area was nearer than the point learned and learning moved nothing)
+  describe('of an area', () => {
+    const area: Fragment = { id: 'a', text: '&bar meter("4/4")', association: [{ point: { x: 0 }, weight: 1, facet: 'meter', reach: { x: 0.2 } }] };
+    const wide = createRepository([area, at('b', 0.4)]);
+    let layer = EMPTY_LAYER;
+    for (let n = 0; n < 3; n++) layer = useFragments(wide, layer, [{ id: 'a', point: { x: 0.1 }, facet: 'meter' }]);
+    const old: LearnedLayer = { ...layer, points: layer.points.map(({ reach: _, ...bare }) => bare) };
+    const firsts = (l: LearnedLayer) => Array.from({ length: 401 }, (_, i) => wide.query({ x: i / 1000 }, 1, {}, { layer: l })[0]!.fragment.id);
+    const border = (l: LearnedLayer) => firsts(l).indexOf('b') / 1000;
+
+    it('keeps the area’s reach, in the layer and merged, so the blended distance is scaled past the edge', () => {
+      expect(layer.points).toEqual([{ id: 'a', point: { x: 0 }, weight: 1.2, facet: 'meter', reach: { x: 0.2 } }]);
+      expect(wide.merge(layer).fragments[0]!.association[1]).toEqual({ point: { x: 0 }, weight: 1.2, facet: 'meter', reach: { x: 0.2 } });
+      for (const x of [0.21, 0.25, 0.3, 0.39, 0.5]) {
+        const own = (l: LearnedLayer) => wide.query({ x }, 2, {}, { layer: l }).find((f) => f.fragment.id === 'a')!.distance;
+        expect(own(layer), `at ${x}`).toBeCloseTo(own(EMPTY_LAYER) / 1.2, 12);
+      }
+    });
+
+    it('so its border moves just past the edge, where a bare point’s doesn’t', () => {
+      expect(border(old)).toBe(border(EMPTY_LAYER));
+      expect(border(EMPTY_LAYER)).toBeGreaterThan(0.2);
+      expect(border(layer)).toBeGreaterThan(border(EMPTY_LAYER));
+    });
+
+    it('a stored layer whose point has no reach reads as it did: a point, and the next use learns the area', () => {
+      expect(layerProblems(old)).toEqual([]);
+      const far = wide.query({ x: 0.5 }, 2, {}, { layer: old }).find((f) => f.fragment.id === 'a')!;
+      expect(far.distance).toBeCloseTo(0.5 / 1.2, 12);
+      const next = useFragments(wide, old, [{ id: 'a', point: { x: 0.1 }, facet: 'meter' }]);
+      expect(next.points.at(-1)).toEqual({ id: 'a', point: { x: 0 }, weight: 1.1, facet: 'meter', reach: { x: 0.2 } });
+    });
+
+    it('moves the plain meter’s border toward the odd meter’s in the seed library, as Jambot’s layer test walks it', () => {
+      const meters = createRepository(METER_FRAGMENTS);
+      const [from, to] = ['bar', 'odd_meter'].map((id) => meters.fragments.find((f) => f.id === id)!.association[0]!.point);
+      let used = EMPTY_LAYER;
+      for (let n = 0; n < 3; n++) used = useFragments(meters, used, [{ id: 'bar', point: from!, facet: 'meter' }]);
+      const walk = Array.from({ length: 201 }, (_, i) => Object.fromEntries(Object.keys(from!).map((axis) => [axis, from![axis]! + (i / 200) * (to![axis]! - from![axis]!)])));
+      const first = (p: StylePoint, l: LearnedLayer) => meters.query(p, 1, {}, { facet: 'meter', layer: l })[0]!.fragment.id;
+      expect(walk.filter((p) => first(p, used) !== first(p, EMPTY_LAYER)).length).toBeGreaterThan(0);
+    });
+  });
+
   it('raises a filed fragment’s own point in place, so its file carries its whole association', () => {
     const filed = fileFragment(r, EMPTY_LAYER, filing({ x: 0.5 }));
     const layer = useFragments(r, filed.layer, [{ id: filed.id, point: { x: 0.51 }, facet: 'meter' }]);
@@ -428,6 +473,12 @@ describe('a malformed layer', () => {
     ['an id filed twice', { ...EMPTY_LAYER, filed: [file, file] }, /filed twice/],
     ['a point with no id', { ...EMPTY_LAYER, points: [{ point: { x: 0 }, weight: 1 }] }, /learned point 1: no id/],
     ['a point of weight 0', { ...EMPTY_LAYER, points: [{ id: 'bar', point: { x: 0 }, weight: 0 }] }, /learned point 1: weight 0/],
+    ['a reach below 0', { ...EMPTY_LAYER, points: [{ id: 'bar', point: { x: 0 }, weight: 1, reach: { x: -0.1 } }] }, /learned point 1: its reach on x is -0.1/],
+    [
+      'a reach on an axis the point lacks',
+      { ...EMPTY_LAYER, points: [{ id: 'bar', point: { x: 0 }, weight: 1, reach: { y: 0.1 } }] },
+      /a reach on y, which its point doesn't name/,
+    ],
     ['a pair out of order', { ...EMPTY_LAYER, together: [{ ids: ['b', 'a'], count: 1 }] }, /not two, in order/],
     ['a pair of one', { ...EMPTY_LAYER, together: [{ ids: ['a', 'a'], count: 1 }] }, /not two, in order/],
     ['a count that is no whole number', { ...EMPTY_LAYER, together: [{ ids: ['a', 'b'], count: 1.5 }] }, /count 1.5/],

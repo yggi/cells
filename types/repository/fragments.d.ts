@@ -49,7 +49,11 @@ export interface LearnedLayer {
     /** How often two fragments were used together, each pair once. */
     readonly together: readonly UsedPair[];
 }
-/** An association point use added to a fragment the layer doesn't hold (a seed fragment): its id, and the point. */
+/**
+ * An association point use added to a fragment the layer doesn't hold (a seed fragment): its id, and the point, with the
+ * `reach` of the area use found it by (#1276), so learning scales the area's distance, blended edge and all, as it does a
+ * point's. One with no `reach`, as a layer stored before cells v0.37.0 holds, is a point.
+ */
 export interface LearnedPoint extends WeightedPoint {
     readonly id: string;
 }

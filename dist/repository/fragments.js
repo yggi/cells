@@ -34,6 +34,18 @@ function weightedPointProblems(wp, where) {
     if (facet !== undefined && (typeof facet !== 'string' || !facet.trim()))
         problems.push(`${where}: facet ${String(facet)}, not a name`);
     problems.push(...pointProblems(wp?.point, where));
+    const reach = wp?.reach;
+    if (reach !== undefined) {
+        if (typeof reach !== 'object' || reach === null)
+            problems.push(`${where}: its reach is not a map of axes`);
+        else
+            for (const [axis, r] of Object.entries(reach)) {
+                if (!isFiniteNumber(r) || r < 0)
+                    problems.push(`${where}: its reach on ${axis} is ${String(r)}, not a number ≥ 0`);
+                else if (typeof wp?.point === 'object' && wp.point !== null && !Object.hasOwn(wp.point, axis))
+                    problems.push(`${where}: a reach on ${axis}, which its point doesn't name`);
+            }
+    }
     return problems;
 }
 export function layerProblems(layer) {
@@ -209,13 +221,13 @@ export function createRepository(given, { known = () => false } = {}) {
         const counted = (id) => held(id) || known(id);
         const added = new Map();
         const unheld = new Set();
-        for (const { id, point, weight, facet } of layer.points) {
+        for (const { id, point, weight, facet, reach } of layer.points) {
             if (!held(id)) {
                 unheld.add(id);
                 continue;
             }
             const list = added.get(id) ?? [];
-            list.push({ point, weight, ...(facet === undefined ? {} : { facet }) });
+            list.push({ point, weight, ...(facet === undefined ? {} : { facet }), ...(reach === undefined ? {} : { reach }) });
             added.set(id, list);
         }
         const withAdded = (f) => {

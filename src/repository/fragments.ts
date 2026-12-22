@@ -79,7 +79,11 @@ export interface LearnedLayer {
   readonly together: readonly UsedPair[];
 }
 
-/** An association point use added to a fragment the layer doesn't hold (a seed fragment): its id, and the point. */
+/**
+ * An association point use added to a fragment the layer doesn't hold (a seed fragment): its id, and the point, with the
+ * `reach` of the area use found it by (#1276), so learning scales the area's distance, blended edge and all, as it does a
+ * point's. One with no `reach`, as a layer stored before cells v0.37.0 holds, is a point.
+ */
 export interface LearnedPoint extends WeightedPoint {
   readonly id: string;
 }
@@ -249,6 +253,16 @@ function weightedPointProblems(wp: Partial<WeightedPoint> | null, where: string)
   const facet: unknown = wp?.facet;
   if (facet !== undefined && (typeof facet !== 'string' || !facet.trim())) problems.push(`${where}: facet ${String(facet)}, not a name`);
   problems.push(...pointProblems(wp?.point, where));
+  // (its area, half the width on each axis it names: 0 or more, on an axis the point has; none is a point)
+  const reach: unknown = wp?.reach;
+  if (reach !== undefined) {
+    if (typeof reach !== 'object' || reach === null) problems.push(`${where}: its reach is not a map of axes`);
+    else
+      for (const [axis, r] of Object.entries(reach)) {
+        if (!isFiniteNumber(r) || r < 0) problems.push(`${where}: its reach on ${axis} is ${String(r)}, not a number ≥ 0`);
+        else if (typeof wp?.point === 'object' && wp.point !== null && !Object.hasOwn(wp.point, axis)) problems.push(`${where}: a reach on ${axis}, which its point doesn't name`);
+      }
+  }
   return problems;
 }
 
@@ -464,13 +478,14 @@ export function createRepository(given: readonly Fragment[], { known = () => fal
     const counted = (id: string) => held(id) || known(id);
     const added = new Map<string, WeightedPoint[]>();
     const unheld = new Set<string>();
-    for (const { id, point, weight, facet } of layer.points) {
+    for (const { id, point, weight, facet, reach } of layer.points) {
       if (!held(id)) {
         unheld.add(id);
         continue;
       }
       const list = added.get(id) ?? [];
-      list.push({ point, weight, ...(facet === undefined ? {} : { facet }) });
+      // (a use of an area is an area: its reach merges with it, #1276; a row with none, as an older layer's, is a point)
+      list.push({ point, weight, ...(facet === undefined ? {} : { facet }), ...(reach === undefined ? {} : { reach }) });
       added.set(id, list);
     }
     const withAdded = (f: Fragment): Fragment => {
