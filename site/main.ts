@@ -59,6 +59,7 @@ async function route(): Promise<void> {
       const l = await language();
       if (me !== shown) return;
       l.examples(main, markdown);
+      l.taught(main, `#/reference/${at.slug}`);
     }
     found = !section[1] || !!at;
   } else if (path === '/' || path === '' || (page && LANGUAGE[page] && page !== 'reference') || (decision && DECISIONS[decision])) {
@@ -72,6 +73,7 @@ async function route(): Promise<void> {
     const l = await language();
     if (me !== shown) return;
     l.samples(main, markdown);
+    l.taught(main, `#${path}`);
   } else {
     main.innerHTML = '<p class="loading">loading the language…</p>';
     const l = await language();
@@ -80,8 +82,10 @@ async function route(): Promise<void> {
     else if (path === '/pieces') l.piecesPage(main, new URLSearchParams(query).get('tag'));
     else if (path === '/fragments') l.fragmentsPage(main);
     else if (example) found = l.piece(main, example);
-    else if (fragment) found = l.fragment(main, fragment);
-    else if (shared) {
+    else if (fragment) {
+      found = l.fragment(main, fragment);
+      l.taught(main, `#${path}`);
+    } else if (shared) {
       const text = await decodeText(shared);
       if (me !== shown) return;
       if (text === null) found = false;

@@ -1,5 +1,5 @@
 // The site's pages (decision 137): what each block plays, where each link goes, and the tutorial's pieces by tier.
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { EXAMPLE_FILES } from '../src/engine/examples.generated';
 import { ORDER } from '../src/engine/order';
@@ -7,7 +7,8 @@ import { TIERS } from '../src/engine/ladder';
 import { SEED_FILES } from '../src/repository/seed.generated';
 import { languagePages, linkTo, routeOf, slug, titleOf } from './links';
 import { referenceIndex, referenceOf, sectionAt, sectionPage } from './reference';
-import { blocksOf, fragmentsByFacet, hearExample, hearFragment, hearPiece, hearSample, pieces, ROLL_SECONDS, tagsOf, tutorial } from './pages';
+import { render } from './markdown';
+import { blocksOf, fragmentsByFacet, hearExample, hearFragment, hearPiece, hearSample, pieces, ROLL_SECONDS, tagsOf, taughtBy, tutorial } from './pages';
 
 const language = Object.fromEntries(readdirSync('docs/language').map((f) => [f.replace(/\.md$/, ''), readFileSync(`docs/language/${f}`, 'utf8')]));
 
@@ -45,6 +46,13 @@ describe('a block', () => {
     expect(hearPiece(blocks).events.length).toBeGreaterThan(0);
     const wrong = hearPiece([blocks[0]!, `${blocks[1]} zz=1`, blocks[2]!]);
     expect(wrong.said.map((s) => s.map((d) => d.line))).toEqual([[], [2], []]);
+  });
+
+  it('fills each place a page leaves for one, a fence in a list’s item too', () => {
+    expect(blocksOf('- a\n\n  ```cells\n  &a loop=A4\n  &b 0\n  ```\n\n```cells\n&c 1\n```\n')).toEqual(['&a loop=A4\n&b 0', '&c 1']);
+    expect(blocksOf('````markdown\n```cells\n&a 1\n```\n````\n')).toEqual([]);
+    const files = { ...language, README: readFileSync('README.md', 'utf8'), ...EXAMPLE_FILES, ...SEED_FILES };
+    for (const [name, f] of Object.entries(files)) expect(blocksOf(f).length, name).toBe(render(f, 'README.md').split('class="cell-slot"').length - 1);
   });
 
   // The language pages and the README: every block compiles (docs.test.ts), and all but one sound, alone or through
@@ -106,6 +114,55 @@ describe('the tutorial', () => {
     expect(listed).toEqual(tagged.filter((k) => listed.includes(k)));
     expect(new Set(listed)).toEqual(new Set(tagged));
   });
+
+  /** The anchors of a page of the site, by its route; null where the site has no such page. */
+  const anchorsAt = (route: string): string[] | null => {
+    const reference = referenceOf(language['reference']!);
+    const [, kind, name = ''] = /^#\/([\w-]+)(?:\/(.+))?$/.exec(route) ?? [];
+    const section = reference.sections.find((s) => s.slug === name);
+    const at = (dir: string) => (existsSync(`${dir}/${name}.md`) ? readFileSync(`${dir}/${name}.md`, 'utf8') : null);
+    const markdown =
+      kind === 'language'
+        ? (language[name] ?? null)
+        : kind === 'piece'
+          ? (EXAMPLE_FILES[name] ?? null)
+          : kind === 'fragment'
+            ? (SEED_FILES[name] ?? null)
+            : kind === 'decision'
+              ? at('docs/decisions')
+              : kind === 'reference' && section
+                ? sectionPage(section, reference.sections, {})
+                : null;
+    return markdown === null ? null : [...render(markdown, 'README.md').matchAll(/<h\d[^>]* id="([^"]*)"/g)].map((m) => m[1]!);
+  };
+
+  it('is shown firing: a page or a heading that is not there', () => {
+    expect(anchorsAt('#/language/time')).toContain('taps');
+    expect(anchorsAt('#/language/time')).not.toContain('tap');
+    expect(anchorsAt('#/reference/modifiers')).toContain('modifiers');
+    expect(anchorsAt('#/language/tempo')).toBeNull();
+  });
+
+  it('links its prose to pages and headings that are there', () => {
+    for (const { key } of tutorial(EXAMPLE_FILES).flatMap((t) => t.pieces))
+      for (const [, href] of render(EXAMPLE_FILES[key]!, `examples/${key}.md`).matchAll(/href="(#[^"]*)"/g)) {
+        const [, page, anchor] = /^(#\/[^#]*)(?:#(.+))?$/.exec(href!)!;
+        const anchors = anchorsAt(page!);
+        expect(anchors, `${key} → ${href}`).not.toBeNull();
+        if (anchor) expect(anchors, `${key} → ${href}`).toContain(anchor);
+      }
+  });
+
+  it('is linked back from each page its prose links to, under the heading it links to, each piece once', () => {
+    const time = taughtBy(EXAMPLE_FILES).get('#/language/time')!;
+    expect(time.filter((t) => t.anchor === 'taps').map((t) => t.key)).toEqual(['clock']);
+    expect(time.filter((t) => t.anchor === 'step-and-loop').map((t) => t.key)).toEqual(['oscillator', 'tone', 'clock', 'effects']);
+    const two = {
+      a: '',
+      oscillator: '---\ntier: 1\n---\n[x](../docs/language/mix.md) [y](../docs/language/mix.md) [z](tone.md)\n```cells\n&a loop=A4 # [n](../docs/language/cell.md)\n```\n',
+    };
+    expect([...taughtBy(two)]).toEqual([['#/language/mix', [{ key: 'oscillator', title: 'oscillator', anchor: null }]]]);
+  });
 });
 
 describe('the library', () => {
@@ -146,6 +203,8 @@ describe('a link', () => {
 
   it('lands on a heading by GitHub’s anchor', () => {
     expect(slug('The tutorial: tier')).toBe('the-tutorial-tier');
+    expect(slug('Loudness: the loudness check&#39;s trim')).toBe('loudness-the-loudness-checks-trim');
+    expect(slug('Q &amp; A')).toBe('q--a');
     expect(slug('<code>from</code>: where a line’s cells come from')).toBe('from-where-a-lines-cells-come-from');
   });
 

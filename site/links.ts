@@ -45,11 +45,12 @@ export function routeOf(path: string): string | null {
   return null;
 }
 
-/** A heading's anchor as GitHub writes it, so the repository's own `#…` links land. */
+/** A heading's anchor as GitHub writes it, so the repository's own `#…` links land: its marks dropped, written or as HTML escapes them (`&#39;`). */
 export function slug(text: string): string {
   return text
     .toLowerCase()
     .replace(/<[^>]*>/g, '')
+    .replace(/&#?\w+;/g, '')
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .trim()
     .replace(/\s/g, '-');

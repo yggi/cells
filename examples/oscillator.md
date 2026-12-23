@@ -17,11 +17,11 @@ The smallest piece of cells is one line:
 &a loop=A4
 ```
 
-Every line of cells is a **cell**: its name first, after an `&`, then what it does.
+Every line of cells is a [**cell**](../docs/language/cell.md): its name first, after an `&`, then what it does.
 `loop=` says how fast the cell turns, a whole turn at a time: `loop=A4` is once for every period of A4, 440 times a second.
 A note's name is a rate, so `loop=440` is the same sound, and `loop=A3`, an octave down, turns half as fast, 220 times a second.
 A cell that turns as fast as this, 20 times a second and more, is heard as a tone rather than as beats.
-Alone in a piece, with nothing to say where it goes, it is played through a sound card the player lends it, so one line is a whole piece: one A, held for as long as you let it play.
+Alone in a piece, with nothing to say where it goes, it is played through [a sound card the player lends it](../docs/language/mix.md#the-sound-card), so one line is a whole piece: one A, held for as long as you let it play.
 
 Try `loop=A5`, `loop=C4`, `loop=100`: each is a cell turning at another rate, so another pitch.
 

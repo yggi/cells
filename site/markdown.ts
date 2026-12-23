@@ -10,7 +10,7 @@ export function escape(s: string): string {
 }
 
 /** A file's frontmatter cut off: what the page renders. */
-function withoutFrontmatter(markdown: string): string {
+export function withoutFrontmatter(markdown: string): string {
   return markdown.replace(/^---\n[\s\S]*?\n---\n/, '');
 }
 

@@ -176,6 +176,11 @@ const LITERATE_EXAMPLES = new Set([
   'semitones',
   'twovoices',
   'steps',
+  'clock',
+  'voice',
+  'effects',
+  'band-pass',
+  'compressor',
 ]);
 
 describe('every example and fragment reads as before', () => {

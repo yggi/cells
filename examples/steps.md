@@ -29,7 +29,7 @@ The tune is four phrases, each played twice, as the song sings each line twice:
 &out loop=SAMPLE_RATE map=sample [&tune * &voice * .5]
 ```
 
-`loop=SAMPLE_RATE` writes out what the other pieces leave unsaid: the sound card turns once for every sample, at the rate the computer plays them (48,000 a second, usually).
+`loop=SAMPLE_RATE` writes out what the other pieces leave unsaid: [the sound card](../docs/language/mix.md#the-sound-card) turns once for every sample, at the rate the computer plays them (48,000 a second, usually).
 One chord of the mix in its brackets is one channel, mono.
 
 Try `step=6` for a quicker round, or `loop=G4` on the voice to sing it a fifth higher.

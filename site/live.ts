@@ -7,11 +7,37 @@ import { EXAMPLE_FILES } from '../src/engine/examples.generated';
 import { SEED_FILES } from '../src/repository/seed.generated';
 import { createBlock, type Block } from './block';
 import { escape, render } from './markdown';
-import { fragmentsByFacet, hearExample, hearFragment, hearPiece, hearSample, listed, pieces, tagsOf, tutorial, blocksOf, type Heard, type Listed, type Slider } from './pages';
+import {
+  fragmentsByFacet,
+  hearExample,
+  hearFragment,
+  hearPiece,
+  hearSample,
+  listed,
+  pieces,
+  tagsOf,
+  taughtBy,
+  tutorial,
+  blocksOf,
+  type Heard,
+  type Listed,
+  type Slider,
+} from './pages';
 import { heardAt, move, play, stats, stop, swap } from './player';
 
 const TUTORIAL = tutorial(EXAMPLE_FILES);
 const PIECES = pieces(EXAMPLE_FILES);
+const TAUGHT = taughtBy(EXAMPLE_FILES);
+
+/** Under each heading a tutorial piece's prose links to, the pieces that do (`route`: the page's, `#/language/time`). */
+export function taught(main: HTMLElement, route: string): void {
+  const at = new Map<Element, string[]>();
+  for (const { key, title, anchor } of TAUGHT.get(route) ?? []) {
+    const heading = anchor === null ? main.querySelector('h1') : document.getElementById(anchor);
+    if (heading) at.set(heading, [...(at.get(heading) ?? []), `<a href="#/piece/${key}">${escape(title)}</a>`]);
+  }
+  for (const [heading, links] of at) heading.insertAdjacentHTML('afterend', `<p class="taught">In the tutorial: ${links.join(' · ')}</p>`);
+}
 
 /** The block playing now, and how to hear the text it plays as edited. */
 let current: { readonly block: Block; readonly text: () => string | null } | null = null;

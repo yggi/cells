@@ -17,6 +17,9 @@ import { plan, type Played } from '../src/engine/realize';
 import { windowAt } from '../src/engine/schedule';
 import { audition } from '../src/repository/audition';
 import { resolveSeed } from '../src/repository/library';
+import { marked } from 'marked';
+import { linkTo } from './links';
+import { withoutFrontmatter } from './markdown';
 
 /** The seconds a block's roll draws, from the piece's start. */
 export const ROLL_SECONDS = 8;
@@ -36,9 +39,16 @@ const OPTIONS = {
   },
 };
 
-/** A page's ```cells fences, in order. */
+/**
+ * A page's ```cells fences, in order: one for each place `render` leaves (markdown.ts), so read as Markdown is, a fence
+ * in a list's item without its indent, one shown inside another fence none.
+ */
 export function blocksOf(markdown: string): string[] {
-  return [...markdown.matchAll(/^```cells\n([\s\S]*?)^```/gm)].map((m) => m[1]!.replace(/\n$/, ''));
+  const out: string[] = [];
+  marked.walkTokens(marked.lexer(withoutFrontmatter(markdown)), (t) => {
+    if (t.type === 'code' && t['lang'] === 'cells') out.push(String(t['text']));
+  });
+  return out;
 }
 
 /** A diagnostic placed on a block: its line within the block, 1-based (0 where it is the host's, not the block's). */
@@ -263,6 +273,30 @@ export function fragmentsByFacet(files: Readonly<Record<string, string>>): { rea
     out.get(facet)!.push({ path, id, facet, lede: sentence });
   }
   return [...out].map(([facet, fragments]) => ({ facet, fragments }));
+}
+
+/** A tutorial piece whose prose links to a page of the site, at a heading of it (null: the page). */
+export interface TaughtBy {
+  readonly key: string;
+  readonly title: string;
+  readonly anchor: string | null;
+}
+
+/**
+ * Which tutorial pieces' prose links to each page, by the page's route, in the tutorial's order: a link written once, in
+ * the piece, and shown at both its ends. A piece is listed once under a heading; a link to another piece isn't one.
+ */
+export function taughtBy(files: Readonly<Record<string, string>>): ReadonlyMap<string, readonly TaughtBy[]> {
+  const out = new Map<string, TaughtBy[]>();
+  for (const { key, title } of tutorial(files).flatMap((t) => t.pieces))
+    for (const [, href] of files[key]!.replace(/^```[\s\S]*?^```/gm, '').matchAll(/\]\(([^)\s]+)\)/g)) {
+      const [, page, anchor = null] = /^(#\/[^#]*)(?:#(.+))?$/.exec(linkTo(href!, `examples/${key}.md`)) ?? [];
+      if (page === undefined || page.startsWith('#/piece/')) continue;
+      const at = out.get(page) ?? [];
+      if (!at.some((t) => t.key === key && t.anchor === anchor)) at.push({ key, title, anchor });
+      out.set(page, at);
+    }
+  return out;
 }
 
 /** The tutorial: its tiers in order (`TIERS`), each with its pieces in the library's order (`ORDER`). */

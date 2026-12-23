@@ -6,7 +6,7 @@ description: "One tune, played by two voices at once: a sine on top and a saw th
 trim: 0.8
 ---
 
-One melody can be played by more than one voice at once: what the sound card holds is a **mix**, and its voices sound together, each as loud as its gain.
+One melody can be played by more than one voice at once: what the sound card holds is a **mix**, and its voices sound together, each as loud as its gain ([The algebra of a mix](../docs/language/mix.md#the-algebra-of-a-mix)).
 Here a tune is played high, on a sine, and three octaves lower, on a saw, quieter.
 
 ```cells
@@ -24,7 +24,7 @@ A **triad** is a note with the third and the fifth above it, and these two are t
 &bass tags="voices" s=saw loop=C2
 ```
 
-`&lead` is a sine on C5, `&bass` a saw on C2: three octaves below, so the same numbers sound at an eighth of the frequency.
+`&lead` is a sine on C5, `&bass` a saw on C2 (every wave there is: [Voices](../docs/language/sound.md#voices)): three octaves below, so the same numbers sound at an eighth of the frequency.
 A saw is rich where a sine is plain: above its note it carries every whole multiple of it (its **harmonics**), which is why it sounds buzzy, and why a bass on a sine would be hard to hear.
 `tags=` groups cells in the graph: the two voices sit in one group, the tune in another.
 

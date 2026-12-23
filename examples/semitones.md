@@ -8,7 +8,7 @@ trim: 0.773
 
 A note an **octave** above another comes round exactly twice as often: A4 is 440 Hz, A5 880.
 The two sound alike, the same note higher, and music names them the same.
-The music of the West cuts the octave into twelve equal steps, the **semitones**: each is a frequency about 1.06 times the one below it (the twelfth root of two), so twelve of them make the doubling.
+The music of the West cuts the octave into twelve equal steps, the **semitones** (cells can cut it otherwise: [Tuning](../docs/language/tuning.md)): each is a frequency about 1.06 times the one below it (the twelfth root of two), so twelve of them make the doubling.
 The twelve are the white and black keys of a piano between one C and the next.
 
 In a melody, a number counts semitones from the voice's own note: `0` is the voice's note, `1` a semitone above it, `12` an octave, and a minus goes below.
@@ -21,7 +21,7 @@ In a melody, a number counts semitones from the voice's own note: `0` is the voi
 
 On a voice tuned to C, `0 2 4 5 7 9 11 12` is the **major scale**, C D E F G A B C: the white keys.
 Its steps are two semitones (a whole tone), except from E to F and from B to C, which are one.
-That pattern of whole and half steps, rather than the notes themselves, is what makes it major: started on any other note, the same numbers play that note's major scale.
+That pattern of whole and half steps, rather than the notes themselves, is what makes it major ([The mode and the key](../docs/language/foundations.md#the-mode-and-the-key)): started on any other note, the same numbers play that note's major scale.
 After climbing back down, `-5` is the G five semitones below C, and `0@2` comes home and stays.
 
 ```cells
