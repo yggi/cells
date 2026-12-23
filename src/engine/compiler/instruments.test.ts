@@ -1,9 +1,9 @@
-// An instrument's sound parameters (decision 067, #423): a mix used like a voice is a module after its voices, and its
-// linear parameters are each voice's, so a filter after a mix plays what the filter written on each voice plays.
+// An instrument's sound parameters (decision 067, #423): a mix used like a voice is a module after its voices, and a filter
+// after a mix plays what the filter written on each voice plays.
 import { describe, expect, it } from 'vitest';
 import { compileSource } from '../compile';
 import { codeShifts } from '../program';
-import { eventsBetween, plan } from '../realize';
+import { eventsBetween, plan, type Played } from '../realize';
 import { writtenGraph } from '../graph';
 import { pieceAudio } from '../audioexport';
 
@@ -17,23 +17,23 @@ const PATCH = lines(BASE, '&saw s=saw loop=C2', '&sub s=square loop=C1', `&vcf $
 
 const compiled = (text: string) => compileSource(text);
 const messages = (text: string) => compiled(text).diagnostics.map((d) => `${d.severity}: ${d.message}`);
-/** What plays in the first four seconds, as it sounds: onset, length, voice, pitch, gains, levels, moving parameters. */
+/** What plays in the first four seconds, as it sounds: onset, length, voice, pitch, gains, levels, moving parameters (its voice's and its instruments'). */
 const sounded = (text: string) => {
   const r = compiled(text);
   expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
-  return eventsBetween(plan(r, codeShifts(r), r.off), 0, 4).map((e) => JSON.stringify([e.at, e.dur, e.voice, e.freq, e.gains, e.levels, e.params ?? null]));
+  return eventsBetween(plan(r, codeShifts(r), r.off), 0, 4).map((e) => JSON.stringify([e.at, e.dur, e.voice, e.freq, e.gains, e.levels, moving(e)]));
 };
-/** What each voice sounds with: its fixed parameters and the clocks of its timed ones. */
-const voice = (text: string, name: string) => {
-  const c = compiled(text).cells.get(name)!;
-  return { params: c.params, clocks: c.paramClocks, moving: Object.keys(c.paramCells) };
-};
+/** A cell's fixed sound parameters: what its own line writes. */
+const voice = (text: string, name: string) => ({ params: compiled(text).cells.get(name)!.params });
+/** A note's moving parameters, its voice's and those of the instruments it plays through. */
+const moving = (e: Played) => Object.assign({}, e.params, ...(e.through ?? []).map((x) => x.params));
 
 describe("an instrument's sound parameters are its voices' (decision 067)", () => {
   it('a filter after a mix plays what the filter on each voice plays', () => {
     expect(messages(PATCH)).toEqual([]);
     expect(sounded(PATCH)).toEqual(sounded(FLAT));
-    for (const v of ['saw', 'sub']) expect(voice(PATCH, v)).toEqual(voice(FLAT, v));
+    // (the voice's cell stays as its line writes it: what the instrument does is the instrument's)
+    expect(voice(PATCH, 'saw').params).toEqual({ s: 'saw' });
   });
 
   it('renders as the flat text, its filter a stage after each voice, its echo one echo of their sum', () => {
@@ -49,8 +49,8 @@ describe("an instrument's sound parameters are its voices' (decision 067)", () =
   it('nests: a VCA after a VCF after a mix', () => {
     const nested = lines(PATCH.replace('&out map=sample [&tune * &vcf * .4]', ''), '&amp [&(map=adsr .01 .1 .6 .1) * &vcf]', '&out map=sample [&tune * &amp * .4]');
     expect(messages(nested)).toEqual([]);
-    expect(eventsBetween(plan(compiled(nested), codeShifts(compiled(nested))), 0, 4).map((e) => JSON.stringify(e.params))).toEqual(
-      eventsBetween(plan(compiled(FLAT), codeShifts(compiled(FLAT))), 0, 4).map((e) => JSON.stringify(e.params)),
+    expect(eventsBetween(plan(compiled(nested), codeShifts(compiled(nested))), 0, 4).map((e) => JSON.stringify(moving(e)))).toEqual(
+      eventsBetween(plan(compiled(FLAT), codeShifts(compiled(FLAT))), 0, 4).map((e) => JSON.stringify(moving(e))),
     );
   });
 
@@ -59,27 +59,33 @@ describe("an instrument's sound parameters are its voices' (decision 067)", () =
     expect(messages(text)).toEqual([]);
     const notes = eventsBetween(plan(compiled(text), codeShifts(compiled(text))), 0, 1);
     expect(notes.length).toBeGreaterThan(0);
-    for (const n of notes) expect(Object.keys(n.params ?? {})).toContain('lpf');
-    expect(voice(text, 'saw').params).toEqual({ s: 'saw', delay: 0.3, lpq: 8 });
+    for (const n of notes) expect(Object.keys(moving(n))).toContain('lpf');
+    expect(apart(audio(text), audio(text.replace('delay=.3 ', '').replace('s=saw', 's=saw delay=.3')))).toBeLessThan(1e-6);
   });
 
   it('reaches a kit read through it, a gate playing it and the built-in card', () => {
     const kit = lines(
       BASE,
       '&bd note=36 s=sine loop=A1 env=&(map=adsr 0 .3 0 .1)',
-      '&hh note=42 s=white env=&(map=adsr 0 .04 0 .02)',
+      '&hh note=42 s=square loop=A5 env=&(map=adsr 0 .04 0 .02)',
       '&kit &bd &hh',
       '&beat over=&kit step=8n 0 1',
       '&bus hpf=300 [&beat * .5]',
       '&out map=sample [&bus]',
     );
     expect(messages(kit).filter((m) => !m.includes('&tune') && !m.includes('&eg') && !m.includes('&lfo'))).toEqual([]);
-    expect([voice(kit, 'bd').params.hpf, voice(kit, 'hh').params.hpf]).toEqual([300, 300]);
+    /** Moved from the instrument's line to its voices', the filter does the same; left out, not. */
+    const alike = (text: string, key: string, onto: RegExp) => {
+      const bare = text.replace(` ${key}`, '');
+      expect(apart(audio(text), audio(bare.replace(onto, (x) => `${x} ${key}`)))).toBeLessThan(1e-6);
+      expect(apart(audio(text), audio(bare))).toBeGreaterThan(1e-3);
+    };
+    alike(kit, 'hpf=300', /s=(sine|square)/g);
     const gate = lines(BASE, '&saw s=saw loop=C2', '&vcf lpf=900 [&saw]', '&p play=&tune level=.4 &vcf');
-    expect(voice(gate, 'saw').params.lpf).toBe(900);
+    alike(gate, 'lpf=900', /s=saw/);
     const builtin = lines('&saw s=saw loop=C2', '&vcf lpf=900 [&saw]');
     expect(messages(builtin)).toEqual([]);
-    expect(voice(builtin, 'saw').params.lpf).toBe(900);
+    alike(builtin, 'lpf=900', /s=saw/);
   });
 
   it('the graph draws an instrument’s parameter wires into the instrument, where they are written', () => {
@@ -128,8 +134,6 @@ describe('an instrument is a module after its voices, with its own stage (#432)'
     const text = lines(BASE, '&saw s=saw loop=C2', '&vcf lpf=900 [&saw]', '&out map=sample [&tune * &vcf * .4, &tune * &saw * .1]');
     const two = lines(BASE, '&saw s=saw loop=C2', '&dark s=saw loop=C2 lpf=900', '&out map=sample [&tune * &dark * .4, &tune * &saw * .1]');
     expect(messages(text)).toEqual([]);
-    // (its one cell can't say both: it takes nothing, and the instrument's stage plays the filter)
-    expect(voice(text, 'saw').params).toEqual({ s: 'saw' });
     expect(apart(audio(text), audio(two))).toBeLessThan(1e-6);
   });
 
@@ -150,6 +154,6 @@ describe('an instrument is a module after its voices, with its own stage (#432)'
 
   it('what isn’t a processor is a voice’s: an error on an instrument', () => {
     const text = lines(BASE, '&saw s=saw loop=C2', '&vcf crush=8 s=tri [&saw]', '&out map=sample [&tune * &vcf * .4]');
-    expect(messages(text)).toContain("error: s= is a voice's: an instrument (&vcf) processes what its voices play, with lpf= lpq= hpf= hpq= …; put s= on a voice");
+    expect(messages(text)).toContain("error: s= is a voice's: an instrument (&vcf) processes what its voices play, with lpf= hpf= distort= compressor= …; put s= on a voice");
   });
 });

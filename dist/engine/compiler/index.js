@@ -1,4 +1,3 @@
-import { HEAD_PROCESSORS } from "../attributes.js";
 import { soundOf } from "../sounds.js";
 import { context } from "./context.js";
 import { declare } from "./declare.js";
@@ -18,7 +17,7 @@ import { readSlots } from "./slots.js";
 import { readDigits } from "./digits.js";
 import { readBounds } from "./bounds.js";
 import { restingParts, unplayed } from "./parts.js";
-import { instrumentParams, instrumentsOf } from "./instruments.js";
+import { checkInstruments, instrumentsOf } from "./instruments.js";
 const pluginsOf = (parsed) => new Map((parsed.plugins ?? []).map((p) => [p.name, p]));
 export function compile(written, env, used = new Set()) {
     const { parsed, rested } = restingParts(readBounds(readDigits(readSlots(written))));
@@ -39,12 +38,13 @@ export function compile(written, env, used = new Set()) {
     checkStrikes(ctx, decls, timed.cells, clocks);
     checkBands(ctx, decls, timed.cells, bands);
     const made = outputsOf(ctx, decls, timed.cells, clocks, bound);
-    const { returns, resonances } = made;
     const outputs = banded(sectioned(made.outputs, timed.cells, declared.sections), timed.cells, bands);
     checkLimits(ctx, decls, timed.cells, clocks, outputs);
     unplayed(ctx, decls, timed.cells, outputs, clocks, new Set(parsed.offers ?? []));
-    const cells = displayCells(instrumentParams(ctx, decls, timed.cells, outputs, bound.playings));
-    checkRoles(ctx, declared, cells, clocks, pluginsOf(parsed), bands, instrumentsOf(outputs, cells));
+    const instruments = instrumentsOf([...outputs, ...made.rings], timed.cells);
+    checkInstruments(ctx, decls, instruments);
+    const cells = displayCells(timed.cells);
+    checkRoles(ctx, declared, cells, clocks, pluginsOf(parsed), bands, instruments);
     const performers = performersOf(ctx, decls, declared.implicit);
     const { diagnostics } = ctx;
     const ok = !diagnostics.some((x) => x.severity === 'error');
@@ -75,7 +75,6 @@ export function compile(written, env, used = new Set()) {
             ...(soundOf(h.params.at) !== null ? { start: soundOf(h.params.at) } : {}),
             wander: num(h, 'wander', 0),
             wanderhz: num(h, 'wanderhz', 0.2),
-            processors: Object.fromEntries(Object.entries(h.params).filter(([k]) => HEAD_PROCESSORS.has(k))),
         })),
     }));
     const plugins = pluginsOf(parsed);
@@ -88,8 +87,7 @@ export function compile(written, env, used = new Set()) {
         diagnostics,
         unknown,
         tapes,
-        returns,
-        resonances,
+        rings: made.rings,
         plugins,
         performers,
         sections: declared.sections,

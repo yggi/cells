@@ -1,7 +1,8 @@
 import { clocking, tapeMotion } from "./clocking.js";
-import { eventsBetween } from "./realize.js";
-import { levelSeries, paramAt } from "./series.js";
+import { eventsBetween, merged, retimed } from "./realize.js";
+import { levelSeries, paramAt, paramTracks } from "./series.js";
 import { ticksBetween } from "./midiclock.js";
+export const ringId = (r) => [r.cell, ...r.levels.map((l) => l.cell)].join('*');
 const SPEED_STEP = 0.05;
 export function tapeSpeeds(p, from, to) {
     if (!p.result.tapes.length)
@@ -21,9 +22,11 @@ export function tapeSpeeds(p, from, to) {
     }
     return out;
 }
-export function bodyTunings(p, from, to) {
+export function motionsOf(p, from, to) {
+    const { cells, rings, outputs } = p.result;
     const out = [];
-    for (const c of p.result.cells.values()) {
+    const within = (at) => at === from || (at > from && at < to);
+    for (const c of cells.values()) {
         const mv = c.tuneMoves;
         if (!mv || typeof c.params.body !== 'string')
             continue;
@@ -32,20 +35,36 @@ export function bodyTunings(p, from, to) {
         const times = new Set([from]);
         for (const m of series)
             for (const x of levelSeries(p, m, from, to))
-                if (x.at > from && x.at < to)
+                if (within(x.at))
                     times.add(x.at);
-        out.push({ body: c.name, points: [...times].sort((a, b) => a - b).map((at) => ({ at, freq: paramAt(p, prm, at) })) });
+        out.push({ cell: c.name, param: 'tune', points: [...times].sort((a, b) => a - b).map((at) => ({ at, value: paramAt(p, prm, at) })) });
     }
+    for (const r of rings) {
+        if (!r.levels.length || out.some((x) => x.cell === ringId(r)))
+            continue;
+        const series = r.levels.map((l) => levelSeries(p, p.seriesOf(l.cell, l.pick, l.shift), from, to));
+        out.push({
+            cell: ringId(r),
+            param: 'level',
+            points: merged(series, (x) => x.level, (a, b) => a * b, 1),
+        });
+    }
+    const struck = new Set(outputs.flatMap((o) => o.through));
+    for (const name of new Set(rings.flatMap((r) => r.through)))
+        if (!struck.has(name))
+            for (const [param, t] of Object.entries(paramTracks(p, name, from, to - from) ?? {}))
+                if (t.kind === 'points')
+                    out.push({ cell: name, param, points: t.points });
     return out;
 }
-const tuningsOf = (tunings) => (tunings.length ? { tunings } : {});
+const motionsIn = (motions) => (motions.length ? { motions } : {});
 export function windowAt(p, from, length, held = {}) {
     return {
         from,
         to: from + length,
         events: eventsBetween(p, from, from + length, true, held),
         tapes: tapeSpeeds(p, from, from + length + 1e-9),
-        ...tuningsOf(bodyTunings(p, from, from + length)),
+        ...motionsIn(motionsOf(p, from, from + length)),
         clock: ticksBetween(p, from, from + length),
     };
 }
@@ -65,7 +84,8 @@ export function retime(w, time, scale) {
             dur: e.dur * scale,
             bends: e.bends.map((b) => ({ at: at(b.at), cents: b.cents, ramp: b.ramp })),
             levels: e.levels.map((l) => ({ at: at(l.at), level: l.level, ramp: l.ramp })),
-            params: e.params && Object.fromEntries(Object.entries(e.params).map(([k, t]) => [k, t.kind === 'points' ? { ...t, points: t.points.map((x) => ({ ...x, at: at(x.at) })) } : t])),
+            params: e.params && retimed(e.params, at),
+            ...(e.through && { through: e.through.map((x) => (x.params ? { ...x, params: retimed(x.params, at) } : x)) }),
             ...(e.legato && {
                 legato: {
                     glide: e.legato.glide * scale,
@@ -74,7 +94,7 @@ export function retime(w, time, scale) {
             }),
         })),
         tapes: w.tapes.map((t) => ({ tape: t.tape, points: t.points.map((p) => ({ at: at(p.at), speed: p.speed })) })),
-        ...(w.tunings ? { tunings: w.tunings.map((b) => ({ body: b.body, points: b.points.map((p) => ({ at: at(p.at), freq: p.freq })) })) } : {}),
+        ...(w.motions ? { motions: w.motions.map((m) => ({ ...m, points: m.points.map((p) => ({ ...p, at: at(p.at) })) })) } : {}),
         clock: w.clock ? { first: w.clock.first, at: w.clock.at.map(at), before: at(w.clock.before) } : null,
     };
 }

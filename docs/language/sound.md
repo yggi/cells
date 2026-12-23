@@ -24,7 +24,7 @@ Sound parameters use dough's names; any of them makes a cell a voice. Strudel's 
 | `ftype=` | its filters' model ([decision 074](https://github.com/yggi/cells/blob/main/docs/decisions/074-filters-are-superdoughs.md), superdough's word): `12db`, one biquad each, the default; `24db`, two in series at the same cutoff and Q, what a filter then an instrument's filter at the same settings play; `ladder`, a low-pass of its own whose resonance sings by itself past about 31 (`lpq=` read as its resonance, not in dB; `drive=` how hard it is pushed, .69 unless given; on an instrument, on its voices' sum). On a voice or an instrument; superdough's numbers 0, 2, 1 name the same, and Normalise writes the word |
 | `room=` | reverb send, 0–1; can move |
 | `delay=` `delaytime=` `delayfeedback=` | echo send (0–1, can move), time (seconds or a clock), feedback (0–1) |
-| `pan=` | where it sits in stereo: 0 left, .5 centre (as without it), 1 right; the far side fades, the near one stays full. It can move, read at each note's start (`pan=&space`: below). On a voice or a line: a line's `pan=` places the notes it plays, after its voice's own. Past 0 or 1 it plays hard left or right, and warns; on a mix or the sound card it does nothing, and warns |
+| `pan=` | where it sits in stereo: 0 left, .5 centre (as without it), 1 right; the far side fades, the near one stays full. It can move, read at each note's start (`pan=&space`: below). On a voice or a line: a line's `pan=` places the notes it plays, after its voice's own. Past 0 or 1 it plays hard left or right, and warns; on a mix it is a balance of its sum; on the sound card it does nothing, and warns |
 | `distort=` | distortion: 0 clean, .3 gritty, 1 and more harsh |
 | `crush=` | bit depth: 16 clean, 8 grainy, 3 and fewer rubble |
 
@@ -212,7 +212,17 @@ Strudel's one value says them all in its order, **`compressor=-30:6:6:.003:.25`*
 &out map=sample [&k * &bassV]
 ```
 
-A compressor is a voice's. Each of the voice's chains runs its own (an entry of the card a stem), so the stems still sum to the mix. On an instrument it is an error: an instrument's processors are on its voices' sum, and a compressor there waits for its own decision.
+On a voice, each of its chains runs its own (an entry of the card a stem), so the stems still sum to the mix. On a mix it acts on the sum ([decision 149](https://github.com/yggi/cells/blob/main/docs/decisions/149-a-mix-is-a-place.md)), and **`compressorkey=&kicks`** has it listen to another mix instead: what plays in `&kicks` pushes this one down, a sidechain.
+
+```cells
+&bar meter("4/4") step=120bpm
+&k step=4n 0
+&kick s=sine loop=A1 env=&(map=adsr .002 .2 0 .05)
+&pad s=saw loop=A2 lpf=900
+&kicks [&k * &kick]
+&duck compressor=-40:8:6:.003:.2 compressorkey=&kicks [&pad * .5]
+&out map=sample [&kicks, &duck * .5]
+```
 
 ## Volume streams
 

@@ -3,7 +3,7 @@
 //
 //   node --experimental-transform-types --no-warnings --import ./tools/node-ts.mjs tools/shell-browser.ts \
 //     [--piece <example>] [--seconds 5] [--live 300] [--live-piece musicbox] [--ring 3072] [--chunk 512] [--hands] [--fallback] [--taps]
-//     [--onsets 20] [--input 30]
+//     [--onsets 20] [--input 30] [--cards]
 //
 // 1. Offline: an OfflineAudioContext plays `--piece` through the shell (worker, ring, worklet) for `--seconds`; what it
 //    renders is compared with the player's own render (expected: the same, to the bit) and with `pieceAudio` (the
@@ -24,6 +24,9 @@
 //    into a live input of the shell, which plays it through a voice alone and through a tape head at its least distance
 //    (`at=.001`), into a worklet that hears the output: each click's frame against the frame it is first heard at after
 //    silence (expected: the ring's depth, `latency`, and a frame), with the late quanta and the input's frames heard late.
+// 5. With `--cards` (decision 149, #1284), an OfflineAudioContext of 18 channels plays a piece of 8 sound cards through the
+//    shell, the mix and each card's node on a pair of channels each: compared with the player's own render (expected: the
+//    same, to the bit); with `--fallback`, on a realtime context, each node's peak alone.
 //
 // It serves dist/ (the shell as a host receives it) from localhost, which a browser counts as secure (a worklet needs it).
 import { createServer } from 'node:http';
@@ -154,6 +157,73 @@ const dB = (a: Float32Array, b: Float32Array, n: number) => {
   for (let i = 0; i < frames; i++) if (left[i] !== mine[0][i] || right[i] !== mine[1][i]) differ++;
   console.log(`offline ${PIECE}, ${SECONDS} s: loaded ${got.ok}; frames unlike the player's render: ${differ} of ${frames}`);
   console.log(`  against pieceAudio: left ${dB(left, whole[0], n).toFixed(1)} dB, right ${dB(right, whole[1], n).toFixed(1)} dB`);
+}
+
+// 5. each sound card on a node of its own
+if (process.argv.includes('--cards')) {
+  const count = 8;
+  const code = `&n step=8 0 3 7 ~\n&v s=saw loop=C3 env=&(map=adsr .01 .1 .5 .1)\n${Array.from({ length: count }, (_, i) => `&band${i} bpf=${100 * 2 ** i} bpq=2 room=.1 [&n * &v]\n&out${i} map=sample [&band${i}]`).join('\n')}`;
+  const frames = 2 * RATE;
+  const got = await page.evaluate(
+    async ({ code, frames, rate, count, worklet }) => {
+      type Shell = {
+        node: AudioNode;
+        cards: AudioNode[];
+        load(c: string): Promise<{ ok: boolean; cards?: string[] }>;
+        stats(): Promise<{ rendered: number }>;
+        close(): Promise<void>;
+      };
+      const w = window as unknown as { shell: { createLivePlayer: (o: unknown) => Promise<Shell> } };
+      const start = (context: BaseAudioContext, ring: number) =>
+        w.shell.createLivePlayer({ worker: new Worker('/worker.js', { type: 'module' }), context, ring, cards: count, destination: null, worklet });
+      if (!worklet) {
+        const context = new AudioContext({ sampleRate: rate });
+        const shell = await start(context, 8192);
+        const loaded = await shell.load(code);
+        const meters = [shell.node, ...shell.cards].map((n) => {
+          const a = context.createAnalyser();
+          n.connect(a).connect(context.destination);
+          return a;
+        });
+        const peaks = meters.map(() => 0);
+        for (let i = 0; i < 40; i++) {
+          await new Promise((r) => setTimeout(r, 40));
+          for (const [k, a] of meters.entries()) {
+            const x = new Float32Array(a.fftSize);
+            a.getFloatTimeDomainData(x);
+            peaks[k] = Math.max(peaks[k]!, ...x.map(Math.abs));
+          }
+        }
+        await shell.close();
+        return { cards: loaded.cards, peaks, channels: [] };
+      }
+      const context = new OfflineAudioContext(2 * (1 + count), frames, rate);
+      const shell = await start(context, frames + 512);
+      const loaded = await shell.load(code);
+      const merge = context.createChannelMerger(2 * (1 + count));
+      merge.channelInterpretation = 'discrete';
+      for (const [k, n] of [shell.node, ...shell.cards].entries()) {
+        const split = context.createChannelSplitter(2);
+        n.connect(split);
+        for (const c of [0, 1]) split.connect(merge, c, 2 * k + c);
+      }
+      merge.connect(context.destination);
+      while ((await shell.stats()).rendered < frames) await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, 300));
+      const buffer = await context.startRendering();
+      return { cards: loaded.cards, peaks: [], channels: Array.from({ length: buffer.numberOfChannels }, (_, c) => Array.from(buffer.getChannelData(c))) };
+    },
+    { code, frames, rate: RATE, count, worklet: WORKLET },
+  );
+  const player = createPlayer({ sampleRate: RATE, cards: count });
+  player.load(code);
+  const mine = player.render(frames);
+  const want = [mine.mix, ...mine.cards!].flat();
+  if (WORKLET)
+    console.log(
+      `cards ${got.cards?.join(' ')}: samples unlike the player's, a channel: ${want.map((x, c) => x.reduce((n, v, i) => n + (v === got.channels[c]![i] ? 0 : 1), 0)).join(' ')} of ${frames}`,
+    );
+  else console.log(`cards ${got.cards?.join(' ')} through the fallback: the mix's peak and each card's: ${got.peaks.map((x) => x.toFixed(3)).join(' ')}`);
 }
 
 // 2. live

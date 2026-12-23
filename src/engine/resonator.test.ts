@@ -9,11 +9,11 @@ const compileSource: typeof compileAlone = (text, env, options) => compileAlone(
 
 describe('resonators: persistent bodies — notes strike them, their value is where', () => {
   const src = (EXAMPLES as Record<string, { source: string }>).forks.source;
-  it('Two Tuning Forks: one struck (an output), one heard ringing (a resonance)', () => {
+  it('Two Tuning Forks: one struck (an output), one heard ringing (a ring)', () => {
     const r = compileSource(src);
     expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
     expect(r.outputs.map((o) => o.voice)).toEqual(['forkA']);
-    expect(r.resonances.map((x) => x.cell)).toEqual(['forkB']);
+    expect(r.rings.filter((x) => !x.tape).map((x) => x.cell)).toEqual(['forkB']);
     expect(r.cells.get('forkB')!.voice).toBe(true);
   });
   it('a strike carries its value — where it’s struck', () => {
@@ -38,8 +38,18 @@ describe('bodies driven by sound: sends, springs, pipes, wires', () => {
     const r = compileSource((EXAMPLES as Record<string, { source: string }>).resonanz.source);
     expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
     expect(r.outputs.map((o) => o.voice).sort()).toEqual(['girder', 'plate', 'spring', 'wire']);
-    expect(r.resonances.map((x) => x.cell).sort()).toEqual(['pipeA', 'pipeB']);
-    expect(r.returns.map((x) => x.head).sort()).toEqual(['h1', 'h2']);
+    expect(
+      r.rings
+        .filter((x) => !x.tape)
+        .map((x) => x.cell)
+        .sort(),
+    ).toEqual(['pipeA', 'pipeB']);
+    expect(
+      r.rings
+        .filter((x) => x.tape)
+        .map((x) => x.cell)
+        .sort(),
+    ).toEqual(['h1', 'h2']);
   });
   it('a mix only a resonator hears (excite=) still plays — as a silent send', () => {
     const r = compileSource(

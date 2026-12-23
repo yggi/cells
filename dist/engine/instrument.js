@@ -24,10 +24,10 @@ export function knobLive(result, cell) {
     const w = knobNumber(result, cell);
     if (w === null)
         return { live: false, why: 'it is no single number' };
-    const uses = [...result.cells.values()].flatMap((c) => Object.entries(c.paramCells ?? {}).flatMap(([k, pc]) => (pc.factors.includes(cell) ? [{ c, k, pc }] : [])));
+    const uses = [...result.cells.values()].flatMap((c) => Object.entries(c.paramCells ?? {}).flatMap(([k, pc]) => (pc.factors.includes(cell) ? [{ k, pc }] : [])));
     if (!uses.length)
         return { live: false, why: 'it multiplies no moving parameter: it is read as the piece is built, and a load moves it' };
-    const built = uses.find(({ c, k, pc }) => !LIVE_KNOBS.has(k) || !pc.range || c.inherited?.[k]);
+    const built = uses.find(({ k, pc }) => !LIVE_KNOBS.has(k) || !pc.range);
     if (built)
         return { live: false, why: `it moves ${built.k}=, which is read as the piece is built: a load moves it` };
     return { live: true };

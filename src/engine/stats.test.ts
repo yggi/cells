@@ -65,7 +65,7 @@ describe('the cells counted by kind, over every example (#782)', () => {
         "gate": 25,
         "line": 1085,
         "meter": 104,
-        "mix": 39,
+        "mix": 45,
         "note": 230,
         "table": 113,
         "voice": 461,

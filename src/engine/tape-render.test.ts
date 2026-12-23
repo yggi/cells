@@ -58,11 +58,11 @@ describe('sound tapes (stage R3, #1059)', () => {
     expect(names).toEqual(['v', 'h']);
     const v = stems.get('v')!;
     const h = stems.get('h')!;
-    // (recorded at its gain in the mix written, .3, back at the head's, .5: both channels as one, a centred voice's)
+    // (recorded as the mix sounds, its level counted once, back at the head's, .5: both channels as one, a centred voice's)
     let worst = 0;
     let top = 0;
     for (let i = 0; i < RATE; i++) {
-      worst = Math.max(worst, Math.abs(h[i + RATE / 2]! - v[i]! * 0.3 * 0.5));
+      worst = Math.max(worst, Math.abs(h[i + RATE / 2]! - v[i]! * 0.5));
       top = Math.max(top, Math.abs(h[i + RATE / 2]!));
     }
     expect(top).toBeGreaterThan(1e-3);
@@ -139,9 +139,15 @@ describe('sound tapes (stage R3, #1059)', () => {
     }
   });
 
-  it("a head's processors are said, and the read left without them (decision 116)", () => {
-    const { diagnostics } = render(compiled(TAPE('length=2').replace('&h read=&tape at=.5', '&h read=&tape at=.5 lpf=900')), 0.1);
-    expect(diagnostics.map((d) => `${d.voice} ${d.param}`)).toEqual(['h lpf']);
+  it("a head's processors are played on what it reads, as a voice's on what it plays (decision 149)", () => {
+    const text = TAPE('length=8 erase=1 tone=20000 drive=0 hiss=0');
+    const head = render(compiled(text.replace('&h read=&tape at=.5', '&h read=&tape at=.5 lpf=300')), 2);
+    expect(head.diagnostics).toEqual([]);
+    const mixed = render(compiled(text.replace('&h * .5', '&low * .5').replace('&out', '&low lpf=300 [&h]\n&out')), 2);
+    const [a, b, dry] = [head, mixed, render(compiled(text), 2)].map((x) => x.stems.get('h')!) as [Float32Array, Float32Array, Float32Array];
+    expect(peak(a, 0, 2 * RATE)).toBeGreaterThan(1e-3);
+    expect(a.reduce((w, x, i) => Math.max(w, Math.abs(x - b[i]!)), 0)).toBeLessThan(1e-6);
+    expect(a.reduce((w, x, i) => Math.max(w, Math.abs(x - dry[i]!)), 0)).toBeGreaterThan(1e-3);
   });
 
   it('a tape keeps what its heads can reach, four times its longest distance and a second, 179 s at most', () => {

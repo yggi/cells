@@ -4,7 +4,6 @@
  * pass from phase to phase, each refining phase handing on a new map. They share only the
  * diagnostics and the environment (context.ts).
  */
-import { HEAD_PROCESSORS } from '../attributes';
 import type { ParseResult, Span } from '../ast';
 import { soundOf } from '../sounds';
 import type { AudioTape, CompileResult, Env, ResolvedCell } from '../program';
@@ -27,7 +26,7 @@ import { readSlots } from './slots';
 import { readDigits } from './digits';
 import { readBounds } from './bounds';
 import { restingParts, unplayed } from './parts';
-import { instrumentParams, instrumentsOf } from './instruments';
+import { checkInstruments, instrumentsOf } from './instruments';
 
 /** The plugins a piece carries, its own blocks (decision 011): a frontend's own plugins are the frontend's (decision 086). */
 const pluginsOf = (parsed: ParseResult): ReadonlyMap<string, ShowPlugin> => new Map((parsed.plugins ?? []).map((p) => [p.name, p]));
@@ -57,16 +56,17 @@ export function compile(written: ParseResult, env: Env, used: ReadonlySet<string
   checkStrikes(ctx, decls, timed.cells, clocks);
   checkBands(ctx, decls, timed.cells, bands);
   const made = outputsOf(ctx, decls, timed.cells, clocks, bound);
-  const { returns, resonances } = made;
   // (decision 016) what a section steps plays while a selector reading its table picks it
   // (decision 061) what a performer in a band plays sounds while a selector reading the band picks it
   const outputs = banded(sectioned(made.outputs, timed.cells, declared.sections), timed.cells, bands);
   checkLimits(ctx, decls, timed.cells, clocks, outputs);
   // (a line nothing plays or reads is silent, and said: decision 063 §4)
   unplayed(ctx, decls, timed.cells, outputs, clocks, new Set(parsed.offers ?? []));
-  // (an instrument's sound parameters, its voices': decision 067)
-  const cells = displayCells(instrumentParams(ctx, decls, timed.cells, outputs, bound.playings));
-  checkRoles(ctx, declared, cells, clocks, pluginsOf(parsed), bands, instrumentsOf(outputs, cells));
+  // (an instrument's sound parameters act on its sum: decision 067)
+  const instruments = instrumentsOf([...outputs, ...made.rings], timed.cells);
+  checkInstruments(ctx, decls, instruments);
+  const cells = displayCells(timed.cells);
+  checkRoles(ctx, declared, cells, clocks, pluginsOf(parsed), bands, instruments);
   // (the gates, as performers, and their roles: decisions 058 and 061)
   const performers = performersOf(ctx, decls, declared.implicit);
 
@@ -101,7 +101,6 @@ export function compile(written: ParseResult, env: Env, used: ReadonlySet<string
           ...(soundOf(h.params.at) !== null ? { start: soundOf(h.params.at)! } : {}),
           wander: num(h, 'wander', 0),
           wanderhz: num(h, 'wanderhz', 0.2),
-          processors: Object.fromEntries(Object.entries(h.params).filter(([k]) => HEAD_PROCESSORS.has(k))),
         })),
     }));
   const plugins = pluginsOf(parsed);
@@ -114,8 +113,7 @@ export function compile(written: ParseResult, env: Env, used: ReadonlySet<string
     diagnostics,
     unknown,
     tapes,
-    returns,
-    resonances,
+    rings: made.rings,
     plugins,
     performers,
     sections: declared.sections,

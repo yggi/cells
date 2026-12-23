@@ -5,14 +5,14 @@
  */
 /**
  * A window of a plan, as cells' `windowAt` gives it (decision 141): plain data the worker hands the player as it is. Its
- * notes (`Played`), tapes' speeds and bodies' tunings are cells' own types; a `Window` is one of these.
+ * notes (`Played`), tapes' speeds and rings' motions are cells' own types; a `Window` is one of these.
  */
 export interface ShellWindow {
     readonly from: number;
     readonly to: number;
     readonly events: readonly object[];
     readonly tapes: readonly object[];
-    readonly tunings?: readonly object[];
+    readonly motions?: readonly object[];
 }
 /** A diagnostic as it crosses to the page: where, how bad, what. */
 export interface ShellDiagnostic {
@@ -23,6 +23,8 @@ export interface ShellDiagnostic {
 /** What a load did, as the page hears it: compiled or not, and the second it is heard from. */
 export interface ShellLoaded {
     readonly ok: boolean;
+    /** Its sound cards, by name, in the order the shell's `cards` play them (decision 149); left out where it didn't load. */
+    readonly cards?: readonly string[];
     readonly diagnostics: readonly ShellDiagnostic[];
     readonly at: number | null;
     /** A seek's: the piece's second it is heard from there (#1140). */
@@ -141,6 +143,8 @@ export type ToWorker = {
     readonly window?: number;
     /** A stem a voice rendered, so a voice can be tapped (decision 133). */
     readonly voices?: boolean;
+    /** How many of a piece's sound cards are rendered apart as well (decision 149). */
+    readonly cards?: number;
     /** Tap readings a second, at most 30 (where left out). */
     readonly hz?: number;
     /** Probe from the start: each note's onset sent as it is laid (#1161). */
@@ -310,5 +314,7 @@ export interface ToWorklet {
     readonly at: number;
     readonly left: Float32Array;
     readonly right: Float32Array;
+    /** Each sound card's channels, where they are rendered apart. */
+    readonly cards?: readonly (readonly [Float32Array, Float32Array])[];
 }
 export {};

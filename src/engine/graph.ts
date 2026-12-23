@@ -224,7 +224,7 @@ export function writtenGraph(result: CompileResult, { card = false }: { readonly
   // What sounds: a wire out of it carries sound — into a tape, a read head, or spliced into a reader: a mix into the
   // sound card or a scope, a voice into a pattern of voices, and so on up (#238): a cell whose braid splices in
   // something that sounds sounds too (a pattern of voices spliced into another, &break &pat &pat[::-1])
-  const soundsItself = (c: ResolvedCell) => c.voice || !!c.mix || c.kit || result.tapes.some((t) => t.name === c.name) || result.returns.some((r) => r.head === c.name);
+  const soundsItself = (c: ResolvedCell) => c.voice || !!c.mix || c.kit || result.tapes.some((t) => t.name === c.name) || result.rings.some((r) => r.cell === c.name);
   // (what a cell's braid splices in: its refs, and the voices of an unnamed kit it reads, `over=&(&bd &sd)`)
   const spliced = (c: ResolvedCell): string[] => {
     const kit = c.over ? result.cells.get(c.over) : undefined;
@@ -298,15 +298,19 @@ export function writtenGraph(result: CompileResult, { card = false }: { readonly
         transforms: AS_IS,
         ...wire('couple', 'audio', id, cellId(c.params.couple), 1, true),
       });
-    if (typeof c.params.excite === 'string' && result.cells.has(c.params.excite))
-      link({
-        id: edgeId(cellId(c.params.excite), id),
-        source: cellId(c.params.excite),
-        target: id,
-        count: 1,
-        transforms: AS_IS,
-        ...wire('excite', 'audio', cellId(c.params.excite), id),
-      });
+    // (and what a mix's compressor listens to)
+    for (const port of ['excite', 'compressorkey'] as const) {
+      const from = c.params[port];
+      if (typeof from === 'string' && result.cells.has(from))
+        link({
+          id: port === 'excite' ? edgeId(cellId(from), id) : clockTapId(cellId(from), id, port),
+          source: cellId(from),
+          target: id,
+          count: 1,
+          transforms: AS_IS,
+          ...wire(port, 'audio', cellId(from), id),
+        });
+    }
     // tapes: the source into the tape (written), the tape into each read head (played)
     if (typeof c.params.write === 'string' && result.cells.has(c.params.write))
       link({
@@ -352,7 +356,7 @@ export function writtenGraph(result: CompileResult, { card = false }: { readonly
       link({ id: edgeId(cellId(c.params.fm), id), source: cellId(c.params.fm), target: id, count: 1, transforms: AS_IS, ...wire('fm', 'audio', cellId(c.params.fm), id) });
     // a voice's moving parameters: their cells feed it (lpf, lpq …)
     // (not those it takes from an instrument, decision 067: they are wires into the instrument, where they are written)
-    for (const [key, pc] of Object.entries(c.paramCells ?? {}).filter(([k]) => !c.inherited?.[k]))
+    for (const [key, pc] of Object.entries(c.paramCells ?? {}))
       for (const f of pc.factors)
         if (result.cells.has(f)) link({ id: edgeId(cellId(f), id), source: cellId(f), target: id, count: 1, transforms: AS_IS, ...wire(key, 'cv', cellId(f), id) });
     for (const [child, count] of c.children) {
@@ -495,7 +499,7 @@ export function writtenGraph(result: CompileResult, { card = false }: { readonly
       });
     // a parameter given as a clock (delaytime=&bar*4/3, length=, at=): a tap of the clock's ticks, at its rate as written;
     // into a meter, a tap of its net (ground), as a step is
-    for (const [key, k] of Object.entries(c.paramClocks).filter(([k]) => !c.inherited?.[k]))
+    for (const [key, k] of Object.entries(c.paramClocks))
       if (result.cells.has(k.driver))
         link({
           id: clockTapId(id, cellId(k.driver), key),

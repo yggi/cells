@@ -32,7 +32,7 @@ import { retime, windowAt, type Window } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
 import { clocking, clocksBehind, physicsOf, tapeMotion } from './clocking';
 import { grab as grabWarp } from './physics';
-import { createRenderer, DEFAULT_RATE, struckAt, type BodyHand, type NoteOnset, type RenderDiagnostic, type Rendered, type Renderer } from './render';
+import { cardsOf, createRenderer, DEFAULT_RATE, struckAt, type BodyHand, type NoteOnset, type RenderDiagnostic, type Rendered, type Renderer } from './render';
 import type { Sound } from './sounds';
 import { Inputs, INPUT_REACH } from './inputs';
 import { controlsOf } from './addresses';
@@ -73,6 +73,8 @@ export interface PlayerOptions {
   readonly sampleRate?: number;
   /** The mix alone, or a stem a voice too (`'voices'`). */
   readonly tracks?: 'mix' | 'voices';
+  /** How many of a piece's sound cards are rendered apart as well, in the order it writes them (`RenderOptions.cards`). */
+  readonly cards?: number;
   /** The recordings its `s=sound(…)` voices play (decision 115). */
   readonly sounds?: ReadonlyMap<string, Sound>;
   /** How many seconds of each live input it keeps for a take (decision 118): `INPUT_REACH` (60) where left out. */
@@ -115,6 +117,8 @@ export interface Loaded {
   readonly at: number | null;
   /** A seek's: the piece's second it is heard from there (`from`, within the piece where it ends). */
   readonly from?: number;
+  /** Its sound cards by name, in the order `Rendered.cards` gives them, where the player renders them apart. */
+  readonly cards?: readonly string[];
 }
 
 /**
@@ -363,7 +367,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     if (probing) releases.push(r);
   };
   const inputs = new Inputs(rate, options.inputReach ?? INPUT_REACH);
-  const made = { sampleRate: rate, tracks, onOnset, inputs, ...(options.sounds ? { sounds: options.sounds } : {}) };
+  const made = { sampleRate: rate, tracks, onOnset, inputs, ...(options.cards ? { cards: options.cards } : {}), ...(options.sounds ? { sounds: options.sounds } : {}) };
 
   let compiles = 0;
   let builtWhilePlaying = 0;
@@ -550,7 +554,13 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       ...(how.fed ? { fed: true } : {}),
     });
     if (how.paused) pauseAt(true, piece.start / rate);
-    return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate, ...(piece.heardFrom !== undefined ? { from: piece.heardFrom } : {}) };
+    return {
+      ok: true,
+      diagnostics: r.diagnostics,
+      at: piece.start / rate,
+      ...(piece.heardFrom !== undefined ? { from: piece.heardFrom } : {}),
+      ...(options.cards ? { cards: cardsOf(r).slice(0, options.cards) } : {}),
+    };
   };
 
   /**
@@ -670,7 +680,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       laidLate += late;
       current.renderer.add(w.events);
       if (w.tapes.length) current.renderer.speed(w.tapes);
-      if (w.tunings?.length) current.renderer.tune(w.tunings);
+      if (w.motions?.length) current.renderer.move(w.motions);
     } else if ('body' in h) current.renderer.touch(h.body, h.hand, h.at);
     else if ('tape' in h) current.renderer.scrub(h.tape, h.delays, h.at);
     else if ('clock' in h) {
@@ -838,7 +848,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     const laidWindow = current.offset === 0 ? w : retime(w, from, 1);
     current.renderer.add(laidWindow.events);
     if (laidWindow.tapes.length) current.renderer.speed(laidWindow.tapes);
-    if (laidWindow.tunings?.length) current.renderer.tune(laidWindow.tunings);
+    if (laidWindow.motions?.length) current.renderer.move(laidWindow.motions);
     laid = to;
   };
 
@@ -846,6 +856,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     const n = Math.max(0, Math.floor(frames));
     const mix: [Float32Array, Float32Array] = [new Float32Array(n), new Float32Array(n)];
     const stems = new Map<string, [Float32Array, Float32Array]>();
+    const cards = options.cards ? Array.from({ length: options.cards }, (): [Float32Array, Float32Array] => [new Float32Array(n), new Float32Array(n)]) : undefined;
     const end = position + n;
     playing = true;
     try {
@@ -867,6 +878,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
         const at = n - (end - position);
         mix[0].set(got.mix[0], at);
         mix[1].set(got.mix[1], at);
+        for (const [i, card] of got.cards?.entries() ?? []) for (const c of [0, 1] as const) cards![i]![c].set(card[c], at);
         for (const [name, ch] of got.stems) {
           let s = stems.get(name);
           if (!s) stems.set(name, (s = [new Float32Array(n), new Float32Array(n)]));
@@ -878,7 +890,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     } finally {
       playing = false;
     }
-    return { mix, stems };
+    return { mix, stems, ...(cards ? { cards } : {}) };
   };
 
   return {

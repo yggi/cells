@@ -1,3 +1,12 @@
+/**
+ * From a compiled program + shifts to sound: the plan (every output's braid
+ * flattened, once) and the notes that start in a window (`eventsBetween`).
+ * Times are seconds at the code's rates; the transport scales them (tempo
+ * control). Pitches become frequencies: a voice steps at its own rate ×
+ * 2^(semitones/12). When clocks step is in `clocking.ts`, the braids as
+ * numbers in `flatten.ts`, streams of values over a note in `series.ts`.
+ */
+import type { Pick } from './ast';
 import { type CompileResult, type Output, type Shifts } from './program';
 import { type StepEvent } from './flatten';
 import { type ParamTrack, type Series, type VoiceParam } from './series';
@@ -56,6 +65,8 @@ export interface Played {
     readonly midi?: Output['midi'];
     /** The output it comes from (`Output.id`), when asked for (`eventsBetween(…, true)`): which mixes' wheels hear it (Cell studio's audio wiring). */
     readonly output?: string;
+    /** With `output`: its gains beside its output's (its voice's `gain=`, a kit member's place, a moving `pan=`): what it reaches each mix of the output's at, times its level there. */
+    readonly own?: readonly [number, number];
     /**
      * A drone's note (a voice alone, decision 028): held from where play starts until play stops or the piece ends, so it
      * isn't articulated (no gate shortened under it); `dur` is to the piece's end, to where the asker stops listening, or
@@ -143,7 +154,7 @@ export interface Plan {
     /** When the piece ends, in seconds: the last track's end — Infinity if anything loops (or nothing plays). */
     readonly end: number;
     /** A cell's values as a series, read as a moving parameter reads it (`levelSeries`): `styleAt` reads a style's axes so. */
-    readonly seriesOf: (cell: string) => Series;
+    readonly seriesOf: (cell: string, pick?: Pick | null, shift?: number) => Series;
     /**
      * The harmonies struck anew at a second of the piece (#1222): a live host's line loaded with other notes (the keys held,
      * `withHeldNotes`), where the text alone can't say when. A figure over one counts its steps from there, so a chord
@@ -244,6 +255,21 @@ export declare function kitPickAt(p: Plan, o: Output, at: number): string | null
  * a note is only what sounds.
  */
 export declare function eventsBetween(p: Plan, from: number, to: number, outputs?: boolean, held?: Held): Played[];
+/** A note's moving parameters, their points moved through a tape (`at` the tape's time map). */
+export declare const retimed: (params: Readonly<Record<string, ParamTrack>>, at: (x: number) => number) => Record<string, ParamTrack>;
+/**
+ * Several streams over one note as one: their value at each moment any of them changes, `combine` folding the values
+ * (a sum of semitones, a product of levels); ramped where one ramps there. In one pass over the points (a drone's note
+ * is long: `valueThen` at each point would be quadratic).
+ */
+export declare function merged<T extends {
+    at: number;
+    ramp?: boolean;
+}>(series: readonly (readonly T[])[], v: (x: T) => number, combine: (a: number, b: number) => number, unit: number): {
+    at: number;
+    value: number;
+    ramp?: boolean;
+}[];
 /** What a key pressed into an instrument asks (decision 129): its cell, its key, how hard, from when. */
 export interface Press {
     /** The voice it sounds: a voice cell of the piece, a kit's member among them, by name. */

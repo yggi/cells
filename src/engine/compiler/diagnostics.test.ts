@@ -10,8 +10,13 @@ const diags = (src: string) => compileSource(src).diagnostics.map((d) => ({ seve
 const messages = (src: string) => diags(src).map((d) => d.message);
 
 describe('pan=', () => {
-  it('on a mix or the sound card does nothing, and says so', () => {
-    expect(messages(BASE + '&m pan=.2 [&mel * &v]\n&out map=sample &m')).toEqual([expect.stringMatching(/pan= places a voice: on the mix &m it does nothing/)]);
+  it('on a mix is a balance after its sounds’ own; on the sound card it does nothing, and says so', () => {
+    const played = (src: string) => {
+      const r = compileSource(BASE.replace('&v s=sine\n', '') + src);
+      expect(r.diagnostics).toEqual([]);
+      return eventsBetween(plan(r, codeShifts(r)), 0, 1).map((e) => e.gains);
+    };
+    expect(played('&v s=sine\n&m pan=.2 [&mel * &v]\n&out map=sample &m')).toEqual(played('&w s=sine pan=.2\n&m [&mel * &w]\n&out map=sample &m'));
     expect(messages(BASE + '&out pan=.9 map=sample [&mel * &v]')).toEqual([expect.stringMatching(/pan= places a voice: on the sound card it does nothing/)]);
   });
   it('out of range is clamped, and says which side it plays', () => {

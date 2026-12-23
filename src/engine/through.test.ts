@@ -1,9 +1,10 @@
-// Processors of events on a voice (decision 148, #1286): the processors of docs/language/processors.md on one voice of a
+// Processors on a voice (decisions 148 and 149, #1286, #1214): the processors of docs/language/processors.md on one voice of a
 // piece, alone and in chains; their controls, addressed and kept; what the rest of the piece plays, as it was.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { compileSource } from './compile';
 import { controlsOf } from './addresses';
+import { pieceAudio } from './audioexport';
 import { deleteCell, renameCell, setAttr, splitThrough } from './edit';
 import { pieceTime } from './duration';
 import { textLockfile } from './piecefile';
@@ -303,5 +304,76 @@ describe('the rest of the language keeps it', () => {
     expect(splitThrough('&v s=saw through chords(a=&b)').map((x) => x.trim())).toEqual(['&v s=saw', 'through chords(a=&b)']);
     expect(throughLines('&v s=saw label="through chords"\n&through s=saw\n# &x through chords')).toEqual([]);
     expect(references('&a from "one id"(k=1) label="x"')[0]).toMatchObject({ id: 'one id' });
+  });
+});
+
+describe('through processors of sound (decision 149, #1214)', () => {
+  const SOUND: Readonly<Record<string, string>> = {
+    grit: '&whatever s=input(mic)\n&f distort=.5 [&whatever]\n&out map=sample [&f]',
+    dark: '&out from (&mic)\n&mic s=input(mic)\n&out lpf=free(400, 100..4000) lpq=4 [&mic]',
+    echo: '&in s=input(in)\n&dry [&in]\n&tape write=&dry length=.5 erase=.5 tone=4500 hiss=0\n&back read=&tape at=.3\n&out map=sample [&in, &back * free(.5, 0..1)]',
+  };
+  /** The same as templates taken on a mix by hand: what a `through` stands for. */
+  const TAKEN: Readonly<Record<string, string>> = {
+    grit_: '&f from (&in)\n&in s=input(mic)\n&f distort=.5 [&in]',
+    dark_: SOUND.dark!,
+    echo_: SOUND.echo!.replace('&in s', '&out from (&in)\n&in s').replace(' map=sample', ''),
+  };
+  const S = { resolve: (id: string, hash?: string) => SOUND[id] ?? TAKEN[id] ?? O.resolve(id, hash) };
+  const sounding = (text: string) => {
+    const r = compileSource(text, undefined, S);
+    expect(
+      r.diagnostics.map((d) => d.message),
+      text,
+    ).toEqual([]);
+    return pieceAudio(r, codeShifts(r), { seconds: 1.5, tail: 0 }).mix;
+  };
+  const residual = (x: readonly Float32Array[], y: readonly Float32Array[]) => {
+    let [far, all] = [0, 0];
+    for (const c of [0, 1]) for (let i = 0; i < y[c]!.length; i++) ((far += (x[c]![i]! - y[c]![i]!) ** 2), (all += y[c]![i]! ** 2));
+    return 10 * Math.log10(far / all);
+  };
+  const text = (lead: string, played: string, rest: string) =>
+    `&bar meter("4/4") step=120bpm\n&tune step=8n 0 4 7 ~\n&low step=2n 0 -5\n&bass s=tri loop=C2\n&lead s=saw loop=C4 pan=.4 env=&(map=adsr .005 .1 .5 .1)${lead}\n${rest.replaceAll('LEAD', played)}`;
+  /** Where the voice is heard. */
+  const PLACES: Readonly<Record<string, string>> = {
+    'on the card': '&out map=sample [LEAD * .5, &low * &bass * .3]',
+    'on both channels, each at its level': '&out map=sample [LEAD * .5] [LEAD * .2]',
+    'in a mix with grit of its own': '&m distort=.4 [LEAD * .5, &low * &bass * .3]\n&out map=sample [&m]',
+    'in a mix filtered, panned and sent': '&m room=.4 lpf=900 pan=.3 [LEAD * .5]\n&out map=sample [&m]',
+    'in a mix a tape records': '&m [LEAD * .5]\n&t write=&m length=.7 erase=.6 hiss=0\n&h read=&t at=.2\n&out map=sample [&m, &h * .5]',
+  };
+  it.each(Object.entries(PLACES))('%s: what the voice plays, through each in order, is heard where the voice was', (_, rest) => {
+    for (const chain of [['grit'], ['echo'], ['echo', 'grit'], ['dark', 'grit', 'echo']]) {
+      const lead = chain.map((id) => ` through ${id}`).join('');
+      const byHand = chain.map((id, i) => `&stage${i} from ${id}_(in=&${i ? `stage${i - 1}` : 'dry'})`.replace('dark_(in', 'dark_(mic'));
+      const taken = text('', `&stage${chain.length - 1}`, `&dry [&tune * &lead]\n${byHand.join('\n')}\n${rest}`);
+      expect(residual(sounding(text(lead, '&tune * &lead', rest)), sounding(taken)), chain.join()).toBeLessThan(-120);
+    }
+  });
+
+  it('after processors of notes; one of notes after one of sound is an error', () => {
+    const rest = PLACES['on the card']!;
+    const both = sounding(text(' through transpose through grit', '&tune * &lead', rest));
+    const taken = `&stage from grit_(in=&dry)\n&dry [&tune * &lead]\n${rest.replace('LEAD', '&stage')}`;
+    expect(residual(both, sounding(text(' through transpose', '&tune * &lead', taken)))).toBeLessThan(-120);
+    const wrong = compileSource(text(' through grit through transpose', '&tune * &lead', rest), undefined, S);
+    expect(wrong.diagnostics.map((d) => d.message)).toEqual([expect.stringMatching(/"transpose" is a processor of notes, and "grit" before it gives sound/)]);
+  });
+
+  it('its sliders are the piece’s, under the voice’s name and the processor’s, set and kept on the line', () => {
+    const piece = text(' through dark through echo', '&tune * &lead', PLACES['on the card']!);
+    const r = compileSource(piece, undefined, S);
+    const controls = controlsOf(r, piece);
+    expect(controls.map((c) => c.address)).toEqual(expect.arrayContaining([expect.stringMatching(/^lead_dark\//), expect.stringMatching(/^lead_echo\//)]));
+    const cutoff = controls.find((c) => c.address.startsWith('lead_dark/'))!;
+    const kept = withHeld(piece, r, new Map([[cutoff.index, 900]]));
+    expect(kept.split('\n')[4]).toMatch(/through dark\(out.lpf=free\(900, 100..4000\)\) through echo$/);
+    expect(residual(sounding(kept), sounding(piece))).toBeGreaterThan(-40);
+  });
+
+  it('on a voice that drones, and where the piece has no meter', () => {
+    const drone = '&lead s=saw loop=C3 through grit\n&out map=sample [&lead * .5]';
+    expect(residual(sounding(drone), sounding('&lead s=saw loop=C3\n&dry [&lead]\n&stage from grit_(in=&dry)\n&out map=sample [&stage * .5]'))).toBeLessThan(-120);
   });
 });

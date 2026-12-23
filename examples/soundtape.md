@@ -22,7 +22,8 @@ trim: 5.04
 &pluck s=tri loop=D4 lpf=2600 env=&(map=adsr .003 .5 0 .4)
 &soft s=saw loop=D3 lpf=700 env=&(map=adsr 1.5 1 .8 3)
 &dry [&tune * &pluck * .25, &pad * &soft * .05]
-&tape step=&reel write=&dry length=4 erase=.35 tone=3200 drive=.35 hiss=.006 label="the tape: 4 s"
+&send [&tune * &pluck * .0625, &pad * &soft * .0025]
+&tape step=&reel write=&send length=4 erase=.35 tone=3200 drive=.35 hiss=.006 label="the tape: 4 s"
 &left read=&tape at=.75 label="head 1"
 &right read=&tape at=1.5 label="head 2"
 &far read=&tape at=2.75 label="head 3"

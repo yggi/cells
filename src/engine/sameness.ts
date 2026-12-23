@@ -15,15 +15,16 @@
  *    rung holds (laws L25, L26).
  */
 import { compileSource } from './compile';
-import { codeShifts, type CompileOptions } from './program';
-import { eventsBetween, plan } from './realize';
+import { cellId } from './ids';
+import { codeShifts, type CompileOptions, type Output, type Ring } from './program';
+import { eventsBetween, outputPlays, plan, returnGains } from './realize';
 import { SILENT } from './silence';
 import { flatten } from './flatten';
 import { pieceTime } from './duration';
-import { CELL_PARAMS, NOT_HEARD } from './attributes';
+import { CELL_PARAMS, NOT_HEARD, PROCESSORS } from './attributes';
 import { channelTable, midiNote, router, routesOf } from './midi';
 import { knobNumber, type ParamTrack } from './series';
-import { resonatorWiring } from './render';
+import { readersOf, readIn } from './places';
 import { tapeSpeeds } from './schedule';
 
 type Result = ReturnType<typeof compileSource>;
@@ -122,30 +123,47 @@ const nine = (_: string, v: unknown) => (typeof v === 'number' && Number.isFinit
  */
 const IN_EVENTS: ReadonlySet<string> = new Set(['gain', 'pan', 'legato', ...NOT_HEARD]);
 
+/** A cell's sound parameters as S1 reads them: each fixed one with its value, each moving one with its range and what moves it. */
+type Sounding = readonly [readonly (readonly unknown[])[], readonly (readonly unknown[])[]];
+
+/**
+ * What a note's voice sounds like where it is heard (decision 067): through the instruments its output plays through. What
+ * the first of them do that the voice doesn't write itself, and that is alike on each voice as on their sum, is read as the
+ * voice's own (filtering a sum is the sum of the filtered); the rest as a module after it.
+ */
+function heardThrough(own: unknown, o: Output, stage: (name: string) => Sounding | null): { readonly sound: unknown; readonly own: ReadonlySet<string> } {
+  const taken = new Set<string>();
+  const through = [...o.through].reverse();
+  let sound = own as unknown[];
+  let i = 0;
+  for (; i < through.length; i++) {
+    const line = stage(through[i]!);
+    if (!line) continue;
+    const [params, moving] = [sound[PARAMS_AT], sound[PARAMS_AT + 1]] as Sounding;
+    const keys = [...line[0], ...line[1]].map(([k]) => k);
+    if (o.places?.some((p) => p.mix === through[i]) || [...params, ...moving].some(([k]) => keys.includes(k))) break;
+    const by = (a: readonly unknown[], b: readonly unknown[]) => String(a[0]).localeCompare(String(b[0]));
+    sound = [...sound.slice(0, PARAMS_AT), [...params, ...line[0]].sort(by), [...moving, ...line[1]].sort(by), ...sound.slice(PARAMS_AT + 2)];
+    taken.add(through[i]!);
+  }
+  const rest = through.slice(i).flatMap((n) => stage(n) ?? []);
+  return { sound: rest.length ? [sound, rest, o.places?.map((p) => p.gains) ?? []] : sound, own: taken };
+}
+/** Where `soundOf` puts a voice's parameters. */
+const PARAMS_AT = 9;
+
 /**
  * What a voice sounds like apart from the events it plays (decision 057): every attribute of its cell that shapes its
  * sound, the cells those name read the same way in their turn (an `env=`, an `fm=`, a `map=` table, a moving parameter's
  * factors), its own braid as its steps flatten. No name enters it, so a voice renamed, or two voices alike merged into
  * one, sound as they did. A noise's pitch doesn't: its frequency, glide and braid are left out (decision 070).
  */
-function soundOf(r: Result): (voice: string) => unknown {
+function soundOf(r: Result): { readonly voice: (name: string) => unknown; readonly stage: (name: string) => Sounding | null } {
   const shifts = codeShifts(r);
   const memo = new Map<string, unknown>();
-  const of = (name: string, seen: ReadonlySet<string>): unknown => {
-    if (memo.has(name)) return memo.get(name);
-    const c = r.cells.get(name);
-    if (!c || seen.has(name)) return c ? '(loop)' : name;
-    const inner = new Set([...seen, name]);
-    const ref = (n: string | null) => (n ? of(n, inner) : null);
-    const noise = NOISES.has(String(c.params.s));
-    // (a parameter knobs alone hold is the number they hold it at, as if written: `knobHeld`)
-    const held = knobHeld(r, name);
-    // (an envelope by its four values, however its slots are written: `.8 .5 .8 1.5`, or `attack=0..4 * &k …` with &k .2)
-    const slots = c.map?.kind === 'adsr' && Object.keys(c.paramCells).every((k) => held.has(k)) ? adsrHeld(r, name, held) : null;
-    if (slots) {
-      memo.set(name, slots);
-      return slots;
-    }
+  /** What a cell's line does to a sound: its parameters, and what moves them. */
+  const lineOf = (name: string, held: ReadonlyMap<string, number>, ref: (n: string | null) => unknown): Sounding => {
+    const c = r.cells.get(name)!;
     const all = [...Object.entries(c.params), ...held];
     // (an echo sent nothing, delay=0, is no echo: its time and feedback with it; delaytime= alone opens one, and is heard)
     const noEcho = all.some(([k, v]) => k === 'delay' && v === 0);
@@ -163,6 +181,24 @@ function soundOf(r: Result): (voice: string) => unknown {
         const range = m.range && k1 !== 1 ? [m.range[0], m.range[0] + (m.range[1] - m.range[0]) * k1] : m.range;
         return [k, range, m.factors.filter((f) => knobNumber(r, f) === null).map((f) => ref(f))];
       });
+    return [params, moving];
+  };
+  const of = (name: string, seen: ReadonlySet<string>): unknown => {
+    if (memo.has(name)) return memo.get(name);
+    const c = r.cells.get(name);
+    if (!c || seen.has(name)) return c ? '(loop)' : name;
+    const inner = new Set([...seen, name]);
+    const ref = (n: string | null) => (n ? of(n, inner) : null);
+    const noise = NOISES.has(String(c.params.s));
+    // (a parameter knobs alone hold is the number they hold it at, as if written: `knobHeld`)
+    const held = knobHeld(r, name);
+    // (an envelope by its four values, however its slots are written: `.8 .5 .8 1.5`, or `attack=0..4 * &k …` with &k .2)
+    const slots = c.map?.kind === 'adsr' && Object.keys(c.paramCells).every((k) => held.has(k)) ? adsrHeld(r, name, held) : null;
+    if (slots) {
+      memo.set(name, slots);
+      return slots;
+    }
+    const [params, moving] = lineOf(name, held, ref);
     const steps = noise ? [] : flatten(r, name, shifts).map((e) => [e.step, e.duration, e.value + e.alter + (e.transpose ?? 0)]);
     const out = [
       c.map?.kind === 'table' ? ref(c.map.table) : c.map,
@@ -185,7 +221,16 @@ function soundOf(r: Result): (voice: string) => unknown {
     if (!seen.size) memo.set(name, out);
     return out;
   };
-  return (voice) => of(voice, new Set());
+  const lines = new Map<string, Sounding | null>();
+  const stage = (name: string): Sounding | null => {
+    if (!lines.has(name)) {
+      const line = r.cells.has(name) ? lineOf(name, knobHeld(r, name), (n) => (n ? (r.cells.get(n)?.mix ? '(mix)' : of(n, new Set([name]))) : null)) : null;
+      const does = line && [...line[0], ...line[1]].some(([k]) => PROCESSORS.has(String(k)));
+      lines.set(name, does ? line : null);
+    }
+    return lines.get(name)!;
+  };
+  return { voice: (name) => of(name, new Set()), stage };
 }
 
 /**
@@ -213,15 +258,22 @@ function adsrHeld(r: Result, name: string, held: ReadonlyMap<string, number>): u
   return at.length === 4 && at.every((x) => Number.isFinite(x)) ? ['adsr', ...at] : null;
 }
 
-/** An event's moving parameters, those its voice's knobs hold (`knobHeld`) left out where its track holds their number: null where none is left. */
-function eventParams(r: Result, e: Event, memo: Map<string, ReadonlyMap<string, number>>): Event['params'] | null {
-  if (!e.params) return null;
-  let held = memo.get(e.voice);
-  if (!held) memo.set(e.voice, (held = knobHeld(r, e.voice)));
-  if (!held.size) return e.params;
-  const holds = (t: ParamTrack, v: number) => t.kind === 'points' && t.points.every((x) => near(x.value, v));
-  const left = Object.entries(e.params).filter(([k, t]) => !(held.has(k) && holds(t, held.get(k)!)));
-  return left.length ? Object.fromEntries(left) : null;
+/**
+ * An event's moving parameters, those knobs hold (`knobHeld`) left out where the track holds their number: null where none is
+ * left. Its voice's, with those of the instruments heard as its own (`heardThrough`), then the others' by their place.
+ */
+function eventParams(r: Result, e: Event, own: ReadonlySet<string>, memo: Map<string, ReadonlyMap<string, number>>): Event['params'] | null {
+  const left: [string, ParamTrack][] = [];
+  const take = (cell: string, params: Event['params'], at: string) => {
+    if (!params) return;
+    let held = memo.get(cell);
+    if (!held) memo.set(cell, (held = knobHeld(r, cell)));
+    const holds = (t: ParamTrack, v: number) => t.kind === 'points' && t.points.every((x) => near(x.value, v));
+    for (const [k, t] of Object.entries(params)) if (!(held.has(k) && holds(t, held.get(k)!))) left.push([at + k, t]);
+  };
+  take(e.voice, e.params, '');
+  (e.through ?? []).forEach((x, i) => take(x.instrument, x.params, own.has(x.instrument) ? '' : `${i}:`));
+  return left.length ? Object.fromEntries(left.sort(([a], [b]) => a.localeCompare(b))) : null;
 }
 
 /**
@@ -267,18 +319,29 @@ function hearBoth(
         })
         .join(',');
     const memo = new Map<string, ReadonlyMap<string, number>>();
-    return { r, events, sent: events.map(sent), sound: soundOf(r), params: events.map((e) => eventParams(r, e, memo)), heads: tapeHeads(r, p, to) };
+    const { voice, stage } = soundOf(r);
+    const outputs = new Map(r.outputs.map((o) => [o.id, o]));
+    const known = new Map<string, ReturnType<typeof heardThrough>>();
+    /** A voice as the notes of an output sound it, or by itself. */
+    const sound = (name: string, output?: string) => {
+      const o = output === undefined ? undefined : outputs.get(output);
+      if (!o?.through.length) return { sound: voice(name), own: new Set<string>() };
+      const key = `${name} ${output}`;
+      return known.get(key) ?? known.set(key, heardThrough(voice(name), o, stage)).get(key)!;
+    };
+    const params = events.map((e) => eventParams(r, e, sound(e.voice, e.output).own, memo));
+    return { r, events, sent: events.map(sent), sound, params, heads: ringsHeard(r, p, to, stage) };
   };
   const pa = played(ra);
   const pb = played(rb);
   // (the voices alike to the ear across both texts, numbered: each the first sound it is alike to)
   const sounds: unknown[] = [];
   const classOf = new Map<string, number>();
-  const voiceOf = (p: typeof pa, side: string) => (voice: string) => {
-    const key = `${side}${voice}`;
+  const voiceOf = (p: typeof pa, side: string) => (voice: string, output?: string) => {
+    const key = `${side}${voice}${output && p.r.outputs.find((o) => o.id === output)?.through.length ? ` ${output}` : ''}`;
     let k = classOf.get(key);
     if (k === undefined) {
-      const s = p.sound(voice);
+      const s = p.sound(voice, output).sound;
       k = sounds.findIndex((t) => alike(t, s));
       if (k < 0) k = sounds.push(s) - 1;
       classOf.set(key, k);
@@ -291,7 +354,7 @@ function hearBoth(
     const heads = reading === 'note' ? [] : p.heads.map((h) => `head ${JSON.stringify([h.gains, h.heard(voice)], nine)}`);
     return [
       ...p.events.map((e, i) => {
-        const v = `${voice(e.voice)} ${p.sent[i]}`;
+        const v = `${voice(e.voice, e.output)} ${p.sent[i]}`;
         const n = `${v} ${e.at.toFixed(5)} ${e.dur.toFixed(5)} ${e.freq.toFixed(3)}`;
         return reading === 'note' ? n : `${n} ${e.gains.map((g) => g.toFixed(5)).join(',')} ${JSON.stringify([e.bends, e.levels, p.params[i], e.env ?? null], nine)}`;
       }),
@@ -310,11 +373,12 @@ function hearBoth(
 }
 
 /**
- * A sound tape's read head as S1 hears it (#1242): what it plays is no event, so it is heard as the renderer wires it, a
- * sound held from the start, at its gains, read by what it plays back: the tape (its length, erase, tone, drive, hiss,
- * print-through, dropouts, strip and speed), what records onto it (each voice by its sound, at its gain), where the head
- * sits and wanders, the processors it takes, and where it goes (the card, or the resonator it drives, by its sound). No
- * name enters it, so a tape or a head renamed sounds as it did; a head that gives nothing (off, or at no gain) isn't heard.
+ * A ring as S1 hears it (#1242, decision 149), a tape's head or a resonator no note strikes: what it plays is no event, so it
+ * is heard as a sound held from the start, at its gains, by what it is: a head by its tape (its length, erase, tone, drive,
+ * hiss, print-through, dropouts, strip and speed) and where it sits and wanders, a resonator by its sound; by what plays
+ * into the mix the one records and the other is driven by, each sound as it goes there (`wayOf`); and by its own way on.
+ * No name enters it, so a tape, a head or a mix renamed sounds as it did; one that gives nothing (off, or at no gain) isn't
+ * heard.
  */
 interface HeadHeard {
   readonly name: string;
@@ -322,30 +386,55 @@ interface HeadHeard {
   readonly heard: (voice: (name: string) => number) => unknown;
 }
 
-/** A piece's read heads as S1 hears them, to `to` seconds (`HeadHeard`): those back to the card, and those that drive a resonator. */
-function tapeHeads(r: Result, p: ReturnType<typeof plan>, to: number): HeadHeard[] {
-  if (!r.tapes.length) return [];
-  const wired = resonatorWiring(r, r.off);
+/** A sound's way out by what is done to it: the instruments it plays through, the innermost first, and the levels it enters the places among them at. */
+function wayOf(r: Result, x: Output | Ring, stage: (name: string) => unknown): unknown {
+  const stages = [...x.through].reverse().flatMap((n) => {
+    const s = stage(n);
+    return s === null ? [] : [s];
+  });
+  return [stages, (x.places ?? []).map((p) => p.gains)];
+}
+
+/** A piece's rings as S1 hears them, to `to` seconds (`HeadHeard`): those that reach a card or a mix read by name. */
+function ringsHeard(r: Result, p: ReturnType<typeof plan>, to: number, stage: (name: string) => unknown): HeadHeard[] {
+  const readers = readersOf(r, r.off);
+  if (!readers.mixes.size) return [];
   const speeds = new Map(tapeSpeeds(p, 0, to).map((s) => [s.tape, s.points.map((x) => [x.at, x.speed])]));
-  const of = (tape: string, head: string, where: (voice: (name: string) => number) => unknown) => {
-    const t = wired.tapes.find((x) => x.name === tape)!;
-    const h = t.heads.find((x) => x.head === head)!;
-    return (voice: (name: string) => number) => {
-      const records = [...wired.records].flatMap(([v, rs]) => rs.filter((x) => x.tape === tape).map((x) => [voice(v), x.gain] as const)).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-      const processors = Object.entries(h.processors).sort(([a], [b]) => a.localeCompare(b));
-      return [
-        [t.length, t.erase, t.tone, t.drive, t.hiss, t.print, t.printgap, t.dropout, t.strip ?? null],
-        records,
-        speeds.get(tape) ?? null,
-        [h.at, h.start ?? null, h.wander, h.wanderhz, processors],
-        where(voice),
-      ];
-    };
+  const on = (x: Output | Ring) => !x.through.some((n) => r.off.has(cellId(n)));
+  const rings = r.rings.filter((x) => on(x) && !r.off.has(cellId(x.cell)) && (!x.tape || readers.tapes.some((t) => t.name === x.tape)));
+  /** What plays into a mix read by name: a sound tape comes round to itself, so no further than `depth` of them. */
+  const into = (mix: string, voice: (name: string) => number, depth: number): unknown =>
+    [...r.outputs.filter((o) => outputPlays(r, o, r.off)), ...rings]
+      .flatMap((x) =>
+        readIn(x, readers)
+          .filter((m) => m.mix === mix)
+          .map((m) => JSON.stringify([['voice' in x ? voice(x.voice) : source(x, voice, depth + 1), wayOf(r, x, stage), m.after ?? 0, m.gains]], nine)),
+      )
+      .sort();
+  const source = (x: Ring, voice: (name: string) => number, depth: number): unknown => {
+    if (depth > 3) return 'round';
+    const c = r.cells.get(x.cell)!;
+    const moved = [stage(x.cell), x.levels.map((l) => stage(l.cell) ?? p.seriesOf(l.cell, l.pick, l.shift).events.map((e) => [e.step, e.value]))];
+    const t = readers.tapes.find((y) => y.name === x.tape);
+    if (!t) return [voice(x.cell), moved, typeof c.params.excite === 'string' ? into(c.params.excite, voice, depth) : null];
+    const h = t.heads.find((y) => y.head === x.cell)!;
+    return [
+      [t.length, t.erase, t.tone, t.drive, t.hiss, t.print, t.printgap, t.dropout, t.strip ?? null],
+      into(t.source, voice, depth),
+      speeds.get(t.name) ?? null,
+      [h.at, h.start ?? null, h.wander, h.wanderhz],
+      moved,
+    ];
   };
-  return [
-    ...wired.returns.map((x) => ({ name: x.head, gains: x.gains, heard: of(x.tape, x.head, () => 'card') })),
-    ...wired.heads.map((x) => ({ name: x.head, gains: [x.gain, x.gain] as const, heard: of(x.tape, x.head, (voice) => ['drives', voice(x.to)]) })),
-  ];
+  // (what a compressor listens to is heard in what it does: by what plays into it, and the line it moves)
+  const keys = [...readers.keys].map(([mix, key]): HeadHeard => ({ name: mix, gains: [1, 1], heard: (voice) => ['key', stage(mix), into(key, voice, 0)] }));
+  const ringing = rings.map((x): HeadHeard => {
+    const card = returnGains(x, r.off);
+    const reads = readIn(x, readers);
+    const gains = card.some((g) => g !== 0) ? card : (reads[0]?.gains ?? [0, 0]);
+    return { name: x.cell, gains, heard: (voice) => [source(x, voice, 0), wayOf(r, x, stage), card] };
+  });
+  return [...ringing, ...keys];
 }
 
 /** Read heads as events S1 matches (`HeadHeard`): each held from 0 to `to`, of no pitch, its voice the class of what it plays back; none to S2, which hears notes. */
@@ -372,7 +461,7 @@ function sameEvents(a: string | Result, b: string | Result, until: number | ((ra
 /** A text's events as heard: each read as `reading` says, those alike in all but their channel summed, the silent left out. */
 function heard(
   p: { r: Result; events: readonly Event[]; sent: readonly string[]; params: readonly (Event['params'] | null)[] },
-  voice: (name: string) => number,
+  voice: (name: string, output?: string) => number,
   reading: Reading,
 ): Heard[] {
   const out: Heard[] = [];
@@ -380,7 +469,7 @@ function heard(
   for (const { e, sent, params } of sorted) {
     const noise = NOISES.has(String(p.r.cells.get(e.voice)?.params.s));
     const h: Heard = {
-      voice: voice(e.voice),
+      voice: voice(e.voice, e.output),
       name: e.voice,
       at: e.at,
       dur: e.dur,

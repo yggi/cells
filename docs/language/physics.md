@@ -42,7 +42,7 @@ A tape is three things ([decision 116](https://github.com/yggi/cells/blob/main/d
 - The medium: **length=s** the loop (none: an open reel, once). **erase=e** wipes `e` of what was there each pass (default 1; `.3` leaves ghosts). **belt=** on the tape makes the strip elastic.
 - A sound tape's wear, each pass through the loop a generation more: **tone=** loss in Hz (7000; 1500 worn), **drive=** saturation (.15), **hiss=** noise recorded onto it, **print=** pre-echo at **printgap=** tape-seconds before each head (.6), **dropout=** gaps a second. A tape of notes has no wear: written there, each says it does nothing.
 - A sound tape's strip may start full ([decision 117](https://github.com/yggi/cells/blob/main/docs/decisions/117-a-strip-of-recordings.md)): its braid is recordings, `&tape write=&mix length=8 sound(breakbeat) sound(take2)`, laid end to end just behind the write head when play begins (180 s at most). A head at **at=sound(take2)** starts at that recording and reads it from its first frame.
-- A sound head's **wander=** (tape-seconds) and **wanderhz=** (.2) fly it. A sound head also takes a voice's processors, colouring its own read and leaving the tape alone: filters (**lpf=** **hpf=** **bpf=**, their Qs, **ftype=**), grit (**distort=** **crush=**), the compressor (**compressor=**), sends (**room=** **delay=**). A number each, for now. It stays a head: they don't make it a voice.
+- A sound head's **wander=** (tape-seconds) and **wanderhz=** (.2) fly it. A sound head also takes a voice's processors, colouring its own read and leaving the tape alone: filters, grit, the compressor, sends, a number each, for now. It stays a head: they don't make it a voice.
 
 ```cells
 &bar meter("4/4") step=120bpm
@@ -75,8 +75,8 @@ A tape stop: a reel with `wind=` and `varispeed=1`, or a hand on it. A sound tap
 
 - **ring=s** how long it rings. **hard=h** the mallet, 0 felt to 1 steel. **board=body|none** the board exciters share (a `box` an octave down).
 - **ring=** and **hard=** can move, as a filter's cutoff does: `ring=1..6 * &k`, `hard=0..1 * &k` (#1185). Cells' renderer sets the ring at each 32-frame block as the body rings (each mode's Q, and the board's and a spring's with it), and reads the mallet at each strike; an exciter's own `ring=`/`hard=` stays its own. A knob on either is live ([decision 123](https://github.com/yggi/cells/blob/main/docs/decisions/123-the-instrument-interface.md)).
-- Its sound goes out as a voice's notes do: through its own grit, filters (**lpf=** … **bpq=**, **ftype=**) and compressor, then the filters of each instrument it plays through, and to the echo and the reverb by **delay=** and **room=** (#1185). Mono, a frame at a time, panned after. Before a note lays its own, a moving one stands where its knobs hold it (a body rings between its notes).
-- **coupling=c** how strongly they ring each other (up to .2). **couple=&other** another resonator it shares a table with. **excite=&mix** sound that drives it.
+- Its sound goes out as a voice's notes do: through its own grit, filters (**lpf=** … **bpq=**, **ftype=**) and compressor, then what each mix it plays into writes, and to the echo and the reverb by **delay=** and **room=** (#1185). Mono, a frame at a time, panned after. Before a note lays its own, a moving one stands where its knobs hold it (a body rings between its notes).
+- **coupling=c** how strongly they ring each other (up to .2). **couple=&other** another resonator it shares a table with. **excite=&mix** sound that drives it, any mix but one it plays into itself.
 
 ```cells
 &bar meter("4/4") step=&tempo

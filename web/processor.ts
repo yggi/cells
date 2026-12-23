@@ -8,6 +8,7 @@
  * - Where no worklet loads, the page runs the same class on a ScriptProcessorNode (`index.ts`), its `now()` its own.
  * - A quantum with no block to play is silence, counted (`late`) and said in its next message; nothing is invented, and
  *   the piece goes on where it was when the next block comes.
+ * - Its first output is the mix; each one after it (decision 149, `cards`) a sound card of the piece's, on the same frames.
  * - Its inputs (decision 118, `inputs`: a name each) are what it hears: each quantum's frames are kept on the player's
  *   frames it played them over, and sent a block at a time to be heard `delay` frames later (the ring's depth: the
  *   worker renders that far ahead), each block before the next block is asked for, on the same channel, so the worker
@@ -94,16 +95,23 @@ class CellsPlayer extends AudioWorkletProcessor {
     const left = out[0];
     const right = out[1] || out[0];
     const n = left.length;
+    // (the outputs after the first: a sound card each)
+    const cards = outputs.length - 1;
     let i = 0;
     while (i < n) {
       const b = this.queue[0];
       if (!b) {
-        for (let k = i; k < n; k++) (left[k] = 0), (right[k] = 0);
+        for (const o of outputs) for (const c of o) for (let k = i; k < n; k++) c[k] = 0;
         if (this.started) this.late++;
         break;
       }
       const take = Math.min(n - i, b.left.length - this.head);
       for (let k = 0; k < take; k++) (left[i + k] = b.left[this.head + k]), (right[i + k] = b.right[this.head + k]);
+      for (let j = 0; j < cards; j++) {
+        const to = outputs[j + 1];
+        const from = b.cards && b.cards[j];
+        for (let c = 0; c < to.length; c++) for (let k = 0; k < take; k++) to[c][i + k] = from ? from[c][this.head + k] : 0;
+      }
       // (what the inputs played over these frames: the player's, from heardFrom on)
       if (this.inputs.length) {
         if (this.played !== this.heardFrom + this.heardLength) this.send(), (this.heardFrom = this.played);

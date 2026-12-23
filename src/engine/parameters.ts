@@ -1,5 +1,5 @@
 /**
- * What a template's parameters stand for (decision 143, #1237): a meter, a level, a mix of notes, one number or a harmony,
+ * What a template's parameters stand for (decision 143, #1237): a meter, a level, a mix of notes, one number, a sound or a harmony,
  * read from each default's own line (I4), never from its name (I10). The bytecode's header lists them, and a processor
  * written on a voice (`through`, decision 148) is bound by them. Pure.
  */
@@ -8,7 +8,7 @@ import { parse } from './parser';
 import { signatureOf } from './use';
 
 /** What a signature's parameter stands for, read from its default's own line (decision 143; I4, never its name: I10). */
-export type ParameterKind = 'meter' | 'level' | 'notes' | 'harmony' | 'value';
+export type ParameterKind = 'meter' | 'level' | 'notes' | 'harmony' | 'value' | 'sound';
 
 /** A parameter of the piece's signature: a stand-in a host replaces (`&in`, `&bar`), or a panel's knob (`&cutoff`). */
 export interface ParameterEntry {
@@ -16,9 +16,13 @@ export interface ParameterEntry {
   readonly kind: ParameterKind;
 }
 
-/** What a default's line stands for: a meter, a level, a mix of notes, one number, or a harmony (a line of notes or chords). */
+/** Does a line play a live input, `&in s=input(mic)`: the stand-in for a sound? */
+export const playsInput = (d: CellDecl): boolean => String(d.params.s).startsWith('input(');
+
+/** What a default's line stands for: a meter, a level, a mix of notes, one number, a sound (a live input), or a harmony (a line of notes or chords). */
 function kindOf(d: CellDecl | undefined): ParameterKind {
   if (!d) return 'value';
+  if (playsInput(d)) return 'sound';
   const b = d.braid;
   if (b.kind === 'list' && b.perBeat !== undefined) return 'meter';
   if (d.map?.kind === 'amp') return 'level';

@@ -348,6 +348,18 @@ A mix can be used like a voice — an instrument: the pitches, volumes and gain 
 
 **In series:** a parameter on both an instrument and its voice is two filters, the voice's and then the instrument's (`&saw lpf=3000` in `&vcf lpf=800 [&saw]` plays as `&bright lpf=3000 [&saw]` in `&vcf lpf=800 [&bright]`), and two instruments one after the other are two stages. A voice played through the instrument and without it plays each way as written. `pan=` on an instrument is a balance after its voices' own (`pan=.25` through `pan=.75` is the centre, each side at half). `distort=` and `crush=` on an instrument act on what its voices play together; cells' renderer sounds them from stage R2, as on a voice ([decision 062](https://github.com/yggi/cells/blob/main/docs/decisions/062-cells-renders-audio.md)). A voice's own sound (`s=`, `fm=` …) on an instrument is an error.
 
-A note says which instruments with sound parameters it plays through, the innermost first, with their moving parameters (`Played.through`): a renderer plays each as a stage after the voice's chain. A voice that plays only through instruments also carries, where it sets none, their linear parameters as its own (`ResolvedCell.inherited`), so a renderer that builds a voice's chain from its cell alone plays the instrument's filter too.
+**A mix is a place** ([decision 149](https://github.com/yggi/cells/blob/main/docs/decisions/149-a-mix-is-a-place.md), law L32): what plays into it is summed there once, its line acts on that sum, and whatever names it (a card, a mix, a tape's `write=`, a resonator's `excite=`) hears the result, at the levels written, once. A voice, a tape's head, a resonator, a live input and another mix all play into one alike. A reader that should hear it quieter reads a mix of its own (`&send [&dry * .3]`). Sound that goes round comes back through a tape; round through none it is an error.
+
+**Several cards:** each `map=sample` cell is an output, with its own master, echo and reverb, up to 8 on one clock. A host plays their sum, or each on a node of its own (`createLivePlayer({ cards })`, `pieceAudio(…, { cards: true })`).
+
+```cells
+&bar meter("4/4") step=120bpm
+&beat step=8n 0 ~ 0 ~
+&bass s=saw loop=A1
+&low lpf=200 [&beat * &bass]
+&high hpf=200 [&beat * &bass]
+&woofer map=sample [&low]
+&tweeter map=sample [&high]
+```
 
 Voices, envelopes and volume streams are on [sound.md](sound.md).

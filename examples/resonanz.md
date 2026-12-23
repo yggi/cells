@@ -25,7 +25,8 @@ trim: 0.142
 &wire body=wire loop=D1 ring=3 hard=.6 board=none 0
 &site [&hammer * &plate * .35, &beam * &girder * .4, &kick * &spring * .3, &pluck * &wire * .4]
 
-&tape step=&reel write=&site length=5 erase=.3 tone=2400 drive=.4 hiss=.008 label="the tape: five seconds of the site"
+&send [&hammer * &plate * .1225, &beam * &girder * .16, &kick * &spring * .09, &pluck * &wire * .16]
+&tape step=&reel write=&send length=5 erase=.3 tone=2400 drive=.4 hiss=.008 label="the tape: five seconds of the site"
 &h1 read=&tape at=1.15 label="head 1"
 &h2 read=&tape at=2.3 wander=.05 wanderhz=.11 label="head 2, wandering"
 &echo [&h1 * .5, &h2 * .5]

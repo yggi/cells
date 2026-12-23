@@ -1,3 +1,4 @@
+import { parse } from "./parser/index.js";
 import { topTokens } from "./parser/use.js";
 import { throughLines } from "./references.js";
 import { splitComment } from "./edit.js";
@@ -5,7 +6,7 @@ import { clocking } from "./clocking.js";
 import { pieceTime } from "./duration.js";
 import { stepsPerPulse } from "./meter.js";
 import { MAX_HELD } from "./heldnotes.js";
-import { parametersOf } from "./parameters.js";
+import { parametersOf, playsInput } from "./parameters.js";
 import { codeShifts } from "./program.js";
 import { eventsBetween, plan, voiceFor } from "./realize.js";
 import { resolvedHash, signatureOf } from "./use.js";
@@ -36,10 +37,12 @@ function templateOf(id, page, compile, a4) {
         return bare.replace(/\s(&[A-Za-z_][A-Za-z0-9_]*)$/, (whole, ref) => (topTokens(bare).length === 2 ? ` [${ref}]` : whole));
     });
     const defined = new Set(lines.flatMap((l) => nameOf(l) ?? []));
+    const input = signature ? undefined : parse(page).cells.find(playsInput)?.name;
     const text = signature
         ? body.join('\n')
         : [
-            `&${head} from (${STAND_INS.filter((n) => defined.has(n))
+            `&${head} from (${(input === undefined ? STAND_INS : [input, 'bar'])
+                .filter((n) => defined.has(n))
                 .map((n) => `&${n}`)
                 .join(', ')})`,
             ...body,
@@ -48,8 +51,10 @@ function templateOf(id, page, compile, a4) {
     for (const p of parametersOf(text))
         if (!params.has(p.kind))
             params.set(p.kind, p.name);
+    if (params.has('sound'))
+        return { text, head, params, voices: [], root: 0 };
     if (!params.has('harmony') && !params.has('notes'))
-        return { problem: `"${id}" is no processor of notes: no parameter of it stands for a harmony (&in) or for notes (&inNotes)` };
+        return { problem: `"${id}" is no processor: no parameter of it stands for a harmony (&in), for notes (&inNotes) or for a sound (&in s=input(mic))` };
     if (!params.has('harmony'))
         return { text, head, params, voices: [], root: 0 };
     const alone = compile(page);
@@ -255,29 +260,53 @@ export function compileThrough(text, options, a4, compile, alone) {
         const before = plain.outputs.filter((o) => o.voice === voice || o.through.includes(voice));
         if (plain.cells.get(voice)?.off)
             continue;
-        if (!before.length || before.some((o) => o.drone || o.kit)) {
+        const stagesOf = [];
+        let problem = null;
+        for (const p of through) {
+            const page = resolvedHash(p.id, options);
+            const template = page && templateOf(p.id, page.text, (t) => alone(t, options), a4);
+            if (!page || !template)
+                problem = options.resolve ? `No fragment "${p.id}" to go through` : `No library to take "${p.id}" from: compileSource(text, env, { resolve })`;
+            else if ('problem' in template)
+                problem = template.problem;
+            else if (!template.params.has('sound') && stagesOf.at(-1)?.template.params.has('sound'))
+                problem = `"${p.id}" is a processor of notes, and "${stagesOf.at(-1).p.id}" before it gives sound: put it before the processors of sound`;
+            else {
+                if (page.changed)
+                    say(`"${p.id}" has changed since this piece was saved: its current version plays`, 'warning');
+                stagesOf.push({ p, page, template });
+                continue;
+            }
+            break;
+        }
+        if (problem !== null) {
+            say(problem);
+            continue;
+        }
+        const ofNotes = stagesOf.some((x) => !x.template.params.has('sound'));
+        if (!before.length || before.some((o) => o.kit || (o.drone && ofNotes))) {
             const kit = plain.outputs.some((o) => o.kit && [...(plain.cells.get(o.voice)?.units ?? [])].some((u) => u.atom.kind === 'ref' && u.atom.name === voice));
             say(kit || before.some((o) => o.kit)
-                ? `&${voice} is played as a kit's drum, and drums go past a processor of notes`
+                ? `&${voice} is played as a kit's drum, and drums go past a processor on their line: put the kit's mix through it (&loud from echo(in=&drums))`
                 : `&${voice} plays no notes to put through a processor: a line plays on it (&theme * &${voice})`);
             continue;
         }
         const under = readUnder(plain.expanded ?? text, voice);
         const written = before.find((o) => under.has(o.cell));
         if (written) {
-            say(`&${voice} is a mix with notes of its own (&${written.cell}), not the voice they play on: put &${written.voice} through the processor`);
+            say(`&${voice} is a mix with notes of its own (&${written.cell}), not the voice they play on: put &${written.voice} through the processor, or its sound through one of sound (&loud from echo(in=&${voice}))`);
             continue;
         }
-        if (before.some((o) => plain.cells.get(o.cell)?.fill)) {
+        if (ofNotes && before.some((o) => plain.cells.get(o.cell)?.fill)) {
             say(`&${voice} plays what a plugin writes a lap at a time, with no lap of its own for a processor to read`);
             continue;
         }
-        if (parted(before)) {
+        if (parted(before, ofNotes ? placeOf : heardAt)) {
             say(`&${voice} plays one line in one place and another in another (its instruments or its cards), and what a processor makes of them has one: give each its own voice`);
             continue;
         }
         const meter = plain.mainMeter;
-        if (!meter) {
+        if (!meter && ofNotes) {
             say(`A processor plays on the piece's meter, and this piece has none: &bar meter("4/4") step=120bpm`);
             continue;
         }
@@ -287,27 +316,37 @@ export function compileThrough(text, options, a4, compile, alone) {
         let root = 0;
         let lasted = null;
         let failed = false;
-        for (const [k, p] of through.entries()) {
-            const page = resolvedHash(p.id, options);
-            if (page === null) {
-                say(options.resolve ? `No fragment "${p.id}" to go through` : `No library to take "${p.id}" from: compileSource(text, env, { resolve })`);
-                failed = true;
-                break;
-            }
-            if (page.changed)
-                say(`"${p.id}" has changed since this piece was saved: its current version plays`, 'warning');
-            const template = templateOf(p.id, page.text, (t) => alone(t, options), a4);
-            if ('problem' in template) {
-                say(template.problem);
-                failed = true;
-                break;
-            }
+        let sound = null;
+        const take = (k, p, hash, template, given) => {
+            const head = fresh(`${voice}_${p.id.replace(/[^A-Za-z0-9_]+/g, '_')}`);
+            const id = `through:${takes.size}`;
+            pages.set(id, template.text);
+            takes.set(id, { id: p.id, hash, index: k, head: template.head, span });
+            add(`&${head} from "${id}"(${[...given, ...(p.args ?? []).map((a) => `${a.name}=${a.value}`)].join(', ')})`, span);
+            return head;
+        };
+        const hear = (cell) => void (plain.builtinCard || add(`&${fresh(`${cell}_card`)} map=sample [&${cell}]`, span));
+        for (const [k, { p, page, template }] of stagesOf.entries()) {
             const bound = (p.args ?? []).find((a) => template.voices.includes(a.name.split('.')[0]) || [...template.params].some(([kind, n]) => kind !== 'value' && n === a.name.split('.')[0]));
             if (bound) {
                 say(`"${p.id}"'s ${bound.name}= ${BOUND}`);
                 failed = true;
                 break;
             }
+            const source = template.params.get('sound');
+            if (source !== undefined) {
+                if (sound === null) {
+                    const [one, dry] = [fresh(`${voice}_dryOne`), fresh(`${voice}_dry`)];
+                    add(`&${one} step=${meter ? `&${meter}:1m` : 1} 0`, span);
+                    add(`&${dry} [&${one} * &${voice}]`, span);
+                    sound = { dry, head: dry };
+                }
+                const bar = template.params.get('meter');
+                sound.head = take(k, p, page.hash, template, [`${source}=&${sound.head}`, ...(bar && meter ? [`${bar}=&${meter}`] : [])]);
+                continue;
+            }
+            if (!meter)
+                break;
             const read = notesOf(now, playing, meter, a4, lasted);
             lasted = read.seconds;
             if (read.cut)
@@ -346,15 +385,8 @@ export function compileThrough(text, options, a4, compile, alone) {
                 args.push(`${bar}=&${meter}`);
             for (const v of template.voices)
                 args.push(`${v}=&${voice}`);
-            for (const a of p.args ?? [])
-                args.push(`${a.name}=${a.value}`);
-            const head = fresh(`${voice}_${p.id.replace(/[^A-Za-z0-9_]+/g, '_')}`);
-            const id = `through:${takes.size}`;
-            pages.set(id, template.text);
-            takes.set(id, { id: p.id, hash: page.hash, index: k, head: template.head, span });
-            add(`&${head} from "${id}"(${args.join(', ')})`, span);
-            if (!plain.builtinCard)
-                add(`&${fresh(`${head}_card`)} map=sample [&${head}]`, span);
+            const head = take(k, p, page.hash, template, args);
+            hear(head);
             stages.push(head);
             ends = read.ends ? line : null;
             root = template.root;
@@ -372,11 +404,12 @@ export function compileThrough(text, options, a4, compile, alone) {
         if (failed)
             continue;
         const [ref, one] = [fresh(`${voice}_reference`), fresh(`${voice}_one`)];
-        add(`&${one} step=&${meter}:1m 0`, span);
+        add(`&${one} step=${meter ? `&${meter}:1m` : 1} 0`, span);
         add(`&${ref} [&${one} * &${voice}]`, span);
-        if (!plain.builtinCard)
-            add(`&${fresh(`${ref}_card`)} map=sample [&${ref}]`, span);
-        moved.push({ voice, before, stage: stages.at(-1), stages, reference: ref, root, ends });
+        hear(ref);
+        if (sound !== null)
+            hear(sound.head);
+        moved.push({ voice, before, stage: stages.at(-1) ?? null, sound, reference: ref, root, ends });
         now = plain;
     }
     const all = added.length ? compile(added, withPages) : plain;
@@ -384,7 +417,7 @@ export function compileThrough(text, options, a4, compile, alone) {
     const diagnostics = [...all.diagnostics.map(placed), ...said].sort((a, b) => a.span.line - b.span.line || a.span.col - b.span.col);
     return {
         ...all,
-        outputs: moved.length ? routed(all, moved, a4) : all.outputs,
+        ...(moved.length ? routed(all, moved, a4) : {}),
         ok: !diagnostics.some((d) => d.severity === 'error'),
         diagnostics,
         ...(all.takes
@@ -420,45 +453,111 @@ function retuned(result, voice, root, a4 = 440) {
     };
 }
 const levelOf = (o) => loudest(o.gains) || Math.max(0, ...(o.midi ?? []).map((m) => m.gain));
-const times = (g, k) => [g[0] * k, g[1] * k];
 const loudest = (g) => Math.max(...g.map(Math.abs));
+const by = (a, b) => [a[0] * b[0], a[1] * b[1]];
+const over = (a, b) => [a[0] / (b[0] || b[1] || 1), a[1] / (b[1] || b[0] || 1)];
+const entered = (x, k) => ({
+    ...x,
+    gains: by(x.gains, k),
+    parts: x.parts.map((p) => ({ ...p, gains: by(p.gains, k), ...(p.last && !x.places?.length ? { last: by(p.last, k) } : {}) })),
+    ...(x.places ? { places: x.places.map((p, i) => (i ? p : { ...p, gains: by(p.gains, k) })) } : {}),
+    ...(x.mixes ? { mixes: x.mixes.map((m) => (m.after ? m : { ...m, gains: by(m.gains, k) })) } : {}),
+});
+function along(first, then) {
+    const behind = first.places?.length ?? 0;
+    const next = entered(then, behind ? (first.parts[0]?.last ?? [0, 0]) : first.gains);
+    const places = [...(first.places ?? []), ...(next.places ?? [])];
+    const mixes = [...(first.mixes ?? []).filter((m) => !m.read), ...(next.mixes ?? []).map((m) => ({ ...m, ...(behind ? { after: (m.after ?? 0) + behind } : {}) }))];
+    return {
+        ...first,
+        gains: by(first.gains, then.gains),
+        parts: then.parts.map((p, i) => ({ ...p, gains: by(p.gains, first.gains), ...(places.length ? { last: then.places?.length ? p.last : next.parts[i].gains } : {}) })),
+        through: [...then.through, ...first.through],
+        places: places.length ? places : undefined,
+        mixes: mixes.length ? mixes : undefined,
+    };
+}
+function readOf(x) {
+    const mixes = (x.mixes ?? []).filter((m) => m.read);
+    return mixes.length ? [{ ...x, parts: [], mixes }] : [];
+}
 function routed(all, moved, a4) {
     const of = (voice) => (o) => o.voice === voice || o.through.includes(voice);
-    const kept = all.outputs.filter((o) => !moved.some((m) => of(m.voice)(o)));
-    const out = moved.flatMap(({ voice, before, stage, reference, root, ends }) => {
+    const out = all.outputs.filter((o) => !moved.some((m) => of(m.voice)(o) || (m.sound !== null && o.through.includes(m.sound.head))));
+    const rings = all.rings.filter((x) => !moved.some((m) => m.sound !== null && x.through.includes(m.sound.head)));
+    for (const { voice, before, stage, sound, reference, root, ends } of moved) {
         const its = all.outputs.filter(of(voice));
-        const played = its.filter((o) => o.through.includes(stage));
-        const alone = its.filter((o) => o.through.includes(reference));
+        const unit = (v) => its.find((o) => o.voice === v && o.through.includes(reference))?.gains ?? [1, 1];
         const zero = Math.round(semis(voiceFor(all, before[0], 0)?.freq ?? a4, a4));
-        return played.flatMap((p) => {
-            const unit = alone.find((o) => o.voice === p.voice);
-            const k = loudest(p.gains) / Math.max(1e-9, loudest(unit?.gains ?? [1, 1]));
-            return placesOf(before.filter((o) => o.voice === p.voice)).map((b, i) => ({
-                ...p,
-                id: `${p.id}:${stage}${i ? `:${i}` : ''}`,
-                offset: p.offset + root - zero,
-                gains: times(b.gains, k),
-                parts: b.parts.map((x) => ({ ...x, gains: times(x.gains, k) })),
-                levels: [...p.levels, ...b.levels.filter((t) => sweeps(all, t.cell))],
-                mods: p.locks ? p.mods : [...p.mods, ...b.mods.filter((t) => sweeps(all, t.cell) && t.cell !== all.cells.get(p.voice)?.pitch)],
-                select: [],
-                through: b.through,
-                via: b.via,
-                envelope: b.envelope,
-                envelopeCell: b.envelopeCell,
-                span: b.span,
-                ...(b.mixes ? { mixes: b.mixes.map((x) => ({ ...x, gains: times(x.gains, k) })) } : {}),
-                ...(b.midi ? { midi: b.midi.map((x) => ({ ...x, gain: x.gain * k })) } : {}),
-                ...(b.silent ? { silent: true } : {}),
-                ...(b.tape ? { tape: b.tape } : {}),
-                ...(ends ? { endsWith: ends } : {}),
-            }));
-        });
-    });
-    return [...kept, ...out];
+        const played = stage === null
+            ? before
+            : its
+                .filter((o) => o.through.includes(stage))
+                .flatMap((p) => {
+                const k = loudest(p.gains) / Math.max(1e-9, loudest(unit(p.voice)));
+                return placesOf(before.filter((o) => o.voice === p.voice), placeOf).map((b, i) => {
+                    const way = entered(b, [k, k]);
+                    return {
+                        ...p,
+                        id: `${p.id}:${stage}${i ? `:${i}` : ''}`,
+                        offset: p.offset + root - zero,
+                        gains: way.gains,
+                        parts: way.parts,
+                        places: way.places,
+                        mixes: way.mixes,
+                        levels: [...p.levels, ...b.levels.filter((t) => sweeps(all, t.cell))],
+                        mods: p.locks ? p.mods : [...p.mods, ...b.mods.filter((t) => sweeps(all, t.cell) && t.cell !== all.cells.get(p.voice)?.pitch)],
+                        select: [],
+                        through: b.through,
+                        via: b.via,
+                        envelope: b.envelope,
+                        envelopeCell: b.envelopeCell,
+                        span: b.span,
+                        ...(b.midi ? { midi: b.midi.map((x) => ({ ...x, gain: x.gain * k })) } : {}),
+                        ...(b.silent ? { silent: true } : {}),
+                        ...(b.tape ? { tape: b.tape } : {}),
+                        ...(ends ? { endsWith: ends } : {}),
+                    };
+                });
+            });
+        if (sound === null) {
+            out.push(...played);
+            continue;
+        }
+        const heard = played.filter((o) => loudest(levelIn(o)) > 0);
+        out.push(...played.filter((o) => !heard.includes(o)));
+        if (!heard.length)
+            continue;
+        const spots = placesOf(heard.filter((o) => o.voice === heard[0].voice), heardAt);
+        const ways = spots.map((b) => entered(b, over([1, 1], unit(b.voice))));
+        const into = its.filter((o) => o.through.includes(sound.dry));
+        for (const o of heard) {
+            if (heardAt(o) !== heardAt(spots[0]))
+                continue;
+            const k = over(over(levelIn(o), unit(o.voice)), over(levelIn(spots[0]), unit(spots[0].voice)));
+            for (const [j, p] of into.filter((x) => x.voice === o.voice).entries()) {
+                const { gains, parts, through, mixes, places } = entered(p, k);
+                const mine = { ...o, gains, parts, through, mixes, places, id: `${o.id}:${sound.head}${j ? `:${j}` : ''}` };
+                out.push(...readOf(mine).map((x) => ({ ...x, silent: true, midi: undefined, id: `${mine.id}:read` })));
+                if (!p.silent)
+                    out.push(...ways.map((way, i) => ({ ...along(mine, way), ...(i ? { id: `${mine.id}:way${i}` } : {}), ...(i || j ? { midi: undefined } : {}) })));
+            }
+        }
+        for (const p of all.outputs)
+            if (p.through.includes(sound.head) && !of(voice)(p)) {
+                out.push(...readOf(p).map((x) => ({ ...x, silent: true })));
+                out.push(...ways.map((way, i) => ({ ...along(p, way), id: `${p.id}:way${i}`, ...(spots[i].silent ? { silent: true } : {}) })));
+            }
+        for (const x of all.rings)
+            if (x.through.includes(sound.head))
+                rings.push(...readOf(x), ...ways.map((way) => along(x, way)));
+    }
+    return { outputs: out, rings };
 }
+const levelIn = (o) => (loudest(o.gains) ? o.gains : ((o.mixes ?? []).find((m) => m.read)?.gains ?? [0, 0]));
+const heardAt = (o) => JSON.stringify([o.parts.map((x) => x.sink), o.through, o.silent]);
 const placeOf = (o) => JSON.stringify([o.parts.map((x) => x.sink), o.through, o.tape?.head, o.silent, (o.midi ?? []).map((m) => [m.card, m.mix])]);
-function placesOf(outputs) {
+function placesOf(outputs, placeOf) {
     const by = new Map();
     for (const o of outputs) {
         const was = by.get(placeOf(o));
@@ -467,7 +566,7 @@ function placesOf(outputs) {
     }
     return [...by.values()];
 }
-function parted(outputs) {
+function parted(outputs, placeOf) {
     const lines = new Map();
     for (const o of outputs)
         lines.set(`${o.voice} ${placeOf(o)}`, (lines.get(`${o.voice} ${placeOf(o)}`) ?? new Set()).add(lineOf(o)));

@@ -46,8 +46,8 @@ export function serve(scope, options = {}) {
             }
             if (probing)
                 onsets.push(...player.onsets());
-            const block = { type: 'block', at, left: got.mix[0], right: got.mix[1] };
-            port.postMessage(block, [block.left.buffer, block.right.buffer]);
+            const block = { type: 'block', at, left: got.mix[0], right: got.mix[1], ...(got.cards ? { cards: got.cards } : {}) };
+            port.postMessage(block, [got.mix, ...(got.cards ?? [])].flatMap((x) => x.map((c) => c.buffer)));
         }
         if (probing)
             reply({ type: 'onsets', onsets, clock });
@@ -64,6 +64,7 @@ export function serve(scope, options = {}) {
                     player = createPlayer({
                         sampleRate: m.sampleRate,
                         ...(voices ? { tracks: 'voices' } : {}),
+                        ...(m.cards ? { cards: m.cards } : {}),
                         ...(m.window ? { window: m.window } : {}),
                         ...(probing ? { probe: true } : {}),
                         ...(options.sounds ? { sounds: options.sounds } : {}),
@@ -107,6 +108,7 @@ export function serve(scope, options = {}) {
                             ok: l.ok,
                             at: l.at,
                             ...(l.from === undefined ? {} : { from: l.from }),
+                            ...(l.cards ? { cards: l.cards } : {}),
                             diagnostics: l.diagnostics.map((d) => ({ severity: d.severity, message: d.message, line: d.span.line })),
                         },
                     });

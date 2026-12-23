@@ -1784,7 +1784,7 @@ describe('what a return, an envelope and FM give the voice', () => {
     let checked = 0;
     for (const { source } of Object.values(EXAMPLES)) {
       const r = compileSource(source, undefined, { resolve: resolveSeed });
-      for (const x of [...r.returns, ...r.resonances]) {
+      for (const x of r.rings) {
         expect(returnGains(x, new Set())).toEqual([x.gains[0], x.gains[1]]);
         checked++;
       }

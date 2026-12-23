@@ -4,6 +4,8 @@
 
 *Read with [143](143-processors-as-templates-of-lanes.md) (processors as templates of lanes), [065](065-fragments-take-arguments.md) (a `from` line) and [119](119-the-import-writes-a-harmony.md) (a score's harmony).*
 
+*Amended by [149](149-a-mix-is-a-place.md): `through` takes a processor of sound too.*
+
 ## Context
 
 A processor of events ([processors.md](../language/processors.md)) plays over `&in`, a harmony, or `&inNotes`, notes.

@@ -4,8 +4,8 @@
  * what takes part in the sound), the audio (audio/wiring.ts, the connections `voices.sync` makes) and MIDI out (a
  * MIDI card's entries: `midi`, notes rather than sound, which the audio leaves alone and engine/midi.ts sends).
  *
- * The levels at which sound reaches a sound card (an output's gains, a read head's return, a resonator ringing
- * alone in a mix) are compile's (program.ts: `outputs`, `returns`, `resonances`): they sum the gains along the
+ * The levels at which sound reaches a sound card (an output's gains, a read head's, a resonator's ringing
+ * alone in a mix) are compile's (program.ts: `outputs`, `rings`): they sum the gains along the
  * flows listed here.
  */
 import type { Binding } from './ast';
@@ -17,11 +17,12 @@ import { cellId, edgeId } from './ids';
  *  - `mix`: an entry of a mix (a voice, an instrument, a read head, a resonator, a mix) into it, at its gain;
  *  - `channel`: a sound card's named channel into it (`&out &left &right`);
  *  - `write`: a mix onto the sound tape that records it; `play`: a sound tape under a read head;
+ *  - `key`: a mix a compressor on another listens to (`compressorkey=`);
  *  - `excite`: a mix's sound driving a resonator; `couple`: coupled resonators ringing into each other;
  *  - `midi`: an entry of a MIDI card (map=midi) into it: a voice of a product written on it, or a cell named as the
  *    entry (a mix, a pattern read through a kit), at its channel. It carries notes (gate and pitch), not sound.
  */
-type FlowKind = 'mix' | 'channel' | 'write' | 'play' | 'excite' | 'couple' | 'midi';
+type FlowKind = 'mix' | 'channel' | 'write' | 'play' | 'excite' | 'key' | 'couple' | 'midi';
 
 /** A way sound goes: from a cell (a voice, a mix, a tape head, a body) into what hears it. */
 export interface Flow {
@@ -72,6 +73,7 @@ export function flows(result: CompileResult): Flows {
     if (typeof p.play === 'string' && soundTapes.has(p.play)) add('play', p.play, c.name);
     // a body: a mix's sound drives it; coupled bodies ring into each other
     if (typeof p.excite === 'string') add('excite', p.excite, c.name);
+    if (typeof p.compressorkey === 'string') add('key', p.compressorkey, c.name);
     if (typeof p.couple === 'string') {
       add('couple', c.name, p.couple);
       add('couple', p.couple, c.name, edgeId(cellId(c.name), cellId(p.couple)), { back: true });

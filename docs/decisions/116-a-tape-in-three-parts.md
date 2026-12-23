@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-06 · **Status:** accepted (the owner, 2026-12-06, through cell-universe: "check what can be generalized and shared with kit and if we can split something out from tape, it seems to gather very different features in one place"; on the split, "do it … minimal backwards compatibility before cells 1.0.0"; on its revision, below, "good finding, rewrite and implement as proposed") · Issues: #1058 (rung 2 of #1054) · Extends [062](062-cells-renders-audio.md) and [114](114-a-compressor-on-a-voice.md)
 
+*Amended by [149](149-a-mix-is-a-place.md): a head is a source like any other: its sound goes through every mix it plays into.*
+
 ## Context
 
 A tape gathers a transport (the clock and motor that move it), a medium (the strip, written, erased and worn) and its heads.

@@ -25,13 +25,14 @@ trim: 1.02
 # memories and messages: a tape of the last two minutes — a head a minute back (seven bars,
 # exactly), a head twelve bars back, wandering
 &reel step=84bpm 0
-&memory step=&reel write=&present length=120 erase=.3 tone=2200 drive=.3 hiss=.003 label="the tape: memories and messages"
+&send [&present * .3]
+&memory step=&reel write=&send length=120 erase=.3 tone=2200 drive=.3 hiss=.003 label="the tape: memories and messages"
 &recall read=&memory at=60 label="a memory: a minute ago"
 &message read=&memory at=102.857 wander=.04 wanderhz=.07 label="a message: twelve bars ago"
 
 # reflection and inspiration: strings on every semitone, on one board — the music rings them
 # (whatever the key), a hand plays them
-&strings body=wire loop=C2 ring=5 hard=.4 board=none excite=&present label="the strings: reflection (tap them: inspiration)"
+&strings body=wire loop=C2 ring=5 hard=.4 board=none excite=&send label="the strings: reflection (tap them: inspiration)"
 &light scope=spectrum label="the tonal spectrum: the mode, the key, the harmony" &glass
 
 &out map=sample [&present, &recall * .35, &strings * .3] [&present, &message * .35, &strings * .3]

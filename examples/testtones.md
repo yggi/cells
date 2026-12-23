@@ -32,7 +32,8 @@ trim: 8
 &noise seed=0 s=pink lpf=200..3000 * &sweep lpq=8 env=&(map=adsr 3 2 .7 4)
 &bench [(&drones + &drift) * &gen * .16, &beeps * &osc * .06, &swells * &noise * .12]
 
-&loop step=&reel write=&bench length=7 erase=.22 tone=1900 drive=.55 hiss=.004 print=.03 printgap=.7 dropout=.25 label="the tape: seven seconds, worn"
+&send [(&drones + &drift) * &gen * .00896, &beeps * &osc * .00126, &swells * &noise * .00504]
+&loop step=&reel write=&send length=7 erase=.22 tone=1900 drive=.55 hiss=.004 print=.03 printgap=.7 dropout=.25 label="the tape: seven seconds, worn"
 &scope scope=split label="the oscilloscope: the bench, the first head, the far one" &bench &first &third
 &first read=&loop at=1.1 label="head 1"
 &second read=&loop at=2.9 wander=.06 wanderhz=.13 label="head 2, wandering"
