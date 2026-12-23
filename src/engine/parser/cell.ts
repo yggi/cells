@@ -995,8 +995,9 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   syntax(
     'line',
     '… through id(cell=…)',
-    "At the end of a voice's line, once for each: what the piece plays on the voice goes through a processor of notes, in order, and is heard where the voice was (decision 148). In parentheses, a cell of the processor's or one attribute of it; its sliders are the piece's controls, `x_id_cell/…`.",
-    ['&lead loop=C4 from synthlead through chords through arpeggiator(arp.legato=.3)'],
+    "At the end of a voice's line, once for each: what the piece plays on the voice goes through a processor of notes, in order, and is heard where the voice was (decision 148). In parentheses, a cell of the processor's or one attribute of it; its sliders are the piece's controls, `x_id_cell/…`. `&lead loop=C4 from synthlead through chords through arpeggiator(arp.legato=.3)`, the processors the host's texts.",
+    // (no example to play: the seed holds no processor)
+    [],
     'processors.md',
   ),
   syntax(

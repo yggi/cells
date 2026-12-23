@@ -23,7 +23,7 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 
 - **It hears the voice's notes** as the piece plays them, its swing and its sections in them, over the piece's lap: a processor over `&in` as a harmony, one over `&inNotes` each note with its own length and level. The stand-ins and the processor's own voice are bound by it, so they take no argument.
 - **It is heard where the voice was,** at its level, through its instruments and with its envelope. No other voice moves.
-- **Its controls** are the piece's, `lead_arpeggiator_arp/param:legato`, and Keep writes a moved one in its parentheses.
+- **Its controls** are the piece's, `lead_arpeggiator_arp/param:legato`, and Keep writes a moved one in its parentheses. The live player hears one moved by loading the text with its value written (`withHeld`): the notes are worked out again.
 - **An id** is the library's (the host's `resolve`: the pages below are texts a host keeps, not seeds), a word or in double quotes; a page with no signature is read by the contract's names (`&in`, `&inLevel`, `&inNotes`, `&bar`, and its `map=midi` cell).
 - **It is an error** on a voice nothing plays, a kit's drum, a mix with notes of its own, a voice that plays one line in one place and another in another, and in a piece with no meter.
 - A part drawn by chance is read over at least 16 bars, then comes round; one longer than 30 minutes is cut there, with a warning.
