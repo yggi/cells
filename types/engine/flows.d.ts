@@ -4,11 +4,12 @@ import type { CompileResult } from './program';
  *  - `mix`: an entry of a mix (a voice, an instrument, a read head, a resonator, a mix) into it, at its gain;
  *  - `channel`: a sound card's named channel into it (`&out &left &right`);
  *  - `write`: a mix onto the sound tape that records it; `play`: a sound tape under a read head;
+ *  - `key`: a mix a compressor on another listens to (`compressorkey=`);
  *  - `excite`: a mix's sound driving a resonator; `couple`: coupled resonators ringing into each other;
  *  - `midi`: an entry of a MIDI card (map=midi) into it: a voice of a product written on it, or a cell named as the
  *    entry (a mix, a pattern read through a kit), at its channel. It carries notes (gate and pitch), not sound.
  */
-type FlowKind = 'mix' | 'channel' | 'write' | 'play' | 'excite' | 'couple' | 'midi';
+type FlowKind = 'mix' | 'channel' | 'write' | 'play' | 'excite' | 'key' | 'couple' | 'midi';
 /** A way sound goes: from a cell (a voice, a mix, a tape head, a body) into what hears it. */
 export interface Flow {
     /** Its edge in the graph (graph.ts ids). */

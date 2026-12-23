@@ -53,10 +53,10 @@ export declare const PARAM_ALIASES: Readonly<Record<string, string>>;
 export declare const canonicalParam: (key: string) => string;
 /** Every attribute: the core ones, then the parameters. */
 /**
- * What a read head of a sound tape takes of a voice's (decision 116, #1058): its processors, colouring that head's read after
- * the tape and leaving the tape alone. A tape's wear (tone=, drive=, hiss=) is the medium's, each pass a generation more.
+ * What acts on a sound whoever makes it (decision 149): on a voice's notes, on what a mix sums (decision 067) and on what a
+ * tape's head reads (decision 116). A tape's wear (tone=, drive=, hiss=) is the medium's, each pass a generation more.
  */
-export declare const HEAD_PROCESSORS: ReadonlySet<string>;
+export declare const PROCESSORS: ReadonlySet<string>;
 /** A sound tape's wear, which a tape of notes ignores (decision 116): said where written there. */
 export declare const NOTE_TAPE_IGNORES: readonly string[];
 /** The highest controller a voice can send (decision 125): 120 to 127 are MIDI's channel mode messages, not a device's knobs. */
@@ -92,7 +92,7 @@ export declare const isHeadDecl: (d: {
 }) => boolean;
 /**
  * Do a cell's own sound parameters make it a voice? A read head's never do: a head takes a voice's processors
- * (`HEAD_PROCESSORS`, decision 116) and stays a head.
+ * (`PROCESSORS`, decision 116) and stays a head.
  */
 export declare const makesVoice: (d: {
     readonly params: Readonly<Record<string, unknown>>;

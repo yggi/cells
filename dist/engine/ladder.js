@@ -27,6 +27,7 @@ export const PENDING = new Set([
     'line lead',
     'line lead=lo..hi',
     'line each',
+    'parameter compressorkey',
     'parameter begin',
     'parameter end',
     'parameter root',

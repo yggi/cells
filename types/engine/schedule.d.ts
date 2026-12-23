@@ -5,7 +5,7 @@
  * they sound (audio/voices.ts). Plain data on purpose: a window can be worked out anywhere — in this
  * thread, in a worker (audio/engine.worker.ts), offline (audio/render.ts) — and passed on by structured clone.
  */
-import type { CompileResult } from './program';
+import type { CompileResult, Ring } from './program';
 import { type Held, type Plan, type Played } from './realize';
 import { type ClockTicks } from './midiclock';
 /** A sound tape's speed (1 on tempo) at moments through a window: its delays follow it. */
@@ -16,14 +16,22 @@ export interface TapeSpeed {
         readonly speed: number;
     }[];
 }
-/** A resonator's fundamental moved by cells (`Cell.tuneMoves`, decision 130) at each moment it changes in a window (Hz). */
-export interface BodyTuning {
-    readonly body: string;
+/**
+ * What cells move of a sound that has no notes to carry it, at each moment it changes in a window: a resonator's
+ * fundamental in Hz (`param` `tune`, decision 130), a ring's level (`level`, its `ringId` the cell), or a parameter of a mix
+ * only rings play through (`lpf`).
+ */
+export interface Motion {
+    readonly cell: string;
+    readonly param: string;
     readonly points: readonly {
         readonly at: number;
-        readonly freq: number;
+        readonly value: number;
+        readonly ramp?: boolean;
     }[];
 }
+/** A ring by what it is: its cell and what moves it. */
+export declare const ringId: (r: Ring) => string;
 export interface Window {
     readonly from: number;
     readonly to: number;
@@ -31,8 +39,8 @@ export interface Window {
     readonly events: readonly Played[];
     /** Tapes whose speed moves (a moving clock, dropouts, wandering heads): sampled every SPEED_STEP. */
     readonly tapes: readonly TapeSpeed[];
-    /** Resonators whose fundamental moves by cells: their tuning where the window starts and at each change in it. */
-    readonly tunings?: readonly BodyTuning[];
+    /** What moves of its rings and resonators: where each stands as the window starts and at each change in it. */
+    readonly motions?: readonly Motion[];
     /** The MIDI clock's ticks that fall in it, on the main meter (midiclock.ts); none without one. */
     readonly clock?: ClockTicks | null;
 }
@@ -42,11 +50,8 @@ export interface Window {
  * are left out.
  */
 export declare function tapeSpeeds(p: Plan, from: number, to: number): TapeSpeed[];
-/**
- * Each resonator's fundamental moved by cells (`tuneMoves`) from `from` to `to`: its value at `from`, and at each moment in
- * between that one of the cells moving it changes (held to the next, as a held value is), in Hz.
- */
-export declare function bodyTunings(p: Plan, from: number, to: number): BodyTuning[];
+/** What cells move of the piece's rings and resonators from `from` to `to`: each at `from`, and wherever it changes in between. */
+export declare function motionsOf(p: Plan, from: number, to: number): Motion[];
 /**
  * The window [from, from + length): its notes, and its moving tapes' speeds (sampled a hair past the end,
  * so the last point of one window meets the first of the next). `held`: where the run of windows began (a drone's
@@ -60,12 +65,12 @@ export declare function windowAt(p: Plan, from: number, length: number, held?: H
 export declare function isPhysical(result: CompileResult): boolean;
 /**
  * A window's times put onto another clock, linearly: code second x sounds at `time + (x − from) × scale`
- * (a note's start, its bends, levels and moving parameters, a tape's speed points, a body's tunings), and lengths are
+ * (a note's start, its bends, levels and moving parameters, a tape's speed points, a ring's motions), and lengths are
  * stretched by `scale`. The player's clock runs `scale` seconds per code second (the tempo control).
  */
 export declare function retime(w: Window, time: number, scale: number): {
     events: Played[];
     tapes: TapeSpeed[];
-    tunings?: BodyTuning[];
+    motions?: Motion[];
     clock: ClockTicks | null;
 };

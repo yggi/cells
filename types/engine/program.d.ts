@@ -155,7 +155,7 @@ export interface ResolvedCell {
     };
     /**
      * A body's tuning moved by cells (#1145), `loop=434..446hz * &k`: its range in hertz and its cells, read as it rings by
-     * a host that rings resonators by it; `freq` is its value as built; cells' renderer retunes the body in place as it moves (`bodyTunings`, decision 130).
+     * a host that rings resonators by it; `freq` is its value as built; cells' renderer retunes the body in place as it moves (`motionsOf`, decision 130).
      */
     readonly tuneMoves?: {
         readonly range: readonly [number, number];
@@ -325,11 +325,6 @@ export interface ResolvedCell {
     readonly kit: boolean;
     /** A gate (#234): whose notes it plays, its levels and gain, its receivers (declare.ts). */
     readonly gate?: GateSpec;
-    /**
-     * The sound parameters it takes from the instruments it plays through (decision 067), each by the instrument that
-     * writes it: in `params`, `paramCells` and `paramClocks` as its own are, but not written on its line.
-     */
-    readonly inherited?: Readonly<Record<string, string>>;
 }
 /** A cell moved at a rate (step=84bpm, loop=2). */
 /**
@@ -440,6 +435,8 @@ export interface Output {
     readonly via: readonly string[];
     /** Its level at each mix cell it goes through, per channel (a mix cell's tap sums them, #1165); absent: in none. */
     readonly mixes?: MixLevels;
+    /** The places it comes through on its way (decision 149), the innermost first; absent: none, its notes at their gains reach the card. */
+    readonly places?: readonly Place[];
     /** Instruments (mixes used like voices) it plays through. */
     readonly through: readonly string[];
     /** Per-note envelope from a map=adsr factor (seconds; sustain a level), or null for the voice's own. */
@@ -456,6 +453,8 @@ export interface Output {
         readonly mix: string;
         readonly sink: string;
         readonly gains: readonly [number, number];
+        /** Where it comes through a place (`places`): its gains from the last one's sum on. */
+        readonly last?: readonly [number, number];
         /**
          * The sound card's entry it comes through (a term of the card's mix, or of a channel's: `&bassOut`, `&crackle * &vinyl
          * * .04`): its channel, its place, and the cells it names (`crackle*vinyl`). What a render's stem by entry is (decision 062).
@@ -529,10 +528,7 @@ export interface AudioTape {
      * by its reference (`breakbeat`, as inside `sound(…)`); the host hands their bytes in (`sounds`). Absent: a blank tape.
      */
     readonly strip?: readonly string[];
-    /**
-     * Each head: where it sits, how far and fast it wanders (a flying head), and the voice's processors it takes, colouring its
-     * read after the tape (decision 116): filters, grit, the compressor, sends, as written (`lpf`: 900), in reading order.
-     */
+    /** Each head: where it sits, and how far and fast it wanders (a flying head). */
     readonly heads: readonly {
         readonly head: string;
         readonly at: number;
@@ -540,36 +536,44 @@ export interface AudioTape {
         readonly start?: string;
         readonly wander: number;
         readonly wanderhz: number;
-        readonly processors: Readonly<Record<string, number | string>>;
     }[];
 }
-/** A sound's level at each mix cell's output it goes through, per channel: each way there once (#1165). */
+/**
+ * A sound's level at each mix cell's output it goes through, per channel: each way there once (#1165). Where it comes through
+ * places on the way (`Output.places`), `after` counts those behind it (0 left out) and the level is the last one's sum's from
+ * there; `read`: whoever reads the mix by its name (`write=`, `excite=`, `compressorkey=`) hears it, no pitch or level written
+ * outside the mix acting on it.
+ */
 export type MixLevels = readonly {
     readonly mix: string;
     readonly gains: readonly [number, number];
+    readonly after?: number;
+    readonly read?: true;
 }[];
-/** A resonator in a mix on its own (not struck there): its ringing, at a level per channel. */
-export interface Resonance {
-    readonly cell: string;
+/**
+ * A mix whose line does to its sum what it doesn't do to each sound alone (grit, a ladder, a compressor: `isPlace`), on a
+ * sound's way, and the level the sound reaches it at: from its voice, or from the place before it.
+ */
+export interface Place {
+    readonly mix: string;
     readonly gains: readonly [number, number];
-    /** Its gains by the mix and sound card they go through (as an output's): muting either takes its share away. */
-    readonly parts: Output['parts'];
-    /** The mixes it plays through on the way (as an output's): one switched off silences it. */
-    readonly through: Output['through'];
-    /** Its level at each mix cell it goes through (as an output's). */
-    readonly mixes?: MixLevels;
 }
-/** A read head of a sound tape in a mix: what it reads, at a level per channel. */
-export interface TapeReturn {
-    readonly head: string;
-    readonly tape: string;
+/**
+ * Sound in a mix that is no note: a sound tape's read head (`tape`), or a resonator not struck there, ringing. It goes on
+ * its way as an output does.
+ */
+export interface Ring {
+    readonly cell: string;
+    readonly tape?: string;
+    /** What moves its level while it sounds (`&back * &lfo`): each multiplies it. */
+    readonly levels: Output['levels'];
     readonly gains: readonly [number, number];
     /** Its gains by the mix and sound card they go through (as an output's): muting either takes its share away. */
     readonly parts: Output['parts'];
     /** The mixes it plays through on the way (as an output's): one switched off silences it. */
     readonly through: Output['through'];
-    /** Its level at each mix cell it goes through (as an output's). */
     readonly mixes?: MixLevels;
+    readonly places?: readonly Place[];
 }
 /** A cell a text uses and declares nowhere (`&harm`): its name, without the `&`, and each place it is used. */
 export interface UnknownCell {
@@ -581,8 +585,8 @@ export interface CompileResult {
     /** The trim it was compiled with (`CompileOptions.trim`), where one other than 1 was given: the renderer multiplies its master by it. */
     readonly trim?: number;
     readonly tapes: readonly AudioTape[];
-    readonly returns: readonly TapeReturn[];
-    readonly resonances: readonly Resonance[];
+    /** What sounds in a mix without notes: read heads, resonators ringing. */
+    readonly rings: readonly Ring[];
     readonly cells: ReadonlyMap<string, ResolvedCell>;
     readonly clocks: ReadonlyMap<string, Clock>;
     readonly outputs: readonly Output[];

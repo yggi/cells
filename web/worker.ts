@@ -109,8 +109,11 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
         scope.postMessage({ type: 'taps', taps: f, clock } satisfies FromWorker, transfer);
       }
       if (probing) onsets.push(...player.onsets());
-      const block: ToWorklet = { type: 'block', at, left: got.mix[0], right: got.mix[1] };
-      port.postMessage(block, [block.left.buffer as ArrayBuffer, block.right.buffer as ArrayBuffer]);
+      const block: ToWorklet = { type: 'block', at, left: got.mix[0], right: got.mix[1], ...(got.cards ? { cards: got.cards } : {}) };
+      port.postMessage(
+        block,
+        [got.mix, ...(got.cards ?? [])].flatMap((x) => x.map((c) => c.buffer as ArrayBuffer)),
+      );
     }
     if (probing) reply({ type: 'onsets', onsets, clock });
   };
@@ -127,6 +130,7 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
           player = createPlayer({
             sampleRate: m.sampleRate,
             ...(voices ? { tracks: 'voices' as const } : {}),
+            ...(m.cards ? { cards: m.cards } : {}),
             ...(m.window ? { window: m.window } : {}),
             ...(probing ? { probe: true } : {}),
             ...(options.sounds ? { sounds: options.sounds } : {}),
@@ -168,6 +172,7 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
               ok: l.ok,
               at: l.at,
               ...(l.from === undefined ? {} : { from: l.from }),
+              ...(l.cards ? { cards: l.cards } : {}),
               diagnostics: l.diagnostics.map((d) => ({ severity: d.severity, message: d.message, line: d.span.line })),
             },
           });

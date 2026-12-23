@@ -8,7 +8,7 @@ trim: 0.169
 
 ```cells
 &coupleNote label="couple=&forkB: the two forks share a table, and coupling= says how strongly; only &forkA is struck." about=(&forkA &forkB)
-&exciteNote label="excite=&played: the flute's sound drives the strings, which ring where it meets their notes." about=&strings
+&exciteNote label="excite=&send: the flute's sound drives the strings, which ring where it meets their notes." about=&strings
 &bar from bar &tempo
 &tempo step=72bpm
 &key from diatonic(mode=minor) &tonic
@@ -21,7 +21,8 @@ trim: 0.169
 &forkB body=fork loop=A4 ring=8 hard=.35 board=none 0
 &flute s=tri loop=C4 env=&(map=adsr .05 .3 .6 .4)
 &played [&tune * &flute * .2]
-&strings body=wire loop=A2 ring=4 board=none excite=&played 0 7 12 19
+&send [&played * .2]
+&strings body=wire loop=A2 ring=4 board=none excite=&send 0 7 12 19
 
 &out map=sample [&hits * &forkA * .4, &forkB * .4, &played, &strings * .3]
 ```

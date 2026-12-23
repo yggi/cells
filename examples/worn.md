@@ -19,7 +19,8 @@ trim: 4
 
 &flute s=tri loop=C4 env=&(map=adsr .02 .4 .3 .4)
 &dry [&tune * &flute * .3]
-&tape step=&reel write=&dry length=4 erase=.35 tone=2600 drive=.4 hiss=.005 print=.03 printgap=.6 dropout=.2
+&send [&dry * .3]
+&tape step=&reel write=&send length=4 erase=.35 tone=2600 drive=.4 hiss=.005 print=.03 printgap=.6 dropout=.2
 &near read=&tape at=1
 &far read=&tape at=2.5 wander=.08 wanderhz=.15
 

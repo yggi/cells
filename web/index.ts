@@ -14,6 +14,9 @@
  * a microphone's `MediaStreamAudioSourceNode`); a voice `s=input(name)` plays it a ring's depth after it is heard, and a
  * take (`take`) is its frames as they came, for the host to hash, keep, and write in its place (`withInputKept`).
  *
+ * Its outputs (decision 149): the mix, where it goes by itself (`destination`), and where a host asks for them (`cards`)
+ * each of the piece's sound cards as a node of its own, all on the one clock, for a crossover's bands or a mixer's strips.
+ *
  * Not pure: this folder is the one in cells with browser types (AGENTS.md), and `src/` never imports it.
  */
 import { PROCESSOR, PROCESSOR_NAME } from './processor';
@@ -62,13 +65,21 @@ export const DEFAULT_RING = 3072;
  */
 export const HANDS_RING = 1536;
 
+/** The most sound cards a shell gives a node each. */
+export const MOST_CARDS = 8;
+
 export interface LivePlayerOptions {
   /** A worker whose script calls `serve(self, …)`: the host makes it, so its bundler builds it. */
   readonly worker: Worker;
   /** The context to play on (a new one at the device's rate where left out). */
   readonly context?: BaseAudioContext;
-  /** Where the sound goes (the context's destination where left out). */
-  readonly destination?: AudioNode;
+  /** Where the mix goes (the context's destination where left out); null: nowhere, for a host that plays the `cards`. */
+  readonly destination?: AudioNode | null;
+  /**
+   * How many of a piece's sound cards (`map=sample`) are given a node each as well, 1 to `MOST_CARDS`, in the order the piece
+   * writes them (decision 149): `LivePlayer.cards`. What plays on a card past them is in the mix alone.
+   */
+  readonly cards?: number;
   readonly chunk?: number;
   readonly ring?: number;
   /** The player's window in frames (`createPlayer`'s, 2048 where left out). */
@@ -100,6 +111,8 @@ export interface LivePlayer {
    * device's own input and output latencies come on top).
    */
   readonly latency: number;
+  /** A node for each sound card asked for (`cards`), in the order a piece writes them (`ShellLoaded.cards`, their names), silent past its own; the same nodes through every load. */
+  readonly cards: readonly AudioNode[];
   /** A source played into a live input named in `inputs` (decision 118): a microphone, a line in, any node. */
   connect(input: string, source: AudioNode): void;
   /**
@@ -203,6 +216,7 @@ function fallbackNode(
   ring: number,
   inputs: readonly string[],
   delay: number,
+  cards: number,
 ): { node: AudioNode; port: Processor['port']; into: AudioNode | null } {
   let made: (new (o: unknown) => Processor) | null = null;
   class AudioWorkletProcessor {
@@ -218,19 +232,19 @@ function fallbackNode(
     }
   })({ processorOptions: { chunk, ring, inputs, delay } });
   // (its inputs a channel each, mono, merged into the node's one input)
-  const node = context.createScriptProcessor(FALLBACK_BUFFER, inputs.length, 2);
+  const node = context.createScriptProcessor(FALLBACK_BUFFER, inputs.length, 2 * (1 + cards));
   const into = inputs.length ? context.createChannelMerger(inputs.length) : null;
   into?.connect(node);
   node.onaudioprocess = (e) => {
-    const left = e.outputBuffer.getChannelData(0);
-    const right = e.outputBuffer.getChannelData(1);
+    // (its outputs a pair of channels each: the mix, then each card)
+    const out = Array.from({ length: 1 + cards }, (_, k) => [e.outputBuffer.getChannelData(2 * k), e.outputBuffer.getChannelData(2 * k + 1)]);
     const heard = inputs.map((_, j) => [e.inputBuffer.getChannelData(j)]);
     // (its clock the context's, at the frame this buffer is heard from, as a worklet's currentFrame is)
     frame = Math.round(e.playbackTime * rate);
-    for (let at = 0; at < left.length; at += 128, frame += 128)
+    for (let at = 0; at < e.outputBuffer.length; at += 128, frame += 128)
       p.process(
         heard.map((cs) => cs.map((c) => c.subarray(at, at + 128))),
-        [[left.subarray(at, at + 128), right.subarray(at, at + 128)]],
+        out.map((cs) => cs.map((c) => c.subarray(at, at + 128))),
       );
   };
   return { node, port: p.port, into };
@@ -249,9 +263,20 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
   const inputs = options.inputs ?? [];
   // (an input is heard as far ahead as the worker renders: the blocks the worklet asks for first)
   const delay = Math.max(1, Math.ceil(ring / chunk)) * chunk;
+  const cards = options.cards ?? 0;
+  if (!Number.isInteger(cards) || cards < 0 || cards > MOST_CARDS) throw new RangeError(`cells: a shell gives 0 to ${MOST_CARDS} sound cards a node each, not ${cards}`);
+  /** A node for each card. */
+  let outputs: AudioNode[] = [];
+  const own = (source: AudioNode, output: number) => {
+    const gain = context.createGain();
+    source.connect(gain, output);
+    return gain;
+  };
   let connectInput: (j: number, source: AudioNode) => void = () => {};
   let fallback: string | null = null;
   let node: AudioNode | null = null;
+  /** What the processor plays through, where that isn't `node`: the fallback's, split into its outputs. */
+  let whole: AudioNode | null = null;
   let toProcessor: (m: unknown, transfer: Transferable[]) => void = () => {};
   if (options.worklet === false) fallback = 'cells: the worklet was not asked for';
   else if (!context.audioWorklet) fallback = 'cells: this context has no audioWorklet (a page must be served over HTTPS, or from localhost)';
@@ -261,12 +286,14 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
       await context.audioWorklet.addModule(url);
       const worklet = new AudioWorkletNode(context, PROCESSOR_NAME, {
         numberOfInputs: inputs.length,
-        outputChannelCount: [2],
+        numberOfOutputs: 1 + cards,
+        outputChannelCount: Array.from({ length: 1 + cards }, () => 2),
         processorOptions: { chunk, ring, inputs, delay },
       });
       toProcessor = (m, transfer) => worklet.port.postMessage(m, transfer);
       connectInput = (j, source) => source.connect(worklet, 0, j);
       node = worklet;
+      outputs = Array.from({ length: cards }, (_, k) => own(worklet, k + 1));
     } catch (e) {
       fallback = `cells: the worklet did not load (${e instanceof Error ? e.message : String(e)})`;
     } finally {
@@ -274,13 +301,24 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     }
   }
   if (!node) {
-    const f = fallbackNode(context, chunk, ring, inputs, delay);
+    const f = fallbackNode(context, chunk, ring, inputs, delay, cards);
     node = f.node;
+    if (cards) {
+      const split = context.createChannelSplitter(2 * (1 + cards));
+      f.node.connect(split);
+      whole = f.node;
+      const pairs = Array.from({ length: 1 + cards }, (_, k) => {
+        const pair = context.createChannelMerger(2);
+        for (const c of [0, 1]) split.connect(pair, 2 * k + c, c);
+        return pair;
+      });
+      [node, ...outputs] = pairs as [AudioNode, ...AudioNode[]];
+    }
     connectInput = (j, source) => source.connect(f.into!, 0, j);
     // (the processor's port is its own object here: the message is handed over as it would arrive)
     toProcessor = (m) => f.port.onmessage?.({ data: m });
   }
-  node.connect(options.destination ?? context.destination);
+  if (options.destination !== null) node.connect(options.destination ?? context.destination);
   if (fallback) console.warn(`${fallback}: playing through a ScriptProcessorNode on the page's thread`);
 
   const worker = options.worker;
@@ -335,6 +373,7 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     port: channel.port1,
     ...(options.window ? { window: options.window } : {}),
     ...(options.voices ? { voices: true } : {}),
+    ...(cards ? { cards } : {}),
     ...(options.hz ? { hz: options.hz } : {}),
     ...(options.probe ? { probe: true } : {}),
   };
@@ -347,6 +386,7 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     sampleRate: context.sampleRate,
     fallback,
     latency: delay / context.sampleRate,
+    cards: outputs,
     connect(input, source) {
       const j = inputs.indexOf(input);
       if (j < 0) throw new RangeError(`cells: no input ${input} (the shell's inputs: ${inputs.join(', ') || 'none'})`);
@@ -407,7 +447,7 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     },
     stats: () => ask({ type: 'stats', id: next++ }),
     async close() {
-      node.disconnect();
+      for (const x of [whole, node, ...outputs]) x?.disconnect();
       worker.terminate();
       for (const w of waiting.values()) w.reject(new Error('cells: the shell was closed'));
       waiting.clear();

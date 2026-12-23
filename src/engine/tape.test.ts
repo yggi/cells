@@ -86,14 +86,14 @@ describe('sound tapes: write= a mix — a delay network, the heads returns', () 
         printgap: 0.6,
         dropout: 0,
         heads: [
-          { head: 'h1', at: 0.5, wander: 0, wanderhz: 0.2, processors: {} },
-          { head: 'h2', at: 1.25, wander: 0, wanderhz: 0.2, processors: {} },
+          { head: 'h1', at: 0.5, wander: 0, wanderhz: 0.2 },
+          { head: 'h2', at: 1.25, wander: 0, wanderhz: 0.2 },
         ],
       },
     ]);
-    expect(r.returns).toEqual([
-      { head: 'h1', tape: 'tape', gains: [0.4, 0], parts: [{ mix: 'out', sink: 'out', gains: [0.4, 0], entry: { channel: 0, index: 1, label: 'h1' } }], through: [] },
-      { head: 'h2', tape: 'tape', gains: [0, 0.3], parts: [{ mix: 'out', sink: 'out', gains: [0, 0.3], entry: { channel: 1, index: 1, label: 'h2' } }], through: [] },
+    expect(r.rings).toEqual([
+      { cell: 'h1', tape: 'tape', levels: [], gains: [0.4, 0], parts: [{ mix: 'out', sink: 'out', gains: [0.4, 0], entry: { channel: 0, index: 1, label: 'h1' } }], through: [] },
+      { cell: 'h2', tape: 'tape', levels: [], gains: [0, 0.3], parts: [{ mix: 'out', sink: 'out', gains: [0, 0.3], entry: { channel: 1, index: 1, label: 'h2' } }], through: [] },
     ]);
     expect(r.cells.get('h1')!.voice).toBe(false); // (sound already: not a voice)
   });
@@ -101,7 +101,7 @@ describe('sound tapes: write= a mix — a delay network, the heads returns', () 
     const r = compileSource(src.replace('hiss=.01', 'hiss=.01 print=.04 printgap=.5 dropout=.3').replace('&h1 read=&tape at=.5', '&h1 read=&tape at=.5 wander=.08 wanderhz=.3'));
     expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
     expect(r.tapes[0]).toMatchObject({ print: 0.04, printgap: 0.5, dropout: 0.3 });
-    expect(r.tapes[0].heads[0]).toEqual({ head: 'h1', at: 0.5, wander: 0.08, wanderhz: 0.3, processors: {} });
+    expect(r.tapes[0].heads[0]).toEqual({ head: 'h1', at: 0.5, wander: 0.08, wanderhz: 0.3 });
   });
   it('an elastic tape: belt= on the tape, and its echoes lag and swing as the strip stretches', () => {
     const tight = compileSource(base('&tape write=&tune', '&echo read=&tape at=.5', '&echo * &w'));

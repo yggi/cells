@@ -74,16 +74,23 @@ class CellsPlayer extends AudioWorkletProcessor {
     const left = out[0];
     const right = out[1] || out[0];
     const n = left.length;
+    // (the outputs after the first: a sound card each)
+    const cards = outputs.length - 1;
     let i = 0;
     while (i < n) {
       const b = this.queue[0];
       if (!b) {
-        for (let k = i; k < n; k++) (left[k] = 0), (right[k] = 0);
+        for (const o of outputs) for (const c of o) for (let k = i; k < n; k++) c[k] = 0;
         if (this.started) this.late++;
         break;
       }
       const take = Math.min(n - i, b.left.length - this.head);
       for (let k = 0; k < take; k++) (left[i + k] = b.left[this.head + k]), (right[i + k] = b.right[this.head + k]);
+      for (let j = 0; j < cards; j++) {
+        const to = outputs[j + 1];
+        const from = b.cards && b.cards[j];
+        for (let c = 0; c < to.length; c++) for (let k = 0; k < take; k++) to[c][i + k] = from ? from[c][this.head + k] : 0;
+      }
       // (what the inputs played over these frames: the player's, from heardFrom on)
       if (this.inputs.length) {
         if (this.played !== this.heardFrom + this.heardLength) this.send(), (this.heardFrom = this.played);

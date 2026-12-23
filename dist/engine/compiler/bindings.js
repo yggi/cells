@@ -1,7 +1,8 @@
 import { DOUGH_SOURCES } from "../dough-params.js";
 import { inputOf, soundOf } from "../sounds.js";
 import { ATTRIBUTES, memberParams, VOICE_MAKERS, VOICE_PARAMS } from "../attributes.js";
-import { isMidiCard } from "../program.js";
+import { balance, isMidiCard } from "../program.js";
+import { isPlace } from "../places.js";
 import { notesCells } from "./sorts.js";
 import { noSound } from "./band.js";
 import { refsOf } from "../readers.js";
@@ -21,30 +22,50 @@ export function bindVoices(ctx, decls, given, typed) {
         if (c && !c.mix && !c.sum && !isMidiCard(c) && c.map?.kind !== 'role' && c.units.some((u) => u.atom.kind === 'mix'))
             error(c.sink ? `A sound card's channels are all mixes: [left …] [right …], or &left &right` : `A mix is one chord of sounds: &${name} [&a * &v, &b * &w]`, d.span);
     }
-    const reach = (g, through, at, route) => {
-        through.forEach((m, i) => {
-            const ways = ((g.mixes ??= new Map()).get(m) ?? g.mixes.set(m, new Map()).get(m));
-            ways.set(route.slice(i).join('/'), at[i]);
-        });
+    const reach = (g, steps) => {
+        let [l, r] = [1, 1];
+        let after = 0;
+        let from = steps.length;
+        const way = (i) => steps
+            .slice(i, from)
+            .map((x) => `${x.mix}#${x.index}`)
+            .join('/');
+        const hop = (i, extra) => g.hops.set(`${after}|${extra.into ? '>' : ''}${steps[i].mix}|${way(i)}`, { mix: steps[i].mix, gains: [l, r], ...(after ? { after } : {}), ...extra });
+        for (let i = steps.length - 1; i >= 0; i--) {
+            const { mix, gain, bare } = steps[i];
+            const c = cells.get(mix);
+            [l, r] = [l * gain, r * gain];
+            const [a, b] = balance(c?.params.pan);
+            if (c && isPlace(c)) {
+                hop(i, { into: true });
+                [l, r] = [1, 1];
+                after++;
+                from = i;
+            }
+            [l, r] = [l * a, r * b];
+            hop(i, bare && reads.has(mix) && !steps.slice(0, i).some((x) => isStage(x.mix)) ? { read: true } : {});
+        }
+        return { gains: [l, r], from: way(0), after };
     };
-    const expand = (b, through = [], at = [], route = []) => {
+    const expand = (b, steps = []) => {
         const v = cells.get(b.voice.name);
         if (!v?.mix || v.sink)
-            return [{ b, through, at, route }];
-        if (through.includes(v.name) || through.length > 16) {
+            return [{ b, steps, through: steps.map((x) => x.mix) }];
+        if (steps.some((x) => x.mix === v.name) || steps.length > 16) {
             error(`&${v.name} plays itself through its mixes`, v.span);
             return [];
         }
         const own = decls.get(v.name)?.step;
         const first = own?.whole && own.kind !== 'driven' ? firstVoice(v.name) : null;
         const moved = first && first.freq > 0 && v.freq > 0 ? 12 * Math.log2(v.freq / first.freq) : 0;
+        const bare = !b.pitches.length && !b.offset && !b.locks?.length;
         return v.mix.flatMap((inner, k) => expand(lockedBy(v, b, {
             voice: inner.voice,
             pitches: [...b.pitches, ...inner.pitches],
             offset: b.offset + inner.offset + moved,
             gain: b.gain * inner.gain,
             ...(b.locks ? { locks: b.locks } : {}),
-        }), [...through, v.name], [...at.map((x) => x * inner.gain), inner.gain], [...route, `${v.name}#${k}`]));
+        }), [...steps, { mix: v.name, index: k, gain: inner.gain, bare }]));
     };
     const lockedBy = (mix, outer, b) => mix.snap === undefined || !mix.over
         ? b
@@ -66,18 +87,20 @@ export function bindVoices(ctx, decls, given, typed) {
         return inner ? firstVoice(inner.voice.name, depth + 1) : null;
     };
     const gathered = new Map();
-    const playings = new Map();
-    const played = (voice, through) => {
-        if (!playings.has(voice))
-            playings.set(voice, []);
-        playings.get(voice).push(through);
-    };
+    const reads = new Set();
+    for (const d of decls.values())
+        for (const k of ['excite', 'write', 'compressorkey']) {
+            const m = d.params[k];
+            if (typeof m === 'string' && cells.get(m)?.mix)
+                reads.add(m);
+        }
     const termKey = (b) => [b.voice.name, b.offset, ...b.pitches.map((t) => `${t.sign}${t.ref.name}${JSON.stringify(t.ref.pick)}${t.ref.shift}`), ...(b.locks ? [JSON.stringify(b.locks)] : [])].join('|');
+    const isStage = (n) => {
+        const d = decls.get(n);
+        return !!d && [...Object.keys(d.params), ...Object.keys(d.paramCells ?? {}), ...Object.keys(d.paramClocks ?? {})].some((k) => VOICE_PARAMS.has(k));
+    };
     const stageKey = (through) => {
-        const stages = [...through].filter((n) => {
-            const d = decls.get(n);
-            return !!d && [...Object.keys(d.params), ...Object.keys(d.paramCells ?? {}), ...Object.keys(d.paramClocks ?? {})].some((k) => VOICE_PARAMS.has(k));
-        });
+        const stages = [...through].filter(isStage);
         return stages.length ? `|through:${stages.join(',')}` : '';
     };
     for (const sink of sinks) {
@@ -102,23 +125,26 @@ export function bindVoices(ctx, decls, given, typed) {
                 error(u.atom.kind === 'ref' && mix?.map?.kind === 'role' ? noSound(u.atom.name) : `A channel of the sound card is a mix: &mix, or [&theme * &lead] written in place`, d.span);
                 return;
             }
-            for (const { b, through, at, route, top, index } of bindings.flatMap((x, index) => expand(x).map((e) => ({ ...e, top: x, index })))) {
+            for (const { b, through: inside, steps, top, index } of bindings.flatMap((x, index) => expand(x).map((e) => ({ ...e, top: x, index })))) {
+                const through = !inPlace && isStage(mix.name) ? [mix.name, ...inside] : inside;
                 const key = termKey(b) + stageKey(through);
                 let g = gathered.get(key);
                 const span = sink.implicit ? top.voice.span : mix.span;
                 if (!g)
-                    gathered.set(key, (g = { b, span, gains: [0, 0], via: new Set(), parts: [], through: new Set() }));
-                if (inPlace)
-                    reach(g, through, at, route);
-                else
-                    reach(g, [mix.name, ...through], [b.gain, ...at], [`${mix.name}#${index}`, ...route]);
+                    gathered.set(key, (g = { b, span, gains: [0, 0], via: new Set(), parts: [], through: new Set(), hops: new Map() }));
+                const all = [{ mix: mix.name, index, gain: top.gain, bare: true }, ...steps];
+                const { gains: out, from, after } = inPlace ? reach(g, steps) : reach(g, all);
                 for (const t of through)
                     g.through.add(t);
-                played(b.voice.name, through);
-                const part = channels.length === 1 ? [b.gain, b.gain] : ch === 0 ? [b.gain, 0] : [0, b.gain];
+                const side = channels.length === 1 ? [1, 1] : ch === 0 ? [1, 0] : [0, 1];
+                const part = [b.gain * side[0], b.gain * side[1]];
+                const k = inPlace ? top.gain : 1;
+                const way = `${sink.name}|${ch}|${index}|${from}`;
+                const last = !after ? null : g.ways?.has(way) ? [0, 0] : [out[0] * k * side[0], out[1] * k * side[1]];
+                (g.ways ??= new Set()).add(way);
                 g.gains[0] += part[0];
                 g.gains[1] += part[1];
-                g.parts.push({ mix: mix.name, sink: sink.name, gains: part, entry: { channel: ch, index, label: entryLabel(top) } });
+                g.parts.push({ mix: mix.name, sink: sink.name, gains: part, ...(last ? { last } : {}), entry: { channel: ch, index, label: entryLabel(top) } });
                 g.via.add(mix.name).add(sink.name);
             }
         });
@@ -128,26 +154,20 @@ export function bindVoices(ctx, decls, given, typed) {
         return t && cells.get(t)?.kit ? t : null;
     };
     {
-        const heard = new Set([...gathered.values()].flatMap((g) => g.parts.map((p) => p.mix)));
-        const sends = new Set();
-        for (const d of decls.values())
-            for (const k of ['excite', 'write']) {
-                const m = d.params[k];
-                if (typeof m === 'string' && cells.get(m)?.mix && !heard.has(m))
-                    sends.add(m);
-            }
-        for (const name of sends) {
+        for (const name of reads) {
             const mix = cells.get(name);
-            for (const { b, through, at, route, index } of ownBindings(mix).flatMap((x, index) => expand(x).map((e) => ({ ...e, index })))) {
-                if (typeof cells.get(b.voice.name)?.params.play === 'string')
-                    continue;
+            for (const { b, through: inside, steps, top, index } of ownBindings(mix).flatMap((x, index) => expand(x).map((e) => ({ ...e, top: x, index })))) {
+                const all = [{ mix: name, index, gain: top.gain, bare: true }, ...steps];
+                const through = isStage(name) ? [name, ...inside] : inside;
                 const key = 'send:' + termKey(b) + stageKey(through);
-                if (gathered.has(key) || [...gathered.values()].some((g) => termKey(g.b) + stageKey(g.through) === termKey(b) + stageKey(through)))
+                const known = gathered.get(key) ?? [...gathered.values()].find((g) => termKey(g.b) + stageKey(g.through) === termKey(b) + stageKey(through));
+                if (known) {
+                    reach(known, all);
                     continue;
-                const g = { b, span: mix.span, gains: [b.gain, b.gain], via: new Set([name]), parts: [], through: new Set(through), silent: true };
-                reach(g, [name, ...through], [b.gain, ...at], [`${name}#${index}`, ...route]);
+                }
+                const g = { b, span: mix.span, gains: [b.gain, b.gain], via: new Set([name]), parts: [], through: new Set(through), silent: true, hops: new Map() };
+                reach(g, all);
                 gathered.set(key, g);
-                played(b.voice.name, through);
             }
         }
     }
@@ -206,14 +226,15 @@ export function bindVoices(ctx, decls, given, typed) {
             const { bindings: named, mix } = entry;
             for (let k = 0; k < u.repeat; k++) {
                 const channel = map.channel ?? first + k + 1;
-                for (const { b, through } of named.flatMap((x) => expand(x))) {
+                for (const { b, through, steps } of named.flatMap((x) => expand(x))) {
                     const key = termKey(b) + stageKey(through);
                     let g = gathered.get(key) ?? [...gathered.values()].find((x) => termKey(x.b) === key);
                     if (!g)
-                        gathered.set(key, (g = { b, span: card.span, gains: [0, 0], via: new Set(), parts: [], through: new Set() }));
+                        gathered.set(key, (g = { b, span: card.span, gains: [0, 0], via: new Set(), parts: [], through: new Set(), hops: new Map() }));
+                    if (!g.parts.length)
+                        reach(g, steps);
                     for (const t of through)
                         g.through.add(t);
-                    played(b.voice.name, through);
                     (g.midi ??= []).push({ card: card.name, mix, channel, port: map.port, gain: b.gain });
                     g.via.add(card.name);
                     if (mix)
@@ -277,7 +298,7 @@ export function bindVoices(ctx, decls, given, typed) {
         else if (d.step && !d.step.whole)
             error(`A voice's pitch is loop= (one turn of its braid per cycle): loop=C4${why}`, d.step.span);
     }
-    return { cells: cells, sinks, cards, bindings, soundHead, playings: playings };
+    return { cells: cells, sinks, cards, bindings, soundHead };
 }
 export function styleRefs(s) {
     const of = (p) => (p.kind === 'cell' ? [p.ref] : p.terms.map((t) => t.ref));

@@ -431,6 +431,7 @@ const CELL_WANTS = {
     read: 'the tape it reads, like read=&tape',
     couple: 'the resonator it shares a table with, like couple=&fork',
     excite: 'what drives it, like excite=&mix',
+    compressorkey: 'the mix its compressor listens to, like compressorkey=&kicks',
     trigger: 'the melody whose notes it plays with, like trigger=&tune',
     velocity: 'a level cell, like velocity=&accent',
     gate: 'a level cell, like gate=&duck',
@@ -1031,10 +1032,10 @@ export function parseBody(s, head) {
                     ? readLevels
                     : key === 'bend'
                         ? readBend
-                        : key.startsWith('compressor')
-                            ? readCompressor
-                            : CELL_PARAMS.has(key)
-                                ? readCellParam
+                        : CELL_PARAMS.has(key)
+                            ? readCellParam
+                            : key.startsWith('compressor')
+                                ? readCompressor
                                 : readParam);
             read(s, b, key, at);
             if (!s.atBoundary())

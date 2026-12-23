@@ -29,6 +29,8 @@ export function flows(result) {
             add('play', p.play, c.name);
         if (typeof p.excite === 'string')
             add('excite', p.excite, c.name);
+        if (typeof p.compressorkey === 'string')
+            add('key', p.compressorkey, c.name);
         if (typeof p.couple === 'string') {
             add('couple', c.name, p.couple);
             add('couple', p.couple, c.name, edgeId(cellId(c.name), cellId(p.couple)), { back: true });

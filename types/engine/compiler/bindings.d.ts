@@ -19,11 +19,19 @@ export declare function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl
         silent?: boolean;
         /** The MIDI cards' entries it goes out on. */
         midi?: MidiDest[];
-        /** Its level at each mix cell's output it goes through, by the way it goes there (each way once, however often the card plays that mix). */
-        mixes?: Map<string, Map<string, number>>;
+        /** Its level at each mix it goes through and into each place, by the way it goes there (each way once, however often the card plays that mix). */
+        hops: Map<string, {
+            readonly mix: string;
+            readonly gains: readonly [number, number];
+            readonly after?: number;
+            readonly read?: true;
+        } & {
+            readonly into?: true;
+        }>;
+        /** The ways it goes on from the last place it came through. */
+        ways?: Set<string>;
     }[];
     soundHead: (name: string) => boolean;
-    playings: ReadonlyMap<string, readonly (readonly string[])[]>;
 };
 export type Bound = ReturnType<typeof bindVoices>;
 /** The cells a style= names: its ends' cells (or their mixes' terms), and its curve. */

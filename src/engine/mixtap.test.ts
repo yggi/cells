@@ -103,8 +103,8 @@ describe("a mix cell's tap (#1165)", () => {
     const frames = taps.feed(p.render(RATE), 0);
     expect(frames.at(-1)!.readings[0]!.rms[0]).toBeGreaterThan(1e-3);
     expect(compileSource(PIECE).outputs.find((o) => o.voice === 'a')!.mixes).toEqual([
-      { mix: 'bus', gains: [0.4, 0.4] },
       { mix: 'inner', gains: [0.5, 0.5] },
+      { mix: 'bus', gains: [0.4, 0.4] },
     ]);
   });
 });

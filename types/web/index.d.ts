@@ -9,13 +9,20 @@ export declare const DEFAULT_RING = 3072;
  * late quantum where it was measured. A host that presses keys asks for it (`ring: HANDS_RING`).
  */
 export declare const HANDS_RING = 1536;
+/** The most sound cards a shell gives a node each. */
+export declare const MOST_CARDS = 8;
 export interface LivePlayerOptions {
     /** A worker whose script calls `serve(self, …)`: the host makes it, so its bundler builds it. */
     readonly worker: Worker;
     /** The context to play on (a new one at the device's rate where left out). */
     readonly context?: BaseAudioContext;
-    /** Where the sound goes (the context's destination where left out). */
-    readonly destination?: AudioNode;
+    /** Where the mix goes (the context's destination where left out); null: nowhere, for a host that plays the `cards`. */
+    readonly destination?: AudioNode | null;
+    /**
+     * How many of a piece's sound cards (`map=sample`) are given a node each as well, 1 to `MOST_CARDS`, in the order the piece
+     * writes them (decision 149): `LivePlayer.cards`. What plays on a card past them is in the mix alone.
+     */
+    readonly cards?: number;
     readonly chunk?: number;
     readonly ring?: number;
     /** The player's window in frames (`createPlayer`'s, 2048 where left out). */
@@ -46,6 +53,8 @@ export interface LivePlayer {
      * device's own input and output latencies come on top).
      */
     readonly latency: number;
+    /** A node for each sound card asked for (`cards`), in the order a piece writes them (`ShellLoaded.cards`, their names), silent past its own; the same nodes through every load. */
+    readonly cards: readonly AudioNode[];
     /** A source played into a live input named in `inputs` (decision 118): a microphone, a line in, any node. */
     connect(input: string, source: AudioNode): void;
     /**

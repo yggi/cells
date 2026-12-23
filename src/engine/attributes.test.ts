@@ -53,6 +53,7 @@ describe('the attribute table', () => {
         'crush',
         'compressor',
         'compressorRatio',
+        'compressorkey',
         'compressorKnee',
         'compressorAttack',
         'compressorRelease',
@@ -67,7 +68,7 @@ describe('the attribute table', () => {
       ].sort(),
     );
     expect([...VOICE_PARAMS].filter((k) => PARAMS[k]!.family === 'ccN')).toHaveLength(120);
-    expect(Object.keys(PARAMS).length).toBe(78 + 2 + 120);
+    expect(Object.keys(PARAMS).length).toBe(79 + 2 + 120);
   });
 
   test('a misspelling finds its nearest attribute', () => {

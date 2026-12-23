@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-06 · **Status:** accepted (the owner, 2026-12-06, through cell-universe: "go for 1052 first, then 1055 in a separate pr"; on the draft's two questions: "take strudel spelling", and on no make-up gain: "yes, keep it like that for now"; then "add the single value form and a tutorial example", and "add makeup gain to the compressor") · Issues: #1055, yggi/cell-universe#56 · Extends [062](062-cells-renders-audio.md) (what a parameter means) and [074](074-filters-are-superdoughs.md) (a processor joins as superdough has it)
 
+*Amended by [149](149-a-mix-is-a-place.md): a compressor on a mix acts on its sum, and `compressorkey=` has it listen to another.*
+
 ## Context
 
 cells has no dynamics: `compressor=` was "Unknown attribute", and no envelope follower could build one (#1055).

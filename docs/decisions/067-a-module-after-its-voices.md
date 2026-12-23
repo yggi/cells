@@ -4,6 +4,8 @@
 
 *Extends [006](006-mix-algebra.md) (a factor acting on a mix acts on each of its voices) to the sound parameters, and uses [065](065-fragments-take-arguments.md) (a signature) as a module's panel.*
 
+*Amended by [149](149-a-mix-is-a-place.md): a mix that writes a compressor, or plays into a tape or a resonator, is a place too.*
+
 ## Context
 
 Cells already plays a modular synthesizer's patch, module by module ([modular.md](../notes/modular.md), probed at 2129a3e): a voice is a VCO, its `lpf=` a VCF, an envelope or an instrument a VCA, a braid turned slowly an LFO, a stepped line quantised by `over=&key` a sequencer; each `* &cell` in a moving parameter is a cable into a CV jack, and the graph's model draws it as one (`Wire.band` `cv`).

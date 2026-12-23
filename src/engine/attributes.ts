@@ -156,12 +156,16 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
   distort: sound('distortion: 0 clean, .3 gritty, 1 and more harsh'),
   // dynamics (#1055): superdough's compressor, Web Audio's DynamicsCompressorNode's settings and defaults
   compressor: sound(
-    'a compressor: its threshold, dB below full scale at the voice’s level into the mix (-24 gentle, -40 hard); it turns the compressor on, after the voice’s filters. Or Strudel’s one value, threshold:ratio:knee:attack:release, any left off at their defaults: compressor=-30:6:6:.003:.25',
+    'a compressor: its threshold, dB below full scale at the voice’s level into the mix, or of the sum of the mix that writes it (-24 gentle, -40 hard); it turns the compressor on, after the filters. Or Strudel’s one value, threshold:ratio:knee:attack:release, any left off at their defaults: compressor=-30:6:6:.003:.25',
   ),
   compressorRatio: sound('the compressor’s ratio: 4 lets a quarter of what passes the threshold through (1 to 20, 12)'),
   compressorKnee: sound('the compressor’s soft knee around the threshold, dB (0 hard to 40, 30)'),
   compressorAttack: sound('how fast the compressor clamps down, seconds (0 to 1, .003)'),
   compressorRelease: sound('how fast the compressor lets go, seconds (0 to 1, .25)'),
+  compressorkey: sound(
+    'the mix a mix’s compressor listens to instead of its own sum (compressorkey=&kicks): what plays in &kicks pushes this one down, a sidechain; on a mix with compressor= (decision 149)',
+    { value: 'cell' },
+  ),
   crush: sound('bit depth: 16 clean, 8 grainy, 3 and fewer: rubble'),
   // FM
   fm: sound('frequency modulation: the voice that modulates this one (fm=&op); it may have its own fm=', { doc: 'physics.md', value: 'cell' }),
@@ -358,29 +362,14 @@ export const canonicalParam = (key: string): string => PARAM_ALIASES[key] ?? key
 
 /** Every attribute: the core ones, then the parameters. */
 /**
- * What a read head of a sound tape takes of a voice's (decision 116, #1058): its processors, colouring that head's read after
- * the tape and leaving the tape alone. A tape's wear (tone=, drive=, hiss=) is the medium's, each pass a generation more.
+ * What acts on a sound whoever makes it (decision 149): on a voice's notes, on what a mix sums (decision 067) and on what a
+ * tape's head reads (decision 116). A tape's wear (tone=, drive=, hiss=) is the medium's, each pass a generation more.
  */
-export const HEAD_PROCESSORS: ReadonlySet<string> = new Set([
-  'lpf',
-  'lpq',
-  'hpf',
-  'hpq',
-  'bpf',
-  'bpq',
-  'ftype',
-  'distort',
-  'crush',
-  'compressor',
-  'compressorRatio',
-  'compressorKnee',
-  'compressorAttack',
-  'compressorRelease',
-  'room',
-  'delay',
-  'delaytime',
-  'delayfeedback',
-]);
+export const PROCESSORS: ReadonlySet<string> = new Set(
+  'lpf lpq hpf hpq bpf bpq ftype drive distort crush compressor compressorRatio compressorKnee compressorAttack compressorRelease room delay delaytime delayfeedback pan'.split(
+    ' ',
+  ),
+);
 
 /** A sound tape's wear, which a tape of notes ignores (decision 116): said where written there. */
 export const NOTE_TAPE_IGNORES: readonly string[] = ['tone', 'drive', 'hiss', 'print', 'printgap', 'dropout'];
@@ -427,7 +416,7 @@ const MIDI_PARAMS: Readonly<Record<string, Attribute>> = {
 };
 
 export const PARAMS: Readonly<Record<string, Attribute>> = Object.fromEntries([
-  ...Object.entries(WRITTEN_PARAMS).map(([k, a]): [string, Attribute] => [k, HEAD_PROCESSORS.has(k) ? { ...a, on: [...(a.on ?? []), 'head' as const] } : a]),
+  ...Object.entries(WRITTEN_PARAMS).map(([k, a]): [string, Attribute] => [k, PROCESSORS.has(k) ? { ...a, on: [...(a.on ?? []), 'head' as const] } : a]),
   ...Object.entries(MIDI_PARAMS),
 ]);
 
@@ -467,7 +456,7 @@ export const isHeadDecl = (d: { readonly params: Readonly<Record<string, unknown
 
 /**
  * Do a cell's own sound parameters make it a voice? A read head's never do: a head takes a voice's processors
- * (`HEAD_PROCESSORS`, decision 116) and stays a head.
+ * (`PROCESSORS`, decision 116) and stays a head.
  */
 export const makesVoice = (d: { readonly params: Readonly<Record<string, unknown>>; readonly gate?: unknown } | undefined): boolean =>
   !!d && !isHeadDecl(d) && Object.keys(d.params).some((k) => VOICE_MAKERS.has(k));

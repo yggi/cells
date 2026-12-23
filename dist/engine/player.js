@@ -5,7 +5,7 @@ import { retime, windowAt } from "./schedule.js";
 import { keepBar, keepBeat } from "./keepbeat.js";
 import { clocking, clocksBehind, physicsOf, tapeMotion } from "./clocking.js";
 import { grab as grabWarp } from "./physics.js";
-import { createRenderer, DEFAULT_RATE, struckAt } from "./render.js";
+import { cardsOf, createRenderer, DEFAULT_RATE, struckAt } from "./render.js";
 import { Inputs, INPUT_REACH } from "./inputs.js";
 import { controlsOf } from "./addresses.js";
 import { freeList } from "./held.js";
@@ -49,7 +49,7 @@ export function createPlayer(options = {}) {
             releases.push(r);
     };
     const inputs = new Inputs(rate, options.inputReach ?? INPUT_REACH);
-    const made = { sampleRate: rate, tracks, onOnset, inputs, ...(options.sounds ? { sounds: options.sounds } : {}) };
+    const made = { sampleRate: rate, tracks, onOnset, inputs, ...(options.cards ? { cards: options.cards } : {}), ...(options.sounds ? { sounds: options.sounds } : {}) };
     let compiles = 0;
     let builtWhilePlaying = 0;
     let playing = false;
@@ -219,7 +219,13 @@ export function createPlayer(options = {}) {
         });
         if (how.paused)
             pauseAt(true, piece.start / rate);
-        return { ok: true, diagnostics: r.diagnostics, at: piece.start / rate, ...(piece.heardFrom !== undefined ? { from: piece.heardFrom } : {}) };
+        return {
+            ok: true,
+            diagnostics: r.diagnostics,
+            at: piece.start / rate,
+            ...(piece.heardFrom !== undefined ? { from: piece.heardFrom } : {}),
+            ...(options.cards ? { cards: cardsOf(r).slice(0, options.cards) } : {}),
+        };
     };
     const setStart = (free, value, when) => {
         const T = Math.max(windowFrom(when), laid);
@@ -329,8 +335,8 @@ export function createPlayer(options = {}) {
             current.renderer.add(w.events);
             if (w.tapes.length)
                 current.renderer.speed(w.tapes);
-            if (w.tunings?.length)
-                current.renderer.tune(w.tunings);
+            if (w.motions?.length)
+                current.renderer.move(w.motions);
         }
         else if ('body' in h)
             current.renderer.touch(h.body, h.hand, h.at);
@@ -498,14 +504,15 @@ export function createPlayer(options = {}) {
         current.renderer.add(laidWindow.events);
         if (laidWindow.tapes.length)
             current.renderer.speed(laidWindow.tapes);
-        if (laidWindow.tunings?.length)
-            current.renderer.tune(laidWindow.tunings);
+        if (laidWindow.motions?.length)
+            current.renderer.move(laidWindow.motions);
         laid = to;
     };
     const render = (frames) => {
         const n = Math.max(0, Math.floor(frames));
         const mix = [new Float32Array(n), new Float32Array(n)];
         const stems = new Map();
+        const cards = options.cards ? Array.from({ length: options.cards }, () => [new Float32Array(n), new Float32Array(n)]) : undefined;
         const end = position + n;
         playing = true;
         try {
@@ -529,6 +536,9 @@ export function createPlayer(options = {}) {
                 const at = n - (end - position);
                 mix[0].set(got.mix[0], at);
                 mix[1].set(got.mix[1], at);
+                for (const [i, card] of got.cards?.entries() ?? [])
+                    for (const c of [0, 1])
+                        cards[i][c].set(card[c], at);
                 for (const [name, ch] of got.stems) {
                     let s = stems.get(name);
                     if (!s)
@@ -542,7 +552,7 @@ export function createPlayer(options = {}) {
         finally {
             playing = false;
         }
-        return { mix, stems };
+        return { mix, stems, ...(cards ? { cards } : {}) };
     };
     return {
         sampleRate: rate,

@@ -8,8 +8,7 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
     const rampedLeads = new Set();
     const partsOfGates = new Set([...decls.values()].flatMap((d) => (d.gate ? [d.gate.notes, d.gate.plays, ...(d.gate.lines ?? []).flatMap((l) => [l.line, l.plays])] : [])));
     const outputs = [];
-    const returns = [];
-    const resonances = [];
+    const rings = [];
     const articulates = (c) => !!c.clock && !!decls.get(c.name)?.step && !c.loops;
     const stepsPerSecond = (c) => (clocks.get(c.clock)?.perSecond ?? 0) * c.rate;
     const finest = (xs) => {
@@ -17,14 +16,33 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
         const [a, b] = [stepsPerSecond(by[0].c), stepsPerSecond(by[1].c)];
         return a - b > 1e-9 * Math.max(a, b) ? by[0] : null;
     };
-    for (const { b, span, gains, via, parts, through, silent, midi, mixes } of bindings) {
+    const panned = (own, through) => {
+        let [l, r] = own;
+        for (const n of through) {
+            const [a, b] = balance(cells.get(n)?.params.pan);
+            [l, r] = [l * a, r * b];
+        }
+        return [l, r];
+    };
+    for (const { b, span, gains, via, parts, through, silent, midi, hops } of bindings) {
         const atMixes = (pl, pr) => {
-            const out = [...(mixes ?? [])].map(([mix, ways]) => {
-                const g = [...ways.values()].reduce((a, x) => a + x, 0);
-                return { mix, gains: [g * pl, g * pr] };
-            });
-            return out.length ? { mixes: out } : {};
+            const mixes = new Map();
+            const places = new Map();
+            for (const { into, ...h } of hops.values()) {
+                const [l, r] = h.after ? h.gains : [h.gains[0] * pl, h.gains[1] * pr];
+                const key = `${h.after ?? 0}|${h.mix}|${h.read ?? ''}`;
+                const was = (into ? places.get(h.mix) : mixes.get(key))?.gains ?? [0, 0];
+                const gains = [was[0] + l, was[1] + r];
+                if (into)
+                    places.set(h.mix, { mix: h.mix, gains });
+                else
+                    mixes.set(key, { ...h, gains });
+            }
+            return { ...(mixes.size ? { mixes: [...mixes.values()] } : {}), ...(places.size ? { places: [...places.values()] } : {}) };
         };
+        const factors = b.pitches.map((t) => ({ t, c: cells.get(t.ref.name) }));
+        const swells = factors.every(({ t, c }) => !!c && !t.inSum && t.sign > 0 && (['amp', 'db', 'lin'].includes(c.map?.kind ?? '') || !!c.sum)) && !b.offset;
+        const swelling = () => factors.map(({ t }) => ({ cell: t.ref.name, pick: t.ref.pick, shift: t.ref.shift, sign: 1 }));
         const known = (r) => {
             if (decls.has(r.name))
                 return true;
@@ -39,23 +57,27 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
             if (cells.get(name)?.paramCells.pan)
                 warn(`&${name}'s pan= moves, but it is read at each note's start, and &${name} rings without notes here: it sits in the centre (write a number)`, decls.get(name)?.paramSpans.pan ?? b.voice.span);
         };
-        if (soundHead(b.voice.name) && b.pitches.length === 0) {
-            unread(b.voice.name);
-            returns.push({ head: b.voice.name, tape: cells.get(b.voice.name).params.play, gains: [gains[0], gains[1]], parts, through: [...through], ...atMixes(1, 1) });
-            continue;
-        }
         const voice = cells.get(b.voice.name);
         if (!voice)
             continue;
-        if (typeof voice.params.body === 'string' && b.pitches.length === 0) {
+        const head = soundHead(voice.name);
+        if (head && !swells) {
+            const t = factors.find((x) => !x.c || x.c.map?.kind === 'adsr' || !['amp', 'db', 'lin'].includes(x.c.map?.kind ?? ''))?.t ?? b.pitches[0];
+            error(`&${voice.name} is a read head, sound already: a level multiplies it (map=amp, a ramp), and it has no pitch or note of its own for ${t ? `&${t.ref.name}` : 'a number added'} to move`, t?.ref.span ?? b.voice.span);
+            continue;
+        }
+        if (head || (typeof voice.params.body === 'string' && swells && !factors.some((x) => articulates(x.c)))) {
             unread(voice.name);
-            const [pl, pr] = balance(voice.params.pan);
-            resonances.push({
+            const own = balance(voice.params.pan);
+            const [pl, pr] = through.size ? panned(own, through) : own;
+            rings.push({
                 cell: voice.name,
+                ...(head ? { tape: voice.params.play } : {}),
+                levels: swelling(),
                 gains: [gains[0] * pl, gains[1] * pr],
                 parts: parts.map((x) => ({ ...x, gains: [x.gains[0] * pl, x.gains[1] * pr] })),
                 through: [...through],
-                ...atMixes(pl, pr),
+                ...atMixes(own[0], own[1]),
             });
             continue;
         }
@@ -147,10 +169,7 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
                 warn(`&${x.c.name} is ramped and starts &${voice.name}'s notes: a line that starts notes holds its values, so the ramp ${gate ? 'turns it into a volume' : 'is dropped'}; for notes that glide, write glide= on &${voice.name}; for a value that moves under the notes, give the ramp no notes of its own (loop=, or a held clock) (#1030)`, x.t.ref.span);
             }
         const [vl, vr] = voice.kit ? [1, 1] : balance(voice.params.pan);
-        const [pl, pr] = [...through].reduce(([l, r], n) => {
-            const [a, b] = balance(cells.get(n)?.params.pan);
-            return [l * a, r * b];
-        }, [vl, vr]);
+        const [pl, pr] = panned([vl, vr], through);
         const locks = voice.kit ? [] : (b.locks ?? []);
         const depthOf = (t) => {
             const i = b.pitches.indexOf(t);
@@ -175,7 +194,7 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
             ...(silent ? { silent: true } : {}),
             ...(midi?.length ? { midi } : {}),
             through: [...through],
-            ...atMixes(pl, pr),
+            ...atMixes(vl, vr),
             envelope: env,
             envelopeCell: envelopes[0]?.c.name ?? null,
             via: [...via],
@@ -262,7 +281,13 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
     }
     if (sinks.length === 0 && cards.length === 0 && parsed.cells.length > 0 && !parsed.broken?.length)
         warn('Nothing plays yet — write a sound: a voice alone plays its own pitch (&a loop=A4), a melody plays on one ([&melody * &a])', IMPLICIT);
-    return { outputs, returns, resonances };
+    const times = new Map();
+    const named = outputs.map((o) => {
+        const n = (times.get(o.id) ?? 0) + 1;
+        times.set(o.id, n);
+        return n > 1 ? { ...o, id: `${o.id}:${n}` } : o;
+    });
+    return { outputs: named, rings };
 }
 function onlyRests(cells, c, pick, seen = []) {
     if (seen.includes(c.name) || c.frees.some((f) => f.key === 'braid'))

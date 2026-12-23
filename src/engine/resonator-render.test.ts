@@ -10,7 +10,7 @@ import { createPlayer } from './player';
 import { EXAMPLES } from './examples';
 import { resolveSeed } from '../repository/library';
 import { Delay, loopDelay } from './resonator';
-import { bodyTunings } from './schedule';
+import { motionsOf } from './schedule';
 
 const RATE = 48000;
 const compiled = (text: string) => {
@@ -44,7 +44,7 @@ function render(r: CompileResult, seconds: number, sizes: readonly number[] = [s
   const rr = createRenderer(r, codeShifts(r), { tracks: 'voices' });
   const p = plan(r, codeShifts(r));
   rr.add(eventsBetween(p, 0, seconds, true, { until: seconds }));
-  rr.tune(bodyTunings(p, 0, seconds));
+  rr.move(motionsOf(p, 0, seconds));
   const total = Math.round(seconds * RATE);
   const mix = new Float32Array(total);
   const stems = new Map<string, Float32Array>();
@@ -117,7 +117,7 @@ describe('resonators (stage R3, #494)', () => {
   it('a mix drives the strings it excites; without excite= they are silent (sympathy)', () => {
     const driven = render(example('sympathy'), 6);
     expect(rms(driven.stems.get('strings')!, 0, 6 * RATE)).toBeGreaterThan(1e-4);
-    const source = (EXAMPLES as Record<string, { source: string }>)['sympathy']!.source.replace(' excite=&played', '');
+    const source = (EXAMPLES as Record<string, { source: string }>)['sympathy']!.source.replace(' excite=&send', '');
     expect(rms(render(compiled(source), 6).stems.get('strings')!, 0, 6 * RATE)).toBe(0);
   });
 

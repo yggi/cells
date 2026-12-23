@@ -80,6 +80,25 @@ describe('the worker', () => {
     port1.close();
   });
 
+  it('sends each sound card apart where the shell asks for them, as the player gives them; the load says their names (decision 149)', async () => {
+    const two = `${PIECE}\n&booth map=sample [&n * &a * .3]`;
+    const w = scope();
+    serve(w.scope, { resolve: resolveSeed });
+    const { port1, port2 } = new MessageChannel();
+    w.send({ type: 'init', sampleRate: RATE, chunk: CHUNK, cards: 3, port: port1 });
+    w.send({ type: 'load', id: 1, code: two });
+    const loaded = w.answer(1);
+    expect(loaded?.type === 'loaded' && loaded.loaded).toMatchObject({ ok: true, cards: ['out', 'booth'] });
+    const reference = createPlayer({ sampleRate: RATE, cards: 3, compile: { resolve: resolveSeed } });
+    reference.load(two);
+    for (const b of await blocks(port2, 20)) {
+      const { mix, cards } = reference.render(CHUNK);
+      expect([b.left, b.right]).toEqual(mix);
+      expect(b.cards).toEqual(cards);
+    }
+    port1.close();
+  });
+
   it('seeks: a load with `from` answers where it is heard from, and plays as the player seeking does, to the bit (#1140)', async () => {
     const w = scope();
     serve(w.scope, { resolve: resolveSeed });
@@ -460,16 +479,18 @@ function processor(chunk: number, ring: number, inputs: readonly string[] = [], 
   const p = new made!({ processorOptions: { chunk, ring, inputs, delay } }) as AudioWorkletProcessor & { process(i: unknown, o: Float32Array[][]): boolean };
   const worker = { onmessage: null as ((e: { data: unknown }) => void) | null, postMessage: (m: (typeof sent)[number]) => sent.push(m) };
   p.port.onmessage!({ data: { type: 'port', port: worker } });
-  const block = (at: number, from: number) => {
+  const block = (at: number, from: number, cards?: ToWorklet['cards']) => {
     const left = Float32Array.from({ length: chunk }, (_, i) => from + i);
-    worker.onmessage!({ data: { type: 'block', at, left, right: left.map((x) => -x) } });
+    worker.onmessage!({ data: { type: 'block', at, left, right: left.map((x) => -x), ...(cards ? { cards } : {}) } });
   };
-  const quantum = (heard: Float32Array[][] = []) => {
-    const out = [new Float32Array(128), new Float32Array(128)];
-    expect(p.process(heard, [out])).toBe(true);
+  /** A quantum on `count` outputs. */
+  const outputs = (count: number, heard: Float32Array[][] = []) => {
+    const out = Array.from({ length: count }, () => [new Float32Array(128).fill(9), new Float32Array(128).fill(9)]);
+    expect(p.process(heard, out)).toBe(true);
     return out;
   };
-  return { sent, block, quantum };
+  const quantum = (heard: Float32Array[][] = []) => outputs(1, heard)[0]!;
+  return { sent, block, quantum, outputs };
 }
 
 describe('the worklet', () => {
@@ -489,6 +510,19 @@ describe('the worklet', () => {
       [1, CHUNK, 0],
       [1, 2 * CHUNK, 0],
     ]);
+  });
+
+  it('plays each sound card on an output of its own, frame for frame with the mix; one with no card is silent (decision 149)', () => {
+    const w = processor(CHUNK, CHUNK);
+    const of = (k: number) => [Float32Array.from({ length: CHUNK }, (_, i) => k * i), Float32Array.from({ length: CHUNK }, (_, i) => -k * i)] as const;
+    w.block(0, 0, [of(2), of(3)]);
+    for (let q = 0; q < 4; q++) {
+      const [mix, a, b, none] = w.outputs(4);
+      expect(a!.map((c) => [...c])).toEqual(mix!.map((c) => [...c.map((x) => 2 * x)]));
+      expect(b!.map((c) => [...c])).toEqual(mix!.map((c) => [...c.map((x) => 3 * x)]));
+      expect(none!.every((c) => c.every((x) => x === 0))).toBe(true);
+    }
+    expect(w.outputs(3).every((o) => o.every((c) => c.every((x) => x === 0)))).toBe(true);
   });
 
   it('a quantum with no block is silence, counted; the piece goes on where it was', () => {

@@ -75,11 +75,12 @@ const WRITTEN_PARAMS = {
     },
     pan: sound('where it sits in stereo: 0 left, .5 centre (as without it), 1 right — the far side fades; it can move, read at each note’s start (pan=&space, pan=0..1 * &lfo); on a line, as legato= is: the place of the notes it plays, after its voice’s own (#739)', { moves: true, on: ['voice', 'clock', 'driven'] }),
     distort: sound('distortion: 0 clean, .3 gritty, 1 and more harsh'),
-    compressor: sound('a compressor: its threshold, dB below full scale at the voice’s level into the mix (-24 gentle, -40 hard); it turns the compressor on, after the voice’s filters. Or Strudel’s one value, threshold:ratio:knee:attack:release, any left off at their defaults: compressor=-30:6:6:.003:.25'),
+    compressor: sound('a compressor: its threshold, dB below full scale at the voice’s level into the mix, or of the sum of the mix that writes it (-24 gentle, -40 hard); it turns the compressor on, after the filters. Or Strudel’s one value, threshold:ratio:knee:attack:release, any left off at their defaults: compressor=-30:6:6:.003:.25'),
     compressorRatio: sound('the compressor’s ratio: 4 lets a quarter of what passes the threshold through (1 to 20, 12)'),
     compressorKnee: sound('the compressor’s soft knee around the threshold, dB (0 hard to 40, 30)'),
     compressorAttack: sound('how fast the compressor clamps down, seconds (0 to 1, .003)'),
     compressorRelease: sound('how fast the compressor lets go, seconds (0 to 1, .25)'),
+    compressorkey: sound('the mix a mix’s compressor listens to instead of its own sum (compressorkey=&kicks): what plays in &kicks pushes this one down, a sidechain; on a mix with compressor= (decision 149)', { value: 'cell' }),
     crush: sound('bit depth: 16 clean, 8 grainy, 3 and fewer: rubble'),
     fm: sound('frequency modulation: the voice that modulates this one (fm=&op); it may have its own fm=', { doc: 'physics.md', value: 'cell' }),
     ratio: sound('as a modulator: its frequency against its carrier’s (1 the same, 3.5 a bell)', { doc: 'physics.md', on: ['modulator'] }),
@@ -240,26 +241,7 @@ export const PARAM_ALIASES = {
     clip: 'legato',
 };
 export const canonicalParam = (key) => PARAM_ALIASES[key] ?? key;
-export const HEAD_PROCESSORS = new Set([
-    'lpf',
-    'lpq',
-    'hpf',
-    'hpq',
-    'bpf',
-    'bpq',
-    'ftype',
-    'distort',
-    'crush',
-    'compressor',
-    'compressorRatio',
-    'compressorKnee',
-    'compressorAttack',
-    'compressorRelease',
-    'room',
-    'delay',
-    'delaytime',
-    'delayfeedback',
-]);
+export const PROCESSORS = new Set('lpf lpq hpf hpq bpf bpq ftype drive distort crush compressor compressorRatio compressorKnee compressorAttack compressorRelease room delay delaytime delayfeedback pan'.split(' '));
 export const NOTE_TAPE_IGNORES = ['tone', 'drive', 'hiss', 'print', 'printgap', 'dropout'];
 export const LAST_CC = 119;
 const MIDI_PARAMS = {
@@ -294,7 +276,7 @@ const MIDI_PARAMS = {
     ])),
 };
 export const PARAMS = Object.fromEntries([
-    ...Object.entries(WRITTEN_PARAMS).map(([k, a]) => [k, HEAD_PROCESSORS.has(k) ? { ...a, on: [...(a.on ?? []), 'head'] } : a]),
+    ...Object.entries(WRITTEN_PARAMS).map(([k, a]) => [k, PROCESSORS.has(k) ? { ...a, on: [...(a.on ?? []), 'head'] } : a]),
     ...Object.entries(MIDI_PARAMS),
 ]);
 export const SENT_PARAMS = new Set(Object.keys(MIDI_PARAMS));

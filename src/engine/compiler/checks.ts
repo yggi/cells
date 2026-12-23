@@ -1,8 +1,9 @@
 /** Phase 5: what the physical and sounding cells refer to, and what their values say — resonators, tapes, FM, moving parameters, envelopes, grids. */
 import { AXES, SLOTS } from '../style';
+import { loopsOfSound } from '../places';
 import { BODIES, CV_LAPS, isMidiCard } from '../program';
 import { notesCells, sortOfCells } from './sorts';
-import { FILTER_MODELS, filterModel, HEAD_PROCESSORS, isHeadDecl, MOVING_PARAMS, NOTE_TAPE_IGNORES } from '../attributes';
+import { FILTER_MODELS, filterModel, PROCESSORS, isHeadDecl, MOVING_PARAMS, NOTE_TAPE_IGNORES } from '../attributes';
 import { DOUGH_SOURCES } from '../dough-params';
 import { ownRate, refsOf } from '../readers';
 import type { Clock, ResolvedCell } from '../program';
@@ -96,8 +97,26 @@ export function checkCells(
       if (!o) unknownCell(c.params.couple, span('couple'));
       else if (typeof o.params.body !== 'string') error(`couple=&${o.name}: it couples to another resonator (a cell with body=)`, span('couple'));
     }
+    if (typeof c.params.compressorkey === 'string') {
+      const k = cells.get(c.params.compressorkey);
+      if (!k) unknownCell(c.params.compressorkey, span('compressorkey'));
+      else if (!c.mix || c.sink)
+        error(
+          `compressorkey= is a mix's: a compressor listens to another mix where the voices meet, so write the mix (&${c.name}Bus compressor=-30 compressorkey=&${k.name} [&${c.name}])`,
+          span('compressorkey'),
+        );
+      else if (!k.mix || k.sink) error(`compressorkey=&${k.name}: a compressor listens to a mix ([&${k.name}] in a line of its own)`, span('compressorkey'));
+      else if (typeof c.params.compressor !== 'number')
+        error(`compressorkey= does nothing without a compressor: write compressor= too, its threshold in dB`, span('compressorkey'));
+    }
     if (typeof c.params.excite === 'string' && !cells.get(c.params.excite)?.mix) error(`excite=&${c.params.excite}: a resonator is driven by sound — a mix`, span('excite'));
   }
+  // sound comes round only through a tape (decision 149)
+  for (const { cell, key, way } of loopsOfSound(cells))
+    error(
+      `${key}=&${way[way.length - 1]}: &${cell}'s sound comes back to it (${[...way, cell].map((n) => `&${n}`).join(' into ')}): a loop of sound goes through a tape, whose head is a moment behind (write=, read=)`,
+      decls.get(cell)?.paramSpans?.[key] ?? decls.get(cell)!.span,
+    );
   // show=mix:&grid names the grid a mix's colours follow (layout/show.ts heardGrid)
   for (const c of cells.values()) {
     const named = c.show?.startsWith('mix:&') ? c.show.slice('mix:&'.length) : null;
@@ -141,11 +160,11 @@ export function checkCells(
       // a head takes a voice's processors (decision 116; its source isn't one, as the roles say); on a note tape's head they
       // do nothing
       for (const k of Object.keys(d.params)) {
-        if (t && !sound && (HEAD_PROCESSORS.has(k) || k === 'wander' || k === 'wanderhz'))
+        if (t && !sound && (PROCESSORS.has(k) || k === 'wander' || k === 'wanderhz'))
           warn(`${k}= does nothing on &${c.name}: it reads a tape of notes (&${t.name}), and ${k}= is a sound head's`, span(k));
       }
       for (const k of Object.keys(d.paramCells ?? {}))
-        if (HEAD_PROCESSORS.has(k)) error(`${k}= on a read head is a number for now: a head's processors don't move yet`, d.paramCells![k]!.span);
+        if (PROCESSORS.has(k)) error(`${k}= on a read head is a number for now: a head's processors don't move yet`, d.paramCells![k]!.span);
     }
   }
   // FM: fm= names a voice; a chain of modulators may not come back round to where it began

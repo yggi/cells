@@ -1,7 +1,7 @@
 /** Phase 6: the outputs — one per voice binding, articulated (the finest stepping term starts notes; the coarser ones hold, and hold or ramp terms bend or shape them). */
 import { pickLabel, type Atom, type CellDecl, type Pick, type Span } from '../ast';
 import { leaves } from '../subseq';
-import { adsrOf, balance, pickedUnits, pickProblem, pickSteps, type Clock, type Output, type Resonance, type ResolvedCell, type TapeReturn } from '../program';
+import { adsrOf, balance, pickedUnits, pickProblem, pickSteps, type Clock, type MixLevels, type Output, type Place, type ResolvedCell, type Ring } from '../program';
 import { IMPLICIT } from './tables';
 import { SENT_PARAMS, VOICE_PARAMS } from '../attributes';
 import type { Bound } from './bindings';
@@ -17,8 +17,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
   // ones hold, as hold terms do); hold and ramp terms bend or shape them; terms that don't move hold. loop= is a rate like
   // step= (#1027's (a)): what decides is the reading, `loops`.
   const outputs: Output[] = [];
-  const returns: TapeReturn[] = [];
-  const resonances: Resonance[] = [];
+  const rings: Ring[] = [];
   const articulates = (c: ResolvedCell) => !!c.clock && !!decls.get(c.name)?.step && !c.loops;
   /** Steps a second (at the code's tempo): what "finer" compares. */
   const stepsPerSecond = (c: ResolvedCell) => (clocks.get(c.clock!)?.perSecond ?? 0) * c.rate;
@@ -28,15 +27,34 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
     const [a, b] = [stepsPerSecond(by[0].c), stepsPerSecond(by[1].c)];
     return a - b > 1e-9 * Math.max(a, b) ? by[0] : null;
   };
-  for (const { b, span, gains, via, parts, through, silent, midi, mixes } of bindings) {
-    /** Its level at each mix cell it goes through, panned as its parts are. */
+  /** A balance, then each instrument's `pan=` after it (decision 067: in series). */
+  const panned = (own: readonly [number, number], through: Iterable<string>): [number, number] => {
+    let [l, r] = own;
+    for (const n of through) {
+      const [a, b] = balance(cells.get(n)?.params.pan);
+      [l, r] = [l * a, r * b];
+    }
+    return [l, r];
+  };
+  for (const { b, span, gains, via, parts, through, silent, midi, hops } of bindings) {
+    /** Its level at each mix and into each place it goes through, summed over the ways it goes there, its own pan up to the first. */
     const atMixes = (pl: number, pr: number) => {
-      const out = [...(mixes ?? [])].map(([mix, ways]) => {
-        const g = [...ways.values()].reduce((a, x) => a + x, 0);
-        return { mix, gains: [g * pl, g * pr] as [number, number] };
-      });
-      return out.length ? { mixes: out } : {};
+      const mixes = new Map<string, MixLevels[number]>();
+      const places = new Map<string, Place>();
+      for (const { into, ...h } of hops.values()) {
+        const [l, r] = h.after ? h.gains : [h.gains[0] * pl, h.gains[1] * pr];
+        const key = `${h.after ?? 0}|${h.mix}|${h.read ?? ''}`;
+        const was = (into ? places.get(h.mix) : mixes.get(key))?.gains ?? [0, 0];
+        const gains = [was[0] + l, was[1] + r] as const;
+        if (into) places.set(h.mix, { mix: h.mix, gains });
+        else mixes.set(key, { ...h, gains });
+      }
+      return { ...(mixes.size ? { mixes: [...mixes.values()] } : {}), ...(places.size ? { places: [...places.values()] } : {}) };
     };
+    // (a head's read, a resonator ringing: moved by levels, it is the sound times them; a pitch or an envelope is a note's)
+    const factors = b.pitches.map((t) => ({ t, c: cells.get(t.ref.name) }));
+    const swells = factors.every(({ t, c }) => !!c && !t.inSum && t.sign > 0 && (['amp', 'db', 'lin'].includes(c.map?.kind ?? '') || !!c.sum)) && !b.offset;
+    const swelling = () => factors.map(({ t }) => ({ cell: t.ref.name, pick: t.ref.pick, shift: t.ref.shift, sign: 1 as const }));
     const known = (r: { name: string; span: Span }) => {
       if (decls.has(r.name)) return true;
       unknownCell(r.name, r.span);
@@ -54,25 +72,32 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
           decls.get(name)?.paramSpans.pan ?? b.voice.span,
         );
     };
-    // a sound tape's read head in a mix: what it reads returns to the sound card at these levels
-    if (soundHead(b.voice.name) && b.pitches.length === 0) {
-      unread(b.voice.name);
-      returns.push({ head: b.voice.name, tape: cells.get(b.voice.name)!.params.play as string, gains: [gains[0], gains[1]], parts, through: [...through], ...atMixes(1, 1) });
-      continue;
-    }
     const voice = cells.get(b.voice.name);
     if (!voice) continue;
-    // a resonator alone in a mix: heard ringing (from a hand, a neighbour, what drives it)
-    if (typeof voice.params.body === 'string' && b.pitches.length === 0) {
+    // a sound tape's read head in a mix, or a resonator no note strikes there (heard ringing: from a hand, a neighbour, what
+    // drives it): sound already, at these levels, times what moves them
+    const head = soundHead(voice.name);
+    if (head && !swells) {
+      const t = factors.find((x) => !x.c || x.c.map?.kind === 'adsr' || !['amp', 'db', 'lin'].includes(x.c.map?.kind ?? ''))?.t ?? b.pitches[0];
+      error(
+        `&${voice.name} is a read head, sound already: a level multiplies it (map=amp, a ramp), and it has no pitch or note of its own for ${t ? `&${t.ref.name}` : 'a number added'} to move`,
+        t?.ref.span ?? b.voice.span,
+      );
+      continue;
+    }
+    if (head || (typeof voice.params.body === 'string' && swells && !factors.some((x) => articulates(x.c!)))) {
       unread(voice.name);
       // (its pan= in the gains and in each part, so muting a mix takes its share away at the same balance)
-      const [pl, pr] = balance(voice.params.pan);
-      resonances.push({
+      const own = balance(voice.params.pan);
+      const [pl, pr] = through.size ? panned(own, through) : own;
+      rings.push({
         cell: voice.name,
+        ...(head ? { tape: voice.params.play as string } : {}),
+        levels: swelling(),
         gains: [gains[0] * pl, gains[1] * pr],
         parts: parts.map((x) => ({ ...x, gains: [x.gains[0] * pl, x.gains[1] * pr] as [number, number] })),
         through: [...through],
-        ...atMixes(pl, pr),
+        ...atMixes(own[0], own[1]),
       });
       continue;
     }
@@ -187,13 +212,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
     // pan= on the voice: its channel gains (a kit's members are placed note by note, in realize); then each instrument's
     // it plays through, a balance after the voice's (decision 067: in series)
     const [vl, vr] = voice.kit ? [1, 1] : balance(voice.params.pan);
-    const [pl, pr] = [...through].reduce(
-      ([l, r], n) => {
-        const [a, b] = balance(cells.get(n)?.params.pan);
-        return [l * a, r * b];
-      },
-      [vl, vr],
-    );
+    const [pl, pr] = panned([vl, vr], through);
     // (the scale locks it plays through, #1246: a term is inside each whose outer terms come before it; a kit's drums go past)
     const locks = voice.kit ? [] : (b.locks ?? []);
     const depthOf = (t: unknown) => {
@@ -219,7 +238,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
       ...(silent ? { silent: true } : {}),
       ...(midi?.length ? { midi } : {}),
       through: [...through],
-      ...atMixes(pl, pr),
+      ...atMixes(vl, vr),
       envelope: env,
       envelopeCell: envelopes[0]?.c.name ?? null,
       via: [...via],
@@ -325,7 +344,14 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
   }
   if (sinks.length === 0 && cards.length === 0 && parsed.cells.length > 0 && !parsed.broken?.length)
     warn('Nothing plays yet — write a sound: a voice alone plays its own pitch (&a loop=A4), a melody plays on one ([&melody * &a])', IMPLICIT);
-  return { outputs, returns, resonances };
+  // (one term heard two ways, straight and through a filter, is two outputs: each its own id, for its notes to say which)
+  const times = new Map<string, number>();
+  const named = outputs.map((o) => {
+    const n = (times.get(o.id) ?? 0) + 1;
+    times.set(o.id, n);
+    return n > 1 ? { ...o, id: `${o.id}:${n}` } : o;
+  });
+  return { outputs: named, rings };
 }
 
 /** Whether a cell, as a pick takes it, holds rests and nothing else, its splices followed (a free braid waits for a take: no). */

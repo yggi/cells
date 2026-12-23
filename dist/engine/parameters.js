@@ -1,8 +1,11 @@
 import { parse } from "./parser/index.js";
 import { signatureOf } from "./use.js";
+export const playsInput = (d) => String(d.params.s).startsWith('input(');
 function kindOf(d) {
     if (!d)
         return 'value';
+    if (playsInput(d))
+        return 'sound';
     const b = d.braid;
     if (b.kind === 'list' && b.perBeat !== undefined)
         return 'meter';

@@ -31,6 +31,8 @@ export interface PlayerOptions {
     readonly sampleRate?: number;
     /** The mix alone, or a stem a voice too (`'voices'`). */
     readonly tracks?: 'mix' | 'voices';
+    /** How many of a piece's sound cards are rendered apart as well, in the order it writes them (`RenderOptions.cards`). */
+    readonly cards?: number;
     /** The recordings its `s=sound(…)` voices play (decision 115). */
     readonly sounds?: ReadonlyMap<string, Sound>;
     /** How many seconds of each live input it keeps for a take (decision 118): `INPUT_REACH` (60) where left out. */
@@ -71,6 +73,8 @@ export interface Loaded {
     readonly at: number | null;
     /** A seek's: the piece's second it is heard from there (`from`, within the piece where it ends). */
     readonly from?: number;
+    /** Its sound cards by name, in the order `Rendered.cards` gives them, where the player renders them apart. */
+    readonly cards?: readonly string[];
 }
 /**
  * What it has done so far, for a host's checks: compiles (a load's, and two more for each free() it reads as notes start,

@@ -9,11 +9,11 @@ const notes = (tape: string, head: string) =>
 const said = (text: string) => compileSource(text).diagnostics.map((d) => `${d.severity}: ${d.message}`);
 
 describe('a tape in three parts (decision 116)', () => {
-  it('a sound head takes a voice’s processors, carried on its tape, and stays a head', () => {
+  it('a sound head takes a voice’s processors, on its line as a voice’s, and stays a head', () => {
     const r = compileSource(sound('lpf=900 lpq=2 distort=.3 compressor=-20:4 room=.2'));
     expect(r.ok).toBe(true);
     expect(r.cells.get('near')!.voice).toBe(false);
-    expect(r.tapes[0]!.heads[0]!.processors).toEqual({ lpf: 900, lpq: 2, distort: 0.3, compressor: -20, compressorRatio: 4, room: 0.2 });
+    expect(r.cells.get('near')!.params).toMatchObject({ lpf: 900, lpq: 2, distort: 0.3, compressor: -20, compressorRatio: 4, room: 0.2 });
     expect(said(sound('lpf=900'))).toEqual([]);
     // (the wear stays the medium's: on the tape, not the head)
     expect(r.tapes[0]!.tone).toBe(3000);
@@ -21,7 +21,7 @@ describe('a tape in three parts (decision 116)', () => {
 
   it('without processors, as before: no processors, nothing said', () => {
     const r = compileSource(sound(''));
-    expect(r.tapes[0]!.heads[0]!.processors).toEqual({});
+    expect(Object.keys(r.cells.get('near')!.params)).toEqual(['play', 'at']);
     expect(said(sound(''))).toEqual([]);
   });
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { compileSource } from './compile';
 import { codeShifts, type CompileResult } from './program';
 import { eventsBetween, plan } from './realize';
-import { COMPRESSOR_DEFAULTS, Compressor, createRenderer } from './render';
+import { CARD_SCALE, COMPRESSOR_DEFAULTS, Compressor, createRenderer } from './render';
 import { pieceAudio } from './audioexport';
 import { resolveSeed } from '../repository/library';
 
@@ -87,9 +87,35 @@ describe('a compressor (#1055)', () => {
     }
   });
 
-  it('is a voice’s: on an instrument it is an error that says so', () => {
-    const r = compiled('&v s=saw loop=A3\n&inst compressor=-30 [&v]\n&n step=1 0\n&out map=sample [&n * &inst]');
-    expect(r.ok).toBe(false);
+  it('on a mix is on its sum: one gain, moved by all that plays into it (decision 149)', () => {
+    const pair = (on: string, each: string) =>
+      audio(`&n step=1 0\n&lo s=saw loop=A2${each}\n&hi s=tri loop=E4${each}\n&bus${on} [&lo, &hi * .1]\n&out map=sample [&n * &bus]`, { seconds: 1, tail: 0, tracks: 'voices' });
+    const c = ' compressor=-30 compressorRatio=8';
+    const [dry, sum, each] = [pair('', ''), pair(c, ''), pair('', c)];
+    expect(sum.diagnostics).toEqual([]);
+    expect(sum.stems.filter((s) => peak(s.channels[0], 0) > 0).map((s) => s.name)).toEqual(['bus']);
+    // (the gain its one compressor takes of the sum, a frame at a time, as `Compressor` alone gives it)
+    const k = new Compressor({ ...COMPRESSOR_DEFAULTS, threshold: -30, ratio: 8 }, 48000);
+    let far = 0;
+    for (let i = 0; i < 48000; i++) {
+      const x = [dry.mix[0][i]!, dry.mix[1][i]!];
+      const g = k.next(Math.max(Math.abs(x[0]!), Math.abs(x[1]!)) / CARD_SCALE);
+      far = Math.max(far, Math.abs(sum.mix[0][i]! - x[0]! * g));
+    }
+    expect(far).toBeLessThan(1e-5);
+    expect(Math.abs(db(peak(sum.mix[0], 24000)) - db(peak(each.mix[0], 24000)))).toBeGreaterThan(0.5);
+  });
+
+  it('is keyed by another mix: compressorkey= (decision 149)', () => {
+    const text = (key: string) =>
+      `&k step=1 0 ~\n&n step=1 0\n&kick s=sine loop=A1\n&pad s=saw loop=A3\n&drums [&k * &kick]\n&bed compressor=-40 compressorRatio=10${key} [&n * &pad * .2]\n&out map=sample [&bed]`;
+    const keyed = audio(text(' compressorkey=&drums'), { seconds: 2, tail: 0 });
+    const own = audio(text(''), { seconds: 2, tail: 0 });
+    expect(keyed.diagnostics).toEqual([]);
+    // (the kick is in no mix heard: what it does to the bed is all there is of it; it rests in every other second)
+    const rests = (x: { mix: readonly Float32Array[] }) => db(peak(x.mix[0]!, 72000)) - db(peak(x.mix[0]!.subarray(0, 48000), 24000));
+    expect(rests(keyed)).toBeGreaterThan(6);
+    expect(Math.abs(rests(own))).toBeLessThan(1);
   });
   it('takes Strudel’s one value, threshold:ratio:knee:attack:release, the rest at their defaults where left off', () => {
     const spelled = audio(held('compressor=-40 compressorRatio=4 compressorKnee=0 compressorAttack=.001 compressorRelease=.1'), { seconds: 1, tail: 0 });

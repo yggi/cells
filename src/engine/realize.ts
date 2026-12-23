@@ -85,6 +85,8 @@ export interface Played {
   readonly midi?: Output['midi'];
   /** The output it comes from (`Output.id`), when asked for (`eventsBetween(…, true)`): which mixes' wheels hear it (Cell studio's audio wiring). */
   readonly output?: string;
+  /** With `output`: its gains beside its output's (its voice's `gain=`, a kit member's place, a moving `pan=`): what it reaches each mix of the output's at, times its level there. */
+  readonly own?: readonly [number, number];
   /**
    * A drone's note (a voice alone, decision 028): held from where play starts until play stops or the piece ends, so it
    * isn't articulated (no gate shortened under it); `dur` is to the piece's end, to where the asker stops listening, or
@@ -167,7 +169,7 @@ export interface Plan {
   /** When the piece ends, in seconds: the last track's end — Infinity if anything loops (or nothing plays). */
   readonly end: number;
   /** A cell's values as a series, read as a moving parameter reads it (`levelSeries`): `styleAt` reads a style's axes so. */
-  readonly seriesOf: (cell: string) => Series;
+  readonly seriesOf: (cell: string, pick?: Pick | null, shift?: number) => Series;
   /**
    * The harmonies struck anew at a second of the piece (#1222): a live host's line loaded with other notes (the keys held,
    * `withHeldNotes`), where the text alone can't say when. A figure over one counts its steps from there, so a chord
@@ -460,14 +462,17 @@ const audible = (g: readonly [number, number]): boolean => g[0] !== 0 || g[1] !=
 /** Is it heard: on, and reaching a card (a sound card, or a MIDI card: decision 064) through what is on (a send: into what it feeds)? */
 export function outputSounds(result: CompileResult, o: Output, muted: ReadonlySet<string>): boolean {
   if (!outputOn(result, o, muted)) return false;
-  return audible(heardGains(o, muted));
+  return audible(heardGains(o, muted)) || outputRead(o, muted);
 }
+
+/** Does it play in a mix read by name (a tape's, a resonator's, a compressor's key), whatever the cards play it at? */
+const outputRead = (o: Output, muted: ReadonlySet<string>): boolean => !!o.mixes?.some((m) => m.read && audible(m.gains) && !muted.has(cellId(m.mix)));
 
 /** Does it play at all: heard (`outputSounds`), or sent on a MIDI card that is on (`outputSent`)? What the plan plays. */
 export function outputPlays(result: CompileResult, o: Output, muted: ReadonlySet<string>): boolean {
   if (!outputOn(result, o, muted)) return false;
   const g = liveGains(o, muted);
-  return audible(g) || outputSent(o, muted);
+  return audible(g) || outputRead(o, muted) || outputSent(o, muted);
 }
 
 /** Its MIDI cards' entries that are on (the card, and a mix named as the entry); none: it isn't sent. */
@@ -638,30 +643,34 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       if (!(e instanceof ExpansionLimit)) throw e;
     }
   }
+  // the voices' moving parameters (lpf=200..3000 * &fenv …): their cells, as series; and the instruments' they play through
+  const readParams = (voices: readonly string[]) => {
+    for (const voice of voices) {
+      if (voiceParams.has(voice)) continue;
+      const vc = result.cells.get(voice);
+      const out: Record<string, VoiceParam> = {};
+      for (const [key, pc] of Object.entries(vc?.paramCells ?? {})) {
+        const envCell = pc.factors.find((f) => result.cells.get(f)?.map?.kind === 'adsr');
+        const factors = pc.factors.filter((f) => f !== envCell);
+        // (a knob written 0 on a parameter a renderer moves: its notes carry their track at 1 beside, #1096)
+        const turnable = !!pc.range && LIVE_KNOBS.has(key);
+        const zero = turnable ? factors.flatMap((f, i) => (knobNumber(result, f) === 0 ? [i] : [])) : [];
+        out[key] = {
+          range: pc.range,
+          series: factors.map((f) => capped(series(f, null, 0, 1), f)),
+          env: envCell ? adsrOf(result.cells.get(envCell)!) : null,
+          ...(zero.length ? { zero } : {}),
+        };
+      }
+      voiceParams.set(voice, out);
+    }
+  };
+  for (const r of result.rings) readParams(r.through);
   for (const o of result.outputs) {
     if (!outputPlays(result, o, muted)) continue;
     const c = result.cells.get(o.cell)!;
     try {
-      // the voices' moving parameters (lpf=200..3000 * &fenv …): their cells, as series; and the instruments' they play through
-      for (const voice of [...(o.kit ? refsOf(result.cells.get(o.voice)) : [o.voice]), ...o.through]) {
-        if (voiceParams.has(voice)) continue;
-        const vc = result.cells.get(voice);
-        const out: Record<string, VoiceParam> = {};
-        for (const [key, pc] of Object.entries(vc?.paramCells ?? {})) {
-          const envCell = pc.factors.find((f) => result.cells.get(f)?.map?.kind === 'adsr');
-          const factors = pc.factors.filter((f) => f !== envCell);
-          // (a knob written 0 on a parameter a renderer moves: its notes carry their track at 1 beside, #1096)
-          const turnable = !!pc.range && !vc?.inherited?.[key] && LIVE_KNOBS.has(key);
-          const zero = turnable ? factors.flatMap((f, i) => (knobNumber(result, f) === 0 ? [i] : [])) : [];
-          out[key] = {
-            range: pc.range,
-            series: factors.map((f) => capped(series(f, null, 0, 1), f)),
-            env: envCell ? adsrOf(result.cells.get(envCell)!) : null,
-            ...(zero.length ? { zero } : {}),
-          };
-        }
-        voiceParams.set(voice, out);
-      }
+      readParams([...(o.kit ? refsOf(result.cells.get(o.voice)) : [o.voice]), ...o.through]);
       if (o.drone) {
         drones.push({
           output: o,
@@ -717,7 +726,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
     voiceParams,
     envParams,
     end: Math.min(lapsEnd, stops > -Infinity ? stops : Infinity),
-    seriesOf: (cell) => (result.cells.has(cell) ? series(cell, null, 0, 1) : NO_SERIES),
+    seriesOf: (cell, pick = null, shift = 0) => (result.cells.has(cell) ? series(cell, pick, shift, 1) : NO_SERIES),
     amountAt,
   };
   // a swing whose share moves by cells (decision 081): its cells read as a moving parameter's, at each bar line the
@@ -984,7 +993,7 @@ export function eventsBetween(p: Plan, from: number, to: number, outputs = false
         levels: [{ at, level: n.level }],
         ...(heard ? {} : { unheard: true as const }),
         ...(midi.length ? { midi } : {}),
-        ...(outputs ? { output: o.id } : {}),
+        ...(outputs ? { output: o.id, own: [n.gains[0] * voiceGain(p.result, o.voice), n.gains[1] * voiceGain(p.result, o.voice)] as const } : {}),
       });
     }
   }
@@ -1287,13 +1296,13 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
         gains,
         levels: level,
         // (its cards switched off, or at a gain of 0 on each: heard nowhere)
-        ...(!t.output.silent && !audible(gains) ? { unheard: true as const } : {}),
+        ...(!t.output.silent && !audible(gains) && !outputRead(t.output, p.muted) ? { unheard: true as const } : {}),
         ...(midi.length ? { midi } : {}),
         ...(env ? { env } : {}),
         ...(t.output.through.length ? { instrument: t.output.through[0] } : {}),
         ...(params ? { params } : {}),
         ...stagesOf(p, t.output, at, dur),
-        ...(outputs ? { output: t.output.id } : {}),
+        ...(outputs ? { output: t.output.id, own: memberPan([ml * pl, mr * pr]) } : {}),
         ...(lasting ? { lasting: true as const } : {}),
       };
     };
@@ -1590,7 +1599,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
  * (a sum of semitones, a product of levels); ramped where one ramps there. In one pass over the points (a drone's note
  * is long: `valueThen` at each point would be quadratic).
  */
-function merged<T extends { at: number; ramp?: boolean }>(
+export function merged<T extends { at: number; ramp?: boolean }>(
   series: readonly (readonly T[])[],
   v: (x: T) => number,
   combine: (a: number, b: number) => number,
@@ -1680,13 +1689,13 @@ function droneEvents(p: Plan, from: number, to: number, outputs: boolean, held: 
         gains,
         levels,
         held: true,
-        ...(!o.silent && !audible(gains) ? { unheard: true as const } : {}),
+        ...(!o.silent && !audible(gains) && !outputRead(o, p.muted) ? { unheard: true as const } : {}),
         ...(midi.length ? { midi } : {}),
         ...(o.envelope ? { env: envelopeAt(p, o.envelopeCell, o.envelope, at) } : {}),
         ...(o.through.length ? { instrument: o.through[0] } : {}),
         ...(params ? { params } : {}),
         ...stagesOf(p, o, at, dur),
-        ...(outputs ? { output: o.id } : {}),
+        ...(outputs ? { output: o.id, own: [ml, mr] as const } : {}),
       });
     }
   }
@@ -1747,13 +1756,13 @@ export function pressedNote(p: Plan, press: Press): Played | string {
     value: press.key ?? 0,
     gains,
     levels: [{ at, level: press.velocity * press.velocity }],
-    ...(o && !o.silent && !audible(gains) ? { unheard: true as const } : {}),
+    ...(o && !o.silent && !audible(gains) && !outputRead(o, p.muted) ? { unheard: true as const } : {}),
     ...(midi.length ? { midi } : {}),
     ...(envelope ? { env: envelope } : {}),
     ...(o?.through.length ? { instrument: o.through[0] } : {}),
     ...(params ? { params } : {}),
     ...(o ? stagesOf(p, o, at, dur) : {}),
     ...(hit ? {} : { held: true as const }),
-    ...(o ? { output: o.id } : {}),
+    ...(o ? { output: o.id, own: [bl * k * ml, br * k * mr] as const } : {}),
   };
 }

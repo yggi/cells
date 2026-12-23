@@ -231,13 +231,14 @@ const audible = (g) => g[0] !== 0 || g[1] !== 0;
 export function outputSounds(result, o, muted) {
     if (!outputOn(result, o, muted))
         return false;
-    return audible(heardGains(o, muted));
+    return audible(heardGains(o, muted)) || outputRead(o, muted);
 }
+const outputRead = (o, muted) => !!o.mixes?.some((m) => m.read && audible(m.gains) && !muted.has(cellId(m.mix)));
 export function outputPlays(result, o, muted) {
     if (!outputOn(result, o, muted))
         return false;
     const g = liveGains(o, muted);
-    return audible(g) || outputSent(o, muted);
+    return audible(g) || outputRead(o, muted) || outputSent(o, muted);
 }
 function liveMidi(o, muted) {
     return (o.midi ?? []).filter((m) => !muted.has(cellId(m.card)) && !(m.mix && muted.has(cellId(m.mix))));
@@ -386,30 +387,35 @@ export function plan(result, statics, muted = new Set()) {
                 throw e;
         }
     }
+    const readParams = (voices) => {
+        for (const voice of voices) {
+            if (voiceParams.has(voice))
+                continue;
+            const vc = result.cells.get(voice);
+            const out = {};
+            for (const [key, pc] of Object.entries(vc?.paramCells ?? {})) {
+                const envCell = pc.factors.find((f) => result.cells.get(f)?.map?.kind === 'adsr');
+                const factors = pc.factors.filter((f) => f !== envCell);
+                const turnable = !!pc.range && LIVE_KNOBS.has(key);
+                const zero = turnable ? factors.flatMap((f, i) => (knobNumber(result, f) === 0 ? [i] : [])) : [];
+                out[key] = {
+                    range: pc.range,
+                    series: factors.map((f) => capped(series(f, null, 0, 1), f)),
+                    env: envCell ? adsrOf(result.cells.get(envCell)) : null,
+                    ...(zero.length ? { zero } : {}),
+                };
+            }
+            voiceParams.set(voice, out);
+        }
+    };
+    for (const r of result.rings)
+        readParams(r.through);
     for (const o of result.outputs) {
         if (!outputPlays(result, o, muted))
             continue;
         const c = result.cells.get(o.cell);
         try {
-            for (const voice of [...(o.kit ? refsOf(result.cells.get(o.voice)) : [o.voice]), ...o.through]) {
-                if (voiceParams.has(voice))
-                    continue;
-                const vc = result.cells.get(voice);
-                const out = {};
-                for (const [key, pc] of Object.entries(vc?.paramCells ?? {})) {
-                    const envCell = pc.factors.find((f) => result.cells.get(f)?.map?.kind === 'adsr');
-                    const factors = pc.factors.filter((f) => f !== envCell);
-                    const turnable = !!pc.range && !vc?.inherited?.[key] && LIVE_KNOBS.has(key);
-                    const zero = turnable ? factors.flatMap((f, i) => (knobNumber(result, f) === 0 ? [i] : [])) : [];
-                    out[key] = {
-                        range: pc.range,
-                        series: factors.map((f) => capped(series(f, null, 0, 1), f)),
-                        env: envCell ? adsrOf(result.cells.get(envCell)) : null,
-                        ...(zero.length ? { zero } : {}),
-                    };
-                }
-                voiceParams.set(voice, out);
-            }
+            readParams([...(o.kit ? refsOf(result.cells.get(o.voice)) : [o.voice]), ...o.through]);
             if (o.drone) {
                 drones.push({
                     output: o,
@@ -464,7 +470,7 @@ export function plan(result, statics, muted = new Set()) {
         voiceParams,
         envParams,
         end: Math.min(lapsEnd, stops > -Infinity ? stops : Infinity),
-        seriesOf: (cell) => (result.cells.has(cell) ? series(cell, null, 0, 1) : NO_SERIES),
+        seriesOf: (cell, pick = null, shift = 0) => (result.cells.has(cell) ? series(cell, pick, shift, 1) : NO_SERIES),
         amountAt,
     };
     const amounts = { swing: new Map(), depth: new Map(), tempo: new Map() };
@@ -659,7 +665,7 @@ export function eventsBetween(p, from, to, outputs = false, held = {}) {
                 levels: [{ at, level: n.level }],
                 ...(heard ? {} : { unheard: true }),
                 ...(midi.length ? { midi } : {}),
-                ...(outputs ? { output: o.id } : {}),
+                ...(outputs ? { output: o.id, own: [n.gains[0] * voiceGain(p.result, o.voice), n.gains[1] * voiceGain(p.result, o.voice)] } : {}),
             });
         }
     }
@@ -917,13 +923,13 @@ function plainEvents(p, from, to, outputs) {
                 value: e.value + e.alter,
                 gains,
                 levels: level,
-                ...(!t.output.silent && !audible(gains) ? { unheard: true } : {}),
+                ...(!t.output.silent && !audible(gains) && !outputRead(t.output, p.muted) ? { unheard: true } : {}),
                 ...(midi.length ? { midi } : {}),
                 ...(env ? { env } : {}),
                 ...(t.output.through.length ? { instrument: t.output.through[0] } : {}),
                 ...(params ? { params } : {}),
                 ...stagesOf(p, t.output, at, dur),
-                ...(outputs ? { output: t.output.id } : {}),
+                ...(outputs ? { output: t.output.id, own: memberPan([ml * pl, mr * pr]) } : {}),
                 ...(lasting ? { lasting: true } : {}),
             };
         };
@@ -1190,7 +1196,7 @@ function plainEvents(p, from, to, outputs) {
     }
     return out.sort((a, b) => a.at - b.at);
 }
-function merged(series, v, combine, unit) {
+export function merged(series, v, combine, unit) {
     const times = [...new Set(series.flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
     const idx = series.map(() => 0);
     const out = [];
@@ -1256,13 +1262,13 @@ function droneEvents(p, from, to, outputs, held) {
                 gains,
                 levels,
                 held: true,
-                ...(!o.silent && !audible(gains) ? { unheard: true } : {}),
+                ...(!o.silent && !audible(gains) && !outputRead(o, p.muted) ? { unheard: true } : {}),
                 ...(midi.length ? { midi } : {}),
                 ...(o.envelope ? { env: envelopeAt(p, o.envelopeCell, o.envelope, at) } : {}),
                 ...(o.through.length ? { instrument: o.through[0] } : {}),
                 ...(params ? { params } : {}),
                 ...stagesOf(p, o, at, dur),
-                ...(outputs ? { output: o.id } : {}),
+                ...(outputs ? { output: o.id, own: [ml, mr] } : {}),
             });
         }
     }
@@ -1306,13 +1312,13 @@ export function pressedNote(p, press) {
         value: press.key ?? 0,
         gains,
         levels: [{ at, level: press.velocity * press.velocity }],
-        ...(o && !o.silent && !audible(gains) ? { unheard: true } : {}),
+        ...(o && !o.silent && !audible(gains) && !outputRead(o, p.muted) ? { unheard: true } : {}),
         ...(midi.length ? { midi } : {}),
         ...(envelope ? { env: envelope } : {}),
         ...(o?.through.length ? { instrument: o.through[0] } : {}),
         ...(params ? { params } : {}),
         ...(o ? stagesOf(p, o, at, dur) : {}),
         ...(hit ? {} : { held: true }),
-        ...(o ? { output: o.id } : {}),
+        ...(o ? { output: o.id, own: [bl * k * ml, br * k * mr] } : {}),
     };
 }

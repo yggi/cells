@@ -1,7 +1,8 @@
 import { AXES, SLOTS } from "../style.js";
+import { loopsOfSound } from "../places.js";
 import { BODIES, CV_LAPS, isMidiCard } from "../program.js";
 import { notesCells, sortOfCells } from "./sorts.js";
-import { FILTER_MODELS, filterModel, HEAD_PROCESSORS, isHeadDecl, MOVING_PARAMS, NOTE_TAPE_IGNORES } from "../attributes.js";
+import { FILTER_MODELS, filterModel, PROCESSORS, isHeadDecl, MOVING_PARAMS, NOTE_TAPE_IGNORES } from "../attributes.js";
 import { DOUGH_SOURCES } from "../dough-params.js";
 import { ownRate, refsOf } from "../readers.js";
 import { leaves } from "../subseq.js";
@@ -77,9 +78,22 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
             else if (typeof o.params.body !== 'string')
                 error(`couple=&${o.name}: it couples to another resonator (a cell with body=)`, span('couple'));
         }
+        if (typeof c.params.compressorkey === 'string') {
+            const k = cells.get(c.params.compressorkey);
+            if (!k)
+                unknownCell(c.params.compressorkey, span('compressorkey'));
+            else if (!c.mix || c.sink)
+                error(`compressorkey= is a mix's: a compressor listens to another mix where the voices meet, so write the mix (&${c.name}Bus compressor=-30 compressorkey=&${k.name} [&${c.name}])`, span('compressorkey'));
+            else if (!k.mix || k.sink)
+                error(`compressorkey=&${k.name}: a compressor listens to a mix ([&${k.name}] in a line of its own)`, span('compressorkey'));
+            else if (typeof c.params.compressor !== 'number')
+                error(`compressorkey= does nothing without a compressor: write compressor= too, its threshold in dB`, span('compressorkey'));
+        }
         if (typeof c.params.excite === 'string' && !cells.get(c.params.excite)?.mix)
             error(`excite=&${c.params.excite}: a resonator is driven by sound — a mix`, span('excite'));
     }
+    for (const { cell, key, way } of loopsOfSound(cells))
+        error(`${key}=&${way[way.length - 1]}: &${cell}'s sound comes back to it (${[...way, cell].map((n) => `&${n}`).join(' into ')}): a loop of sound goes through a tape, whose head is a moment behind (write=, read=)`, decls.get(cell)?.paramSpans?.[key] ?? decls.get(cell).span);
     for (const c of cells.values()) {
         const named = c.show?.startsWith('mix:&') ? c.show.slice('mix:&'.length) : null;
         if (named === null)
@@ -127,11 +141,11 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
                 error(`play=&${t.name}: a read head plays a tape — a cell with write= (what it records)`, span('play'));
             const sound = !!t && typeof t.params.write === 'string' && !!cells.get(t.params.write)?.mix;
             for (const k of Object.keys(d.params)) {
-                if (t && !sound && (HEAD_PROCESSORS.has(k) || k === 'wander' || k === 'wanderhz'))
+                if (t && !sound && (PROCESSORS.has(k) || k === 'wander' || k === 'wanderhz'))
                     warn(`${k}= does nothing on &${c.name}: it reads a tape of notes (&${t.name}), and ${k}= is a sound head's`, span(k));
             }
             for (const k of Object.keys(d.paramCells ?? {}))
-                if (HEAD_PROCESSORS.has(k))
+                if (PROCESSORS.has(k))
                     error(`${k}= on a read head is a number for now: a head's processors don't move yet`, d.paramCells[k].span);
         }
     }

@@ -53,6 +53,8 @@ export const PENDING: ReadonlySet<string> = new Set([
   'line lead',
   'line lead=lo..hi',
   'line each',
+  // (a mix's compressor listening to another, decision 149: shown by docs/language/sound.md; the compressor's piece compresses one bass)
+  'parameter compressorkey',
   // (a recording's part and pitch, decision 115, #1054: a tutorial piece can't carry a recording, cells holding none)
   'parameter begin',
   'parameter end',
