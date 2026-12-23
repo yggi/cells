@@ -14,7 +14,7 @@ export interface Readers {
         readonly b: string;
         readonly k: number;
     }[];
-    /** The mix each mix's compressor listens to (`compressorkey=`). */
+    /** The mix each mix's or head's compressor listens to (`compressorkey=`). */
     readonly keys: ReadonlyMap<string, string>;
     /** The mixes read: by a tape, a resonator or a compressor. */
     readonly mixes: ReadonlySet<string>;

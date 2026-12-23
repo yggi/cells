@@ -9,6 +9,7 @@
  * reads them, for the renderer (`render.ts`) and for S1 (`sameness.ts`).
  */
 import { filterModel } from './attributes';
+import { flows } from './flows';
 import { cellId } from './ids';
 import { COUPLING, isBody } from './resonator';
 import type { AudioTape, CompileResult, MixLevels, Output, ResolvedCell, Ring } from './program';
@@ -31,7 +32,7 @@ export interface Readers {
   readonly excites: ReadonlyMap<string, string>;
   /** The pairs coupled (`couple=`, at `coupling=`). */
   readonly couples: readonly { readonly a: string; readonly b: string; readonly k: number }[];
-  /** The mix each mix's compressor listens to (`compressorkey=`). */
+  /** The mix each mix's or head's compressor listens to (`compressorkey=`). */
   readonly keys: ReadonlyMap<string, string>;
   /** The mixes read: by a tape, a resonator or a compressor. */
   readonly mixes: ReadonlySet<string>;
@@ -57,9 +58,8 @@ export const readIn = (x: Pick<Output | Ring, 'mixes'>, readers: Pick<Readers, '
 
 /** Sound that comes back to where it came from through no tape, each once: the line that closes it, what it says there, and the way round. */
 export function loopsOfSound(cells: ReadonlyMap<string, ResolvedCell>): { readonly cell: string; readonly key: 'excite' | 'compressorkey'; readonly way: readonly string[] }[] {
-  const next = new Map<string, string[]>();
-  const add = (from: unknown, to: string) => typeof from === 'string' && void (next.get(from)?.push(to) ?? next.set(from, [to]));
-  for (const c of cells.values()) for (const x of [...(c.mix ?? []).map((b) => b.voice.name), c.params.excite, c.params.compressorkey]) add(x, c.name);
+  // (every way sound goes but on and off a tape, and between bodies coupled, each a moment behind the other)
+  const { from: next } = flows({ cells, tapes: [] });
   const out: { cell: string; key: 'excite' | 'compressorkey'; way: string[] }[] = [];
   for (const c of cells.values())
     for (const key of ['excite', 'compressorkey'] as const) {
@@ -68,7 +68,8 @@ export function loopsOfSound(cells: ReadonlyMap<string, ResolvedCell>): { readon
       // (the shortest way from what the line reads back to it)
       const back = new Map<string, string>([[c.name, start]]);
       const queue = [c.name];
-      for (let n = queue.shift(); n !== undefined && !back.has(start); n = queue.shift()) for (const to of next.get(n) ?? []) if (!back.has(to)) (back.set(to, n), queue.push(to));
+      for (let n = queue.shift(); n !== undefined && !back.has(start); n = queue.shift())
+        for (const { to, kind } of next.get(n) ?? []) if (kind !== 'couple' && !back.has(to)) (back.set(to, n), queue.push(to));
       if (!back.has(start)) continue;
       const way = [start];
       for (let n = back.get(start)!; n !== c.name; n = back.get(n)!) way.unshift(n);

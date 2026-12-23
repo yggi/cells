@@ -665,7 +665,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       voiceParams.set(voice, out);
     }
   };
-  for (const r of result.rings) readParams(r.through);
+  for (const r of result.rings) readParams([r.cell, ...r.through]);
   for (const o of result.outputs) {
     if (!outputPlays(result, o, muted)) continue;
     const c = result.cells.get(o.cell)!;

@@ -21,6 +21,7 @@ export { readMidi, writeMidi, isMidi } from "./engine/midifile.js";
 export { pieceAudio } from "./engine/audioexport.js";
 export { CARD_SCALE, createRenderer, loudness, struckAt, DEFAULT_RATE, } from "./engine/render.js";
 export { createPlayer, DEFAULT_WINDOW, REACH_BACK } from "./engine/player.js";
+export { stageNotes } from "./engine/stages.js";
 export { createTaps, MIX, TAP_HZ, voiceTap } from "./engine/taps.js";
 export { writeWav } from "./engine/wavfile.js";
 export { Inputs, LiveInput, INPUT_REACH } from "./engine/inputs.js";

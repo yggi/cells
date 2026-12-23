@@ -2118,7 +2118,7 @@ export function createRenderer(result, shifts, options = {}) {
                     tuning.set(cell, list);
                     continue;
                 }
-                const u = param === 'level' ? null : stageOf(cell);
+                const u = param === 'level' ? null : bodies.has(cell) ? voices.get(cell) : stageOf(cell);
                 const auto = param === 'level' ? swells.get(cell) : param === 'delay' || param === 'room' ? u?.sends.find((sd) => sd.key === param)?.level : u?.autos[param];
                 if (!auto || !points.length)
                     continue;

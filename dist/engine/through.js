@@ -311,9 +311,7 @@ export function compileThrough(text, options, a4, compile, alone) {
             continue;
         }
         let playing = before;
-        const stages = [];
-        let ends = null;
-        let root = 0;
+        const passes = [];
         let lasted = null;
         let failed = false;
         let sound = null;
@@ -387,15 +385,13 @@ export function compileThrough(text, options, a4, compile, alone) {
                 args.push(`${v}=&${voice}`);
             const head = take(k, p, page.hash, template, args);
             hear(head);
-            stages.push(head);
-            ends = read.ends ? line : null;
-            root = template.root;
+            passes.push({ cell: head, index: k, id: p.id, root: template.root, ends: read.ends ? line : null });
             if (k === through.length - 1)
                 break;
             now = compile(added, withPages);
             if (!now.ok)
                 break;
-            const after = retuned(now, voice, root);
+            const after = retuned(now, voice, template.root);
             playing = after.outputs.filter((o) => (o.voice === voice || o.through.includes(voice)) && o.through.includes(head));
             now = after;
             if (!playing.length)
@@ -409,7 +405,7 @@ export function compileThrough(text, options, a4, compile, alone) {
         hear(ref);
         if (sound !== null)
             hear(sound.head);
-        moved.push({ voice, before, stage: stages.at(-1) ?? null, sound, reference: ref, root, ends });
+        moved.push({ voice, before, passes, sound, reference: ref });
         now = plain;
     }
     const all = added.length ? compile(added, withPages) : plain;
@@ -485,22 +481,35 @@ function routed(all, moved, a4) {
     const of = (voice) => (o) => o.voice === voice || o.through.includes(voice);
     const out = all.outputs.filter((o) => !moved.some((m) => of(m.voice)(o) || (m.sound !== null && o.through.includes(m.sound.head))));
     const rings = all.rings.filter((x) => !moved.some((m) => m.sound !== null && x.through.includes(m.sound.head)));
-    for (const { voice, before, stage, sound, reference, root, ends } of moved) {
+    const stages = [];
+    for (const { voice, before, passes, sound, reference } of moved) {
         const its = all.outputs.filter(of(voice));
         const unit = (v) => its.find((o) => o.voice === v && o.through.includes(reference))?.gains ?? [1, 1];
         const zero = Math.round(semis(voiceFor(all, before[0], 0)?.freq ?? a4, a4));
-        const played = stage === null
+        for (const { cell, index, id, root, ends } of passes)
+            stages.push({
+                voice,
+                index,
+                id,
+                cell,
+                a4,
+                outputs: its
+                    .filter((o) => o.through.includes(cell))
+                    .map((o) => ({ ...entered(o, over([1, 1], unit(o.voice))), offset: o.offset + root - zero, ...(ends ? { endsWith: ends } : {}) })),
+            });
+        const last = passes.at(-1);
+        const played = last === undefined
             ? before
             : its
-                .filter((o) => o.through.includes(stage))
+                .filter((o) => o.through.includes(last.cell))
                 .flatMap((p) => {
                 const k = loudest(p.gains) / Math.max(1e-9, loudest(unit(p.voice)));
                 return placesOf(before.filter((o) => o.voice === p.voice), placeOf).map((b, i) => {
                     const way = entered(b, [k, k]);
                     return {
                         ...p,
-                        id: `${p.id}:${stage}${i ? `:${i}` : ''}`,
-                        offset: p.offset + root - zero,
+                        id: `${p.id}:${last.cell}${i ? `:${i}` : ''}`,
+                        offset: p.offset + last.root - zero,
                         gains: way.gains,
                         parts: way.parts,
                         places: way.places,
@@ -516,7 +525,7 @@ function routed(all, moved, a4) {
                         ...(b.midi ? { midi: b.midi.map((x) => ({ ...x, gain: x.gain * k })) } : {}),
                         ...(b.silent ? { silent: true } : {}),
                         ...(b.tape ? { tape: b.tape } : {}),
-                        ...(ends ? { endsWith: ends } : {}),
+                        ...(last.ends ? { endsWith: last.ends } : {}),
                     };
                 });
             });
@@ -552,7 +561,7 @@ function routed(all, moved, a4) {
             if (x.through.includes(sound.head))
                 rings.push(...readOf(x), ...ways.map((way) => along(x, way)));
     }
-    return { outputs: out, rings };
+    return { outputs: out, rings, ...(stages.length ? { stages } : {}) };
 }
 const levelIn = (o) => (loudest(o.gains) ? o.gains : ((o.mixes ?? []).find((m) => m.read)?.gains ?? [0, 0]));
 const heardAt = (o) => JSON.stringify([o.parts.map((x) => x.sink), o.through, o.silent]);

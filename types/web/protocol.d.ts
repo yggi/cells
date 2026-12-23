@@ -129,6 +129,12 @@ export interface ShellOnset {
     readonly level: number;
     /** A key pressed, not a note of the piece. */
     readonly pressed?: true;
+    /** Given out by a processor on the voice's `through` (#1291), on its way to the voice: which (from 0), its id, and its key, semitones from C4. */
+    readonly stage?: {
+        readonly index: number;
+        readonly id: string;
+        readonly key: number;
+    };
 }
 /** An onset as it was heard (#1161): the player's, with the context's second it starts on. */
 export interface ShellHeardOnset extends ShellOnset {
@@ -147,8 +153,8 @@ export type ToWorker = {
     readonly cards?: number;
     /** Tap readings a second, at most 30 (where left out). */
     readonly hz?: number;
-    /** Probe from the start: each note's onset sent as it is laid (#1161). */
-    readonly probe?: boolean;
+    /** Probe from the start: each note's onset sent as it is laid (#1161), and with `'stages'` each a processor on a voice gives out (#1291). */
+    readonly probe?: boolean | 'stages';
     /** The worklet's end of their channel, a MessagePort: blocks go straight to it, the page out of the way. */
     readonly port: unknown;
 } | {
@@ -218,7 +224,7 @@ export type ToWorker = {
 } | {
     readonly type: 'probe';
     readonly id: number;
-    readonly on: boolean;
+    readonly on: boolean | 'stages';
 }
 /** A take of a live input (decision 118): its frames from the player's second `from` to `to` (now where left out). */
  | {
@@ -261,7 +267,7 @@ export type FromWorker = {
 } | {
     readonly type: 'probed';
     readonly id: number;
-    readonly on: boolean;
+    readonly on: boolean | 'stages';
 }
 /** A take (decision 118): the frames as the input wrote them, bit for bit, at the player's rate. */
  | {

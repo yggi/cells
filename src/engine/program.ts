@@ -577,6 +577,20 @@ export interface UnknownCell {
   readonly at: readonly Span[];
 }
 
+/** A processor of notes on a voice's line (`through`, decision 148), and what it plays: its notes are `stageNotes`'s (`stages.ts`). */
+export interface Stage {
+  /** The voice whose line it is on, and its place among that line's `through`s, from 0. */
+  readonly voice: string;
+  readonly index: number;
+  /** The processor's id, as written. */
+  readonly id: string;
+  /** The compile's own cell for it. */
+  readonly cell: string;
+  readonly outputs: readonly Output[];
+  /** Hz: the A4 its keys are read against. */
+  readonly a4: number;
+}
+
 export interface CompileResult {
   readonly ok: boolean;
   /** The trim it was compiled with (`CompileOptions.trim`), where one other than 1 was given: the renderer multiplies its master by it. */
@@ -584,6 +598,8 @@ export interface CompileResult {
   readonly tapes: readonly AudioTape[];
   /** What sounds in a mix without notes: read heads, resonators ringing. */
   readonly rings: readonly Ring[];
+  /** What each processor of notes on a voice's line gives out, voice by voice, in the order the notes go through them (#1291); absent: none. */
+  readonly stages?: readonly Stage[];
   readonly cells: ReadonlyMap<string, ResolvedCell>;
   readonly clocks: ReadonlyMap<string, Clock>;
   readonly outputs: readonly Output[];

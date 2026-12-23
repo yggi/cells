@@ -409,7 +409,7 @@ export function plan(result, statics, muted = new Set()) {
         }
     };
     for (const r of result.rings)
-        readParams(r.through);
+        readParams([r.cell, ...r.through]);
     for (const o of result.outputs) {
         if (!outputPlays(result, o, muted))
             continue;

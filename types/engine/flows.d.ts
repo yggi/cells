@@ -30,6 +30,7 @@ export interface Flows {
     readonly from: ReadonlyMap<string, readonly Flow[]>;
     readonly to: ReadonlyMap<string, readonly Flow[]>;
 }
+type Wired = Pick<CompileResult, 'cells' | 'tapes'>;
 /** Every way sound can go. */
-export declare function flows(result: CompileResult): Flows;
+export declare function flows(result: Wired): Flows;
 export {};

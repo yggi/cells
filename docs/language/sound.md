@@ -212,7 +212,7 @@ Strudel's one value says them all in its order, **`compressor=-30:6:6:.003:.25`*
 &out map=sample [&k * &bassV]
 ```
 
-On a voice, each of its chains runs its own (an entry of the card a stem), so the stems still sum to the mix. On a mix it acts on the sum ([decision 149](https://github.com/yggi/cells/blob/main/docs/decisions/149-a-mix-is-a-place.md)), and **`compressorkey=&kicks`** has it listen to another mix instead: what plays in `&kicks` pushes this one down, a sidechain.
+On a voice, each of its chains runs its own (an entry of the card a stem), so the stems still sum to the mix. On a mix, or a tape's head, it acts on the sum ([decision 149](https://github.com/yggi/cells/blob/main/docs/decisions/149-a-mix-is-a-place.md)), and **`compressorkey=&kicks`** has it listen to another mix instead: what plays in `&kicks` pushes this one down, a sidechain.
 
 ```cells
 &bar meter("4/4") step=120bpm

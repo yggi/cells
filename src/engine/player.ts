@@ -27,6 +27,7 @@
 import { compileSource } from './compile';
 import { codeShifts, type CompileOptions, type CompileResult, type Env } from './program';
 import type { Diagnostic } from './ast';
+import { stageNotes, stagePlans } from './stages';
 import { eventsBetween, plan, pressedNote, struckAnew, type Plan, type Played } from './realize';
 import { retime, windowAt, type Window } from './schedule';
 import { keepBar, keepBeat } from './keepbeat';
@@ -84,8 +85,8 @@ export interface PlayerOptions {
   /** What a piece's `from` lines read through, and its lockfile (`compileSource`'s). */
   readonly env?: Env;
   readonly compile?: CompileOptions;
-  /** Probe from the start (`probe(true)`). */
-  readonly probe?: boolean;
+  /** Probe from the start (`probe`). */
+  readonly probe?: boolean | 'stages';
 }
 
 /** How a load places its piece. */
@@ -256,8 +257,11 @@ export interface Player {
    * laid on, and on each piece loaded that has it. The list replaces the one before; returns those the piece playing has.
    */
   tapMixes(names: readonly string[]): string[];
-  /** Probe or stop (#1161): while on, each note laid is kept for `onsets`. Off drops those not yet taken. */
-  probe(on: boolean): void;
+  /**
+   * Probe or stop (#1161): while on, each note laid is kept for `onsets`. Off drops those not yet taken. `'stages'`: with
+   * them, each note a processor on a voice's `through` gives out (#1291, `NoteOnset.stage`), a window's after its own.
+   */
+  probe(on: boolean | 'stages'): void;
   /**
    * The onsets laid since the last call, in the order laid (a window's notes by their start, a key where it is pressed):
    * each note's frame on the player's frames, a window ahead of `position` at most.
@@ -357,7 +361,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
   let mixTaps: string[] = [];
   const W = options.window ?? DEFAULT_WINDOW;
   if (!Number.isInteger(W) || W < 32 || W > 16384 || W % 32) throw new RangeError(`a window is a whole number of 32-frame blocks, 32 to 16384 frames, not ${W}`);
-  let probing = !!options.probe;
+  let probing = options.probe ?? false;
   let laidOnsets: NoteOnset[] = [];
   const onOnset = (o: NoteOnset) => {
     if (probing) laidOnsets.push(o);
@@ -453,6 +457,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     for (const [free, value] of starts) result = (text.moves.get(free) as Extract<Moves, { patch: unknown }>).patch(value, result);
     const shifts = codeShifts(result);
     const p = plan(result, shifts, result.off);
+    if (probing === 'stages') stagePlans(p);
     // (built now, not while playing: the takeover takes its voices)
     // (only what the renderer playing now hasn't alike: the takeover goes on with the rest, from it or from the pieces
     // between, which took it over)
@@ -849,6 +854,9 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     current.renderer.add(laidWindow.events);
     if (laidWindow.tapes.length) current.renderer.speed(laidWindow.tapes);
     if (laidWindow.motions?.length) current.renderer.move(laidWindow.motions);
+    if (probing === 'stages')
+      for (const { voice, stage, at, end, freq, level } of stageNotes(current.plan, from + current.offset, to / rate + current.offset))
+        laidOnsets.push({ frame: frameOf(at - current.offset), end: frameOf(end - current.offset), voice, freq, level, stage });
     laid = to;
   };
 
@@ -959,6 +967,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     },
     probe: (on) => {
       probing = on;
+      // (planned now, not as they are first laid)
+      if (on === 'stages') for (const x of [current, ...pending]) if (x) stagePlans(x.plan);
       if (!on) [laidOnsets, releases] = [[], []];
     },
     onsets: () => {

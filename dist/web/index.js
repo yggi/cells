@@ -158,7 +158,7 @@ export async function createLivePlayer(options) {
         ...(options.voices ? { voices: true } : {}),
         ...(cards ? { cards } : {}),
         ...(options.hz ? { hz: options.hz } : {}),
-        ...(options.probe ? { probe: true } : {}),
+        ...(options.probe ? { probe: options.probe } : {}),
     };
     worker.postMessage(init, [channel.port1]);
     toProcessor({ type: 'port', port: channel.port2 }, [channel.port2]);

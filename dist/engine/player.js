@@ -1,5 +1,6 @@
 import { compileSource } from "./compile.js";
 import { codeShifts } from "./program.js";
+import { stageNotes, stagePlans } from "./stages.js";
 import { eventsBetween, plan, pressedNote, struckAnew } from "./realize.js";
 import { retime, windowAt } from "./schedule.js";
 import { keepBar, keepBeat } from "./keepbeat.js";
@@ -37,7 +38,7 @@ export function createPlayer(options = {}) {
     const W = options.window ?? DEFAULT_WINDOW;
     if (!Number.isInteger(W) || W < 32 || W > 16384 || W % 32)
         throw new RangeError(`a window is a whole number of 32-frame blocks, 32 to 16384 frames, not ${W}`);
-    let probing = !!options.probe;
+    let probing = options.probe ?? false;
     let laidOnsets = [];
     const onOnset = (o) => {
         if (probing)
@@ -122,6 +123,8 @@ export function createPlayer(options = {}) {
             result = text.moves.get(free).patch(value, result);
         const shifts = codeShifts(result);
         const p = plan(result, shifts, result.off);
+        if (probing === 'stages')
+            stagePlans(p);
         const besides = current?.renderer ?? heard?.built;
         const built = result === text.base && asked.ready ? asked.ready : createRenderer(result, shifts, { ...made, ready: true, ...(besides ? { besides } : {}) });
         let offset = 0;
@@ -506,6 +509,9 @@ export function createPlayer(options = {}) {
             current.renderer.speed(laidWindow.tapes);
         if (laidWindow.motions?.length)
             current.renderer.move(laidWindow.motions);
+        if (probing === 'stages')
+            for (const { voice, stage, at, end, freq, level } of stageNotes(current.plan, from + current.offset, to / rate + current.offset))
+                laidOnsets.push({ frame: frameOf(at - current.offset), end: frameOf(end - current.offset), voice, freq, level, stage });
         laid = to;
     };
     const render = (frames) => {
@@ -624,6 +630,10 @@ export function createPlayer(options = {}) {
         },
         probe: (on) => {
             probing = on;
+            if (on === 'stages')
+                for (const x of [current, ...pending])
+                    if (x)
+                        stagePlans(x.plan);
             if (!on)
                 [laidOnsets, releases] = [[], []];
         },

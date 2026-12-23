@@ -100,9 +100,9 @@ export function checkCells(
     if (typeof c.params.compressorkey === 'string') {
       const k = cells.get(c.params.compressorkey);
       if (!k) unknownCell(c.params.compressorkey, span('compressorkey'));
-      else if (!c.mix || c.sink)
+      else if ((!c.mix || c.sink) && typeof c.params.play !== 'string')
         error(
-          `compressorkey= is a mix's: a compressor listens to another mix where the voices meet, so write the mix (&${c.name}Bus compressor=-30 compressorkey=&${k.name} [&${c.name}])`,
+          `compressorkey= is a mix's or a read head's: a compressor listens to another mix where the voices meet, so write the mix (&${c.name}Bus compressor=-30 compressorkey=&${k.name} [&${c.name}])`,
           span('compressorkey'),
         );
       else if (!k.mix || k.sink) error(`compressorkey=&${k.name}: a compressor listens to a mix ([&${k.name}] in a line of its own)`, span('compressorkey'));
@@ -164,7 +164,11 @@ export function checkCells(
           warn(`${k}= does nothing on &${c.name}: it reads a tape of notes (&${t.name}), and ${k}= is a sound head's`, span(k));
       }
       for (const k of Object.keys(d.paramCells ?? {}))
-        if (PROCESSORS.has(k)) error(`${k}= on a read head is a number for now: a head's processors don't move yet`, d.paramCells![k]!.span);
+        if (PROCESSORS.has(k) && (k === 'pan' || d.paramCells![k]!.factors.some((f) => cells.get(f.name)?.map?.kind === 'adsr')))
+          error(
+            `${k}= is set at a note's start here, and a read head plays no notes: ${k === 'pan' ? 'write a number (pan=.3)' : 'move it by a line, a ramp or a wave, not by an envelope'}`,
+            d.paramCells![k]!.span,
+          );
     }
   }
   // FM: fm= names a voice; a chain of modulators may not come back round to where it began

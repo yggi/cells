@@ -121,6 +121,16 @@ describe('resonators (stage R3, #494)', () => {
     expect(rms(render(compiled(source), 6).stems.get('strings')!, 0, 6 * RATE)).toBe(0);
   });
 
+  it('a resonator only a mix drives moves its filter too, with no note to carry it (as a struck one’s notes do)', () => {
+    const driven = (k: string) =>
+      render(compiled(`&n step=1 0\n&v s=saw loop=C4\n&mix [&n * &v]\n&k map=amp step=2 ${k}\n&bar body=bar loop=C4 excite=&mix lpf=200..3000 * &k\n&out map=sample [&bar]`), 2)
+        .mix;
+    const [moved, low] = [driven('0 1'), driven('0')];
+    expect(rms(low, 0.1 * RATE, 0.4 * RATE)).toBeGreaterThan(0);
+    expect(rms(moved, 0.1 * RATE, 0.4 * RATE)).toBeCloseTo(rms(low, 0.1 * RATE, 0.4 * RATE), 6);
+    expect(dB(rms(moved, 0.6 * RATE, 0.9 * RATE) / rms(low, 0.6 * RATE, 0.9 * RATE))).toBeGreaterThan(2);
+  });
+
   it('a note strikes the exciter nearest its pitch (kalimba): its first note sounds at its tine', () => {
     const { mix } = render(example('kalimba'), 0.6);
     // (the tune's first note is the first tine, C4)

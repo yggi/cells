@@ -37,6 +37,7 @@ export { readMidi, writeMidi, isMidi } from './engine/midifile';
 export { pieceAudio, type AudioOptions, type PieceAudio } from './engine/audioexport';
 export { CARD_SCALE, createRenderer, loudness, struckAt, DEFAULT_RATE, type Renderer, type RenderOptions, type RenderDiagnostic, type Rendered, type Tracks, type NoteOnset, type BodyHand, } from './engine/render';
 export { createPlayer, DEFAULT_WINDOW, REACH_BACK, type Player, type PlayerOptions, type LoadOptions, type Loaded, type PlayerStats, type Handed } from './engine/player';
+export { stageNotes, type StageNote } from './engine/stages';
 export { createTaps, MIX, TAP_HZ, voiceTap, type Taps, type TapsOptions, type TapAsk, type TapReading, type TapFrame } from './engine/taps';
 export { writeWav, type WavFormat } from './engine/wavfile';
 export { Inputs, LiveInput, INPUT_REACH } from './engine/inputs';
