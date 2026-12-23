@@ -146,7 +146,8 @@ main pre code {
   color: var(--muted);
 }
 .crumbs,
-.concept {
+.concept,
+.taught {
   color: var(--muted);
   font-size: 0.9rem;
 }
@@ -228,6 +229,9 @@ figure.cell.playing {
 .cell pre {
   color: var(--tok-word);
   pointer-events: none;
+}
+.cell canvas.roll[hidden] {
+  display: none;
 }
 .cell canvas.roll {
   display: block;

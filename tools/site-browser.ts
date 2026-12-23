@@ -92,8 +92,10 @@ interface Seen {
 let failed = 0;
 for (const route of [...new Set(routes)]) {
   const before = errors.length;
+  // (a route is the hash, so the page before stays until this one's is rendered: marked, so it isn't counted as this one)
+  await page.evaluate(() => document.querySelector('main')?.firstElementChild?.setAttribute('data-was', ''));
   await page.goto(`http://localhost:${port}/${route}`);
-  await page.waitForFunction(() => !document.querySelector('.loading') && !document.querySelector('.cell-slot'));
+  await page.waitForFunction(() => !!document.querySelector('main')?.firstElementChild && !document.querySelector('[data-was], .loading, .cell-slot'));
   const counts = await page.evaluate(() => ({
     blocks: document.querySelectorAll('figure.cell').length,
     silent: document.querySelectorAll('figure.cell button.play:disabled').length,

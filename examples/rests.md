@@ -17,7 +17,7 @@ Here one note, the same pitch all through, is played as a rhythm, so you hear no
 ```
 
 `step=4` moves `&rhythm` four steps a second, so each step lasts a quarter of a second.
-Its steps, from the left:
+Its steps, from the left (each mark is in the reference, under [Steps](../docs/language/reference.md#steps) and [Modifiers](../docs/language/reference.md#modifiers)):
 
 - `0 ~ 0 ~`: a note, a rest, a note, a rest.
 - `0!2 ~`: `!2` repeats a step, so this is `0 0`, two notes of a step each, then a rest.
@@ -34,7 +34,7 @@ When the braid ends it starts again, so the rhythm loops.
 ```
 
 The voice is a triangle wave, `s=tri`, a little brighter than a sine, on C3.
-In the mix, `* .5` is a gain: a plain number multiplied into a voice scales how loud it is, here by half.
+In the mix, `* .5` is a [gain](../docs/language/mix.md#the-algebra-of-a-mix): a plain number multiplied into a voice scales how loud it is, here by half.
 
 Try moving the `~`s, or writing `0!4` and `0@4`: the same four steps of time, as four notes or as one.
 The same steps with pitches make a tune: [Steps](steps.md).

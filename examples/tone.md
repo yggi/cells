@@ -19,24 +19,24 @@ The first block is a note about the piece, and the melody:
 &note step=1 0
 ```
 
-A cell with only a `label=` is a note to the reader: it plays nothing, and the graph shows it beside the cells its `about=` names.
+A cell with only a `label=` is a note to the reader: it plays nothing, and the graph shows it beside the cells its `about=` names ([Names and notes](../docs/language/display.md#names-and-notes)).
 `&note` is the melody.
 What follows its attributes is its **braid**, its steps: here one step, `0`.
-`step=1` moves it one step a second, so it plays its `0` once a second, again and again.
+[`step=1`](../docs/language/time.md#step-and-loop) moves it one step a second, so it plays its `0` once a second, again and again.
 A number in a melody is a pitch measured from the voice's own note, so `0` is the voice's note itself.
 
 ```cells
 &voice s=sine loop=A4
 ```
 
-`&voice` is the voice: `s=sine` is its source, a sine wave, the plainest sound there is, one frequency and nothing above it.
+`&voice` is the voice: [`s=sine`](../docs/language/sound.md#voices) is its source, a sine wave, the plainest sound there is, one frequency and nothing above it.
 A sound parameter such as `s=` is what makes a cell a voice, and a voice's `loop=` is its pitch, A4, as the oscillator's was.
 
 ```cells
 &out map=sample postgain=.5 [&note * &voice]
 ```
 
-`map=sample` makes `&out` the sound card: what it holds is turned into samples for the speakers.
+`map=sample` makes `&out` [the sound card](../docs/language/mix.md#the-sound-card): what it holds is turned into samples for the speakers.
 The brackets hold its **mix**, and `&note * &voice` is the melody acting on the voice: the voice plays the melody's notes, at the melody's pitches.
 `postgain=` is the card's master, a gain on everything it plays: `.5` is half (about −6 dB), and left out it is 1.
 How loud the piece is beside the others in the library is the loudness check's to say, not yours: it writes its gain into the file's frontmatter, `trim:` ([Display](../docs/language/display.md#loudness-the-loudness-checks-trim)).
