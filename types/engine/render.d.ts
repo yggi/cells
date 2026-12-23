@@ -100,6 +100,12 @@ export interface NoteOnset {
     readonly level: number;
     /** A key pressed (decision 129), not a note of the piece. */
     readonly pressed?: true;
+    /** Given out by a processor on the voice's `through` (#1291), on its way to the voice: which (from 0), its id, and its key, semitones from C4. */
+    readonly stage?: {
+        readonly index: number;
+        readonly id: string;
+        readonly key: number;
+    };
 }
 /** A hand on a resonator (decision 138): struck at `x` (0 the rim, .5 its middle) on an exciter, damped, or bowed. */
 export type BodyHand = {

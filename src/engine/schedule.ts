@@ -19,8 +19,8 @@ export interface TapeSpeed {
 
 /**
  * What cells move of a sound that has no notes to carry it, at each moment it changes in a window: a resonator's
- * fundamental in Hz (`param` `tune`, decision 130), a ring's level (`level`, its `ringId` the cell), or a parameter of a mix
- * only rings play through (`lpf`).
+ * fundamental in Hz (`param` `tune`, decision 130), a ring's level (`level`, its `ringId` the cell), or a parameter (`lpf`)
+ * of its own line or of a mix only rings play through.
  */
 export interface Motion {
   readonly cell: string;
@@ -99,8 +99,9 @@ export function motionsOf(p: Plan, from: number, to: number): Motion[] {
       ),
     });
   }
-  const struck = new Set(outputs.flatMap((o) => o.through));
-  for (const name of new Set(rings.flatMap((r) => r.through)))
+  // (a head's own line, a resonator's nothing strikes, and a mix's only they play through: else each note lays it)
+  const struck = new Set(outputs.flatMap((o) => [o.voice, ...o.through]));
+  for (const name of new Set(rings.flatMap((r) => [r.cell, ...r.through])))
     if (!struck.has(name))
       for (const [param, t] of Object.entries(paramTracks(p, name, from, to - from) ?? {})) if (t.kind === 'points') out.push({ cell: name, param, points: t.points });
   return out;

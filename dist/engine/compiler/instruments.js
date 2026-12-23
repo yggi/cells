@@ -17,7 +17,7 @@ export function checkInstruments(ctx, decls, instruments) {
     for (const name of instruments) {
         const d = decls.get(name);
         for (const [k, span] of d ? soundKeys(d) : [])
-            if (!PROCESSORS.has(k) && k !== 'compressorkey')
+            if (!PROCESSORS.has(k))
                 ctx.error(`${k}= is a voice's: an instrument (&${name}) processes what its voices play, with lpf= hpf= distort= compressor= …; put ${k}= on a voice`, span);
     }
 }

@@ -46,10 +46,11 @@ export interface Flows {
   readonly to: ReadonlyMap<string, readonly Flow[]>;
 }
 
-const cache = new WeakMap<CompileResult, Flows>();
+type Wired = Pick<CompileResult, 'cells' | 'tapes'>;
+const cache = new WeakMap<Wired, Flows>();
 
 /** Every way sound can go. */
-export function flows(result: CompileResult): Flows {
+export function flows(result: Wired): Flows {
   const hit = cache.get(result);
   if (hit) return hit;
   const all: Flow[] = [];

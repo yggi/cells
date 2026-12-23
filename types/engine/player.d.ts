@@ -42,8 +42,8 @@ export interface PlayerOptions {
     /** What a piece's `from` lines read through, and its lockfile (`compileSource`'s). */
     readonly env?: Env;
     readonly compile?: CompileOptions;
-    /** Probe from the start (`probe(true)`). */
-    readonly probe?: boolean;
+    /** Probe from the start (`probe`). */
+    readonly probe?: boolean | 'stages';
 }
 /** How a load places its piece. */
 export interface LoadOptions {
@@ -209,8 +209,11 @@ export interface Player {
      * laid on, and on each piece loaded that has it. The list replaces the one before; returns those the piece playing has.
      */
     tapMixes(names: readonly string[]): string[];
-    /** Probe or stop (#1161): while on, each note laid is kept for `onsets`. Off drops those not yet taken. */
-    probe(on: boolean): void;
+    /**
+     * Probe or stop (#1161): while on, each note laid is kept for `onsets`. Off drops those not yet taken. `'stages'`: with
+     * them, each note a processor on a voice's `through` gives out (#1291, `NoteOnset.stage`), a window's after its own.
+     */
+    probe(on: boolean | 'stages'): void;
     /**
      * The onsets laid since the last call, in the order laid (a window's notes by their start, a key where it is pressed):
      * each note's frame on the player's frames, a window ahead of `position` at most.

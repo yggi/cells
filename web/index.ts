@@ -91,7 +91,7 @@ export interface LivePlayerOptions {
   /** Tap readings a second: more than 0, at most 30 (where left out). */
   readonly hz?: number;
   /** Probe from the start (`probe(true)`): each note's onset kept for `onsets()`. */
-  readonly probe?: boolean;
+  readonly probe?: boolean | 'stages';
   /**
    * The live inputs a piece's `s=input(name)` voices play (decision 118), by name: each an input of the worklet's node
    * (a channel of the fallback's: mono there), a source connected to it with `connect`.
@@ -181,9 +181,10 @@ export interface LivePlayer {
   heard(): ShellTapFrame | null;
   /**
    * Probe or stop (#1161): while on, each note the player lays is kept until it is played, for `onsets()`. Off drops
-   * those not yet taken.
+   * those not yet taken. `'stages'`: with them, each note a processor on a voice's `through` gives out (#1291), its
+   * onset's `stage` saying which.
    */
-  probe(on: boolean): Promise<void>;
+  probe(on: boolean | 'stages'): Promise<void>;
   /**
    * The onsets played since the last call, in the order laid: each with `time`, the context's second its first frame was
    * played at (exact to the frame where the worklet plays: a late quantum falls between blocks, and the clock that maps
@@ -375,7 +376,7 @@ export async function createLivePlayer(options: LivePlayerOptions): Promise<Live
     ...(options.voices ? { voices: true } : {}),
     ...(cards ? { cards } : {}),
     ...(options.hz ? { hz: options.hz } : {}),
-    ...(options.probe ? { probe: true } : {}),
+    ...(options.probe ? { probe: options.probe } : {}),
   };
   worker.postMessage(init, [channel.port1]);
   toProcessor({ type: 'port', port: channel.port2 }, [channel.port2]);

@@ -1,4 +1,5 @@
 import { filterModel } from "./attributes.js";
+import { flows } from "./flows.js";
 import { cellId } from "./ids.js";
 import { COUPLING, isBody } from "./resonator.js";
 const num = (c, k) => (typeof c.params[k] === 'number' ? c.params[k] : null);
@@ -22,11 +23,7 @@ export function readersOf(result, muted) {
 }
 export const readIn = (x, readers) => (x.mixes ?? []).filter((m) => m.read && readers.mixes.has(m.mix));
 export function loopsOfSound(cells) {
-    const next = new Map();
-    const add = (from, to) => typeof from === 'string' && void (next.get(from)?.push(to) ?? next.set(from, [to]));
-    for (const c of cells.values())
-        for (const x of [...(c.mix ?? []).map((b) => b.voice.name), c.params.excite, c.params.compressorkey])
-            add(x, c.name);
+    const { from: next } = flows({ cells, tapes: [] });
     const out = [];
     for (const c of cells.values())
         for (const key of ['excite', 'compressorkey']) {
@@ -36,8 +33,8 @@ export function loopsOfSound(cells) {
             const back = new Map([[c.name, start]]);
             const queue = [c.name];
             for (let n = queue.shift(); n !== undefined && !back.has(start); n = queue.shift())
-                for (const to of next.get(n) ?? [])
-                    if (!back.has(to))
+                for (const { to, kind } of next.get(n) ?? [])
+                    if (kind !== 'couple' && !back.has(to))
                         (back.set(to, n), queue.push(to));
             if (!back.has(start))
                 continue;

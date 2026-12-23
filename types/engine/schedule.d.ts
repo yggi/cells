@@ -18,8 +18,8 @@ export interface TapeSpeed {
 }
 /**
  * What cells move of a sound that has no notes to carry it, at each moment it changes in a window: a resonator's
- * fundamental in Hz (`param` `tune`, decision 130), a ring's level (`level`, its `ringId` the cell), or a parameter of a mix
- * only rings play through (`lpf`).
+ * fundamental in Hz (`param` `tune`, decision 130), a ring's level (`level`, its `ringId` the cell), or a parameter (`lpf`)
+ * of its own line or of a mix only rings play through.
  */
 export interface Motion {
     readonly cell: string;

@@ -163,7 +163,7 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
   compressorAttack: sound('how fast the compressor clamps down, seconds (0 to 1, .003)'),
   compressorRelease: sound('how fast the compressor lets go, seconds (0 to 1, .25)'),
   compressorkey: sound(
-    'the mix a mix’s compressor listens to instead of its own sum (compressorkey=&kicks): what plays in &kicks pushes this one down, a sidechain; on a mix with compressor= (decision 149)',
+    'the mix a mix’s or a read head’s compressor listens to instead of its own sound (compressorkey=&kicks): what plays in &kicks pushes this one down, a sidechain; with compressor= (decision 149)',
     { value: 'cell' },
   ),
   crush: sound('bit depth: 16 clean, 8 grainy, 3 and fewer: rubble'),
@@ -366,7 +366,7 @@ export const canonicalParam = (key: string): string => PARAM_ALIASES[key] ?? key
  * tape's head reads (decision 116). A tape's wear (tone=, drive=, hiss=) is the medium's, each pass a generation more.
  */
 export const PROCESSORS: ReadonlySet<string> = new Set(
-  'lpf lpq hpf hpq bpf bpq ftype drive distort crush compressor compressorRatio compressorKnee compressorAttack compressorRelease room delay delaytime delayfeedback pan'.split(
+  'lpf lpq hpf hpq bpf bpq ftype drive distort crush compressor compressorRatio compressorKnee compressorAttack compressorRelease compressorkey room delay delaytime delayfeedback pan'.split(
     ' ',
   ),
 );

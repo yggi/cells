@@ -80,7 +80,7 @@ const WRITTEN_PARAMS = {
     compressorKnee: sound('the compressor’s soft knee around the threshold, dB (0 hard to 40, 30)'),
     compressorAttack: sound('how fast the compressor clamps down, seconds (0 to 1, .003)'),
     compressorRelease: sound('how fast the compressor lets go, seconds (0 to 1, .25)'),
-    compressorkey: sound('the mix a mix’s compressor listens to instead of its own sum (compressorkey=&kicks): what plays in &kicks pushes this one down, a sidechain; on a mix with compressor= (decision 149)', { value: 'cell' }),
+    compressorkey: sound('the mix a mix’s or a read head’s compressor listens to instead of its own sound (compressorkey=&kicks): what plays in &kicks pushes this one down, a sidechain; with compressor= (decision 149)', { value: 'cell' }),
     crush: sound('bit depth: 16 clean, 8 grainy, 3 and fewer: rubble'),
     fm: sound('frequency modulation: the voice that modulates this one (fm=&op); it may have its own fm=', { doc: 'physics.md', value: 'cell' }),
     ratio: sound('as a modulator: its frequency against its carrier’s (1 the same, 3.5 a bell)', { doc: 'physics.md', on: ['modulator'] }),
@@ -241,7 +241,7 @@ export const PARAM_ALIASES = {
     clip: 'legato',
 };
 export const canonicalParam = (key) => PARAM_ALIASES[key] ?? key;
-export const PROCESSORS = new Set('lpf lpq hpf hpq bpf bpq ftype drive distort crush compressor compressorRatio compressorKnee compressorAttack compressorRelease room delay delaytime delayfeedback pan'.split(' '));
+export const PROCESSORS = new Set('lpf lpq hpf hpq bpf bpq ftype drive distort crush compressor compressorRatio compressorKnee compressorAttack compressorRelease compressorkey room delay delaytime delayfeedback pan'.split(' '));
 export const NOTE_TAPE_IGNORES = ['tone', 'drive', 'hiss', 'print', 'printgap', 'dropout'];
 export const LAST_CC = 119;
 const MIDI_PARAMS = {

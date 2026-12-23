@@ -59,14 +59,14 @@ export function serve(scope, options = {}) {
                 case 'init': {
                     chunk = m.chunk;
                     voices = !!m.voices;
-                    probing = !!m.probe;
+                    probing = m.probe ?? false;
                     taps = createTaps({ sampleRate: m.sampleRate, ...(m.hz ? { hz: m.hz } : {}) });
                     player = createPlayer({
                         sampleRate: m.sampleRate,
                         ...(voices ? { tracks: 'voices' } : {}),
                         ...(m.cards ? { cards: m.cards } : {}),
                         ...(m.window ? { window: m.window } : {}),
-                        ...(probing ? { probe: true } : {}),
+                        ...(probing ? { probe: probing } : {}),
                         ...(options.sounds ? { sounds: options.sounds } : {}),
                         compile: options.resolve ? { resolve: options.resolve } : {},
                     });

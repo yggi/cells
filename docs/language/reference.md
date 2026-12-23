@@ -185,7 +185,7 @@ Parameters belong to voices (the sound ones keep dough's names) and to physical 
 - `compressorKnee=n` · `compressorKnee=free(n, lo..hi)`: The compressor’s soft knee around the threshold, dB (0 hard to 40, 30) — on a voice or a read head (play=); it makes the cell a voice. [→](sound.md)
 - `compressorAttack=n` · `compressorAttack=free(n, lo..hi)`: How fast the compressor clamps down, seconds (0 to 1, .003) — on a voice or a read head (play=); it makes the cell a voice. [→](sound.md)
 - `compressorRelease=n` · `compressorRelease=free(n, lo..hi)`: How fast the compressor lets go, seconds (0 to 1, .25) — on a voice or a read head (play=); it makes the cell a voice. [→](sound.md)
-- `compressorkey=&cell`: The mix a mix’s compressor listens to instead of its own sum (compressorkey=&kicks): what plays in &kicks pushes this one down, a sidechain; on a mix with compressor= (decision 149) — on a voice; it makes the cell a voice. [→](sound.md)
+- `compressorkey=&cell`: The mix a mix’s or a read head’s compressor listens to instead of its own sound (compressorkey=&kicks): what plays in &kicks pushes this one down, a sidechain; with compressor= (decision 149) — on a voice or a read head (play=); it makes the cell a voice. [→](sound.md)
 - `crush=n` · `crush=free(n, lo..hi)`: Bit depth: 16 clean, 8 grainy, 3 and fewer: rubble — on a voice or a read head (play=); it makes the cell a voice. [→](sound.md)
 - `fm=&cell`: Frequency modulation: the voice that modulates this one (fm=&op); it may have its own fm= — on a voice; it makes the cell a voice. [→](physics.md)
 - `ratio=n` · `ratio=free(n, lo..hi)`: As a modulator: its frequency against its carrier’s (1 the same, 3.5 a bell) — on a voice another’s fm= names; it makes the cell a voice. [→](physics.md)

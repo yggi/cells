@@ -49,8 +49,8 @@ export function motionsOf(p, from, to) {
             points: merged(series, (x) => x.level, (a, b) => a * b, 1),
         });
     }
-    const struck = new Set(outputs.flatMap((o) => o.through));
-    for (const name of new Set(rings.flatMap((r) => r.through)))
+    const struck = new Set(outputs.flatMap((o) => [o.voice, ...o.through]));
+    for (const name of new Set(rings.flatMap((r) => [r.cell, ...r.through])))
         if (!struck.has(name))
             for (const [param, t] of Object.entries(paramTracks(p, name, from, to - from) ?? {}))
                 if (t.kind === 'points')

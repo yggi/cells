@@ -67,7 +67,7 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
   let player: Player | null = null;
   let taps: Taps | null = null;
   let voices = false;
-  let probing = false;
+  let probing: boolean | 'stages' = false;
   /** The mix cells tapped (#1165), each rendered as its own stem. */
   const mixes = new Set<string>();
   let chunk = 0;
@@ -125,14 +125,14 @@ export function serve(scope: WorkerScope, options: ServeOptions = {}): void {
         case 'init': {
           chunk = m.chunk;
           voices = !!m.voices;
-          probing = !!m.probe;
+          probing = m.probe ?? false;
           taps = createTaps({ sampleRate: m.sampleRate, ...(m.hz ? { hz: m.hz } : {}) });
           player = createPlayer({
             sampleRate: m.sampleRate,
             ...(voices ? { tracks: 'voices' as const } : {}),
             ...(m.cards ? { cards: m.cards } : {}),
             ...(m.window ? { window: m.window } : {}),
-            ...(probing ? { probe: true } : {}),
+            ...(probing ? { probe: probing } : {}),
             ...(options.sounds ? { sounds: options.sounds } : {}),
             compile: options.resolve ? { resolve: options.resolve } : {},
           });
