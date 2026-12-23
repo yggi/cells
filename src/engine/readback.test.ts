@@ -5,6 +5,7 @@ import { EXAMPLES } from './examples';
 import { planOf } from './host';
 import { notesOf } from './notesof';
 import { readBack, readOf } from './readback';
+import { eventsBetween } from './realize';
 import { SEED } from '../repository/seed';
 import { resolveSeed } from '../repository/library';
 
@@ -55,6 +56,25 @@ describe('readBack', () => {
       });
     });
   }
+
+  it('plays the reading alone, and reads every example as the whole plan played and sifted reads it (#1158)', () => {
+    let read = 0;
+    for (const [key, e] of Object.entries(EXAMPLES)) {
+      const plan = planOf(e.source, undefined, { resolve: resolveSeed, reading: { chord: 'harm' } });
+      const voices = plan.result.reading;
+      if (!plan.result.ok || !voices) continue;
+      const all = eventsBetween(plan, 0, 8);
+      const at = (voice: string | null) => [...new Set(all.filter((x) => x.voice === voice).map((x) => x.at))].sort((a, b) => a - b);
+      const got = readOf(plan, { to: 8 });
+      expect(got.barStarts, key).toEqual(at(voices.bars));
+      expect(
+        got.chords.map((c) => c.at),
+        key,
+      ).toEqual(at(voices.chords));
+      read += got.barStarts.length;
+    }
+    expect(read).toBeGreaterThan(100);
+  });
 
   it('leaves the text’s own notes as they are, and names its lines clear of the text’s own', () => {
     const text = bass('meter("4/4")').replace('&v loop=C2', '&v loop=C2\n&_barTap step=4n 0');

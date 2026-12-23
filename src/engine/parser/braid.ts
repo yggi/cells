@@ -168,7 +168,29 @@ function parseRefOrOperation(s: LineScanner): RefAtom {
   };
 }
 
+/** What Strudel's mini-notation writes and cells doesn't read (#45), where a step or a modifier's count would be: its name there, and how cells says it. */
+const UNREAD = {
+  step: [
+    [/\{/y, "{…} is Strudel's polymeter, which cells doesn't read: write each part as a line of its own, and each comes round at its own length"],
+    [/\.(?![0-9.])/y, "A lone . is Strudel's grouping, which cells doesn't read: write each group in brackets, [0 1] [2 3]"],
+    [/\|/y, "a | b is Strudel's choice, which cells reads in brackets alone: [0 2 | 4]"],
+  ],
+  '!': [[/(?=[\s\],|>)]|$)/y, "A bare ! is Strudel's step again, which cells doesn't read: say how many in all, 0!2"]],
+  '@': [[/[0-9]*\.[0-9]/y, 'x@n takes a whole number: scale the weights beside it alike, 0@3 1@2 for 0@1.5 1']],
+  '*': [[/[0-9]*\.[0-9]/y, 'x*n takes a whole number: x*3/2 is one and a half times as fast']],
+  euclid: [[/<|\[/y, "A euclid's arguments as a pattern are Strudel's, which cells doesn't read: alternate whole euclids, <0(3,8) 0(5,8)>"]],
+} as const satisfies Record<string, readonly (readonly [RegExp, string])[]>;
+
+function refuseUnread(s: LineScanner, place: keyof typeof UNREAD): void {
+  for (const [form, message] of UNREAD[place]) {
+    form.lastIndex = s.i;
+    const m = form.exec(s.text);
+    if (m) s.fail(message, s.i, Math.max(1, m[0].length));
+  }
+}
+
 function parseAtom(s: LineScanner, depth: number): Atom {
+  refuseUnread(s, 'step');
   const c = s.peek();
   if (c === '&' || atOperation(s)) return parseRefOrOperation(s);
   if (c === '~') {
@@ -293,6 +315,7 @@ function parseEuclidOn(s: LineScanner): Euclid {
   const args: number[] = [];
   for (;;) {
     s.skipSpace();
+    refuseUnread(s, 'euclid');
     args.push(s.int('a whole number in x(k, n, r)', NUMBER_PLACES.euclidOn));
     s.skipSpace();
     if (s.peek() !== ',') break;
@@ -450,13 +473,17 @@ export function parseToken(s: LineScanner, depth = 0): Token {
       subdivideBy = moving;
       continue;
     }
+    refuseUnread(s, op);
     const n = s.int(`a count after ${op}`, NUMBER_PLACES.modifier, MODIFIERS[op].field);
     if (n < 1 || n > MAX_REPS) s.fail(`Count must be between 1 and ${MAX_REPS}`, at, s.i - at);
     mods[MODIFIERS[op].field] = n;
   }
   if (s.peek() === '(') s.fail('A euclid goes straight after its step, before its other modifiers: 0(3,8)*2');
   // (inside brackets a step ends at the bracket, a comma or a bar too)
-  if (!s.atBoundary() && !(depth > 0 && /[\],|>]/.test(s.peek()))) s.fail(`Unexpected '${s.peek()}' — separate steps with spaces`);
+  if (!s.atBoundary() && !(depth > 0 && /[\],|>]/.test(s.peek()))) {
+    refuseUnread(s, 'step');
+    s.fail(`Unexpected '${s.peek()}' — separate steps with spaces`);
+  }
   // x(k,n,r), x/n: on a subsequence's own; any other step held in one, bare (it lasts as long as it would)
   if (euclid || slow !== undefined) {
     if (atom.kind === 'rest' && (atom.hold || atom.keep)) s.fail(`${atom.hold ? '_' : '='} takes no euclid and no /n: put them on the step it stands for`, start, s.i - start);

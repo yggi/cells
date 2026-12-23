@@ -11,7 +11,7 @@ import { setTiming } from '../engine/edit';
 import { planOf } from '../engine/host';
 import { channelTable, midiNote, router, routesOf } from '../engine/midi';
 import { windowAt } from '../engine/schedule';
-import { cachedCompile, fitsAs, unionOf as unionWithoutJudging, useOn } from './fit';
+import { cachedCompile, collides, fitsAs, unionOf as unionWithoutJudging, useOn } from './fit';
 import { createRepository } from './fragments';
 import { headsOf } from './audition';
 import { drumCard } from './benches';
@@ -547,5 +547,37 @@ describe('a fragment given as its text, and the union without the judging (#716,
     expect(union.text).toContain('&kick2 s=sd');
     // (a text no compile would read: the union is only text)
     expect(unionWithoutJudging('&a foo(', '&b 1').text).toBe('&b 1\n&a foo(');
+  });
+});
+
+describe('collides: whether a union would rename a name, without writing it (#879)', () => {
+  // (each rhythm on every meter's workbench, then every rhythm asked beside it, as a composer's warm-up asks)
+  const benches = METER_FRAGMENTS.map((m) => bench(m.id)).flatMap((b) => RHYTHM_FRAGMENTS.map((f) => unionWithoutJudging(f.text, b).text));
+
+  it('answers as the union does, for every rhythm beside every rhythm on every meter’s workbench', () => {
+    const differ: string[] = [];
+    let yes = 0;
+    for (const b of benches)
+      for (const f of RHYTHM_FRAGMENTS) {
+        const it = collides(f.text, b);
+        if (it) yes++;
+        if (it !== unionWithoutJudging(f.text, b).renamed.size > 0) differ.push(`${f.id} on ${b}`);
+      }
+    expect(differ).toEqual([]);
+    expect(yes).toBeGreaterThan(0);
+    expect(yes).toBeLessThan(benches.length * RHYTHM_FRAGMENTS.length);
+  });
+
+  it('reads each text once: 11,594 checks (Jambot’s warm-up) under 100 ms, the best of 3', () => {
+    const pairs = Array.from(
+      { length: 11_594 },
+      (_, i) => [RHYTHM_FRAGMENTS[i % RHYTHM_FRAGMENTS.length]!.text, benches[Math.floor(i / RHYTHM_FRAGMENTS.length) % benches.length]!] as const,
+    );
+    const times = [0, 1, 2].map(() => {
+      const from = performance.now();
+      for (const [f, b] of pairs) collides(f, b);
+      return performance.now() - from;
+    });
+    expect(Math.min(...times)).toBeLessThan(100);
   });
 });

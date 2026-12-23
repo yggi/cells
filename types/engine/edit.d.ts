@@ -64,10 +64,11 @@ export declare function attrsOf(source: string, name: string): Map<string, strin
 export declare function setBraid(source: string, name: string, braid: readonly string[]): string;
 /**
  * How &name reads its values (#1027's (a)): null, its steps are events (notes, in a product with a voice); `hold`, a held
- * signal; `ramp`, a ramped one. One slot, so setting one clears the other (and a ramp's `edge`, or a `map=lin`, with it).
+ * signal; `ramp`, a ramped one, coming round to the lap's first step; `ramp edge`, a ramp that holds its last (#1180). One
+ * slot of four, so setting one clears the others (and a `map=lin` with them).
  * Its clock is `setTiming`'s: `loop=` no longer holds by itself.
  */
-export declare function setReading(source: string, name: string, reading: 'hold' | 'ramp' | null): string;
+export declare function setReading(source: string, name: string, reading: 'hold' | 'ramp' | 'ramp edge' | null): string;
 /** step= and loop= are one setting written two ways: setting one clears the other. */
 export declare function setTiming(source: string, name: string, key: 'step' | 'loop', value: string | null): string;
 /** Remove &name's declaration (with any continuation lines). */

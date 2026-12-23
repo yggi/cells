@@ -7,7 +7,7 @@
  */
 import type { CompileResult } from './program';
 import { clocking, tapeMotion } from './clocking';
-import { eventsBetween, type Held, type Plan, type Played } from './realize';
+import { eventsBetween, retimedParams, type Held, type Plan, type Played } from './realize';
 import { levelSeries, paramAt } from './series';
 import { ticksBetween, type ClockTicks } from './midiclock';
 
@@ -124,8 +124,7 @@ export function retime(w: Window, time: number, scale: number): { events: Played
       dur: e.dur * scale,
       bends: e.bends.map((b) => ({ at: at(b.at), cents: b.cents, ramp: b.ramp })),
       levels: e.levels.map((l) => ({ at: at(l.at), level: l.level, ramp: l.ramp })),
-      params:
-        e.params && Object.fromEntries(Object.entries(e.params).map(([k, t]) => [k, t.kind === 'points' ? { ...t, points: t.points.map((x) => ({ ...x, at: at(x.at) })) } : t])),
+      ...retimedParams(e, at),
       // (a glide's run's notes, which MIDI out sends: on the same clock)
       ...(e.legato && {
         legato: {

@@ -27,6 +27,28 @@ export function declarations(text) {
     }
     return out;
 }
+function lru(limit, make) {
+    const cache = new Map();
+    return (key) => {
+        if (cache.has(key)) {
+            const hit = cache.get(key);
+            cache.delete(key);
+            cache.set(key, hit);
+            return hit;
+        }
+        const made = make(key);
+        cache.set(key, made);
+        if (cache.size > limit)
+            cache.delete(cache.keys().next().value);
+        return made;
+    };
+}
+const declared = lru(512, (text) => {
+    const lines = declarations(text);
+    return { lines, byName: new Map(lines.map((l) => [l.name, l])) };
+});
+const collisions = (lines, bench) => lines.filter((l) => bench.has(l.name) && bench.get(l.name).code !== l.code).map((l) => l.name);
+export const collides = (fragment, workbench) => collisions(declared(fragment).lines, declared(workbench).byName).length > 0;
 const namesIn = (text) => new Set(text
     .split('\n')
     .flatMap((line) => [...splitComment(line)[0].matchAll(/&([A-Za-z_][A-Za-z0-9_]*)/g)])
@@ -39,7 +61,7 @@ export function unionOf(fragment, workbench) {
     return unionByName(fragment, workbench);
 }
 function unionByName(fragment, workbench) {
-    const bench = new Map(declarations(workbench).map((l) => [l.name, l]));
+    const bench = declared(workbench).byName;
     const taken = new Set([...namesIn(workbench), ...namesIn(fragment)]);
     const renamed = new Map();
     for (;;) {
@@ -47,18 +69,9 @@ function unionByName(fragment, workbench) {
         for (const [from, to] of renamed)
             text = renameCell(text, from, to);
         const lines = declarations(text);
-        const shared = [];
-        const collide = [];
-        for (const line of lines) {
-            const there = bench.get(line.name);
-            if (!there)
-                continue;
-            if (there.code === line.code)
-                shared.push(line.name);
-            else
-                collide.push(line.name);
-        }
+        const collide = collisions(lines, bench);
         if (!collide.length) {
+            const shared = lines.filter((l) => bench.has(l.name)).map((l) => l.name);
             const benchUses = new Set(useLines(workbench));
             const uses = useLines(fragment).filter((u) => !benchUses.has(u));
             const kept = [...uses, ...lines.filter((l) => !shared.includes(l.name)).map((l) => l.written)];
@@ -138,22 +151,6 @@ function fitByName(fragment, workbench, compiledBy, resolve) {
         .filter((t) => !meets(result, t))
         .map((t) => t.need);
     return { fits: !diagnostics.length && !unmetThere.length, union, missing, sounds, unmet: unmetThere, diagnostics };
-}
-function lru(limit, make) {
-    const cache = new Map();
-    return (key) => {
-        if (cache.has(key)) {
-            const hit = cache.get(key);
-            cache.delete(key);
-            cache.set(key, hit);
-            return hit;
-        }
-        const made = make(key);
-        cache.set(key, made);
-        if (cache.size > limit)
-            cache.delete(cache.keys().next().value);
-        return made;
-    };
 }
 export const cachedCompile = (limit = 512) => lru(limit, (text) => compileSource(text));
 export function cachedFit(resolve, limit = 512) {

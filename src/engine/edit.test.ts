@@ -31,6 +31,8 @@ import { resolveSeed } from '../repository/library';
 /** As Cell studio compiles an example: its `use` lines read the seed library (#196); a text with none compiles as it would without. */
 const compileSource: typeof compileAlone = (text, env, options) => compileAlone(text, env, { resolve: resolveSeed, ...options });
 
+const declLineOf = (s: string, name: string) => splitComment(s.split('\n')[declLine(s, name)]!)[0];
+
 describe('source edits', () => {
   const src = `# a comment &key shift=9
 &key shift=0                 # the 12
@@ -290,6 +292,31 @@ describe('editor operations', () => {
     expect(line(setReading('&vib ramp edge loop=5 0 .1 -.1', 'vib', 'hold'))).toBe('&vib hold loop=5 0 .1 -.1');
     expect(line(setReading('&vib map=lin loop=5 0 .1 -.1', 'vib', null))).toBe('&vib loop=5 0 .1 -.1');
     expect(setReading(v, 'vib', null)).toBe(v);
+    // (a ramp that holds its last step: `edge` beside its `ramp`, wherever that is, #1180)
+    expect(line(setReading(v, 'vib', 'ramp edge'))).toBe('&vib ramp edge loop=5 0 .1 -.1');
+    expect(line(setReading('&vib tags="x" ramp loop=5 0 .1', 'vib', 'ramp edge'))).toBe('&vib tags="x" ramp edge loop=5 0 .1');
+    expect(line(setReading('&vib ramp edge loop=5 0 .1 -.1', 'vib', 'ramp'))).toBe('&vib ramp loop=5 0 .1 -.1');
+    expect(line(setReading('&vib ramp edge loop=5 0 .1 -.1', 'vib', null))).toBe('&vib loop=5 0 .1 -.1');
+  });
+
+  it('every example’s ramped line goes to ramp edge and back as it was, and no other line is written edge (#1180)', () => {
+    let ramped = 0;
+    for (const [key, { source }] of Object.entries(EXAMPLES)) {
+      for (const l of source.split('\n')) {
+        const name = /^&([A-Za-z_][A-Za-z0-9_]*)\s/.exec(l)?.[1];
+        const words = name === undefined ? [] : splitWords(splitComment(l)[0]);
+        if (name === undefined || !words.includes('ramp') || words.includes('edge')) continue;
+        const edged = setReading(source, name, 'ramp edge');
+        // (a comment keeps its column where it can, and moves where the line grows into it: the spaces before it are not compared)
+        const spaced = (x: string) => x.replace(/ +/g, ' ');
+        expect(spaced(edged), `${key} &${name}`).toBe(spaced(source.replace(l, l.replace(/\sramp(?=\s)/, ' ramp edge'))));
+        const back = setReading(edged, name, 'ramp');
+        expect(spaced(back), `${key} &${name}`).toBe(spaced(source));
+        for (const r of ['hold', null] as const) expect(splitWords(declLineOf(setReading(edged, name, r), name))).not.toContain('edge');
+        ramped++;
+      }
+    }
+    expect(ramped).toBeGreaterThan(20);
   });
 
   it('deletes a cell, continuation lines included, and knows who used it', () => {

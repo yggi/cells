@@ -103,6 +103,23 @@ describe('the live player (#1079)', () => {
     expect(bits(swapped.stems.get('b')!)).not.toBe(bits(still.stems.get('b')!));
   });
 
+  it('an instrument’s moving filter is on time after a load that kept the beat: as the voice’s own filter is (#1114)', () => {
+    // (one voice through one filter, written on the voice or on an instrument around it; the tempo moves, so the piece playing has an offset)
+    const own = (bpm: number) =>
+      `&bar meter("4/4") step=${bpm}bpm\n&v s=saw loop=A2 lpf=200..4000 * &sweep\n&n step=4n 0 3 5 7\n&sweep hold step=16n 0 1 .3 .6\n&out map=sample [&n * &v]`;
+    const around = (bpm: number) => own(bpm).replace('&v s=saw loop=A2 lpf=200..4000 * &sweep', '&v lpf=200..4000 * &sweep [&osc]\n&osc s=saw loop=A2');
+    const play = (text: (bpm: number) => string) =>
+      perform(
+        [
+          { at: 0, load: text(90) },
+          { at: 1.1, load: text(140) },
+        ],
+        3,
+        [512],
+      ).mix;
+    expect(apart(play(own), play(around))).toBeLessThan(-100);
+  });
+
   it('a renamed piece swapped in cuts nothing: it plays on to the bit (L1)', () => {
     const renamed = TWO('lpf=1500').replace(/&a\b/g, '&lead').replace(/&b\b/g, '&pad').replace(/&n\b/g, '&tune').replace(/&m\b/g, '&chords');
     const still = perform([{ at: 0, load: TWO('lpf=1500') }], 2, [512]).mix;

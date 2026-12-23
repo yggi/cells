@@ -1,5 +1,5 @@
 import { clocking, tapeMotion } from "./clocking.js";
-import { eventsBetween } from "./realize.js";
+import { eventsBetween, retimedParams } from "./realize.js";
 import { levelSeries, paramAt } from "./series.js";
 import { ticksBetween } from "./midiclock.js";
 const SPEED_STEP = 0.05;
@@ -65,7 +65,7 @@ export function retime(w, time, scale) {
             dur: e.dur * scale,
             bends: e.bends.map((b) => ({ at: at(b.at), cents: b.cents, ramp: b.ramp })),
             levels: e.levels.map((l) => ({ at: at(l.at), level: l.level, ramp: l.ramp })),
-            params: e.params && Object.fromEntries(Object.entries(e.params).map(([k, t]) => [k, t.kind === 'points' ? { ...t, points: t.points.map((x) => ({ ...x, at: at(x.at) })) } : t])),
+            ...retimedParams(e, at),
             ...(e.legato && {
                 legato: {
                     glide: e.legato.glide * scale,

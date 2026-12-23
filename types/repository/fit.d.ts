@@ -43,6 +43,11 @@ export interface Line {
 /** A text's declarations, a line (and the lines it continues onto: one ending in `+`, `*`, `,` or `[`) each, as the parser reads them. */
 export declare function declarations(text: string): Line[];
 /**
+ * Whether the union of a fragment's lines with a workbench would rename any of them (`unionOf(…).renamed.size > 0`), without
+ * writing it: what a frontend asks of every pair of a library before it unites one (#879).
+ */
+export declare const collides: (fragment: string, workbench: string) => boolean;
+/**
  * The union of a fragment's lines with a workbench (see the module's comment), written without judging it: declarations
  * and renames over the two texts, no compile. A frontend that reads the union itself, or compiles it later, asks for this
  * (`fitsAs` judges it as well, and a compile is what it costs). `renamed` is empty where no name collides.

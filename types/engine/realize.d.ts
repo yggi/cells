@@ -244,6 +244,11 @@ export declare function kitPickAt(p: Plan, o: Output, at: number): string | null
  * a note is only what sounds.
  */
 export declare function eventsBetween(p: Plan, from: number, to: number, outputs?: boolean, held?: Held): Played[];
+/** A note's moving parameters and its instruments' (decision 067), their points on another clock (`at`: a tape's time map, the player's). */
+export declare const retimedParams: (e: Played, at: (x: number) => number) => {
+    params?: Played["params"];
+    through?: Played["through"];
+};
 /** What a key pressed into an instrument asks (decision 129): its cell, its key, how hard, from when. */
 export interface Press {
     /** The voice it sounds: a voice cell of the piece, a kit's member among them, by name. */

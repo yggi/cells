@@ -217,15 +217,20 @@ export function renameAttr(source: string, name: string, from: string, to: strin
   return editDecl(source, name, (code) => code.replace(new RegExp(`(\\s)${from}=`), `$1${to}=`), true);
 }
 
-/** Add or remove a bare flag (`off`) on &name; on a template's copy, its head's, before `from` (#686: `&bar off from bar &tempo`). */
-function setFlag(source: string, name: string, flag: string, on: boolean): string {
+/**
+ * Add or remove a bare flag (`off`) on &name; on a template's copy, its head's, before `from` (#686: `&bar off from bar &tempo`).
+ * A new one goes right after the name, or after the flag `after` where the line has it.
+ */
+function setFlag(source: string, name: string, flag: string, on: boolean, after?: string): string {
   return editDecl(
     source,
     name,
     (code, head) => {
       const re = new RegExp(`\\s${flag}(?=\\s|$)`);
       if (re.test(code)) return on ? code : code.replace(re, '');
-      return on ? code.replace(head, `$1 ${flag}`) : code;
+      if (!on) return code;
+      const beside = new RegExp(`(\\s${after})(?=\\s|$)`);
+      return code.replace(after && beside.test(code) ? beside : head, `$1 ${flag}`);
     },
     true,
   );
@@ -376,13 +381,14 @@ export function setBraid(source: string, name: string, braid: readonly string[])
 
 /**
  * How &name reads its values (#1027's (a)): null, its steps are events (notes, in a product with a voice); `hold`, a held
- * signal; `ramp`, a ramped one. One slot, so setting one clears the other (and a ramp's `edge`, or a `map=lin`, with it).
+ * signal; `ramp`, a ramped one, coming round to the lap's first step; `ramp edge`, a ramp that holds its last (#1180). One
+ * slot of four, so setting one clears the others (and a `map=lin` with them).
  * Its clock is `setTiming`'s: `loop=` no longer holds by itself.
  */
-export function setReading(source: string, name: string, reading: 'hold' | 'ramp' | null): string {
-  let out = attrsOf(source, name).get('map') === 'lin' ? setAttr(source, name, 'map', null) : source;
-  out = setFlag(setFlag(out, name, 'hold', reading === 'hold'), name, 'ramp', reading === 'ramp');
-  return reading === 'ramp' ? out : setFlag(out, name, 'edge', false);
+export function setReading(source: string, name: string, reading: 'hold' | 'ramp' | 'ramp edge' | null): string {
+  const out = attrsOf(source, name).get('map') === 'lin' ? setAttr(source, name, 'map', null) : source;
+  const ramped = setFlag(setFlag(out, name, 'hold', reading === 'hold'), name, 'ramp', reading === 'ramp' || reading === 'ramp edge');
+  return setFlag(ramped, name, 'edge', reading === 'ramp edge', 'ramp');
 }
 
 /** step= and loop= are one setting written two ways: setting one clears the other. */

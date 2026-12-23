@@ -1023,8 +1023,7 @@ export function eventsBetween(p: Plan, from: number, to: number, outputs = false
           bends: e.bends.map((b) => ({ ...b, at: through(b.at) })),
           levels: e.levels.map((l) => ({ ...l, at: through(l.at) })),
           gains: [e.gains[0] * g, e.gains[1] * g],
-          ...(e.params ? { params: retimed(e.params, through) } : {}),
-          ...(e.through ? { through: e.through.map((x) => (x.params ? { ...x, params: retimed(x.params, through) } : x)) } : {}),
+          ...retimedParams(e, through),
         });
       }
     }
@@ -1032,7 +1031,12 @@ export function eventsBetween(p: Plan, from: number, to: number, outputs = false
   return out.sort((a, b) => a.at - b.at);
 }
 
-/** A note's moving parameters, their points moved through a tape (`at` the tape's time map). */
+/** A note's moving parameters and its instruments' (decision 067), their points on another clock (`at`: a tape's time map, the player's). */
+export const retimedParams = (e: Played, at: (x: number) => number): { params?: Played['params']; through?: Played['through'] } => ({
+  ...(e.params ? { params: retimed(e.params, at) } : {}),
+  ...(e.through ? { through: e.through.map((x) => (x.params ? { ...x, params: retimed(x.params, at) } : x)) } : {}),
+});
+
 const retimed = (params: Readonly<Record<string, ParamTrack>>, at: (x: number) => number): Record<string, ParamTrack> =>
   Object.fromEntries(Object.entries(params).map(([key, tr]) => [key, tr.kind === 'points' ? { ...tr, points: tr.points.map((x) => ({ ...x, at: at(x.at) })) } : tr]));
 

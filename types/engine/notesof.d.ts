@@ -8,6 +8,7 @@
 import { type MidiNote, type OutputChoice } from './midi';
 import { type Reading } from './perform/feel';
 import type { Plan, Played } from './realize';
+import { type Guide } from '../repository/guides';
 /** A note as MIDI sends it, and where it came from. */
 export interface PlayedNote extends MidiNote {
     /** The output it plays (`Output.id`): its line, for a kit's member `kit:voices:<line>:…`. */
@@ -27,6 +28,8 @@ export interface PlayedNote extends MidiNote {
         readonly cents: number;
         readonly ramp?: boolean;
     }[];
+    /** The guide it comes from (`guideOf`), null for a note of the text's own; there where `guides` were given (#1158). */
+    readonly guide?: string | null;
 }
 /** What `notesOf` is asked: the span in seconds (`from` 0 by default, to `to`), and the outputs the channel table is made for. */
 export interface NotesOptions {
@@ -34,6 +37,8 @@ export interface NotesOptions {
     readonly to: number;
     /** The outputs the channels are laid for (`channelTable`'s: one MIDI out with every card on by default). */
     readonly outputs?: readonly OutputChoice[];
+    /** The client's guides the text was compiled with (`withGuides`, decision 112): each note then says which it is of, those that hold held (`holdGuides`). */
+    readonly guides?: readonly Guide[];
 }
 /**
  * The MIDI notes a plan plays from `from` to `to` seconds, in the order it plays them, each with its channel, key,
@@ -41,4 +46,4 @@ export interface NotesOptions {
  * plays with. A note starts in the span or
  * not at all; a note on two cards is two (`routesOf`).
  */
-export declare function notesOf(p: Plan, { from, to, outputs }: NotesOptions): PlayedNote[];
+export declare function notesOf(p: Plan, { from, to, outputs, guides }: NotesOptions): PlayedNote[];
