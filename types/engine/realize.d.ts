@@ -255,8 +255,11 @@ export declare function kitPickAt(p: Plan, o: Output, at: number): string | null
  * a note is only what sounds.
  */
 export declare function eventsBetween(p: Plan, from: number, to: number, outputs?: boolean, held?: Held): Played[];
-/** A note's moving parameters, their points moved through a tape (`at` the tape's time map). */
-export declare const retimed: (params: Readonly<Record<string, ParamTrack>>, at: (x: number) => number) => Record<string, ParamTrack>;
+/** A note's moving parameters and its instruments' (decision 067), their points on another clock (`at`: a tape's time map, the player's). */
+export declare const retimedParams: (e: Played, at: (x: number) => number) => {
+    params?: Played["params"];
+    through?: Played["through"];
+};
 /**
  * Several streams over one note as one: their value at each moment any of them changes, `combine` folding the values
  * (a sum of semitones, a product of levels); ramped where one ramps there. In one pass over the points (a drone's note

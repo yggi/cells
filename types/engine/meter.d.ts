@@ -55,8 +55,8 @@ export declare function bentSteps(table: readonly number[], per: number, nodes: 
     positions: number[];
     lap: number;
 };
-/** swing= on a meter: the levels that lean, those at .5 (straight) left out. */
-export declare function withSwing(m: Meter, levels: readonly SwingLevel[]): Meter;
+/** swing= on a meter: its levels, one at .5 (straight) among them, a swing that moves nothing and a set can move (#1103). */
+export declare const withSwing: (m: Meter, levels: readonly SwingLevel[]) => Meter;
 /** A note value from its length in whole notes (1/8: `8n`, 1/12: `8t`, 3/16: `8n.`), or null. */
 export declare function noteName(whole: number): string | null;
 /** A bare swing= on a meter (`swing=.67`): the level of its own steps (`meter("4/4", 2)`: `8n`), or null. */

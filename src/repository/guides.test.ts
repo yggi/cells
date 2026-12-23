@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import { compileSource } from '../engine/compile';
 import { planOf } from '../engine/host';
-import { noteOf } from '../engine/midi';
+import { channelTable, midiNote, noteOf, router, routesOf } from '../engine/midi';
+import { notesOf } from '../engine/notesof';
 import type { Played } from '../engine/realize';
 import { eventsBetween } from '../engine/realize';
 import { windowAt } from '../engine/schedule';
@@ -279,5 +280,34 @@ describe('guideLines refuses a guide it can’t write', () => {
   it('writes three lines a guide: its copy over the score’s cell, its voice at C4, its card', () => {
     expect(guideLines([{ ...PHRASE, args: { bars: 8 } }]).split('\n')[0]).toBe('&phraseLine=guide from phrase_guide(bars=8) &key');
     expect(guideLines([TONIC]).split('\n')).toEqual(['&tonicLine=guide from tonic_guide &key', '&tonicV loop=C4', '&tonic map=midi(15, 1) [&tonicLine * &tonicV * 0.8]']);
+  });
+});
+
+describe('notesOf with the guides (#1158)', () => {
+  it('says which guide each note is of and holds those that hold, as the chain a frontend ran does; the score’s notes are as without', () => {
+    const guides: Guide[] = [
+      { ...CHORD, hold: true },
+      { ...ROOT, channel: 13 },
+      { ...TONIC, channel: 14 },
+    ];
+    const text = withGuides(BAND_SCORE, guides);
+    const plan = planOf(text, undefined, { resolve: resolveBand(BAND_SCORE) });
+    const to = 16;
+    const route = router(plan.result, channelTable(plan.result));
+    const chain = holdGuides(plan, windowAt(plan, 0, to).events, guides).flatMap((e) =>
+      routesOf(route(e)).flatMap((x) => {
+        const note = midiNote(e, x);
+        return note ? [{ ...note, guide: guideOf(e, guides) }] : [];
+      }),
+    );
+    const got = notesOf(plan, { to, guides });
+    expect(got.map(({ output: _o, voice: _v, reading: _r, env: _e, cents: _c, ...n }) => n)).toEqual(chain);
+    for (const g of guides) expect(got.filter((n) => n.guide === g.name).length, g.name).toBeGreaterThan(0);
+    // (a held chord is one note a key where the plain read has one a step)
+    const plain = notesOf(plan, { to });
+    expect(got.length).toBeLessThan(plain.length);
+    expect(plain.every((n) => !('guide' in n))).toBe(true);
+    const own = new Set(plan.tracks.filter((t) => t.output.midi?.some((m) => guides.some((g) => g.name === m.card))).map((t) => t.output.id));
+    expect(got.filter((n) => n.guide === null).map(({ guide: _g, ...n }) => n)).toEqual(plain.filter((n) => !own.has(n.output!)));
   });
 });

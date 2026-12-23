@@ -6,7 +6,8 @@ export function readOf(plan, { to }) {
     if (!voices)
         throw new Error('readOf: this plan was compiled without its reading; compile it with the option reading (CompileOptions.reading: { chord })');
     const { bars, chords } = voices;
-    const events = eventsBetween(plan, 0, to, true).filter((e) => e.voice === bars || (chords !== null && e.voice === chords));
+    const own = ({ output }) => output.voice === bars || output.voice === chords;
+    const events = eventsBetween({ ...plan, tracks: plan.tracks.filter(own), drones: plan.drones.filter(own) }, 0, to);
     const barStarts = [...new Set(events.filter((e) => e.voice === bars).map((e) => e.at))].sort((a, b) => a - b);
     const byAt = new Map();
     for (const e of events)

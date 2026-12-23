@@ -169,12 +169,15 @@ export function setAttr(source, name, key, value) {
 export function renameAttr(source, name, from, to) {
     return editDecl(source, name, (code) => code.replace(new RegExp(`(\\s)${from}=`), `$1${to}=`), true);
 }
-function setFlag(source, name, flag, on) {
+function setFlag(source, name, flag, on, after) {
     return editDecl(source, name, (code, head) => {
         const re = new RegExp(`\\s${flag}(?=\\s|$)`);
         if (re.test(code))
             return on ? code : code.replace(re, '');
-        return on ? code.replace(head, `$1 ${flag}`) : code;
+        if (!on)
+            return code;
+        const beside = new RegExp(`(\\s${after})(?=\\s|$)`);
+        return code.replace(after && beside.test(code) ? beside : head, `$1 ${flag}`);
     }, true);
 }
 const FIFTHS = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'Ab', 'Eb', 'Bb', 'F'];
@@ -297,9 +300,9 @@ export function setBraid(source, name, braid) {
     });
 }
 export function setReading(source, name, reading) {
-    let out = attrsOf(source, name).get('map') === 'lin' ? setAttr(source, name, 'map', null) : source;
-    out = setFlag(setFlag(out, name, 'hold', reading === 'hold'), name, 'ramp', reading === 'ramp');
-    return reading === 'ramp' ? out : setFlag(out, name, 'edge', false);
+    const out = attrsOf(source, name).get('map') === 'lin' ? setAttr(source, name, 'map', null) : source;
+    const ramped = setFlag(setFlag(out, name, 'hold', reading === 'hold'), name, 'ramp', reading === 'ramp' || reading === 'ramp edge');
+    return setFlag(ramped, name, 'edge', reading === 'ramp edge', 'ramp');
 }
 export function setTiming(source, name, key, value) {
     const other = key === 'step' ? 'loop' : 'step';

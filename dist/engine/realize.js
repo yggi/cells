@@ -704,15 +704,18 @@ export function eventsBetween(p, from, to, outputs = false, held = {}) {
                     bends: e.bends.map((b) => ({ ...b, at: through(b.at) })),
                     levels: e.levels.map((l) => ({ ...l, at: through(l.at) })),
                     gains: [e.gains[0] * g, e.gains[1] * g],
-                    ...(e.params ? { params: retimed(e.params, through) } : {}),
-                    ...(e.through ? { through: e.through.map((x) => (x.params ? { ...x, params: retimed(x.params, through) } : x)) } : {}),
+                    ...retimedParams(e, through),
                 });
             }
         }
     }
     return out.sort((a, b) => a.at - b.at);
 }
-export const retimed = (params, at) => Object.fromEntries(Object.entries(params).map(([key, tr]) => [key, tr.kind === 'points' ? { ...tr, points: tr.points.map((x) => ({ ...x, at: at(x.at) })) } : tr]));
+export const retimedParams = (e, at) => ({
+    ...(e.params ? { params: retimed(e.params, at) } : {}),
+    ...(e.through ? { through: e.through.map((x) => (x.params ? { ...x, params: retimed(x.params, at) } : x)) } : {}),
+});
+const retimed = (params, at) => Object.fromEntries(Object.entries(params).map(([key, tr]) => [key, tr.kind === 'points' ? { ...tr, points: tr.points.map((x) => ({ ...x, at: at(x.at) })) } : tr]));
 function stagesOf(p, o, at, dur) {
     const stages = [...o.through]
         .reverse()

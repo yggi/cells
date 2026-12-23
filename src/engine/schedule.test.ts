@@ -91,6 +91,7 @@ describe('schedule: what to play next, as plain data', () => {
           gains: [1, 1],
           levels: [{ at: 4.1, level: 0.5 }],
           params: { lpf: { kind: 'points', points: [{ at: 4.2, value: 300 }] } },
+          through: [{ instrument: 'vcf', params: { lpf: { kind: 'points', points: [{ at: 4.2, value: 900 }] } } }, { instrument: 'amp' }],
         },
       ],
       tapes: [{ tape: 't', points: [{ at: 4, speed: 1 }] }],
@@ -105,6 +106,8 @@ describe('schedule: what to play next, as plain data', () => {
     expect(e.bends[0].at).toBeCloseTo(10.075, 12);
     expect(e.levels[0].at).toBeCloseTo(10.05, 12);
     expect(e.params!.lpf).toEqual({ kind: 'points', points: [{ at: expect.closeTo(10.1, 12), value: 300 }] });
+    // (an instrument's moving parameters on the same clock as its note's, #1114)
+    expect(e.through).toEqual([{ instrument: 'vcf', params: { lpf: { kind: 'points', points: [{ at: expect.closeTo(10.1, 12), value: 900 }] } } }, { instrument: 'amp' }]);
     expect(r.tapes).toEqual([{ tape: 't', points: [{ at: 10, speed: 1 }] }]);
   });
 });

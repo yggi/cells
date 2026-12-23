@@ -63,7 +63,8 @@ describe('a note-start control moves numbers, not the piece (#1081)', () => {
 
   it('those that move the piece’s shape say why, and a load moves them', () => {
     const built = found.flatMap((p) => p.moves.filter((m) => 'why' in m).map((m) => `${p.key} #${m.free}`));
-    expect(built.length).toBeLessThanOrEqual(3);
+    // (a bend's depth in each: its positions move on a curve, decision 127)
+    expect([...new Set(built.map((b) => b.split(' ')[0]))].sort()).toEqual(['advanced-meter', 'twelve']);
     for (const p of found) for (const m of p.moves) if ('why' in m) expect(m.why).toMatch(/a load moves it|range/);
   });
 });

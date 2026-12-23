@@ -21,4 +21,3 @@
 
 - Two sound cards each keep their own `postgain=`: the first one's was used for both.
 - A line heard two ways, dry and through a filter, was two outputs with one id, and one of them went silent where a tape recorded them.
-- A module's moving parameter follows a tape's speed, as its voice's does.

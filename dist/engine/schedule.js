@@ -1,5 +1,5 @@
 import { clocking, tapeMotion } from "./clocking.js";
-import { eventsBetween, merged, retimed } from "./realize.js";
+import { eventsBetween, merged, retimedParams } from "./realize.js";
 import { levelSeries, paramAt, paramTracks } from "./series.js";
 import { ticksBetween } from "./midiclock.js";
 export const ringId = (r) => [r.cell, ...r.levels.map((l) => l.cell)].join('*');
@@ -84,8 +84,7 @@ export function retime(w, time, scale) {
             dur: e.dur * scale,
             bends: e.bends.map((b) => ({ at: at(b.at), cents: b.cents, ramp: b.ramp })),
             levels: e.levels.map((l) => ({ at: at(l.at), level: l.level, ramp: l.ramp })),
-            params: e.params && retimed(e.params, at),
-            ...(e.through && { through: e.through.map((x) => (x.params ? { ...x, params: retimed(x.params, at) } : x)) }),
+            ...retimedParams(e, at),
             ...(e.legato && {
                 legato: {
                     glide: e.legato.glide * scale,

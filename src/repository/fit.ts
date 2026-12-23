@@ -87,6 +87,39 @@ export function declarations(text: string): Line[] {
   return out;
 }
 
+/** What `make` gives for a key, kept for the last `limit` keys asked for, the least recently used dropped first. */
+function lru<T>(limit: number, make: (key: string) => T): (key: string) => T {
+  const cache = new Map<string, T>();
+  return (key) => {
+    if (cache.has(key)) {
+      const hit = cache.get(key) as T;
+      cache.delete(key);
+      cache.set(key, hit);
+      return hit;
+    }
+    const made = make(key);
+    cache.set(key, made);
+    if (cache.size > limit) cache.delete(cache.keys().next().value!);
+    return made;
+  };
+}
+
+/** A text's declarations, and each by its name (the last of a name's), cached by text: a library asks of the same ones again and again (#879). */
+const declared = lru(512, (text) => {
+  const lines = declarations(text);
+  return { lines, byName: new Map(lines.map((l) => [l.name, l])) };
+});
+
+/** The names a fragment and a workbench both declare, by different lines. */
+const collisions = (lines: readonly Line[], bench: ReadonlyMap<string, Line>): string[] =>
+  lines.filter((l) => bench.has(l.name) && bench.get(l.name)!.code !== l.code).map((l) => l.name);
+
+/**
+ * Whether the union of a fragment's lines with a workbench would rename any of them (`unionOf(…).renamed.size > 0`), without
+ * writing it: what a frontend asks of every pair of a library before it unites one (#879).
+ */
+export const collides = (fragment: string, workbench: string): boolean => collisions(declared(fragment).lines, declared(workbench).byName).length > 0;
+
 /** Every name a text's code writes (`&x`), declared or used; its comments aside. */
 const namesIn = (text: string) =>
   new Set(
@@ -114,22 +147,16 @@ export function unionOf(fragment: string, workbench: string): Union {
 
 /** The union of a fragment's lines with a workbench (see the module's comment). */
 function unionByName(fragment: string, workbench: string): Union {
-  const bench = new Map(declarations(workbench).map((l) => [l.name, l]));
+  const bench = declared(workbench).byName;
   const taken = new Set([...namesIn(workbench), ...namesIn(fragment)]);
   const renamed = new Map<string, string>();
   for (;;) {
     let text = fragment;
     for (const [from, to] of renamed) text = renameCell(text, from, to);
     const lines = declarations(text);
-    const shared: string[] = [];
-    const collide: string[] = [];
-    for (const line of lines) {
-      const there = bench.get(line.name);
-      if (!there) continue;
-      if (there.code === line.code) shared.push(line.name);
-      else collide.push(line.name);
-    }
+    const collide = collisions(lines, bench);
     if (!collide.length) {
+      const shared = lines.filter((l) => bench.has(l.name)).map((l) => l.name);
       const benchUses = new Set(useLines(workbench));
       const uses = useLines(fragment).filter((u) => !benchUses.has(u));
       const kept = [...uses, ...lines.filter((l) => !shared.includes(l.name)).map((l) => l.written)];
@@ -226,23 +253,6 @@ function fitByName(fragment: string, workbench: string, compiledBy?: (text: stri
     .filter((t) => !meets(result, t))
     .map((t) => t.need);
   return { fits: !diagnostics.length && !unmetThere.length, union, missing, sounds, unmet: unmetThere, diagnostics };
-}
-
-/** What `make` gives for a key, kept for the last `limit` keys asked for, the least recently used dropped first. */
-function lru<T>(limit: number, make: (key: string) => T): (key: string) => T {
-  const cache = new Map<string, T>();
-  return (key) => {
-    if (cache.has(key)) {
-      const hit = cache.get(key) as T;
-      cache.delete(key);
-      cache.set(key, hit);
-      return hit;
-    }
-    const made = make(key);
-    cache.set(key, made);
-    if (cache.size > limit) cache.delete(cache.keys().next().value!);
-    return made;
-  };
 }
 
 /**

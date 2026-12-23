@@ -30,10 +30,7 @@ export function bentSteps(table, per, nodes, bars, depth = 1) {
     }
     return { positions, lap: at };
 }
-export function withSwing(m, levels) {
-    const leaning = levels.filter((l) => l.share !== 0.5);
-    return leaning.length ? { ...m, swing: leaning } : m;
-}
+export const withSwing = (m, levels) => (levels.length ? { ...m, swing: levels } : m);
 export function noteName(whole) {
     const near = (x) => Math.abs(x - Math.round(x)) < 1e-9 && Math.round(x) >= 1 && Number.isInteger(Math.log2(Math.round(x)));
     if (near(1 / whole))
