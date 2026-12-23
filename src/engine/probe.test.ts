@@ -80,7 +80,7 @@ describe('the onset probe (#1161)', () => {
   });
 
   it('carries every onset of a part of 256 notes a second, in the order laid', () => {
-    const dense = `&tempo step=free(60bpm, 30..200)\n&k s=white\n&n step=256 0\n&out map=sample [&n * &k * .5]`;
+    const dense = `&tempo step=free(60bpm, 30..200)\n&k s=white\n&n step=256 0!16\n&out map=sample [&n * &k * .5]`;
     // (laid a window ahead: those past the frames rendered are the next window's)
     const onsets = probe(dense, 2, [128]).onsets.filter((o) => o.frame < 2 * RATE);
     expect(onsets.length).toBe(2 * 256);

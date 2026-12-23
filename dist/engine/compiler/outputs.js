@@ -228,9 +228,15 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
             continue;
         }
         if (lead.length === 0) {
-            error(terms.length
-                ? `Nothing starts notes on &${voice.name}: give a pitch or a volume (map=amp) step= timing (step=4n); hold and ramp terms only bend`
-                : `&${voice.name} has nothing to play: a melody goes before it, like &melody * &${voice.name}`, span);
+            const wave = [...pitches, ...levels].find(({ c }) => {
+                const d = decls.get(c.name);
+                return !!d?.step && !d.step.whole && !d.hold && d.map?.kind !== 'lin' && c.loops;
+            });
+            error(wave
+                ? `Nothing starts notes on &${voice.name}: &${wave.c.name} turns 20 times a second or faster, so it is a wave, not notes: slow its step=, or repeat its steps (0!16 for 0) for one turn to last longer`
+                : terms.length
+                    ? `Nothing starts notes on &${voice.name}: give a pitch or a volume (map=amp) step= timing (step=4n); hold and ramp terms only bend`
+                    : `&${voice.name} has nothing to play: a melody goes before it, like &melody * &${voice.name}`, span);
             continue;
         }
         if (lead.length > 1) {

@@ -1,6 +1,6 @@
 /** Reading declarations as tables: which table a cell reads, how many entries it has, its braid as units. */
 import type { Atom, CellDecl, Span } from '../ast';
-import { ROOT, type Unit } from '../program';
+import { pickedUnits, ROOT, type Unit } from '../program';
 import { scan as scanOf } from '../../theory/modes';
 import { leaves } from '../subseq';
 import { noiseValues, waveValues } from '../parser/generators';
@@ -54,3 +54,21 @@ export const unitsOf = (decls: ReadonlyMap<string, CellDecl>, d: CellDecl): Unit
   // blank: the identity of the table below — entry i is index i
   return Array.from({ length: lengthOf(decls, o) }, (_, i) => note(i));
 };
+
+/**
+ * A braid's steps, a splice as long as what it takes of its cell (`&phrase` of 16 steps is 16, `&phrase[0:4]` 4) and a
+ * weight or a repeat counted: what its cell resolves to (`ResolvedCell.steps`), read before the cells are resolved. A
+ * name not found, a pick of nothing and a splice too deep count one: the resolver says what is wrong with them.
+ */
+export const stepsIn = (decls: ReadonlyMap<string, CellDecl>, d: CellDecl, guard = 0): number => unitStepsIn(decls, d, guard).reduce((a, b) => a + b, 0);
+const unitStepsIn = (decls: ReadonlyMap<string, CellDecl>, d: CellDecl, guard: number): number[] =>
+  unitsOf(decls, d).map((u) => {
+    const child = u.atom.kind === 'ref' && guard < 16 ? decls.get(u.atom.name) : undefined;
+    let unit = 1;
+    if (child && u.atom.kind === 'ref') {
+      const steps = unitStepsIn(decls, child, guard + 1);
+      const taken = u.atom.pick ? pickedUnits(steps.length, u.atom.pick, child.shift ?? 0) : null;
+      unit = u.atom.pick ? (taken?.reduce((a, i) => a + steps[i]!, 0) ?? 1) : steps.reduce((a, b) => a + b, 0);
+    }
+    return unit * u.elongate * u.repeat;
+  });

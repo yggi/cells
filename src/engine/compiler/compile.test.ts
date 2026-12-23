@@ -893,8 +893,8 @@ describe('diagnostics: nothing plays, or the wrong thing, without a word (#143)'
   });
 
   it('a played cell faster than MAX_NOTES_PER_SECOND is an error at its step=, naming the cap', () => {
-    expect(said(piece('&tune 0 1 2 step=1000000'))).toEqual([
-      ['error', 1, 18, `&tune would start 1,000,000 notes a second: more than ${MAX_NOTES_PER_SECOND.toLocaleString('en')}, the most a cell can play — slow its step= or loop=`],
+    expect(said(piece('&tune 0!300 step=5000'))).toEqual([
+      ['error', 1, 18, `&tune would start 5,000 notes a second: more than ${MAX_NOTES_PER_SECOND.toLocaleString('en')}, the most a cell can play — slow its step= or loop=`],
     ]);
     // through a clock too: its rate times the ratio
     expect(said(piece('&bar step=120bpm 0\n&tune step=&bar*2000 0 1 2')).map((d) => d[3])).toEqual([expect.stringMatching(/^&tune would start 4,000 notes a second/)]);
@@ -933,7 +933,9 @@ describe('diagnostics: nothing plays, or the wrong thing, without a word (#143)'
     expect(said(`&a 0!4000\n${piece('&tune step=4 &(&a!4000)')}`).map((d) => [d[1], d[3]])).toEqual([
       [2, expect.stringMatching(/^An unnamed cell &\( … \) expands to 16,000,000 notes/)],
     ]);
-    expect(said(piece(`&tune step=${'9'.repeat(400)} 0 1`)).map((d) => d[3])).toEqual([expect.stringMatching(/^&tune would start unboundedly many notes a second/)]);
+    expect(said(piece(`&bar step=120bpm 0\n&tune step=&bar*${'9'.repeat(400)} 0 1`)).map((d) => d[3])).toEqual([
+      expect.stringMatching(/^&tune would start unboundedly many notes a second/),
+    ]);
   });
 
   it("a cell whose line failed isn't reported again where it is used", () => {

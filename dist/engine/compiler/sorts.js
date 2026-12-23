@@ -4,6 +4,7 @@ import { memberParams, makesVoice } from "../attributes.js";
 import { AlgebraError, distribute } from "../algebra.js";
 import { inlineNotes, inlineNumbers, notesProductOf, numberCellOf, splicesSum, valueSumOf } from "../valuesum.js";
 import { syntax } from "../parser/syntax.js";
+import { stepsIn } from "./tables.js";
 import { noSound } from "./band.js";
 const isMixDecl = (d) => !!d && d.map?.kind !== 'sample' && d.map?.kind !== 'midi' && d.braid.kind === 'list' && d.braid.tokens.length === 1 && d.braid.tokens[0].atom.kind === 'mix';
 const isKitDecl = (d, { decls }) => !!d &&
@@ -11,13 +12,13 @@ const isKitDecl = (d, { decls }) => !!d &&
     d.braid.kind === 'list' &&
     d.braid.tokens.length > 0 &&
     d.braid.tokens.every((t) => t.atom.kind === 'ref' && memberParams(decls.get(t.atom.name)?.params ?? {}));
-const turns = (d, { rateOf }) => {
+const turns = (d, { decls, rateOf }) => {
     if (!d.step || d.step.kind === 'driven' || d.step.kind === 'tap')
         return null;
+    if (d.braid.kind === 'list' && d.braid.figure)
+        return null;
     const r = rateOf(d.step);
-    const b = d.braid;
-    const k = b.kind === 'list' ? b.tokens.length : b.kind === 'scan' ? b.steps.length : b.kind === 'wave' || b.kind === 'noise' ? b.n : 1;
-    return r === null ? null : d.step.whole ? r : r / Math.max(1, k);
+    return r === null ? null : d.step.whole ? r : r / Math.max(1, stepsIn(decls, d));
 };
 const over = (d, { decls }) => (d.over ? decls.get(d.over.name) : undefined);
 const isSoundHead = (d, { decls }) => {
