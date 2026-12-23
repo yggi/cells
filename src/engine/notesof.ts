@@ -9,6 +9,7 @@ import { channelTable, midiNote, router, routesOf, type MidiNote, type OutputCho
 import { readerOf, type Reading } from './perform/feel';
 import type { Plan, Played } from './realize';
 import { windowAt } from './schedule';
+import { guideOf, holdGuides, type Guide } from '../repository/guides';
 
 /** A note as MIDI sends it, and where it came from. */
 export interface PlayedNote extends MidiNote {
@@ -25,6 +26,8 @@ export interface PlayedNote extends MidiNote {
    * from its start (ramp: glide there). The MIDI bends (`bends`) are these as pitch-bend values, sampled.
    */
   readonly cents: readonly { readonly at: number; readonly cents: number; readonly ramp?: boolean }[];
+  /** The guide it comes from (`guideOf`), null for a note of the text's own; there where `guides` were given (#1158). */
+  readonly guide?: string | null;
 }
 
 /** What `notesOf` is asked: the span in seconds (`from` 0 by default, to `to`), and the outputs the channel table is made for. */
@@ -33,6 +36,8 @@ export interface NotesOptions {
   readonly to: number;
   /** The outputs the channels are laid for (`channelTable`'s: one MIDI out with every card on by default). */
   readonly outputs?: readonly OutputChoice[];
+  /** The client's guides the text was compiled with (`withGuides`, decision 112): each note then says which it is of, those that hold held (`holdGuides`). */
+  readonly guides?: readonly Guide[];
 }
 
 /**
@@ -41,15 +46,16 @@ export interface NotesOptions {
  * plays with. A note starts in the span or
  * not at all; a note on two cards is two (`routesOf`).
  */
-export function notesOf(p: Plan, { from = 0, to, outputs }: NotesOptions): PlayedNote[] {
+export function notesOf(p: Plan, { from = 0, to, outputs, guides }: NotesOptions): PlayedNote[] {
   const route = router(p.result, channelTable(p.result, outputs));
   const read = readerOf(p.result);
-  return windowAt(p, from, to - from).events.flatMap((e) =>
+  const played = windowAt(p, from, to - from).events;
+  return (guides ? holdGuides(p, played, guides) : played).flatMap((e) =>
     routesOf(route(e)).flatMap((r) => {
       const note = midiNote(e, r);
       if (!note) return [];
       const cents = e.bends.map((b) => ({ ...b, at: b.at - e.at }));
-      return [{ ...note, output: e.output, voice: e.voice, reading: read(e.output), ...(e.env ? { env: e.env } : {}), cents }];
+      return [{ ...note, output: e.output, voice: e.voice, reading: read(e.output), ...(e.env ? { env: e.env } : {}), cents, ...(guides ? { guide: guideOf(e, guides) } : {}) }];
     }),
   );
 }

@@ -60,7 +60,9 @@ export function readOf(plan: Plan, { to }: ReadOptions): PlanRead {
   const voices = plan.result.reading;
   if (!voices) throw new Error('readOf: this plan was compiled without its reading; compile it with the option reading (CompileOptions.reading: { chord })');
   const { bars, chords } = voices;
-  const events = eventsBetween(plan, 0, to, true).filter((e) => e.voice === bars || (chords !== null && e.voice === chords));
+  // (the reading's own tracks alone are played, so a read beside `notesOf` costs one window of the text, not two: #1158)
+  const own = ({ output }: { readonly output: { readonly voice: string } }) => output.voice === bars || output.voice === chords;
+  const events = eventsBetween({ ...plan, tracks: plan.tracks.filter(own), drones: plan.drones.filter(own) }, 0, to);
   const barStarts = [...new Set(events.filter((e) => e.voice === bars).map((e) => e.at))].sort((a, b) => a - b);
   const byAt = new Map<number, number[]>();
   for (const e of events) if (e.voice === chords) byAt.set(e.at, [...(byAt.get(e.at) ?? []), noteOf(e.freq).note]);
