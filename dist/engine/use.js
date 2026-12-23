@@ -1,6 +1,6 @@
 import { splitComment } from "./edit.js";
 import { NOT_HEARD } from "./attributes.js";
-import { FROM_FORM, HEAD_FLAGS, isAttribute, readFrom, topTokens } from "./parser/use.js";
+import { FROM_FORM, HEAD_FLAGS, isAttribute, readFrom, throughAt, throughText, topTokens } from "./parser/use.js";
 import { counts, sumsWritten } from "./core/desugar.js";
 import { STYLE } from "./style.js";
 import { BY_FRAGMENT } from "./fills.js";
@@ -475,6 +475,14 @@ export function readsAsValue(code, name) {
     }
     return false;
 }
+export function resolvedHash(id, { resolve, locked }) {
+    const recorded = locked?.find((x) => x.id === id)?.hash;
+    const text = resolve?.(id, ...(recorded ? [recorded] : [])) ?? null;
+    if (text === null)
+        return null;
+    const kept = recorded !== undefined && hashIs(recorded, text);
+    return { text, hash: kept ? recorded : fragmentHash(text), changed: recorded !== undefined && !kept };
+}
 function renamesOf(from, lines, id, say) {
     if (!from.names || !from.takes || from.takes.every((t, i) => t === from.names[i]))
         return null;
@@ -515,8 +523,31 @@ function give(entry, path, text, resolve, run, say, taken, level) {
         say(`${quoted(id)} has ${signatures.length} signatures: a fragment has one (&head from (&optional) &main)`);
     return instantiate(from, id, signatures[0], path, text, resolve, run, say, taken, level);
 }
+function withCellAttributes(lines, from, id, say) {
+    const set = new Map();
+    for (const { name, value } of from.args ?? []) {
+        const [cell, attribute] = name.split('.');
+        if (attribute === undefined)
+            continue;
+        if (lines.some((l) => !l.shared && l.name === cell))
+            set.set(cell, [...(set.get(cell) ?? []), `${attribute}=${value}`]);
+        else
+            say(`${quoted(id)} takes no ${name}=: it has no cell &${cell} of its own`);
+    }
+    if (!set.size)
+        return lines;
+    return lines.map((l) => {
+        const attributes = l.shared || !l.name ? undefined : set.get(l.name);
+        if (!attributes)
+            return l;
+        const [head, ...rest] = topTokens(l.code).map((t) => t.text);
+        const written = (a) => rest.some((t) => isAttribute(t) && keyOf(t) === keyOf(a));
+        const code = [head, ...attributes.filter((a) => !written(a)), ...rest.map((t) => (isAttribute(t) && attributes.find((a) => keyOf(a) === keyOf(t))) || t)].join(' ');
+        return { ...l, code, written: code, reads: lineOf(code).reads };
+    });
+}
 function instantiate(from, id, signature, path, text, resolve, run, say, taken, level) {
-    const full = fragmentLines(path, text, resolve, run, say);
+    const full = withCellAttributes(fragmentLines(path, text, resolve, run, say), from, id, say);
     const own = full.filter((l) => !l.shared && l.name);
     const shared = full.filter((l) => l.shared && l.name);
     const definesOwn = new Set(own.map((l) => l.name));
@@ -557,7 +588,7 @@ function instantiate(from, id, signature, path, text, resolve, run, say, taken, 
             if (a.length && heads.includes(t))
                 headAttrs.set(t, a);
         });
-    const args = new Map((from.args ?? []).map((a) => [a.name, a.value]));
+    const args = new Map((from.args ?? []).flatMap((a) => (a.name.includes('.') ? [] : [[a.name, a.value]])));
     const passable = (k) => optional.includes(k) || (definesOwn.has(k) && !heads.includes(k) && k !== main);
     for (const k of args.keys())
         if (!passable(k))
@@ -751,6 +782,9 @@ function fragmentLines(path, text, resolve, run, say) {
     const own = linesOf(text).map((l) => ({ ...l, origin: [{ id: here, line: l.line }] }));
     const where = ` (in ${pathOf(path)})`;
     const sayHere = (message) => say(`${message}${where}`);
+    for (const l of own)
+        if (throughAt(l.code) >= 0)
+            sayHere(`${l.name ? `&${l.name}` : 'A line'} goes through a processor, and only a piece's own line may: write it on the line that takes ${quoted(here)}, from ${here} through …`);
     const taken = new Set(own.flatMap((l) => (l.name ? [l.name] : [])));
     const copies = [];
     const used = own.flatMap((l) => {
@@ -911,7 +945,14 @@ export function expand(text, resolve, locked, plugins) {
         .split('\n')
         .filter((raw, i) => readFrom(splitComment(raw)[0])?.kind !== 'use' || kept.has(i + 1))
         .join('\n');
-    const added = x.text.split('\n').slice(text.split('\n').length);
+    const through = new Map(text.split('\n').flatMap((raw, i) => {
+        const form = kept.has(i + 1) ? null : readFrom(splitComment(raw)[0].trim());
+        return form?.kind === 'use' && form.through && form.names ? [[form.names[0].slice(1), throughText(form.through)]] : [];
+    }));
+    const added = x.text
+        .split('\n')
+        .slice(text.split('\n').length)
+        .map((l) => l + (through.get(HEAD.exec(l)?.[1] ?? '') ?? ''));
     return [own.replace(/\s+$/, ''), ...added].join('\n') + (text.endsWith('\n') ? '\n' : '');
 }
 export function writesLevels(id, resolve) {

@@ -1379,6 +1379,12 @@ export function createRenderer(result, shifts, options = {}) {
         dl.fill(0, from - blockStart, to - blockStart);
         dr.fill(0, from - blockStart, to - blockStart);
         const inp = v.input ? (options.inputs?.get(v.input) ?? null) : null;
+        const stereo = (n, i, l, r) => {
+            const p = n.pan;
+            const [gl, gr] = p <= 0 ? [Math.cos(((p + 1) * Math.PI) / 2), Math.sin(((p + 1) * Math.PI) / 2)] : [Math.cos((p * Math.PI) / 2), Math.sin((p * Math.PI) / 2)];
+            dl[i] += (p <= 0 ? l + r * gl : l * gl) * n.share[0];
+            dr[i] += (p <= 0 ? r * gr : r + l * gr) * n.share[1];
+        };
         for (const n of ch.notes) {
             if (n.start >= to)
                 break;
@@ -1397,11 +1403,7 @@ export function createRenderer(result, shifts, options = {}) {
                         amp *= n.level.at(t);
                     const l = readAt(rec.channels[0], n.pos, lo, hi) * amp;
                     if (rec.channels.length > 1) {
-                        const r = readAt(rec.channels[1], n.pos, lo, hi) * amp;
-                        const p = n.pan;
-                        const [gl, gr] = p <= 0 ? [Math.cos(((p + 1) * Math.PI) / 2), Math.sin(((p + 1) * Math.PI) / 2)] : [Math.cos((p * Math.PI) / 2), Math.sin((p * Math.PI) / 2)];
-                        dl[f - blockStart] += (p <= 0 ? l + r * gl : l * gl) * n.share[0];
-                        dr[f - blockStart] += (p <= 0 ? r * gr : r + l * gr) * n.share[1];
+                        stereo(n, f - blockStart, l, readAt(rec.channels[1], n.pos, lo, hi) * amp);
                     }
                     else {
                         dl[f - blockStart] += l * n.left;
@@ -1419,18 +1421,7 @@ export function createRenderer(result, shifts, options = {}) {
                     let amp = envelopeAt(n, t);
                     if (n.level)
                         amp *= n.level.at(t);
-                    const l = (inp?.read(f, 0) ?? 0) * amp;
-                    if (inp && inp.channels > 1) {
-                        const r = inp.read(f, 1) * amp;
-                        const p = n.pan;
-                        const [gl, gr] = p <= 0 ? [Math.cos(((p + 1) * Math.PI) / 2), Math.sin(((p + 1) * Math.PI) / 2)] : [Math.cos((p * Math.PI) / 2), Math.sin((p * Math.PI) / 2)];
-                        dl[f - blockStart] += (p <= 0 ? l + r * gl : l * gl) * n.share[0];
-                        dr[f - blockStart] += (p <= 0 ? r * gr : r + l * gr) * n.share[1];
-                    }
-                    else {
-                        dl[f - blockStart] += l * n.left;
-                        dr[f - blockStart] += l * n.right;
-                    }
+                    stereo(n, f - blockStart, (inp?.read(f, 0) ?? 0) * amp, (inp?.read(f, 1) ?? 0) * amp);
                     continue;
                 }
                 if (v.noise)

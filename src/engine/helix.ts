@@ -32,14 +32,14 @@ export function shiftedUnits(result: CompileResult, name: string, shift: number,
   return rotated(result.cells.get(name)!.units, shift, () => (climbs ? period(result, name, ctx) : 0));
 }
 
-/** `units` rotated by `shift`, the ones that wrap climbing `lap()` per lap (a subsequence with every number in it). */
-function rotated(units: readonly Unit[], shift: number, lap: () => number): Unit[] {
+/** `units` rotated by `shift`, the ones that wrap climbing `lap()` per lap (a subsequence with every number in it): the first `n` of them. */
+function rotated(units: readonly Unit[], shift: number, lap: () => number, n = units.length): Unit[] {
   const k = units.length;
-  if (k === 0 || shift === 0) return [...units];
+  if (k === 0 || shift === 0) return units.slice(0, n);
   const p = lap();
   const laps = Math.floor(shift / k);
   const r = shift - laps * k;
-  return Array.from({ length: k }, (_, i) => {
+  return Array.from({ length: Math.min(k, n) }, (_, i) => {
     const u = units[(i + r) % k];
     const climb = p * (laps + (i + r >= k ? 1 : 0));
     if (climb === 0) return u;
@@ -63,12 +63,14 @@ const turnCache = new WeakMap<CompileResult, Map<string, readonly Unit[]>>();
  * a table turns by its braid's own steps (#122). Without a subsequence, its units as written. Shared: don't change it.
  */
 export function tableUnits(result: CompileResult, name: string): readonly Unit[] {
-  const c = result.cells.get(name)!;
-  if (!c.units.some((u) => u.atom.kind === 'seq')) return c.units;
   let cache = turnCache.get(result);
   if (!cache) turnCache.set(result, (cache = new Map()));
   let us = cache.get(name);
-  if (!us) cache.set(name, (us = c.units.flatMap((u) => (u.atom.kind === 'seq' ? leaves(u.atom).map((atom) => ({ atom, repeat: 1, subdivide: 1, elongate: 1 })) : [u]))));
+  if (us) return us;
+  const c = result.cells.get(name)!;
+  if (!c.units.some((u) => u.atom.kind === 'seq')) us = c.units;
+  else us = c.units.flatMap((u) => (u.atom.kind === 'seq' ? leaves(u.atom).map((atom) => ({ atom, repeat: 1, subdivide: 1, elongate: 1 })) : [u]));
+  cache.set(name, us);
   return us;
 }
 
@@ -76,10 +78,18 @@ export function tableUnits(result: CompileResult, name: string): readonly Unit[]
  * A braid every step of which is a stack (`[0,2,4] [5,7,9]`), or a rest between stacks (`[0,2,4] ~ [5,7,9]`, #1052):
  * read through, it is the chord in force (#95).
  */
-export const isStacks = (result: CompileResult, name: string) => {
+export const isStacks = (result: CompileResult, name: string): boolean => {
+  let cache = stacksCache.get(result);
+  if (!cache) stacksCache.set(result, (cache = new Map()));
+  const kept = cache.get(name);
+  if (kept !== undefined) return kept;
   const us = tableUnits(result, name);
-  return us.some((u) => u.atom.kind === 'chord') && us.every((u) => u.atom.kind === 'chord' || u.atom.kind === 'rest');
+  const stacks = us.some((u) => u.atom.kind === 'chord') && us.every((u) => u.atom.kind === 'chord' || u.atom.kind === 'rest');
+  cache.set(name, stacks);
+  return stacks;
 };
+/** Which cells are such braids, asked at every note read through one: kept as `turnCache` is. */
+const stacksCache = new WeakMap<CompileResult, Map<string, boolean>>();
 
 /**
  * Where a braid of stacks is a rest at a turn, the turn of the chord in force (#1052): the last struck before it, round
@@ -135,8 +145,9 @@ export function entries(result: CompileResult, name: string, shift: number, inFo
   const hit = cache.get(key);
   if (hit) return hit;
   const out: Entry[] = [];
-  const turned = rotated(tableUnits(result, name), shift, () => period(result, name));
-  for (const a of (stacks ? turned.slice(0, 1) : turned).flatMap((u) => leaves(u.atom))) {
+  const table = tableUnits(result, name);
+  const turned = rotated(table, shift, () => period(result, name), stacks ? 1 : table.length);
+  for (const a of turned.flatMap((u) => leaves(u.atom))) {
     if (a.kind === 'note') out.push({ value: a.value, alter: a.alter });
     else if (a.kind === 'chord') a.notes.forEach((v, j) => out.push({ value: v, alter: a.alters[j] }));
   }

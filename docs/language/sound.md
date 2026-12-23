@@ -116,6 +116,7 @@ A voice may play a live input of the host's instead ([decision 118](https://gith
 ```
 
 - **When it is heard:** a ring's depth after it is played (the live player's `latency`, 64 ms by default), and a head's distance more on a tape. A frame that comes too late is silence, counted, never invented.
+- **It is two channels** (#1285): a mono source is the same on both sides, each as it came, and one that turns stereo keeps its right side from there.
 - **Offline**, an input is silent, and said: a render hears none.
 - **A take kept** is its frames as they came, bit for bit; the host keeps it as a recording and writes `s=sound(sha256:…)` in place of `s=input(…)`, so the piece plays the take where it played the input.
 

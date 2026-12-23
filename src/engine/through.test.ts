@@ -1,0 +1,307 @@
+// Processors of events on a voice (decision 148, #1286): the processors of docs/language/processors.md on one voice of a
+// piece, alone and in chains; their controls, addressed and kept; what the rest of the piece plays, as it was.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { compileSource } from './compile';
+import { controlsOf } from './addresses';
+import { deleteCell, renameCell, setAttr, splitThrough } from './edit';
+import { pieceTime } from './duration';
+import { textLockfile } from './piecefile';
+import { codeShifts, type CompileResult } from './program';
+import { eventsBetween, plan } from './realize';
+import { references, throughLines } from './references';
+import { withHeld } from './held';
+import { expand } from './use';
+import { normalise } from './normalise';
+import { toCore } from './core';
+import { resolveSeed } from '../repository/library';
+
+/** The page's processors, each by its section's name as an id: with its signature, and (`bare_…`) without, as a frontend's own page may be. */
+const PAGES = new Map<string, string>();
+for (const part of readFileSync('docs/language/processors.md', 'utf8').split(/^## /m).slice(1)) {
+  const id = part.split('\n')[0]!.trim().toLowerCase().replace(' ', '_');
+  const code = [...part.matchAll(/```cells\n([\s\S]*?)```/g)].map((m) => m[1]!).find((c) => /map=midi/.test(c));
+  if (!code || !/^&keys from/m.test(code)) continue;
+  PAGES.set(id, code);
+  PAGES.set(`bare_${id}`, code.replace(/^&keys from.*\n/m, ''));
+}
+const SIX = ['arpeggiator', 'chords', 'euclid', 'scale_lock', 'sequencer', 'transpose'];
+const O = { resolve: (id: string, hash?: string) => PAGES.get(id) ?? resolveSeed(id, hash) };
+
+/** A piece of a tune, a bass and a hat; `lead` is what follows on the tune's voice's line. */
+const piece = (lead = '', bar = 'step=120bpm swing=8n:.6') =>
+  [
+    `&bar meter("4/4") ${bar}`,
+    '&tune step=4n [0,4,7] ~ 5 [2,5]@2 -1 0 ~',
+    '&under step=2n 0 -5',
+    '&hat step=8n 0 ~',
+    `&voice s=saw loop=C4 lpf=1200${lead}`,
+    '&bass s=tri loop=C2',
+    '&tick s=white hpf=7000 env=&(map=adsr 0 .03 0 0)',
+    '&out map=sample [&tune * &voice * .5, &under * &bass, &hat * &tick * .2]',
+  ].join('\n');
+const compiled = (text: string): CompileResult => {
+  const r = compileSource(text, undefined, O);
+  expect(
+    r.diagnostics.map((d) => d.message),
+    text,
+  ).toEqual([]);
+  return r;
+};
+const said = (text: string) => compileSource(text, undefined, O).diagnostics.map((d) => `${d.span.line} ${d.severity}: ${d.message}`);
+
+interface Heard {
+  readonly at: number;
+  readonly key: number;
+  readonly dur: number;
+  readonly level: number;
+}
+/** What a voice plays over `seconds`: its notes, in semitones from C4, each with its level on the card. */
+function heard(r: CompileResult, voice: string, seconds = 8): Heard[] {
+  const by = new Map(r.outputs.map((o) => [o.id, o]));
+  return eventsBetween(plan(r, codeShifts(r), r.off), 0, seconds, true)
+    .flatMap((e) => {
+      const o = by.get(e.output!)!;
+      if (e.voice !== voice && !o.through.includes(voice)) return [];
+      return [
+        {
+          at: +e.at.toFixed(3),
+          key: +(12 * Math.log2(e.freq / 440) + 9).toFixed(2),
+          dur: +e.dur.toFixed(2),
+          level: +((e.levels[0]?.level ?? 1) * Math.max(...o.gains)).toFixed(3),
+        },
+      ];
+    })
+    .sort((a, b) => a.at - b.at || a.key - b.key);
+}
+const others = (r: CompileResult) => ['bass', 'tick'].map((v) => heard(r, v));
+
+describe('a processor on one voice of a piece (decision 148)', () => {
+  it('has the six of the page', () => expect([...PAGES.keys()].filter((k) => !k.startsWith('bare_') && k !== 'tape_echo').sort()).toEqual(SIX));
+
+  it.each(SIX.flatMap((p) => [p, `bare_${p}`]))('%s: the voice plays it, no other voice moves', (id) => {
+    const before = compiled(piece());
+    const r = compiled(piece(` through ${id}`));
+    expect(others(r)).toEqual(others(before));
+    expect(heard(r, 'voice').length).toBeGreaterThan(4);
+    // (the scale lock over C minor and the others all change what is played; the transpose at 0 doesn't)
+    const same = JSON.stringify(heard(r, 'voice')) === JSON.stringify(heard(before, 'voice'));
+    expect(same).toBe(id.endsWith('transpose'));
+  });
+
+  it('a piece with none plays as it did: no output of it is touched', () => {
+    const r = compiled(piece());
+    expect(r.outputs.every((o) => !('endsWith' in o))).toBe(true);
+    expect(r.outputs.map((o) => o.id)).toEqual(compiled(piece('  # through chords, in a comment')).outputs.map((o) => o.id));
+  });
+
+  it('the notes it is given are the piece’s: a transpose of 5 is every note five up, its start, length and level its own', () => {
+    const before = heard(compiled(piece()), 'voice');
+    expect(before.some((n) => n.at % 0.5 !== 0) || before.length > 8).toBe(true);
+    expect(heard(compiled(piece(' through transpose(shift=5)')), 'voice')).toEqual(before.map((n) => ({ ...n, key: +(n.key + 5).toFixed(2) })));
+  });
+
+  it('arpeggiates the chord in force, one note at a time, in the key and the octave of the voice', () => {
+    const notes = heard(compiled(piece(' through arpeggiator(arp=figure(0, 1))', 'step=120bpm')), 'voice', 0.5);
+    expect(notes.map((n) => [n.at, n.key])).toEqual([
+      [0, 0],
+      [0.125, 4],
+      [0.25, 7],
+      [0.375, 0],
+    ]);
+  });
+
+  it('three in order: each plays over what the one before it plays, so their order is heard', () => {
+    const chain = compiled(piece(' through transpose(shift=5) through chords through arpeggiator'));
+    expect(others(chain)).toEqual(others(compiled(piece())));
+    const up = compiled(piece(' through chords through arpeggiator through transpose(shift=5)'));
+    expect(heard(chain, 'voice').length).toBeGreaterThan(20);
+    expect(heard(up, 'voice')).not.toEqual(heard(chain, 'voice'));
+    // (the last transposes what the two before it play)
+    expect(heard(up, 'voice')).toEqual(heard(compiled(piece(' through chords through arpeggiator')), 'voice').map((n) => ({ ...n, key: +(n.key + 5).toFixed(2) })));
+  });
+
+  it('on a voice taken from the library, after its arguments and its own words', () => {
+    const line = (through: string) => piece().replace(/^&voice .*$/m, `&voice loop=C4 from synthlead(cutoff=.4)${through}`);
+    const before = compiled(line(''));
+    const r = compiled(line(' through transpose(shift=5)'));
+    expect(heard(r, 'voice')).toEqual(heard(before, 'voice').map((n) => ({ ...n, key: +(n.key + 5).toFixed(2) })));
+    expect(others(r)).toEqual(others(before));
+  });
+
+  it('on an instrument of several voices: each plays the notes at its own level and its own distance', () => {
+    const two = (through: string) => piece().replace(/^&voice .*$/m, `&voice [&one * .5, &two * .25]${through}\n&one s=saw loop=C4\n&two s=sine loop=C5`);
+    const before = compiled(two(''));
+    const r = compiled(two(' through transpose(shift=5)'));
+    const plays = (x: CompileResult) => heard(x, 'voice').map((n) => ({ ...n, level: +n.level.toFixed(2) }));
+    expect(new Set(r.outputs.map((o) => o.voice))).toEqual(new Set(before.outputs.map((o) => o.voice)));
+    expect(plays(r)).toEqual(plays(before).map((n) => ({ ...n, key: +(n.key + 5).toFixed(2) })));
+  });
+
+  it('on several voices at once, each its own', () => {
+    const text = piece(' through transpose(shift=5)').replace('&bass s=tri loop=C2', '&bass s=tri loop=C2 through transpose(shift=-2)');
+    const before = compiled(piece());
+    const r = compiled(text);
+    for (const [v, k] of [
+      ['voice', 5],
+      ['bass', -2],
+    ] as const)
+      expect(heard(r, v)).toEqual(heard(before, v).map((n) => ({ ...n, key: +(n.key + k).toFixed(2) })));
+  });
+
+  it('a piece that ends, ends where it did', () => {
+    const ends = (through: string) =>
+      piece(through).replace('&tune step=4n', '&tune laps=2 step=4n').replace('&under step=2n', '&under laps=4 step=2n').replace('&hat step=8n', '&hat laps=8 step=8n');
+    const [before, after] = [pieceTime(compiled(ends(''))).ends, pieceTime(compiled(ends(' through transpose'))).ends];
+    expect(before).not.toBeNull();
+    expect(after).toBeCloseTo(before!, 2);
+  });
+
+  it('a voice switched off is passed by', () => {
+    const off = piece(' off through chords');
+    expect(heard(compiled(off), 'voice')).toEqual(heard(compiled(piece(' off')), 'voice'));
+  });
+});
+
+describe('its controls are the piece’s (decision 148)', () => {
+  const CHAIN = ' through chords through arpeggiator';
+  // (moved to an end of its range a control may leave nothing to hear, which the compile warns of)
+  const at = (text: string, address: string) => {
+    const r = compileSource(text, undefined, O);
+    expect(r.ok || said(text)).toBe(true);
+    return controlsOf(r, text).find((c) => c.address === address)!;
+  };
+
+  it('each under the voice’s name and the processor’s, two of one kind apart', () => {
+    const text = piece(CHAIN);
+    const mine = controlsOf(compiled(text), text).map((c) => c.address);
+    expect(mine).toEqual([
+      'voice_chords_key/param:even',
+      'voice_chords_key/tonic',
+      'voice_chords_chord/choice',
+      'voice_chords_chord/braid',
+      'voice_arpeggiator_arp/choice',
+      'voice_arpeggiator_arp/param:by',
+      'voice_arpeggiator_arp/param:legato',
+      'voice_arpeggiator_arp/choice#1',
+      'voice_arpeggiator_arp/param:laps',
+    ]);
+    const twice = piece(' through transpose through transpose');
+    expect(new Set(controlsOf(compiled(twice), twice).map((c) => c.address)).size).toBe(2);
+  });
+
+  it.each([...SIX, 'chords through arpeggiator', 'transpose(shift=free(0, -12..12)) through chords through arpeggiator'])(
+    '%s: every one moved and kept, on the voice’s line, at its address',
+    (chain) => {
+      const text = piece(` through ${chain}`);
+      const r = compiled(text);
+      const controls = controlsOf(r, text);
+      expect(controls.length).toBeGreaterThan(0);
+      for (const c of controls) {
+        const { spec } = c;
+        const moved = spec.braid !== undefined ? '1 .5' : spec.value === spec.lo ? spec.hi : spec.lo;
+        if (typeof moved === 'object') continue;
+        const kept = withHeld(text, r, new Map([[c.index, moved]]));
+        // (one line written, the voice's)
+        expect(kept.split('\n').filter((l, i) => l !== text.split('\n')[i]).length, kept).toBe(1);
+        expect(kept).toMatch(/^&voice .* through /m);
+        const again = at(kept, c.address);
+        expect(spec.braid !== undefined ? again.spec.braid : again.spec.value, `${c.address}: ${kept.split('\n')[4]}`).toBe(moved);
+      }
+    },
+  );
+
+  it('a value set at one cell’s attribute, on a through and on a from line alike', () => {
+    expect(at(piece(' through arpeggiator(arp.legato=free(.3, .1..1))'), 'voice_arpeggiator_arp/param:legato').spec).toMatchObject({ value: 0.3 });
+    const copy = (args: string) => `&bar meter("4/4") step=120bpm\n&v s=saw loop=C4\n&line from arpeggiator(bar=&bar, lead=&v${args})`;
+    const [short, plain] = [copy(', arp.legato=.25'), copy('')].map((t) => heard(compileSource(t, undefined, O), 'v'));
+    expect(plain!.length).toBeGreaterThan(8);
+    expect(short).toEqual(plain!.map((n) => ({ ...n, dur: n.dur / 2 })).map((n) => ({ ...n, dur: +n.dur.toFixed(2) })));
+    expect(said(copy(', nope.legato=.5')).join()).toMatch(/nope/);
+  });
+});
+
+describe('what it says, at the clause', () => {
+  const at =
+    piece()
+      .split('\n')
+      .findIndex((l) => l.startsWith('&voice')) + 1;
+  it.each<[string, string, RegExp]>([
+    ['an id the library lacks', piece(' through nothere'), /No fragment "nothere"/],
+    ['a fragment that is no processor', piece(' through gm_kit'), /"gm_kit" is no processor/],
+    ['a value for what the voice gives', piece(' through chords(in=[0,4,7])'), /in= is what the voice gives it/],
+    ['a voice nothing plays', piece(' through chords').replace('&tune * &voice * .5, ', ''), /&voice plays no notes/],
+    [
+      'a piece with no meter',
+      piece(' through chords')
+        .replace(/&bar .*\n/, '')
+        .replace(/step=\dn/g, 'step=2'),
+      /this piece has none/,
+    ],
+  ])('%s', (_, text, message) => {
+    const line = text.split('\n').findIndex((l) => l.startsWith('&voice')) + 1;
+    const got = said(text).filter((m) => message.test(m));
+    expect(got.length, said(text).join('; ')).toBeGreaterThan(0);
+    expect(got[0]).toMatch(new RegExp(`^${line} error`));
+  });
+  it('a kit’s drum, a mix with notes of its own, and a line of several cells', () => {
+    const kit = '&bar meter("4/4") step=120bpm\n&bd s=sine loop=A1 through chords\n&sd s=white\n&beat step=4n &bd &sd\n&out map=sample [&beat]';
+    expect(said(kit).join()).toMatch(/kit's drum/);
+    const mix = `${piece()}\n`.replace('&tune * &voice * .5', '&band').replace('&out ', '&band [&tune * &voice] through chords\n&out ');
+    expect(said(mix).join()).toMatch(/a mix with notes of its own.*put &voice through/);
+    expect(said('&bar meter("4/4") step=120bpm\n&bd, &sd from gm_kit through chords\n&beat step=4n &bd &sd\n&out map=sample [&beat]').join()).toMatch(/several cells/);
+  });
+  it('a fragment’s own line has none', () => {
+    PAGES.set('inner', '&v from ()\n&v s=saw loop=C4 through chords');
+    expect(said(piece().replace(/^&voice .*$/m, '&voice from inner')).join()).toMatch(/through/);
+    PAGES.delete('inner');
+  });
+  it('and nothing else is said of the line', () => expect(said(piece(' through nothere'))).toEqual([expect.stringMatching(new RegExp(`^${at} `))]));
+});
+
+describe('the rest of the language keeps it', () => {
+  const TEXT = piece(' through chords(key=scale(dorian, D)) through arpeggiator  # the lead');
+  // (every voice's notes, by when and what: a normal form and a core rename cells)
+  const all = (text: string) => {
+    const r = compiled(text);
+    return [...new Set(r.outputs.map((o) => o.voice))].flatMap((v) => heard(r, v)).sort((a, b) => a.at - b.at || a.key - b.key);
+  };
+  const same = (text: string) => expect(all(text)).toEqual(all(TEXT));
+
+  it('listed, with its span and arguments', () => {
+    const [line] = throughLines(TEXT);
+    expect(line!.voices).toEqual(['voice']);
+    expect(line!.through.map((p) => p.id)).toEqual(['chords', 'arpeggiator']);
+    expect(line!.through[0]!.args).toEqual([{ name: 'key', value: 'scale(dorian, D)' }]);
+    expect(references('&lead loop=A4 from synthlead(cutoff=.4) through chords through arpeggiator')[0]).toMatchObject({
+      id: 'synthlead',
+      through: [{ id: 'chords' }, { id: 'arpeggiator' }],
+    });
+  });
+  it('its processors are the piece’s ids, locked with it', () => {
+    expect(
+      textLockfile(TEXT, O.resolve)
+        .map((l) => l.id)
+        .sort(),
+    ).toEqual(['arpeggiator', 'chords']);
+  });
+  it('expanded, normalised and cored, it plays the same; the core says it is left', () => {
+    same(expand(TEXT, O.resolve));
+    same(normalise(TEXT, O).source);
+    const core = toCore(TEXT, O);
+    same(core.source);
+    expect(core.left.map((l) => l.key)).toContain('processors');
+    expect(toCore(piece(), O).left.map((l) => l.key)).not.toContain('processors');
+  });
+  it('an edit of the voice leaves the clause, and a rename moves it', () => {
+    same(setAttr(TEXT, 'voice', 'lpf', '900'));
+    expect(setAttr(TEXT, 'voice', 'lpf', '900')).toMatch(/lpf=900 through chords\(key=scale\(dorian, D\)\) through arpeggiator +# the lead/);
+    expect(renameCell(TEXT, 'voice', 'v')).toMatch(/^&v .* through chords\(/m);
+    expect(throughLines(deleteCell(TEXT, 'voice'))).toEqual([]);
+  });
+  it('the clause is told from the line: a quoted text or a cell named so is none', () => {
+    expect(splitThrough('&v s=saw through chords(a=&b)').map((x) => x.trim())).toEqual(['&v s=saw', 'through chords(a=&b)']);
+    expect(throughLines('&v s=saw label="through chords"\n&through s=saw\n# &x through chords')).toEqual([]);
+    expect(references('&a from "one id"(k=1) label="x"')[0]).toMatchObject({ id: 'one id' });
+  });
+});

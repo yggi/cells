@@ -1,11 +1,11 @@
 import { type Sound } from './sounds';
-/** How long an input is kept for a take, by default (s): 60 s, 11.5 MB a channel at 48 kHz. */
+/** How long an input is kept for a take, by default (s): 60 s, 23 MB at 48 kHz. */
 export declare const INPUT_REACH = 60;
 /** One input: its frames on the player's frames, the last `reach` seconds of them kept. */
 export declare class LiveInput {
     readonly rate: number;
     readonly reach: number;
-    /** Frames kept: a ring, one array a channel (one or two, as first written). */
+    /** Frames kept: a ring a side, left and right. */
     private chans;
     private readonly size;
     /** The first frame written (−1: none yet), and the frame after the last written. */
@@ -24,17 +24,15 @@ export declare class LiveInput {
         readonly to: number;
     } | null;
     /**
-     * Write frames from the player's frame `at` on: one channel or two, of one length. A frame already written stays as it
+     * Write frames from the player's frame `at` on: one channel (the same on both sides) or two, of one length. A frame already written stays as it
      * was (a write that overlaps one before it gives only what follows); frames skipped since the last write are silence,
      * counted (`lost`).
      */
     write(at: number, channels: readonly Float32Array[]): void;
-    /** Its frame `frame` on channel `ch` (a mono input's one channel on both): silence where none is kept. */
+    /** Its frame `frame` on channel `ch` (0 left, 1 right): silence where none is kept. */
     read(frame: number, ch: 0 | 1): number;
-    /** Its channels: 1 or 2, or 0 before it is written. */
-    get channels(): number;
     /**
-     * A take: frames [from, to) as they were written, bit for bit, silence where none was (before the input began, after
+     * A take: frames [from, to) as they were written, bit for bit, two channels, silence where none was (before the input began, after
      * the last written). At most `reach` seconds back from the last written; further back is a RangeError.
      */
     take(from: number, to: number): Sound;

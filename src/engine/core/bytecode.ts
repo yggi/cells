@@ -26,11 +26,9 @@ import { GENERATORS } from '../parser/generators';
 import { MAP_KINDS } from '../parser/values';
 import { RATE_UNITS } from '../parser/units';
 import { BODIES } from '../program';
-import type { CellDecl } from '../ast';
 import { controlsOf } from '../addresses';
 import { compileSource } from '../compile';
-import { parse } from '../parser';
-import { signatureOf } from '../use';
+import { parametersOf, type ParameterEntry, type ParameterKind } from '../parameters';
 
 /** The bytecode's version: a change to the layout or the opcodes, not to the dictionary (its hash says that). */
 export const BYTECODE_VERSION = 2;
@@ -308,15 +306,8 @@ export interface ControlEntry {
   readonly text?: string;
 }
 
-/** What a signature's parameter stands for, read from its default's own line (decision 143; I4, never its name: I10). */
-export type ParameterKind = 'meter' | 'level' | 'notes' | 'harmony' | 'value';
+export type { ParameterEntry, ParameterKind } from '../parameters';
 const PARAMETER_KINDS: readonly ParameterKind[] = ['meter', 'level', 'notes', 'harmony', 'value'];
-
-/** A parameter of the piece's signature: a stand-in a host replaces (`&in`, `&bar`), or a panel's knob (`&cutoff`). */
-export interface ParameterEntry {
-  readonly name: string;
-  readonly kind: ParameterKind;
-}
 
 /** What a bytecode says before its body. */
 export interface BytecodeHeader {
@@ -414,26 +405,6 @@ function instrumentsOf(text: string): InstrumentEntry[] {
       instruments.push({ name, ...(lo !== null && hi !== null ? { range: [lo, hi] as const } : {}), ...(oneshot ? { oneshot: +oneshot[1]! } : {}) });
   }
   return instruments;
-}
-
-/** What a default's line stands for: a meter, a level, a mix of notes, one number, or a harmony (a line of notes or chords). */
-function kindOf(d: CellDecl | undefined): ParameterKind {
-  if (!d) return 'value';
-  const b = d.braid;
-  if (b.kind === 'list' && b.perBeat !== undefined) return 'meter';
-  if (d.map?.kind === 'amp') return 'level';
-  if (b.kind === 'list' && b.tokens.length === 1 && b.tokens[0]!.atom.kind === 'mix') return 'notes';
-  if (!d.step && b.kind === 'list' && b.tokens.length === 1 && b.tokens[0]!.atom.kind === 'note') return 'value';
-  return 'harmony';
-}
-
-/** The signature's parameters, optional then main, each with what its default's line stands for. */
-function parametersOf(text: string): ParameterEntry[] {
-  const sig = signatureOf(text);
-  if (!sig) return [];
-  const decls = new Map(parse(text).cells.map((d) => [d.name, d]));
-  const bare = (n: string) => n.replace(/^&/, '');
-  return [...sig.optional, ...(sig.main ? [sig.main] : [])].map(bare).map((name) => ({ name, kind: kindOf(decls.get(name)) }));
 }
 
 /** Every control of a core text, as `controlsOf` gives it (decision 143): none where it doesn't compile. */

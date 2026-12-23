@@ -10,6 +10,24 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 - **Out through `map=midi`**, a voice at C4 giving the pitch. Over the keys, a key struck is heard at most one step late (`heldnotes.test.ts`), and a figure starts again from its first note (#1222).
 - **Its controls are its `free()`s**, each with an address (`controlsOf`), all of them in the bytecode's header (#1236), and each named for its performer where what it sets doesn't say it, `label="inversion"` ([free.md](free.md), decision 147). No bound is set on how many (decision 143).
 
+## On a voice of a piece: through
+
+`through` and a processor's id end a voice's line ([decision 148](https://github.com/yggi/cells/blob/main/docs/decisions/148-a-processor-on-a-voices-line.md), #1286): what the piece plays on that voice goes through it, once for each `through`, in order.
+
+```
+&bar meter("4/4") step=120bpm
+&tune step=1m [0,4,7] [-3,0,4]
+&lead loop=C4 from synthlead through chords(key=scale(dorian, D)) through arpeggiator(arp.legato=.3)
+&out map=sample [&tune * &lead]
+```
+
+- **It hears the voice's notes** as the piece plays them, its swing and its sections in them, over the piece's lap: a processor over `&in` as a harmony, one over `&inNotes` each note with its own length and level. The stand-ins and the processor's own voice are bound by it, so they take no argument.
+- **It is heard where the voice was,** at its level, through its instruments and with its envelope. No other voice moves.
+- **Its controls** are the piece's, `lead_arpeggiator_arp/param:legato`, and Keep writes a moved one in its parentheses.
+- **An id** is the library's (the host's `resolve`: the pages below are texts a host keeps, not seeds), a word or in double quotes; a page with no signature is read by the contract's names (`&in`, `&inLevel`, `&inNotes`, `&bar`, and its `map=midi` cell).
+- **It is an error** on a voice nothing plays, a kit's drum, a mix with notes of its own, a voice that plays one line in one place and another in another, and in a piece with no meter.
+- A part drawn by chance is read over at least 16 bars, then comes round; one longer than 30 minutes is cut there, with a warning.
+
 ## Arpeggiator
 
 ```cells

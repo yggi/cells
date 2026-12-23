@@ -1,8 +1,7 @@
 import { readBlocks, rewrite, writeBody } from "./literate.js";
 import { readYaml, writeYaml, yamlValue } from "../repository/yaml.js";
-import { readFrom } from "./parser/use.js";
-import { splitComment } from "./edit.js";
-import { expansion } from "./use.js";
+import { references, throughLines } from "./references.js";
+import { expansion, resolvedHash } from "./use.js";
 const CELLS_FENCE = /^`{3,}\s*cells\s*$/m;
 export const isPieceFile = (source) => /^---\r?\n/.test(source) || CELLS_FENCE.test(source);
 function keyProblems(root) {
@@ -87,9 +86,13 @@ export function withLockfile(file, takes) {
         },
     };
 }
-export const textLockfile = (text, resolve) => lockedOf(expansion(text, { resolve }).takes, []);
+const takesOf = (text, options) => [
+    ...expansion(text, options).takes,
+    ...throughLines(text).flatMap((l) => l.through.map(({ id }) => ({ id, hash: resolvedHash(id, options)?.hash ?? null }))),
+];
+export const textLockfile = (text, resolve) => lockedOf(takesOf(text, { resolve }), []);
 export function lockChanges(text, locked, resolve) {
-    const named = new Map(expansion(text, { resolve, locked }).takes.flatMap((u) => [[u.part ? `${u.id}/${u.part}` : u.id, u.hash]]));
+    const named = new Map(takesOf(text, { resolve, locked }).flatMap((u) => [[u.part ? `${u.id}/${u.part}` : u.id, u.hash]]));
     return locked.flatMap(({ id, hash }) => {
         if (!named.has(id))
             return [];
@@ -97,11 +100,7 @@ export function lockChanges(text, locked, resolve) {
         return now === hash ? [] : [{ id, was: hash, now }];
     });
 }
-const usedIds = (text) => new Set(text.split('\n').flatMap((raw) => {
-    const code = splitComment(raw)[0];
-    const from = readFrom(code);
-    return from?.kind === 'use' ? from.id : [];
-}));
+const usedIds = (text) => new Set([...references(text).map((r) => r.id), ...throughLines(text).flatMap((l) => l.through.map((t) => t.id))]);
 function pruned(frontmatter, text) {
     if (!('uses' in frontmatter) || !Array.isArray(frontmatter.uses))
         return frontmatter;

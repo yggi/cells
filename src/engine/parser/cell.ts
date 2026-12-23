@@ -994,6 +994,13 @@ export const LINE_SYNTAX: readonly Syntax[] = [
   ),
   syntax(
     'line',
+    '… through id(cell=…)',
+    "At the end of a voice's line, once for each: what the piece plays on the voice goes through a processor of notes, in order, and is heard where the voice was (decision 148). In parentheses, a cell of the processor's or one attribute of it; its sliders are the piece's controls, `x_id_cell/…`.",
+    ['&lead loop=C4 from synthlead through chords through arpeggiator(arp.legato=.3)'],
+    'processors.md',
+  ),
+  syntax(
+    'line',
     '&sections step=&bar &a &b',
     'Sections of an arrangement (decision 016): a stepped table of names declares them, each stepped as the table is. What a section steps plays while a selector reading the table picks it (`over=&sections`), from its top each time.',
     ['&sections step=&bar &verseBar &chorusBar'],

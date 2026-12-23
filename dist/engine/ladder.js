@@ -2,6 +2,7 @@ import { compileSource } from "./compile.js";
 import { voiceGrooves } from "./compiler/declare.js";
 import { context } from "./compiler/context.js";
 import { SORT_RULES } from "./compiler/sorts.js";
+import { hasThrough } from "./through.js";
 import { parse } from "./parser/index.js";
 import { stripComment } from "./parser/scanner.js";
 import { DEFAULT_ENV } from "./program.js";
@@ -18,6 +19,7 @@ export const STUBS = new Set([
 export const PENDING = new Set([
     'mix (a >= b)',
     'attribute on',
+    'line … through id(cell=…)',
     'attribute snap',
     'line word=n',
     'reference invert(&name, n)',
@@ -349,6 +351,8 @@ export function formsUsed(source, options = {}) {
         use('free free(marking)');
     if (parsed.takes?.length)
         use('line &x from id(name=…) …');
+    if (hasThrough(source))
+        use('line … through id(cell=…)');
     const compiled = compileSource(source, undefined, options);
     const all = options.resolve ? new Map(parse(expand(source, options.resolve)).cells.map((d) => [d.name, d])) : decls;
     const grooves = voiceGrooves(all);

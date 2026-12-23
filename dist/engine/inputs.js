@@ -28,7 +28,7 @@ export class LiveInput {
         if (!n)
             return;
         if (!this.chans) {
-            this.chans = Array.from({ length: Math.min(2, channels.length) }, () => new Float32Array(this.size));
+            this.chans = [new Float32Array(this.size), new Float32Array(this.size)];
             this.first = at;
             this.next = at;
         }
@@ -56,17 +56,14 @@ export class LiveInput {
                 ((this.lateAt = frame), this.late++);
             return 0;
         }
-        return this.chans[Math.min(ch, this.chans.length - 1)][frame % this.size];
-    }
-    get channels() {
-        return this.chans?.length ?? 0;
+        return this.chans[ch][frame % this.size];
     }
     take(from, to) {
         if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from)
             throw new RangeError(`a take is frames from ≤ to, whole, not ${from} to ${to}`);
         if (this.chans && from < this.next - this.size)
             throw new RangeError(`a take reaches back ${((this.next - from) / this.rate).toFixed(2)} s: an input keeps ${this.reach} s (reach)`);
-        const chans = this.chans ?? [new Float32Array(this.size)];
+        const chans = this.chans ?? [new Float32Array(0), new Float32Array(0)];
         return {
             rate: this.rate,
             channels: chans.map((c) => {

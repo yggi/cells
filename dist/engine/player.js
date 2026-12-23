@@ -636,7 +636,7 @@ export function createPlayer(options = {}) {
                 return got.take(a, b);
             if (!(b >= a && a >= 0))
                 throw new RangeError(`a take is seconds from ≤ to, not ${from} to ${to}`);
-            return { rate, channels: [new Float32Array(b - a)] };
+            return { rate, channels: [new Float32Array(b - a), new Float32Array(b - a)] };
         },
         stats: () => ({ compiles, builtWhilePlaying, inputLate: inputs.stats().late, inputLost: inputs.stats().lost, laidLate }),
     };

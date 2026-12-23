@@ -14,14 +14,14 @@ export function period(result, name, ctx) {
 export function shiftedUnits(result, name, shift, ctx, climbs = true) {
     return rotated(result.cells.get(name).units, shift, () => (climbs ? period(result, name, ctx) : 0));
 }
-function rotated(units, shift, lap) {
+function rotated(units, shift, lap, n = units.length) {
     const k = units.length;
     if (k === 0 || shift === 0)
-        return [...units];
+        return units.slice(0, n);
     const p = lap();
     const laps = Math.floor(shift / k);
     const r = shift - laps * k;
-    return Array.from({ length: k }, (_, i) => {
+    return Array.from({ length: Math.min(k, n) }, (_, i) => {
         const u = units[(i + r) % k];
         const climb = p * (laps + (i + r >= k ? 1 : 0));
         if (climb === 0)
@@ -38,21 +38,33 @@ function rotated(units, shift, lap) {
 }
 const turnCache = new WeakMap();
 export function tableUnits(result, name) {
-    const c = result.cells.get(name);
-    if (!c.units.some((u) => u.atom.kind === 'seq'))
-        return c.units;
     let cache = turnCache.get(result);
     if (!cache)
         turnCache.set(result, (cache = new Map()));
     let us = cache.get(name);
-    if (!us)
-        cache.set(name, (us = c.units.flatMap((u) => (u.atom.kind === 'seq' ? leaves(u.atom).map((atom) => ({ atom, repeat: 1, subdivide: 1, elongate: 1 })) : [u]))));
+    if (us)
+        return us;
+    const c = result.cells.get(name);
+    if (!c.units.some((u) => u.atom.kind === 'seq'))
+        us = c.units;
+    else
+        us = c.units.flatMap((u) => (u.atom.kind === 'seq' ? leaves(u.atom).map((atom) => ({ atom, repeat: 1, subdivide: 1, elongate: 1 })) : [u]));
+    cache.set(name, us);
     return us;
 }
 export const isStacks = (result, name) => {
+    let cache = stacksCache.get(result);
+    if (!cache)
+        stacksCache.set(result, (cache = new Map()));
+    const kept = cache.get(name);
+    if (kept !== undefined)
+        return kept;
     const us = tableUnits(result, name);
-    return us.some((u) => u.atom.kind === 'chord') && us.every((u) => u.atom.kind === 'chord' || u.atom.kind === 'rest');
+    const stacks = us.some((u) => u.atom.kind === 'chord') && us.every((u) => u.atom.kind === 'chord' || u.atom.kind === 'rest');
+    cache.set(name, stacks);
+    return stacks;
 };
+const stacksCache = new WeakMap();
 function struck(result, name, shift) {
     const us = tableUnits(result, name);
     const k = us.length;
@@ -87,8 +99,9 @@ export function entries(result, name, shift, inForce = false) {
     if (hit)
         return hit;
     const out = [];
-    const turned = rotated(tableUnits(result, name), shift, () => period(result, name));
-    for (const a of (stacks ? turned.slice(0, 1) : turned).flatMap((u) => leaves(u.atom))) {
+    const table = tableUnits(result, name);
+    const turned = rotated(table, shift, () => period(result, name), stacks ? 1 : table.length);
+    for (const a of turned.flatMap((u) => leaves(u.atom))) {
         if (a.kind === 'note')
             out.push({ value: a.value, alter: a.alter });
         else if (a.kind === 'chord')

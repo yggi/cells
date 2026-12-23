@@ -73,6 +73,7 @@ export function endOf(result, statics, o) {
     visit(o.cell);
     for (const x of o.select)
         visit(x.cell);
+    visit(o.endsWith);
     return ends.length ? Math.min(...ends) : Infinity;
 }
 export function droneEnd(result, statics) {

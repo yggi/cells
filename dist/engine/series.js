@@ -133,6 +133,13 @@ function degreeOn(p, e, on, own, nth) {
         return NaN;
     const pitch = (r) => semitones(p.result, r.root, r.position);
     const lowest = held[Math.min(nth, held.length - 1)];
+    const key = `${lowest}|${e.tableShift}${turnsUnder(p.result, e.table, own)}`;
+    let cache = degreeCache.get(p.result);
+    if (!cache)
+        degreeCache.set(p.result, (cache = new Map()));
+    const kept = cache.get(key);
+    if (kept !== undefined)
+        return kept;
     let best = 0;
     let gap = Infinity;
     for (let d = -ON_REACH; d <= ON_REACH; d++) {
@@ -142,7 +149,24 @@ function degreeOn(p, e, on, own, nth) {
             gap = g;
         }
     }
+    if (cache.size >= DEGREE_CACHE)
+        cache.delete(cache.keys().next().value);
+    cache.set(key, best);
     return best;
+}
+const DEGREE_CACHE = 512;
+const degreeCache = new WeakMap();
+function turnsUnder(result, table, own) {
+    let out = '';
+    let at = table;
+    for (let guard = 0; guard < 64; guard++) {
+        const c = result.cells.get(at);
+        out += `|${at}:${c ? own(at) : ''}`;
+        if (!c || c.root)
+            break;
+        at = c.over ?? c.context;
+    }
+    return out;
 }
 const FIGURE_WALK = 64;
 const FIGURE_REACH = 4096;

@@ -10,6 +10,7 @@ import { mainLength, pieceTime } from './duration';
 import { codeShifts, DEFAULT_ENV, type CompileOptions, type CompileResult, type Env } from './program';
 import { readStyles, type Scope } from './styles';
 import { expansion, hasFrom } from './use';
+import { compileThrough, hasThrough } from './through';
 import { splitComment } from './edit';
 import { chordCell, readingLines, type ReadingOption, type ReadingVoices } from './reading';
 
@@ -81,6 +82,20 @@ function said(result: CompileResult): CompileResult {
 }
 
 function compiled(written: string, env: Env, options: CompileOptions, after?: (text: string) => readonly string[]): CompileResult {
+  // (a voice through processors, decision 148: each a from line after the text, over what the voice was given)
+  if (hasThrough(written))
+    return compileThrough(
+      written,
+      options,
+      env.A4,
+      (lines, opts) => inFull([written, ...lines].join('\n'), env, opts, after),
+      (page, opts) => inFull(page, env, opts),
+    );
+  return inFull(written, env, options, after);
+}
+
+/** A text compiled as its lines say, with what its voices go through left aside. */
+function inFull(written: string, env: Env, options: CompileOptions, after?: (text: string) => readonly string[]): CompileResult {
   // (lines after the text, the reading's: after its expansion too, so no line of the text's, or of a fragment's, moves)
   const plus = (text: string) => (after ? [text, ...after(text)].join('\n') : text);
   const source = written;

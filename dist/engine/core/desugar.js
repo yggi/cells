@@ -1122,4 +1122,10 @@ export const LEFT = [
         test: /\bbase=/,
         why: 'the base’s braid written over, step by step: left where the base reads a table (`^$n` its grid steps), sets attributes, or its steps are more than numbers',
     },
+    {
+        key: 'processors',
+        rows: '`through` a processor of events',
+        test: /\sthrough(?=\s)/,
+        why: 'what a processor plays is worked out from the piece and the library’s page, its sliders the piece’s (decision 148): a reader with no library reads the voice without it',
+    },
 ];
