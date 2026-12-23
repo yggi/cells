@@ -1,12 +1,3 @@
-/**
- * From a compiled program + shifts to sound: the plan (every output's braid
- * flattened, once) and the notes that start in a window (`eventsBetween`).
- * Times are seconds at the code's rates; the transport scales them (tempo
- * control). Pitches become frequencies: a voice steps at its own rate ×
- * 2^(semitones/12). When clocks step is in `clocking.ts`, the braids as
- * numbers in `flatten.ts`, streams of values over a note in `series.ts`.
- */
-import type { Pick } from './ast';
 import { type CompileResult, type Output, type Shifts } from './program';
 import { type StepEvent } from './flatten';
 import { type ParamTrack, type Series, type VoiceParam } from './series';
@@ -254,7 +245,10 @@ export declare function kitPickAt(p: Plan, o: Output, at: number): string | null
  */
 export declare function eventsBetween(p: Plan, from: number, to: number, outputs?: boolean, held?: Held): Played[];
 /** A note's moving parameters and its instruments' (decision 067), their points on another clock (`at`: a tape's time map, the player's). */
-export declare const retimedParams: (e: Played, at: (x: number) => number) => Pick<Played, "params" | "through">;
+export declare const retimedParams: (e: Played, at: (x: number) => number) => {
+    params?: Played["params"];
+    through?: Played["through"];
+};
 /** What a key pressed into an instrument asks (decision 129): its cell, its key, how hard, from when. */
 export interface Press {
     /** The voice it sounds: a voice cell of the piece, a kit's member among them, by name. */

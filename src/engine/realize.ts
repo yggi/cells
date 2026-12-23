@@ -1032,7 +1032,7 @@ export function eventsBetween(p: Plan, from: number, to: number, outputs = false
 }
 
 /** A note's moving parameters and its instruments' (decision 067), their points on another clock (`at`: a tape's time map, the player's). */
-export const retimedParams = (e: Played, at: (x: number) => number): Pick<Played, 'params' | 'through'> => ({
+export const retimedParams = (e: Played, at: (x: number) => number): { params?: Played['params']; through?: Played['through'] } => ({
   ...(e.params ? { params: retimed(e.params, at) } : {}),
   ...(e.through ? { through: e.through.map((x) => (x.params ? { ...x, params: retimed(x.params, at) } : x)) } : {}),
 });
