@@ -246,6 +246,12 @@ function degreeOn(p: Plan, e: StepEvent, on: string, own: (name: string) => numb
   if (!held.length) return NaN;
   const pitch = (r: { root: string; position: number }) => semitones(p.result, r.root, r.position);
   const lowest = held[Math.min(nth, held.length - 1)]!;
+  // (the same note over the same tables, each turned as it is now: the same degree, asked for at every note of a line)
+  const key = `${lowest}|${e.tableShift}${turnsUnder(p.result, e.table, own)}`;
+  let cache = degreeCache.get(p.result);
+  if (!cache) degreeCache.set(p.result, (cache = new Map()));
+  const kept = cache.get(key);
+  if (kept !== undefined) return kept;
   let best = 0;
   let gap = Infinity;
   for (let d = -ON_REACH; d <= ON_REACH; d++) {
@@ -255,7 +261,26 @@ function degreeOn(p: Plan, e: StepEvent, on: string, own: (name: string) => numb
       gap = g;
     }
   }
+  if (cache.size >= DEGREE_CACHE) cache.delete(cache.keys().next().value!); // (the oldest)
+  cache.set(key, best);
   return best;
+}
+
+/** The degrees `degreeOn` found, by the note and the tables' turns, for each compiled program: a few hundred at most. */
+const DEGREE_CACHE = 512;
+const degreeCache = new WeakMap<Plan['result'], Map<string, number>>();
+
+/** A table and each it is read through, down to the grid, with how far each is turned: all a degree's pitch depends on (`resolveIn`'s walk). */
+function turnsUnder(result: Plan['result'], table: string, own: (name: string) => number): string {
+  let out = '';
+  let at = table;
+  for (let guard = 0; guard < 64; guard++) {
+    const c = result.cells.get(at);
+    out += `|${at}:${c ? own(at) : ''}`;
+    if (!c || c.root) break;
+    at = c.over ?? c.context;
+  }
+  return out;
 }
 
 /**

@@ -20,7 +20,8 @@ export declare const freeIndex: (r: CompileResult, spec: {
  * The code with the held values written in. A free() of a copy's (decision 143, point 7, #1264), written in its template,
  * not here, is written on the copy's `from` line: a head's attribute before `from` (decision 065 §4, `&lead lpq=free(…)
  * from synth`), any other cell's braid as a keyword by the template's name for it (`from lane(notes=free(0 ~ 0 ~))`), so
- * the copy's line has it, as a parameter's default does. One in another place of a cell's line (an attribute of a cell
- * but a head's, a braid of several words) has no keyword: it is left as it plays.
+ * the copy's line has it, as a parameter's default does, and any other cell's attribute as one by its cell and its name
+ * (`through arpeggiator(arp.legato=free(.3, .1..1))`, decision 148). One in a braid of several words has no keyword: it
+ * is left as it plays.
  */
 export declare function withHeld(src: string, r: CompileResult, held: Held): string;

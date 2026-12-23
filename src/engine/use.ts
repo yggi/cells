@@ -32,7 +32,7 @@
  */
 import { splitComment } from './edit';
 import { NOT_HEARD } from './attributes';
-import { FROM_FORM, HEAD_FLAGS, isAttribute, readFrom, topTokens, type FromForm } from './parser/use';
+import { FROM_FORM, HEAD_FLAGS, isAttribute, readFrom, throughAt, throughText, topTokens, type FromForm } from './parser/use';
 import { counts, sumsWritten } from './core/desugar';
 import type { Diagnostic, Span } from './ast';
 import { STYLE } from './style';
@@ -717,6 +717,18 @@ export function readsAsValue(code: string, name: string): boolean {
   return false;
 }
 
+/**
+ * A fragment's text as its id resolves under a lockfile, and its hash: the one recorded where the text is still it (at an
+ * earlier rung too, decision 106), else its own; `changed` where the lockfile's was another. Null where the id resolves to nothing.
+ */
+export function resolvedHash(id: string, { resolve, locked }: CompileOptions): { readonly text: string; readonly hash: string; readonly changed: boolean } | null {
+  const recorded = locked?.find((x) => x.id === id)?.hash;
+  const text = resolve?.(id, ...(recorded ? [recorded] : [])) ?? null;
+  if (text === null) return null;
+  const kept = recorded !== undefined && hashIs(recorded, text);
+  return { text, hash: kept ? recorded : fragmentHash(text), changed: recorded !== undefined && !kept };
+}
+
 /** What a use gives a level: the lines it takes, shared by name, and, from a template, a copy of its own. */
 interface Given {
   readonly taken: Taken;
@@ -803,6 +815,30 @@ function give(
 }
 
 /**
+ * A template's lines with the attributes its from line sets on them, `arp.legato=.3` (decision 148): that attribute of
+ * that cell of the copy's, in place of the template's, the rest of its line kept, read where the template writes it.
+ */
+function withCellAttributes(lines: readonly Line[], from: FromUse, id: string, say: (message: string) => void): readonly Line[] {
+  const set = new Map<string, string[]>();
+  for (const { name, value } of from.args ?? []) {
+    const [cell, attribute] = name.split('.') as [string, string?];
+    if (attribute === undefined) continue;
+    if (lines.some((l) => !l.shared && l.name === cell)) set.set(cell, [...(set.get(cell) ?? []), `${attribute}=${value}`]);
+    else say(`${quoted(id)} takes no ${name}=: it has no cell &${cell} of its own`);
+  }
+  if (!set.size) return lines;
+  return lines.map((l) => {
+    const attributes = l.shared || !l.name ? undefined : set.get(l.name);
+    if (!attributes) return l;
+    // (each where the template writes it, so its free()s keep their places in reading order; else after the name)
+    const [head, ...rest] = topTokens(l.code).map((t) => t.text);
+    const written = (a: string) => rest.some((t) => isAttribute(t) && keyOf(t) === keyOf(a));
+    const code = [head!, ...attributes.filter((a) => !written(a)), ...rest.map((t) => (isAttribute(t) && attributes.find((a) => keyOf(a) === keyOf(t))) || t)].join(' ');
+    return { ...l, code, written: code, reads: lineOf(code).reads };
+  });
+}
+
+/**
  * A copy of a template (decision 065): its head named as the line names it, its parameters bound to the arguments (a
  * bare reference is that cell; anything else a cell of the copy's, a named one its default changed where it says), and
  * every other name it defines its own, `&<head>_<name>`. What it took from collections is shared by name. What it reads
@@ -820,7 +856,7 @@ function instantiate(
   taken: Set<string>,
   level?: Level,
 ): Given {
-  const full = fragmentLines(path, text, resolve, run, say);
+  const full = withCellAttributes(fragmentLines(path, text, resolve, run, say), from, id, say);
   const own = full.filter((l) => !l.shared && l.name);
   const shared = full.filter((l) => l.shared && l.name);
   const definesOwn = new Set(own.map((l) => l.name!));
@@ -856,7 +892,7 @@ function instantiate(
       if (a.length && heads.includes(t)) headAttrs.set(t, a);
     });
   // (the arguments: a bare reference is that cell, anything else a cell of the copy's)
-  const args = new Map((from.args ?? []).map((a) => [a.name, a.value] as const));
+  const args = new Map((from.args ?? []).flatMap((a) => (a.name.includes('.') ? [] : [[a.name, a.value] as const])));
   // (an optional parameter, or any other cell the template defines but its heads, by its name (decision 143, point 7,
   // #1264): `&kick from lane(notes=free(0 ~ 0 ~))`, its line in the copy with that braid, as a parameter's default is)
   const passable = (k: string) => optional.includes(k) || (definesOwn.has(k) && !heads.includes(k) && k !== main);
@@ -1064,6 +1100,12 @@ function fragmentLines(path: readonly string[], text: string, resolve: Resolve, 
   const own = linesOf(text).map((l) => ({ ...l, origin: [{ id: here, line: l.line }] }));
   const where = ` (in ${pathOf(path)})`;
   const sayHere = (message: string) => say(`${message}${where}`);
+  // (a voice goes through processors where a piece plays it: a template's own, taken, would play past them unsaid, decision 148)
+  for (const l of own)
+    if (throughAt(l.code) >= 0)
+      sayHere(
+        `${l.name ? `&${l.name}` : 'A line'} goes through a processor, and only a piece's own line may: write it on the line that takes ${quoted(here)}, from ${here} through …`,
+      );
   const taken = new Set(own.flatMap((l) => (l.name ? [l.name] : [])));
   const copies: Line[] = [];
   const used = own.flatMap((l): Taken[] => {
@@ -1257,7 +1299,17 @@ export function expand(text: string, resolve: Resolve, locked?: CompileOptions['
     .split('\n')
     .filter((raw, i) => readFrom(splitComment(raw)[0])?.kind !== 'use' || kept.has(i + 1))
     .join('\n');
-  const added = x.text.split('\n').slice(text.split('\n').length);
+  // (a from line's processors go on its head's own line, written out: the voice they are on)
+  const through = new Map(
+    text.split('\n').flatMap((raw, i) => {
+      const form = kept.has(i + 1) ? null : readFrom(splitComment(raw)[0].trim());
+      return form?.kind === 'use' && form.through && form.names ? [[form.names[0]!.slice(1), throughText(form.through)] as const] : [];
+    }),
+  );
+  const added = x.text
+    .split('\n')
+    .slice(text.split('\n').length)
+    .map((l) => l + (through.get(HEAD.exec(l)?.[1] ?? '') ?? ''));
   return [own.replace(/\s+$/, ''), ...added].join('\n') + (text.endsWith('\n') ? '\n' : '');
 }
 

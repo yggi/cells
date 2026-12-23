@@ -8,6 +8,7 @@ import { mainLength, pieceTime } from "./duration.js";
 import { codeShifts, DEFAULT_ENV } from "./program.js";
 import { readStyles } from "./styles.js";
 import { expansion, hasFrom } from "./use.js";
+import { compileThrough, hasThrough } from "./through.js";
 import { splitComment } from "./edit.js";
 import { chordCell, readingLines } from "./reading.js";
 function compile(parsed, env = DEFAULT_ENV, used) {
@@ -64,6 +65,11 @@ function said(result) {
     return { ...result, diagnostics: result.diagnostics.map((d) => ({ ...d, message: spoken(d.message) })) };
 }
 function compiled(written, env, options, after) {
+    if (hasThrough(written))
+        return compileThrough(written, options, env.A4, (lines, opts) => inFull([written, ...lines].join('\n'), env, opts, after), (page, opts) => inFull(page, env, opts));
+    return inFull(written, env, options, after);
+}
+function inFull(written, env, options, after) {
     const plus = (text) => (after ? [text, ...after(text)].join('\n') : text);
     const source = written;
     if (!hasFrom(source)) {

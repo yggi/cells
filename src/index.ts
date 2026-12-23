@@ -78,6 +78,7 @@ export { spanOf, LONGEST, TAIL, UNBOUNDED, type Span, type SpanOptions } from '.
 export { readMidi, writeMidi, isMidi } from './engine/midifile';
 export { pieceAudio, type AudioOptions, type PieceAudio } from './engine/audioexport';
 export {
+  CARD_SCALE,
   createRenderer,
   loudness,
   struckAt,
@@ -128,7 +129,7 @@ export { codeShifts, MAX_SPLICE_DEPTH, pickedUnits } from './engine/program';
 export { resetPhysics } from './engine/physics';
 export type { AudioTape, CompileOptions, CompileResult, Env, Locked, Origin, Output, Performer, Resolve, ResolvedCell, Shifts, Take, Unit } from './engine/program';
 export { bodyOf, expand, fragmentHash, hashIs, signatureOf } from './engine/use';
-export { fromLine, references, type FromLine, type Reference } from './engine/references';
+export { fromLine, references, throughLines, throughText, type FromLine, type Reference, type ThroughForm, type ThroughLine } from './engine/references';
 export { formOf, readsOf, type Read, type RefAtom } from './engine/reads';
 export { outlineOf, type Outline, type OutlineNode, type OutlineOptions, type OutlinePart } from './engine/outline';
 export { takeIn, type TakenIn } from './engine/takein';

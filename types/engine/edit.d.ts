@@ -1,5 +1,7 @@
 /** Split a line into code and its trailing comment (`//`, or `#` at start / after a space; neither inside quotes). */
 export declare function splitComment(line: string): [string, string];
+/** A line's code at its first `through` (decision 148): what the voice is, and the processors its notes go through ('' for none). */
+export declare function splitThrough(code: string): [string, string];
 /** 0-based index of the line declaring &name, or -1. */
 export declare function declLine(source: string, name: string): number;
 /** One word of code from `i`, brackets, parentheses and quotes kept whole, and where it ends. */
@@ -113,3 +115,5 @@ export declare function setFree(source: string, spec: {
 }, value: number | string): string;
 /** A `from` line taking `id` with arguments given (`name=value`, as written): each replaced where the line gives it, else added. */
 export declare function withFromArgs(line: string, id: string, args: readonly (readonly [string, string])[]): string;
+/** A line whose `n`th processor (`through arpeggiator`, from 0, decision 148) is given arguments, as `withFromArgs` gives a from line's. */
+export declare function withThroughArgs(line: string, n: number, args: readonly (readonly [string, string])[]): string;

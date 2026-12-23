@@ -39,6 +39,8 @@ export type FromForm = {
     }[] | null;
     /** The rest of the line, the main argument as written (a cell's body), or null where there is none. */
     readonly main: string | null;
+    /** The processors its voice's notes go through, in order (`through arpeggiator`, decision 148); absent for none. */
+    readonly through?: readonly ThroughForm[];
 } | {
     readonly kind: 'signature';
     /** The heads (`&bar`). */
@@ -59,10 +61,28 @@ export declare function topTokens(text: string): {
     readonly text: string;
     readonly at: number;
 }[];
+/** A text split at its top-level commas (outside quotes and brackets), each part trimmed. */
+export declare function commaSplit(inner: string): string[];
 /** A token that is an attribute, `key=value`. */
 export declare const isAttribute: (token: string) => boolean;
 /** The flags a head may carry before `from`, as a cell's line does: `off` (#686: `&bar off from bar &tempo`). */
 export declare const HEAD_FLAGS: ReadonlySet<string>;
+/** A processor a voice's notes go through (decision 148): its id, and the cells of it the line sets, by keyword. */
+export interface ThroughForm {
+    readonly id: string;
+    readonly args: readonly {
+        readonly name: string;
+        readonly value: string;
+    }[] | null;
+}
+/** Where a line's `through` starts (its first top-level one, after the line's name), or −1. */
+export declare function throughAt(code: string): number;
+/** The processors after a line's `through`, each written with its own (`through a through b(x=1)`), read; null where they are malformed. */
+export declare function readThrough(clause: string): readonly ThroughForm[] | null;
+/** What a malformed `through` is told. */
+export declare const THROUGH_FORM = "through names the processor a voice\u2019s notes go through, one after each: &lead loop=C4 from synth through chords through arpeggiator, a cell of the processor\u2019s, or one attribute of it, set in parentheses (through arpeggiator(arp.legato=.3))";
+/** Processors written as a line writes them: ` through chords through "my arp"(rate=2)`. */
+export declare const throughText: (through?: readonly ThroughForm[]) => string;
 /**
  * A `from` line (decision 065), read: a use of a fragment or a signature; null where the line has a top-level `from`
  * after its names and isn't one; undefined where it isn't a `from` line at all (a cell, a `from` line).

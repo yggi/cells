@@ -10,6 +10,33 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.41.0 — 2026-12-23
+
+### Added
+
+- **A style as another plus an offset** (#954, decision 146): `&synthPop map=style [&pop + &(map=style harm=.05 bite=.05 mood=-.2)] ± .1`, its `± r` its own area on every axis. Synth-pop is written so, and follows Pop wherever Pop moves. Every style's point and area is the same to the bit, so no query and no piece moves; the `styles` collection's hash changes. A `from` line takes the numbers, so `&synthPop from styles` brings no `&pop` along.
+
+- **A text names its own controls** (#1282, decision 147): `free(0, -3..3, label="inversion")`, the last argument of a slider, a marking, a note, named choices or a text. `controlsOf` returns it as `label`, and Keep writes it back. The core leaves it out, so the bytecode is unchanged.
+
+- **`CARD_SCALE`**, the card's linear gain at `postgain=1` (2.5), exported from the package (#1285), for a host that divides it out.
+
+- **A processor of notes on one voice of a piece** (#1286, decision 148): `&lead loop=C4 from synth through chords through arpeggiator`. What the piece plays on the voice goes through each in turn and is heard where the voice was; no other voice moves. Its `free()`s are the piece's controls (`lead_arpeggiator_arp/param:legato`), and Keep writes them on that line. `throughLines(text)` lists them, `Reference.through` a `from` line's, `CompileResult.takes` names each with `through: { index, head }`, and their ids are in the lockfile. A piece with none compiles as it did.
+- **An argument may set one attribute of a copy's cell**, `cell.attribute=value` (`from arpeggiator(arp.legato=.3)`), so a slider on an attribute of a copy is kept on its `from` line (decision 148).
+
+### Changed
+
+- **A control says exactly what it sets** (#1282, decision 147): `controlsOf`'s `key` is the line's word (`gaps`, `each`, `tie` …), `snap`, `figure`, `meter`, `invert`, `drop` or `spread`, where it was `choice` or `voicing`; `label` is the same word, where it was `choose`. Addresses are unchanged, so bindings and saved values hold. **What a frontend sees at its next pin:** a test or a table that matched those two words; a choice is told by `scale: 'choice'`, as before.
+
+### Fixed
+
+- **What a layer learns of an area is an area** (#1276, decision 145 item 5). A use of a fragment found by its area (what is placed at Pop or Synth-pop) kept the area's `reach` in the layer, and the merge dropped it, so just past the area's edge learning moved no border. The merge keeps it now, so learning scales the blended distance as it does a point's. **What a frontend sees at its next pin:** queries handed a layer that learned one of these places reach up to a fifth farther past its edge. The layer's format is unchanged: points stored since v0.37.0 have their `reach` already, and one with none reads as a point, as before. `layerProblems` refuses a `reach` that isn't a number of 0 or more, or is on an axis its point lacks.
+
+- **A live input is always two channels** (#1285): one whose first frames were mono stayed mono, so the right side of a source that started later was dropped. Now frames written on one channel are the same on both sides, and a source that turns stereo is stereo from there.
+- **A mono live input plays as it came**, as the docs say: at the centre it was 3 dB quieter a side than the same sound as stereo. **What a frontend hears at its next pin:** a mono `s=input(…)` 3 dB louder. A take has two channels, and a kept take plays at the input's level; `LiveInput.channels` is gone.
+
+- **A chord on a long or dense line compiles faster**: Chords over a line of some hundred changes took up to 20 s, and takes a second or two.
+- **Two quoted ids on one line** are read as two: `"a" … "b"` was read as one.
+
 ## v0.40.1 — 2026-12-21
 
 ### Added

@@ -480,6 +480,8 @@ export interface Output {
     /** A band's selector (decision 061): `part` is the performer's entry, a gate or its role; its time runs on unless restart= says. */
     readonly performer?: true;
   }[];
+  /** A cell whose laps end it, beside its own clock's (a processor on a voice that ends, decision 148). */
+  readonly endsWith?: string;
   /** A send: played into what it feeds (a resonator, a tape), not heard from its voice itself. */
   readonly silent?: boolean;
   /** Where it goes out as MIDI (map=midi cards); absent: on no MIDI card. Only here, and on no sound card: sent, and heard at its entry's gain (decision 064). */
@@ -740,6 +742,8 @@ export interface Take {
   readonly answers?: readonly LockedAnswer[];
   /** The head of the document's part it took (decision 082: `&twinkle from kinderlied` takes `twinkle`); absent for a file of one fragment. Its hash is the part's. */
   readonly part?: string;
+  /** A processor a voice goes through (decision 148): its place among the line's, from 0, and its own name for the cell it plays out through. Absent for a from line's own take. */
+  readonly through?: { readonly index: number; readonly head: string };
 }
 
 /** Shift of every cell; missing names use the code's shift=. */

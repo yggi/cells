@@ -45,6 +45,8 @@ export type FromForm =
       readonly args: readonly { readonly name: string; readonly value: string }[] | null;
       /** The rest of the line, the main argument as written (a cell's body), or null where there is none. */
       readonly main: string | null;
+      /** The processors its voice's notes go through, in order (`through arpeggiator`, decision 148); absent for none. */
+      readonly through?: readonly ThroughForm[];
     }
   | {
       readonly kind: 'signature';
@@ -92,7 +94,7 @@ function listIn(text: string): string[] | null {
 }
 
 /** A text split at its top-level commas (outside quotes and brackets), each part trimmed. */
-function commaSplit(inner: string): string[] {
+export function commaSplit(inner: string): string[] {
   const out: string[] = [];
   let depth = 0;
   let quoted = false;
@@ -118,7 +120,7 @@ const TAKEN_ALONE = new RegExp(`^${TAKEN}$`);
 const LEFT = new RegExp(`^\\s*(\\*|${TAKEN})(?=[\\s,]|$)`);
 const NAME_ALONE = new RegExp(`^${NAME}$`);
 const WORD_ID = /^[A-Za-z_][A-Za-z0-9_]*/;
-const QUOTED_ID = /^"[^"]*\S[^"]*"/;
+const QUOTED_ID = /^"[^"]*[^"\s][^"]*"/;
 /** A token that is an attribute, `key=value`. */
 export const isAttribute = (token: string): boolean => /^[A-Za-z_][A-Za-z0-9_]*=/.test(token);
 
@@ -137,11 +139,72 @@ function declarationOnly(tokens: readonly string[]): boolean {
 /** The flags a head may carry before `from`, as a cell's line does: `off` (#686: `&bar off from bar &tempo`). */
 export const HEAD_FLAGS: ReadonlySet<string> = new Set(['off']);
 
+/** A processor a voice's notes go through (decision 148): its id, and the cells of it the line sets, by keyword. */
+export interface ThroughForm {
+  readonly id: string;
+  readonly args: readonly { readonly name: string; readonly value: string }[] | null;
+}
+
+/** An id and its named arguments at the start of a text, with how long they are; null where it doesn't start so. */
+function idWithArgs(rest: string): (ThroughForm & { readonly len: number }) | null {
+  const idText = (QUOTED_ID.exec(rest) ?? WORD_ID.exec(rest))?.[0];
+  if (!idText) return null;
+  const tail = rest.slice(idText.length);
+  if (!/^\s*\(/.test(tail)) return tail && !/^\s/.test(tail) ? null : { id: idOf(idText), args: null, len: idText.length };
+  const list = topTokens(tail.trimStart())[0]!.text;
+  const parts = listIn(list);
+  if (!parts) return null;
+  const args: { name: string; value: string }[] = [];
+  for (const p of parts) {
+    // (a cell of the copy's by its name, or one attribute of it, `arp.legato=.3`, decision 148)
+    const m = /^([A-Za-z_][A-Za-z0-9_]*(?:\.[a-z][a-z0-9]*)?)\s*=\s*(\S[\s\S]*)$/.exec(p);
+    if (!m || args.some((a) => a.name === m[1])) return null;
+    args.push({ name: m[1]!, value: m[2]!.trim() });
+  }
+  return { id: idOf(idText), args, len: idText.length + (tail.length - tail.trimStart().length) + list.length };
+}
+
+/** Where a line's `through` starts (its first top-level one, after the line's name), or −1. */
+export function throughAt(code: string): number {
+  if (!/\sthrough(?:\s|$)/.test(code)) return -1;
+  return topTokens(code).find((t, i) => i > 0 && t.text === 'through')?.at ?? -1;
+}
+
+/** The processors after a line's `through`, each written with its own (`through a through b(x=1)`), read; null where they are malformed. */
+export function readThrough(clause: string): readonly ThroughForm[] | null {
+  const out: ThroughForm[] = [];
+  let rest = clause.trim();
+  while (rest) {
+    const word = /^through\s+/.exec(rest);
+    const one = word && idWithArgs(rest.slice(word[0].length));
+    if (!one) return null;
+    out.push({ id: one.id, args: one.args });
+    rest = rest.slice(word[0].length + one.len).trim();
+  }
+  return out.length ? out : null;
+}
+
+/** What a malformed `through` is told. */
+export const THROUGH_FORM =
+  'through names the processor a voice’s notes go through, one after each: &lead loop=C4 from synth through chords through arpeggiator, a cell of the processor’s, or one attribute of it, set in parentheses (through arpeggiator(arp.legato=.3))';
+
+/** Processors written as a line writes them: ` through chords through "my arp"(rate=2)`. */
+export const throughText = (through: readonly ThroughForm[] = []): string =>
+  through.map((t) => ` through ${isWordId(t.id) ? t.id : `"${t.id}"`}${t.args?.length ? `(${t.args.map((a) => `${a.name}=${a.value}`).join(', ')})` : ''}`).join('');
+
 /**
  * A `from` line (decision 065), read: a use of a fragment or a signature; null where the line has a top-level `from`
  * after its names and isn't one; undefined where it isn't a `from` line at all (a cell, a `from` line).
  */
 export function readFrom(code: string): FromForm | null | undefined {
+  // (what its voice goes through, decision 148: after everything else the line says)
+  const at = throughAt(code);
+  if (at >= 0) {
+    const form = readFrom(code.slice(0, at));
+    if (!form) return form;
+    const through = readThrough(code.slice(at));
+    return through && form.kind === 'use' ? { ...form, through } : null;
+  }
   const left = LEFT.exec(code);
   if (!left) return undefined;
   const tokens = topTokens(code);
@@ -184,25 +247,12 @@ export function readFrom(code: string): FromForm | null | undefined {
     if (!declarationOnly(attributes)) return null;
     return { kind: 'signature', names, optional: [...new Set(optional)], main, ...(attributes.length ? { attributes } : {}) };
   }
-  const idText = (QUOTED_ID.exec(rest) ?? WORD_ID.exec(rest))?.[0];
-  if (!idText) return null;
-  let tail = rest.slice(idText.length);
-  let args: { name: string; value: string }[] | null = null;
-  const open = /^\s*\(/.exec(tail);
-  if (open) {
-    const list = topTokens(tail.trimStart())[0]!.text;
-    const parts = listIn(list);
-    if (!parts) return null;
-    args = [];
-    for (const p of parts) {
-      const m = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(\S[\s\S]*)$/.exec(p);
-      if (!m || args.some((a) => a.name === m[1])) return null;
-      args.push({ name: m[1]!, value: m[2]!.trim() });
-    }
-    tail = tail.trimStart().slice(list.length);
-  } else if (tail && !/^\s/.test(tail)) return null;
+  const taking = idWithArgs(rest);
+  if (!taking) return null;
+  const { id, args } = taking;
+  const tail = rest.slice(taking.len);
   const main = tail.trim();
-  return { kind: 'use', id: idOf(idText), names, takes, head, ...(each ? { each } : {}), args, main: main || null };
+  return { kind: 'use', id, names, takes, head, ...(each ? { each } : {}), args, main: main || null };
 }
 
 /** A `from` line's left side, written: `&kick=bd, &sd`, or `*` for every name. */

@@ -5,7 +5,7 @@
  * the line as written. Pure string → string, so the code view stays 1:1.
  */
 import { spoken } from './spoken';
-import { readFrom } from './parser/use';
+import { commaSplit, readFrom, throughAt, topTokens } from './parser/use';
 
 /** Split a line into code and its trailing comment (`//`, or `#` at start / after a space; neither inside quotes). */
 export function splitComment(line: string): [string, string] {
@@ -16,6 +16,12 @@ export function splitComment(line: string): [string, string] {
     else if (!quoted && ((c === '/' && line[i + 1] === '/') || (c === '#' && (i === 0 || /\s/.test(line[i - 1]))))) return [line.slice(0, i), line.slice(i)];
   }
   return [line, ''];
+}
+
+/** A line's code at its first `through` (decision 148): what the voice is, and the processors its notes go through ('' for none). */
+export function splitThrough(code: string): [string, string] {
+  const at = throughAt(code);
+  return at < 0 ? [code, ''] : [code.slice(0, at), code.slice(at)];
 }
 
 const headOf = (name: string) => new RegExp(`^(\\s*&${name})(?=\\s|$)`);
@@ -119,15 +125,18 @@ function editDecl(source: string, name: string, f: (code: string, head: RegExp) 
   }
   // (a CRLF file: the line's \r stays at its end, whatever the edit rebuilds)
   const cr = lines[i].endsWith('\r') ? '\r' : '';
-  const [code, comment] = splitComment(cr ? lines[i].slice(0, -1) : lines[i]);
+  const [whole, comment] = splitComment(cr ? lines[i].slice(0, -1) : lines[i]);
+  // (the processors its voice goes through stay as they are, after what is rewritten, decision 148)
+  const [code, through] = splitThrough(whole);
   let next = f(code, headOf(name));
+  if (through) next = `${next.trimEnd()} ${through}`;
   if (table >= 0 && !comment && next.trim() === `&${name}`) {
     lines.splice(i, 1);
     return lines.join('\n');
   }
   // keep a comment's alignment where possible: pad or trim spaces before it
   if (comment) {
-    const before = code.length;
+    const before = whole.length;
     const trimmed = next.replace(/\s+$/, '');
     next = trimmed + ' '.repeat(Math.max(1, before - trimmed.length));
   }
@@ -322,7 +331,7 @@ export function spansLines(source: string, name: string): boolean {
 export function declWords(source: string, name: string): { head: string[]; attrs: string[]; braid: string[] } | null {
   const i = declLine(source, name);
   if (i < 0) return null;
-  const words = withFactors(splitWords(splitComment(source.split('\n')[i])[0]));
+  const words = withFactors(splitWords(splitThrough(splitComment(source.split('\n')[i])[0])[0]));
   const head = words.slice(0, 1);
   const rest = words.slice(head.length);
   return { head, attrs: rest.filter(isAttrWord), braid: rest.filter((w) => !isAttrWord(w)) };
@@ -502,34 +511,32 @@ export function setFree(
 
 /** A `from` line taking `id` with arguments given (`name=value`, as written): each replaced where the line gives it, else added. */
 export function withFromArgs(line: string, id: string, args: readonly (readonly [string, string])[]): string {
-  const m = new RegExp(`\\bfrom\\s+("?)${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`).exec(line);
+  return withArgsAfter(line, new RegExp(`\\bfrom\\s+("?)${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`).exec(line), args);
+}
+
+/** A line whose `n`th processor (`through arpeggiator`, from 0, decision 148) is given arguments, as `withFromArgs` gives a from line's. */
+export function withThroughArgs(line: string, n: number, args: readonly (readonly [string, string])[]): string {
+  const at = throughAt(splitComment(line)[0]);
+  if (at < 0) return line;
+  // (each word through outside the parentheses starts one)
+  const starts = topTokens(line.slice(at)).filter((t) => t.text === 'through');
+  const start = starts[n];
+  if (!start) return line;
+  const m = /^through\s+(?:"[^"]*"|[A-Za-z_][A-Za-z0-9_]*)/.exec(line.slice(at + start.at));
+  if (!m) return line;
+  return withArgsAfter(line, { index: at + start.at, 0: m[0] }, args);
+}
+
+/** A line whose id, matched at `m`, is given arguments: each replaced where its parentheses give it, else added. */
+function withArgsAfter(line: string, m: { readonly index: number; readonly 0: string } | null, args: readonly (readonly [string, string])[]): string {
   if (!m) return line;
   const end = m.index + m[0].length;
-  let inner: string[] = [];
-  let rest = line.slice(end);
-  if (line[end] === '(') {
-    // (its arguments, split at the commas outside parentheses)
-    let depth = 0;
-    let close = end;
-    for (; close < line.length; close++) {
-      if (line[close] === '(') depth++;
-      else if (line[close] === ')' && --depth === 0) break;
-    }
-    let part = '';
-    depth = 0;
-    for (const ch of line.slice(end + 1, close)) {
-      if (ch === '(') depth++;
-      if (ch === ')') depth--;
-      if (ch === ',' && depth === 0) (inner.push(part.trim()), (part = ''));
-      else part += ch;
-    }
-    if (part.trim()) inner.push(part.trim());
-    rest = line.slice(close + 1);
-  }
+  const list = /^\s*\(/.test(line.slice(end)) ? topTokens(line.slice(end))[0]! : null;
+  let inner = list ? commaSplit(list.text.slice(1, -1)).filter(Boolean) : [];
   for (const [name, value] of args) {
     const i = inner.findIndex((a) => a.split('=')[0]!.trim() === name);
     if (i >= 0) inner[i] = `${name}=${value}`;
     else inner = [...inner, `${name}=${value}`];
   }
-  return `${line.slice(0, end)}(${inner.join(', ')})${rest}`;
+  return `${line.slice(0, end)}(${inner.join(', ')})${line.slice(list ? end + list.at + list.text.length : end)}`;
 }

@@ -105,6 +105,16 @@ describe('an input’s frames (LiveInput)', () => {
     expect([...x.take(2 * RATE + 99, 2 * RATE + 102).channels[0]!].slice(1)).toEqual([0, 0]);
   });
 
+  it('is two channels: one written is both sides, and a source that turns stereo keeps its right side from there (#1285)', () => {
+    const x = new LiveInput(RATE, 1);
+    const [l, r] = noise(10) as [Float32Array, Float32Array];
+    x.write(0, [new Float32Array(5).fill(0.5)]);
+    x.write(5, [l, r]);
+    x.write(15, [new Float32Array(5).fill(0.25)]);
+    expect([x.read(4, 0), x.read(4, 1), x.read(7, 0), x.read(7, 1), x.read(16, 0), x.read(16, 1)]).toEqual([0.5, 0.5, l[2], r[2], 0.25, 0.25]);
+    expect(x.take(0, 20).channels.map((c) => c[7])).toEqual([l[2], r[2]]);
+  });
+
   it('inputs by name, each made at its first write', () => {
     const xs = new Inputs(RATE);
     xs.write('a', 0, [new Float32Array(4)]);
@@ -118,6 +128,16 @@ describe('a live input, played', () => {
     const input = noise(RATE / 2);
     const { out } = played(ALONE, input, RATE / 2);
     for (const ch of [0, 1] as const) for (let f = 100; f < RATE / 2; f += 997) expect(out[ch][f]).toBeCloseTo(input[ch]![f]!, 6);
+  });
+
+  it('a mono input as it came too, on both sides: the same text plays at one level however its source starts (#1285)', () => {
+    const mono = noise(RATE / 2, 1);
+    const { out } = played(ALONE, mono, RATE / 2);
+    const both = played(ALONE, [mono[0]!, mono[0]!], RATE / 2).out;
+    for (const ch of [0, 1] as const) {
+      expect(Buffer.from(out[ch].buffer).equals(Buffer.from(both[ch].buffer))).toBe(true);
+      for (let f = 100; f < RATE / 2; f += 997) expect(out[ch][f]).toBeCloseTo(mono[0]![f]!, 6);
+    }
   });
 
   it('in chunks of any size as whole', () => {
@@ -176,9 +196,9 @@ describe('a take kept (decision 118)', () => {
     expect(() => withInputKept(text, 'EP-133', 'sha256:abc')).toThrow(/kept as a recording/);
   });
 
-  it('a performance is its take written (L27): the kept text plays what the input played, to the bit', () => {
+  it.each([2, 1])('a performance is its take written (L27): the kept text plays what the input played, to the bit (%i channels)', (channels) => {
     const text = '&ep s=input(mic) lpf=3000\n&m [&ep]\n&t write=&m length=.5\n&h read=&t at=.2\n&out map=sample postgain=.4 [&ep * .6, &h * .4]';
-    const input = noise(RATE);
+    const input = noise(RATE, channels);
     const live = played(text, input, RATE);
     const take = live.player.take('mic', 0, 1);
     expect(take.channels[0]!.length).toBe(RATE);

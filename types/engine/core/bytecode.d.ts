@@ -1,3 +1,4 @@
+import { type ParameterEntry } from '../parameters';
 /** The bytecode's version: a change to the layout or the opcodes, not to the dictionary (its hash says that). */
 export declare const BYTECODE_VERSION = 2;
 /** The dictionary: every word of the parser's tables, then the line words, each once, in order. */
@@ -46,13 +47,7 @@ export interface ControlEntry {
     readonly braid?: string;
     readonly text?: string;
 }
-/** What a signature's parameter stands for, read from its default's own line (decision 143; I4, never its name: I10). */
-export type ParameterKind = 'meter' | 'level' | 'notes' | 'harmony' | 'value';
-/** A parameter of the piece's signature: a stand-in a host replaces (`&in`, `&bar`), or a panel's knob (`&cutoff`). */
-export interface ParameterEntry {
-    readonly name: string;
-    readonly kind: ParameterKind;
-}
+export type { ParameterEntry, ParameterKind } from '../parameters';
 /** What a bytecode says before its body. */
 export interface BytecodeHeader {
     readonly version: number;

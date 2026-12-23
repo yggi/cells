@@ -20,7 +20,7 @@ import { IDENT, LineError, LineScanner, placeIn, stripComment } from './scanner'
 import { parseBody, parseCell } from './cell';
 import { splitPlugins } from '../plugins';
 import { resolveStyleSums } from './stylesum';
-import { FROM_FORM, isUse, readFrom, USE_RETIRED } from './use';
+import { FROM_FORM, isUse, readFrom, readThrough, THROUGH_FORM, throughAt, USE_RETIRED } from './use';
 
 export { groupingOf, meterLevels } from './generators';
 export { readFrom, USE_RETIRED, type FromForm } from './use';
@@ -69,7 +69,11 @@ export function parse(whole: string): ParseResult {
   });
   if (carry) lines.push(carry);
   lines.forEach(({ text: written, line: lineNo, parts }) => {
-    const text = written;
+    // (what a voice's notes go through is read by the compile, `../through.ts`; the line is the voice it is, decision 148)
+    const clause = readFrom(written) === undefined ? throughAt(written) : -1;
+    const text = clause < 0 ? written : written.slice(0, clause);
+    if (clause >= 0 && !readThrough(written.slice(clause)))
+      diagnostics.push({ severity: 'error', message: THROUGH_FORM, span: { ...placeIn(parts, clause), len: written.trimEnd().length - clause } });
     const s: LineScanner = new LineScanner(text, lineNo, 0, [], parts, diagnostics, 0, parseBody);
     if (s.done()) return;
     // a use line (decisions 054, 059): retired, an error, read the old way or not (#588)

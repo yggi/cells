@@ -81,6 +81,15 @@ export declare const hashIs: (recorded: string, text: string) => boolean;
  * or a term of a mix (`&bd`, `&cp:0:.6`, `[&kick * &level]`) is a sound: the kit's vocabulary, read by name (decision 065 §3).
  */
 export declare function readsAsValue(code: string, name: string): boolean;
+/**
+ * A fragment's text as its id resolves under a lockfile, and its hash: the one recorded where the text is still it (at an
+ * earlier rung too, decision 106), else its own; `changed` where the lockfile's was another. Null where the id resolves to nothing.
+ */
+export declare function resolvedHash(id: string, { resolve, locked }: CompileOptions): {
+    readonly text: string;
+    readonly hash: string;
+    readonly changed: boolean;
+} | null;
 /** The expansion of a text, as the compiler reads it. */
 export interface Expansion {
     /** The piece's own text as written, then the used lines (so the piece's lines keep their numbers). */

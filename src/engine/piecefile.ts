@@ -42,10 +42,9 @@
  */
 import { readBlocks, rewrite, writeBody, type CodeLine, type Layout } from './literate';
 import { readYaml, writeYaml, yamlValue, type YamlNode, type YamlProblem, type YamlValue } from '../repository/yaml';
-import { readFrom } from './parser/use';
-import { splitComment } from './edit';
-import type { Locked, LockedAnswer, Resolve, Take } from './program';
-import { expansion } from './use';
+import { references, throughLines } from './references';
+import type { CompileOptions, Locked, LockedAnswer, Resolve, Take } from './program';
+import { expansion, resolvedHash } from './use';
 
 /** The frontmatter, every key in the order the file gives it. */
 export type PieceFrontmatter = { readonly [key: string]: YamlValue };
@@ -162,8 +161,8 @@ export const lockfileOf = ({ frontmatter }: Pick<PieceFile, 'frontmatter'>): Loc
  * and head (`kinderlied/twinkle`, decision 082), each id once, in the order written; a take that didn't resolve keeps
  * the entry `had` held for it, if any.
  */
-function lockedOf(takes: readonly Take[], had: readonly Locked[]): Locked[] {
-  const key = (u: Take) => (u.part ? `${u.id}/${u.part}` : u.id);
+function lockedOf(takes: readonly Pick<Take, 'id' | 'hash' | 'part'>[], had: readonly Locked[]): Locked[] {
+  const key = (u: Pick<Take, 'id' | 'part'>) => (u.part ? `${u.id}/${u.part}` : u.id);
   const entries = takes.flatMap((u) => (u.hash ? [{ id: key(u), hash: u.hash }] : had.filter((k) => k.id === key(u))));
   return entries.filter((k, i) => entries.findIndex((e) => e.id === k.id) === i);
 }
@@ -186,13 +185,19 @@ export function withLockfile(file: PieceFile, takes: readonly Take[]): PieceFile
   };
 }
 
+/** What a text's `from` lines resolve to, and the processors its voices go through (decision 148). */
+const takesOf = (text: string, options: CompileOptions): Pick<Take, 'id' | 'hash' | 'part'>[] => [
+  ...expansion(text, options).takes,
+  ...throughLines(text).flatMap((l) => l.through.map(({ id }) => ({ id, hash: resolvedHash(id, options)?.hash ?? null }))),
+];
+
 /**
  * The lockfile of a plain text (#714): what each of its `from` lines resolves to through `resolve`, its id and hash, with
  * no file to hold it, so a frontend can send a score with the fragments it takes (a section text on the wire,
  * yggi/jambot#553). A piece file's lockfile is this one in its frontmatter (`withLockfile`). It reads the expansion
  * alone, and compiles nothing.
  */
-export const textLockfile = (text: string, resolve: Resolve): Locked[] => lockedOf(expansion(text, { resolve }).takes, []);
+export const textLockfile = (text: string, resolve: Resolve): Locked[] => lockedOf(takesOf(text, { resolve }), []);
 
 /** An entry of a lockfile that a text's `from` lines resolve to otherwise now: its hash then, and now (null where it no longer resolves). */
 export interface LockChange {
@@ -209,7 +214,7 @@ export interface LockChange {
 export function lockChanges(text: string, locked: readonly Locked[], resolve: Resolve): LockChange[] {
   // (read with its lockfile: a hash recorded at an earlier rung, `e1:` or `e2:`, that still checks is the take's as
   // recorded, so no change, decision 106, #965)
-  const named = new Map(expansion(text, { resolve, locked }).takes.flatMap((u) => [[u.part ? `${u.id}/${u.part}` : u.id, u.hash] as const]));
+  const named = new Map(takesOf(text, { resolve, locked }).flatMap((u) => [[u.part ? `${u.id}/${u.part}` : u.id, u.hash] as const]));
   return locked.flatMap(({ id, hash }) => {
     if (!named.has(id)) return [];
     const now = named.get(id)!;
@@ -217,15 +222,8 @@ export function lockChanges(text: string, locked: readonly Locked[], resolve: Re
   });
 }
 
-/** The ids a text's `from` lines name (decision 065: a `from` line is a use, and its lockfile entry is kept). */
-const usedIds = (text: string): Set<string> =>
-  new Set(
-    text.split('\n').flatMap((raw) => {
-      const code = splitComment(raw)[0];
-      const from = readFrom(code);
-      return from?.kind === 'use' ? from.id : [];
-    }),
-  );
+/** The ids a text's `from` lines name (decision 065: a `from` line is a use, and its lockfile entry is kept), and the processors its voices go through (decision 148). */
+const usedIds = (text: string): Set<string> => new Set([...references(text).map((r) => r.id), ...throughLines(text).flatMap((l) => l.through.map((t) => t.id))]);
 
 /** The frontmatter with its lockfile's entries no `from` line names dropped, and the key gone with the last one. */
 function pruned(frontmatter: PieceFrontmatter, text: string): PieceFrontmatter {

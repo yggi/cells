@@ -6,7 +6,8 @@
  */
 import type { Span } from './ast';
 import { splitComment } from './edit';
-import { leftOf, readFrom, topTokens } from './parser/use';
+import { leftOf, readFrom, readThrough, throughAt, throughText, topTokens, type ThroughForm } from './parser/use';
+export { throughText, type ThroughForm } from './parser/use';
 
 /** One `from` line's reference to a fragment. */
 export interface Reference {
@@ -26,6 +27,8 @@ export interface Reference {
   readonly args: readonly { readonly name: string; readonly value: string }[] | null;
   /** The main argument as written (`&key`, `D`), or null. */
   readonly main: string | null;
+  /** The processors its voice's notes go through, in order (`through arpeggiator`, decision 148); absent for none. */
+  readonly through?: readonly ThroughForm[];
 }
 
 /** Every `from` line of a text that takes from a fragment, in the order written. */
@@ -52,13 +55,14 @@ export function references(text: string): Reference[] {
         ...(form.each ? { each: form.each } : {}),
         args: form.args,
         main: form.main,
+        ...(form.through ? { through: form.through } : {}),
       },
     ];
   });
 }
 
 /** What a `from` line says, as `fromLine` writes it: a reference without its place in a text, everything but the id and the names optional. */
-export type FromLine = Pick<Reference, 'id' | 'names'> & Partial<Pick<Reference, 'takes' | 'head' | 'each' | 'args' | 'main'>>;
+export type FromLine = Pick<Reference, 'id' | 'names'> & Partial<Pick<Reference, 'takes' | 'head' | 'each' | 'args' | 'main' | 'through'>>;
 
 /** An id as a `from` line writes it: a word bare (`gm_kit`), any other in double quotes (`"funk_drums~2"`). */
 const idOf = (id: string): string => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(id) ? id : `"${id}"`);
@@ -69,7 +73,34 @@ const idOf = (id: string): string => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(id) ? id :
  * `references(fromLine(r))` reads `r` back, its span aside, for every `from` line a text writes. A frontend writes
  * what it took so, `&bassline from funk_bass &harm`, rather than the lines written out. Pure.
  */
-export function fromLine({ names, takes = names, head = [], each, id, args = null, main = null }: FromLine): string {
+export function fromLine({ names, takes = names, head = [], each, id, args = null, main = null, through }: FromLine): string {
   const written = args?.length ? `(${args.map((a) => `${a.name}=${a.value}`).join(', ')})` : '';
-  return [leftOf(names, takes, each), ...head, 'from', `${idOf(id)}${written}`, ...(main ? [main] : [])].join(' ');
+  return [leftOf(names, takes, each), ...head, 'from', `${idOf(id)}${written}`, ...(main ? [main] : [])].join(' ') + throughText(through);
+}
+
+/** A line whose voice goes through processors (decision 148). */
+export interface ThroughLine {
+  /** The voices the line declares or takes, bare: one, where it can play. */
+  readonly voices: readonly string[];
+  /** The processors, in order. */
+  readonly through: readonly ThroughForm[];
+  /** From the first `through` to the line's code's end. */
+  readonly span: Span;
+}
+
+/**
+ * Every line of a text that puts its voice through processors, in the order written, a cell's own line or a `from` line: a
+ * frontend that saves a piece saves the processors it names too, and rewrites the clause at its span with `throughText`.
+ */
+export function throughLines(text: string): ThroughLine[] {
+  return text.split('\n').flatMap((raw, i): ThroughLine[] => {
+    const code = splitComment(raw)[0].trimEnd();
+    const at = throughAt(code);
+    const through = at < 0 ? null : readThrough(code.slice(at));
+    if (!through) return [];
+    const taking = readFrom(code.slice(0, at).trim());
+    const own = /^\s*&([A-Za-z_][A-Za-z0-9_]*)/.exec(code)?.[1];
+    const voices = taking?.kind === 'use' ? (taking.names ?? []).map((n) => n.slice(1)) : own === undefined || taking !== undefined ? [] : [own];
+    return [{ voices, through, span: { line: i + 1, col: at + 1, len: code.length - at } }];
+  });
 }

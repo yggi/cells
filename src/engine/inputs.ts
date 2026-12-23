@@ -9,19 +9,21 @@
  *   input's first frame it is silence that isn't late: the input hasn't begun.
  * - **A gap is silence, counted** (`lost`): frames skipped between two writes (a worklet that played a late quantum
  *   captured an input the player had no frame for) are written as zeros.
+ * - **An input is two channels** (#1285): frames written on one are the same on both sides, so a source plays as it came
+ *   whether it is mono, stereo, or mono until its sound starts (a silent Web Audio node hands over one channel).
  * - **A take is the frames as written, bit for bit** (`take`), the last `reach` seconds at most: what Keep writes into
  *   the host's sound store, and its hash into the text (`withInputKept`).
  */
 import { stripComment } from './parser/scanner';
 import { readSoundRef, type Sound } from './sounds';
 
-/** How long an input is kept for a take, by default (s): 60 s, 11.5 MB a channel at 48 kHz. */
+/** How long an input is kept for a take, by default (s): 60 s, 23 MB at 48 kHz. */
 export const INPUT_REACH = 60;
 
 /** One input: its frames on the player's frames, the last `reach` seconds of them kept. */
 export class LiveInput {
-  /** Frames kept: a ring, one array a channel (one or two, as first written). */
-  private chans: Float32Array[] | null = null;
+  /** Frames kept: a ring a side, left and right. */
+  private chans: readonly [Float32Array, Float32Array] | null = null;
   private readonly size: number;
   /** The first frame written (−1: none yet), and the frame after the last written. */
   private first = -1;
@@ -47,7 +49,7 @@ export class LiveInput {
   }
 
   /**
-   * Write frames from the player's frame `at` on: one channel or two, of one length. A frame already written stays as it
+   * Write frames from the player's frame `at` on: one channel (the same on both sides) or two, of one length. A frame already written stays as it
    * was (a write that overlaps one before it gives only what follows); frames skipped since the last write are silence,
    * counted (`lost`).
    */
@@ -56,7 +58,7 @@ export class LiveInput {
     const n = channels[0]?.length ?? 0;
     if (!n) return;
     if (!this.chans) {
-      this.chans = Array.from({ length: Math.min(2, channels.length) }, () => new Float32Array(this.size));
+      this.chans = [new Float32Array(this.size), new Float32Array(this.size)];
       this.first = at;
       this.next = at;
     }
@@ -73,30 +75,25 @@ export class LiveInput {
     this.next = at + n;
   }
 
-  /** Its frame `frame` on channel `ch` (a mono input's one channel on both): silence where none is kept. */
+  /** Its frame `frame` on channel `ch` (0 left, 1 right): silence where none is kept. */
   read(frame: number, ch: 0 | 1): number {
     if (!this.chans || frame < this.first || frame < this.next - this.size) return 0;
     if (frame >= this.next) {
       if (frame > this.lateAt) ((this.lateAt = frame), this.late++);
       return 0;
     }
-    return this.chans[Math.min(ch, this.chans.length - 1)]![frame % this.size]!;
-  }
-
-  /** Its channels: 1 or 2, or 0 before it is written. */
-  get channels(): number {
-    return this.chans?.length ?? 0;
+    return this.chans[ch][frame % this.size]!;
   }
 
   /**
-   * A take: frames [from, to) as they were written, bit for bit, silence where none was (before the input began, after
+   * A take: frames [from, to) as they were written, bit for bit, two channels, silence where none was (before the input began, after
    * the last written). At most `reach` seconds back from the last written; further back is a RangeError.
    */
   take(from: number, to: number): Sound {
     if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from) throw new RangeError(`a take is frames from ≤ to, whole, not ${from} to ${to}`);
     if (this.chans && from < this.next - this.size)
       throw new RangeError(`a take reaches back ${((this.next - from) / this.rate).toFixed(2)} s: an input keeps ${this.reach} s (reach)`);
-    const chans = this.chans ?? [new Float32Array(this.size)];
+    const chans = this.chans ?? [new Float32Array(0), new Float32Array(0)];
     return {
       rate: this.rate,
       channels: chans.map((c) => {

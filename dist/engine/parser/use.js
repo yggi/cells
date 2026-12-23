@@ -32,7 +32,7 @@ function listIn(text) {
     const out = commaSplit(text.slice(1, -1));
     return out.length === 1 && out[0] === '' ? [] : out;
 }
-function commaSplit(inner) {
+export function commaSplit(inner) {
     const out = [];
     let depth = 0;
     let quoted = false;
@@ -58,7 +58,7 @@ const TAKEN_ALONE = new RegExp(`^${TAKEN}$`);
 const LEFT = new RegExp(`^\\s*(\\*|${TAKEN})(?=[\\s,]|$)`);
 const NAME_ALONE = new RegExp(`^${NAME}$`);
 const WORD_ID = /^[A-Za-z_][A-Za-z0-9_]*/;
-const QUOTED_ID = /^"[^"]*\S[^"]*"/;
+const QUOTED_ID = /^"[^"]*[^"\s][^"]*"/;
 export const isAttribute = (token) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(token);
 function declarationOnly(tokens) {
     for (let i = 0; i < tokens.length; i++) {
@@ -70,7 +70,55 @@ function declarationOnly(tokens) {
     return true;
 }
 export const HEAD_FLAGS = new Set(['off']);
+function idWithArgs(rest) {
+    const idText = (QUOTED_ID.exec(rest) ?? WORD_ID.exec(rest))?.[0];
+    if (!idText)
+        return null;
+    const tail = rest.slice(idText.length);
+    if (!/^\s*\(/.test(tail))
+        return tail && !/^\s/.test(tail) ? null : { id: idOf(idText), args: null, len: idText.length };
+    const list = topTokens(tail.trimStart())[0].text;
+    const parts = listIn(list);
+    if (!parts)
+        return null;
+    const args = [];
+    for (const p of parts) {
+        const m = /^([A-Za-z_][A-Za-z0-9_]*(?:\.[a-z][a-z0-9]*)?)\s*=\s*(\S[\s\S]*)$/.exec(p);
+        if (!m || args.some((a) => a.name === m[1]))
+            return null;
+        args.push({ name: m[1], value: m[2].trim() });
+    }
+    return { id: idOf(idText), args, len: idText.length + (tail.length - tail.trimStart().length) + list.length };
+}
+export function throughAt(code) {
+    if (!/\sthrough(?:\s|$)/.test(code))
+        return -1;
+    return topTokens(code).find((t, i) => i > 0 && t.text === 'through')?.at ?? -1;
+}
+export function readThrough(clause) {
+    const out = [];
+    let rest = clause.trim();
+    while (rest) {
+        const word = /^through\s+/.exec(rest);
+        const one = word && idWithArgs(rest.slice(word[0].length));
+        if (!one)
+            return null;
+        out.push({ id: one.id, args: one.args });
+        rest = rest.slice(word[0].length + one.len).trim();
+    }
+    return out.length ? out : null;
+}
+export const THROUGH_FORM = 'through names the processor a voice’s notes go through, one after each: &lead loop=C4 from synth through chords through arpeggiator, a cell of the processor’s, or one attribute of it, set in parentheses (through arpeggiator(arp.legato=.3))';
+export const throughText = (through = []) => through.map((t) => ` through ${isWordId(t.id) ? t.id : `"${t.id}"`}${t.args?.length ? `(${t.args.map((a) => `${a.name}=${a.value}`).join(', ')})` : ''}`).join('');
 export function readFrom(code) {
+    const at = throughAt(code);
+    if (at >= 0) {
+        const form = readFrom(code.slice(0, at));
+        if (!form)
+            return form;
+        const through = readThrough(code.slice(at));
+        return through && form.kind === 'use' ? { ...form, through } : null;
+    }
     const left = LEFT.exec(code);
     if (!left)
         return undefined;
@@ -118,30 +166,13 @@ export function readFrom(code) {
             return null;
         return { kind: 'signature', names, optional: [...new Set(optional)], main, ...(attributes.length ? { attributes } : {}) };
     }
-    const idText = (QUOTED_ID.exec(rest) ?? WORD_ID.exec(rest))?.[0];
-    if (!idText)
+    const taking = idWithArgs(rest);
+    if (!taking)
         return null;
-    let tail = rest.slice(idText.length);
-    let args = null;
-    const open = /^\s*\(/.exec(tail);
-    if (open) {
-        const list = topTokens(tail.trimStart())[0].text;
-        const parts = listIn(list);
-        if (!parts)
-            return null;
-        args = [];
-        for (const p of parts) {
-            const m = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(\S[\s\S]*)$/.exec(p);
-            if (!m || args.some((a) => a.name === m[1]))
-                return null;
-            args.push({ name: m[1], value: m[2].trim() });
-        }
-        tail = tail.trimStart().slice(list.length);
-    }
-    else if (tail && !/^\s/.test(tail))
-        return null;
+    const { id, args } = taking;
+    const tail = rest.slice(taking.len);
     const main = tail.trim();
-    return { kind: 'use', id: idOf(idText), names, takes, head, ...(each ? { each } : {}), args, main: main || null };
+    return { kind: 'use', id, names, takes, head, ...(each ? { each } : {}), args, main: main || null };
 }
 export const leftOf = (names, takes = names, each) => names ? names.map((n, i) => [takes && takes[i] !== n ? `${n}=${takes[i].slice(1)}` : n, ...(i < names.length - 1 ? (each?.[i] ?? []) : [])].join(' ')).join(', ') : '*';
 export const FROM_FORM = 'A from line says where its cells come from: &key from harmonic_minor D, &bar from swung_4_4(swing=8n:.64) &tempo, &bd, &sd from gm_kit, &kick=bd from gm_kit (the piece’s &kick, the kit’s bd), * from gm_kit; the head’s attributes go before from (&key label="…" from …), each head’s after its name where a line takes several (&drums, &drumsOut show=mix from …), the named arguments in parentheses; with no id, a fragment’s signature: &bar from (&swing) &tempo';

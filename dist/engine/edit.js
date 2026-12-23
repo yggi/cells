@@ -1,5 +1,5 @@
 import { spoken } from "./spoken.js";
-import { readFrom } from "./parser/use.js";
+import { commaSplit, readFrom, throughAt, topTokens } from "./parser/use.js";
 export function splitComment(line) {
     let quoted = false;
     for (let i = 0; i < line.length; i++) {
@@ -10,6 +10,10 @@ export function splitComment(line) {
             return [line.slice(0, i), line.slice(i)];
     }
     return [line, ''];
+}
+export function splitThrough(code) {
+    const at = throughAt(code);
+    return at < 0 ? [code, ''] : [code.slice(0, at), code.slice(at)];
 }
 const headOf = (name) => new RegExp(`^(\\s*&${name})(?=\\s|$)`);
 export function declLine(source, name) {
@@ -94,14 +98,17 @@ function editDecl(source, name, f, onCopy = false) {
         i = table + 1;
     }
     const cr = lines[i].endsWith('\r') ? '\r' : '';
-    const [code, comment] = splitComment(cr ? lines[i].slice(0, -1) : lines[i]);
+    const [whole, comment] = splitComment(cr ? lines[i].slice(0, -1) : lines[i]);
+    const [code, through] = splitThrough(whole);
     let next = f(code, headOf(name));
+    if (through)
+        next = `${next.trimEnd()} ${through}`;
     if (table >= 0 && !comment && next.trim() === `&${name}`) {
         lines.splice(i, 1);
         return lines.join('\n');
     }
     if (comment) {
-        const before = code.length;
+        const before = whole.length;
         const trimmed = next.replace(/\s+$/, '');
         next = trimmed + ' '.repeat(Math.max(1, before - trimmed.length));
     }
@@ -255,7 +262,7 @@ export function declWords(source, name) {
     const i = declLine(source, name);
     if (i < 0)
         return null;
-    const words = withFactors(splitWords(splitComment(source.split('\n')[i])[0]));
+    const words = withFactors(splitWords(splitThrough(splitComment(source.split('\n')[i])[0])[0]));
     const head = words.slice(0, 1);
     const rest = words.slice(head.length);
     return { head, attrs: rest.filter(isAttrWord), braid: rest.filter((w) => !isAttrWord(w)) };
@@ -389,37 +396,27 @@ export function setFree(source, spec, value) {
     return replaceSpan(source, spec.span, text);
 }
 export function withFromArgs(line, id, args) {
-    const m = new RegExp(`\\bfrom\\s+("?)${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`).exec(line);
+    return withArgsAfter(line, new RegExp(`\\bfrom\\s+("?)${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`).exec(line), args);
+}
+export function withThroughArgs(line, n, args) {
+    const at = throughAt(splitComment(line)[0]);
+    if (at < 0)
+        return line;
+    const starts = topTokens(line.slice(at)).filter((t) => t.text === 'through');
+    const start = starts[n];
+    if (!start)
+        return line;
+    const m = /^through\s+(?:"[^"]*"|[A-Za-z_][A-Za-z0-9_]*)/.exec(line.slice(at + start.at));
+    if (!m)
+        return line;
+    return withArgsAfter(line, { index: at + start.at, 0: m[0] }, args);
+}
+function withArgsAfter(line, m, args) {
     if (!m)
         return line;
     const end = m.index + m[0].length;
-    let inner = [];
-    let rest = line.slice(end);
-    if (line[end] === '(') {
-        let depth = 0;
-        let close = end;
-        for (; close < line.length; close++) {
-            if (line[close] === '(')
-                depth++;
-            else if (line[close] === ')' && --depth === 0)
-                break;
-        }
-        let part = '';
-        depth = 0;
-        for (const ch of line.slice(end + 1, close)) {
-            if (ch === '(')
-                depth++;
-            if (ch === ')')
-                depth--;
-            if (ch === ',' && depth === 0)
-                (inner.push(part.trim()), (part = ''));
-            else
-                part += ch;
-        }
-        if (part.trim())
-            inner.push(part.trim());
-        rest = line.slice(close + 1);
-    }
+    const list = /^\s*\(/.test(line.slice(end)) ? topTokens(line.slice(end))[0] : null;
+    let inner = list ? commaSplit(list.text.slice(1, -1)).filter(Boolean) : [];
     for (const [name, value] of args) {
         const i = inner.findIndex((a) => a.split('=')[0].trim() === name);
         if (i >= 0)
@@ -427,5 +424,5 @@ export function withFromArgs(line, id, args) {
         else
             inner = [...inner, `${name}=${value}`];
     }
-    return `${line.slice(0, end)}(${inner.join(', ')})${rest}`;
+    return `${line.slice(0, end)}(${inner.join(', ')})${line.slice(list ? end + list.at + list.text.length : end)}`;
 }

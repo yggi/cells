@@ -5,7 +5,7 @@ import { IDENT, LineError, LineScanner, placeIn, stripComment } from "./scanner.
 import { parseBody, parseCell } from "./cell.js";
 import { splitPlugins } from "../plugins.js";
 import { resolveStyleSums } from "./stylesum.js";
-import { FROM_FORM, isUse, readFrom, USE_RETIRED } from "./use.js";
+import { FROM_FORM, isUse, readFrom, readThrough, THROUGH_FORM, throughAt, USE_RETIRED } from "./use.js";
 export { groupingOf, meterLevels } from "./generators.js";
 export { readFrom, USE_RETIRED } from "./use.js";
 export function rereadLine(built, filled, strikes, moving) {
@@ -43,7 +43,10 @@ export function parse(whole) {
     if (carry)
         lines.push(carry);
     lines.forEach(({ text: written, line: lineNo, parts }) => {
-        const text = written;
+        const clause = readFrom(written) === undefined ? throughAt(written) : -1;
+        const text = clause < 0 ? written : written.slice(0, clause);
+        if (clause >= 0 && !readThrough(written.slice(clause)))
+            diagnostics.push({ severity: 'error', message: THROUGH_FORM, span: { ...placeIn(parts, clause), len: written.trimEnd().length - clause } });
         const s = new LineScanner(text, lineNo, 0, [], parts, diagnostics, 0, parseBody);
         if (s.done())
             return;

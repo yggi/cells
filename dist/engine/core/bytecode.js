@@ -6,8 +6,7 @@ import { RATE_UNITS } from "../parser/units.js";
 import { BODIES } from "../program.js";
 import { controlsOf } from "../addresses.js";
 import { compileSource } from "../compile.js";
-import { parse } from "../parser/index.js";
-import { signatureOf } from "../use.js";
+import { parametersOf } from "../parameters.js";
 export const BYTECODE_VERSION = 2;
 const LINE_WORDS = [
     'ramp',
@@ -311,28 +310,6 @@ function instrumentsOf(text) {
             instruments.push({ name, ...(lo !== null && hi !== null ? { range: [lo, hi] } : {}), ...(oneshot ? { oneshot: +oneshot[1] } : {}) });
     }
     return instruments;
-}
-function kindOf(d) {
-    if (!d)
-        return 'value';
-    const b = d.braid;
-    if (b.kind === 'list' && b.perBeat !== undefined)
-        return 'meter';
-    if (d.map?.kind === 'amp')
-        return 'level';
-    if (b.kind === 'list' && b.tokens.length === 1 && b.tokens[0].atom.kind === 'mix')
-        return 'notes';
-    if (!d.step && b.kind === 'list' && b.tokens.length === 1 && b.tokens[0].atom.kind === 'note')
-        return 'value';
-    return 'harmony';
-}
-function parametersOf(text) {
-    const sig = signatureOf(text);
-    if (!sig)
-        return [];
-    const decls = new Map(parse(text).cells.map((d) => [d.name, d]));
-    const bare = (n) => n.replace(/^&/, '');
-    return [...sig.optional, ...(sig.main ? [sig.main] : [])].map(bare).map((name) => ({ name, kind: kindOf(decls.get(name)) }));
 }
 function controlsIn(text) {
     let result;

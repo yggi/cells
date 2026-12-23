@@ -10,6 +10,7 @@ import { compileSource } from './compile';
 import { voiceGrooves } from './compiler/declare';
 import { context } from './compiler/context';
 import { SORT_RULES } from './compiler/sorts';
+import { hasThrough } from './through';
 import { parse } from './parser';
 import { stripComment } from './parser/scanner';
 import { DEFAULT_ENV, type CompileOptions } from './program';
@@ -40,6 +41,8 @@ export const PENDING: ReadonlySet<string> = new Set([
   // (a processor's forms, #1221 and #1222: a chord on the note held and latch as a choice, shown by docs/language/processors.md;
   // a tutorial piece over a harmony that shows them goes on tier 3 with them)
   'attribute on',
+  // (a processor on a voice's line, decision 148: its processors are a host's texts, so no piece of the library's shows one)
+  'line … through id(cell=…)',
   // (the Scale lock's snap=, #1246: shown by docs/language/processors.md, a tutorial piece over a harmony goes on tier 3 with it)
   'attribute snap',
   'line word=n',
@@ -465,6 +468,7 @@ export function formsUsed(source: string, options: CompileOptions = {}): Set<str
   if (TEMPO_MARKINGS.test(code)) use('free free(marking)');
   // (a fragment taken from the library, decision 059: read through the host's resolver, as the compile reads it)
   if (parsed.takes?.length) use('line &x from id(name=…) …');
+  if (hasThrough(source)) use('line … through id(cell=…)');
 
   const compiled = compileSource(source, undefined, options);
   // (a voice a used fragment gives is a voice all the same: the grooves and the voices are read in the expansion)

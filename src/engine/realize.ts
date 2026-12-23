@@ -255,6 +255,7 @@ export function endOf(result: CompileResult, statics: Shifts, o: Output): number
   };
   visit(o.cell);
   for (const x of o.select) visit(x.cell);
+  visit(o.endsWith);
   return ends.length ? Math.min(...ends) : Infinity;
 }
 
