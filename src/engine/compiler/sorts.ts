@@ -7,6 +7,7 @@ import { AlgebraError, distribute, type Sort } from '../algebra';
 import { inlineNotes, inlineNumbers, notesProductOf, numberCellOf, splicesSum, valueSumOf } from '../valuesum';
 import { syntax, type Syntax } from '../parser/syntax';
 import type { Ctx } from './context';
+import { stepsIn } from './tables';
 import { noSound } from './band';
 
 /** typed(atom): a mix chord's bindings, typed and distributed once (errors reported once). */
@@ -27,12 +28,12 @@ const isKitDecl = (d: CellDecl | undefined, { decls }: Seen) =>
   d.braid.tokens.length > 0 &&
   d.braid.tokens.every((t) => t.atom.kind === 'ref' && memberParams(decls.get(t.atom.name)?.params ?? {}));
 /** How often its braid turns: loop=r, or step=r over its k steps. */
-const turns = (d: CellDecl, { rateOf }: Seen): number | null => {
+const turns = (d: CellDecl, { decls, rateOf }: Seen): number | null => {
   if (!d.step || d.step.kind === 'driven' || d.step.kind === 'tap') return null;
+  // (a figure's one step is read anew at each of the line's, decision 120: no turn comes round)
+  if (d.braid.kind === 'list' && d.braid.figure) return null;
   const r = rateOf(d.step);
-  const b = d.braid;
-  const k = b.kind === 'list' ? b.tokens.length : b.kind === 'scan' ? b.steps.length : b.kind === 'wave' || b.kind === 'noise' ? b.n : 1;
-  return r === null ? null : d.step.whole ? r : r / Math.max(1, k);
+  return r === null ? null : d.step.whole ? r : r / Math.max(1, stepsIn(decls, d));
 };
 const over = (d: CellDecl, { decls }: Seen) => (d.over ? decls.get(d.over.name) : undefined);
 

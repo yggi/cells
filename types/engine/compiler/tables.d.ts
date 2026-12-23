@@ -11,3 +11,9 @@ export declare const gridSteps: (d: CellDecl) => number;
 export declare const lengthOf: (decls: ReadonlyMap<string, CellDecl>, name: string, guard?: number) => number;
 /** A braid as units: what each step is, with its modifiers. */
 export declare const unitsOf: (decls: ReadonlyMap<string, CellDecl>, d: CellDecl) => Unit[];
+/**
+ * A braid's steps, a splice as long as what it takes of its cell (`&phrase` of 16 steps is 16, `&phrase[0:4]` 4) and a
+ * weight or a repeat counted: what its cell resolves to (`ResolvedCell.steps`), read before the cells are resolved. A
+ * name not found, a pick of nothing and a splice too deep count one: the resolver says what is wrong with them.
+ */
+export declare const stepsIn: (decls: ReadonlyMap<string, CellDecl>, d: CellDecl, guard?: number) => number;

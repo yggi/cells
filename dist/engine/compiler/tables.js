@@ -1,4 +1,4 @@
-import { ROOT } from "../program.js";
+import { pickedUnits, ROOT } from "../program.js";
 import { scan as scanOf } from "../../theory/modes.js";
 import { leaves } from "../subseq.js";
 import { noiseValues, waveValues } from "../parser/generators.js";
@@ -47,3 +47,14 @@ export const unitsOf = (decls, d) => {
         return noiseValues(b.color, b.n, d.seed ?? 0, b.step, b.range, b.from).map(note);
     return Array.from({ length: lengthOf(decls, o) }, (_, i) => note(i));
 };
+export const stepsIn = (decls, d, guard = 0) => unitStepsIn(decls, d, guard).reduce((a, b) => a + b, 0);
+const unitStepsIn = (decls, d, guard) => unitsOf(decls, d).map((u) => {
+    const child = u.atom.kind === 'ref' && guard < 16 ? decls.get(u.atom.name) : undefined;
+    let unit = 1;
+    if (child && u.atom.kind === 'ref') {
+        const steps = unitStepsIn(decls, child, guard + 1);
+        const taken = u.atom.pick ? pickedUnits(steps.length, u.atom.pick, child.shift ?? 0) : null;
+        unit = u.atom.pick ? (taken?.reduce((a, i) => a + steps[i], 0) ?? 1) : steps.reduce((a, b) => a + b, 0);
+    }
+    return unit * u.elongate * u.repeat;
+});

@@ -187,10 +187,10 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
     const b = d.braid;
     // loop= is a rate (#1027's (a)): a line of steps written with it starts notes, as step= does, unless it says hold (or
     // ramp); a voice's, a meter's, a mix's or the sound card's loop= reads no steps of its own, so it is a rate alone, and a
-    // wave's (a braid at an audio rate) is its frequency, as a voice's is: a waveform, or FM in a pitch sum (#1044)
+    // wave (a braid at an audio rate) starts none whichever way its rate is written: it is a waveform, or FM in a pitch sum (#1044)
     const voice = makesVoice(d);
     const stepped = (b.kind === 'list' && !units.every((u) => u.atom.kind === 'mix')) || b.kind === 'wave' || b.kind === 'noise';
-    const events = !!d.step?.whole && !d.hold && d.map?.kind !== 'lin' && d.map?.kind !== 'sample' && !voice && stepped && sortOf(name) !== 'wave';
+    const events = !!d.step?.whole && !d.hold && d.map?.kind !== 'lin' && d.map?.kind !== 'sample' && !voice && stepped;
     const cell: ResolvedCell = {
       name,
       span: d.span,
@@ -208,7 +208,7 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
       show: d.show ?? null,
       ...(d.paramSpans?.show ? { showSpan: d.paramSpans.show } : {}),
       laps: d.laps ?? null,
-      loops: (!!d.step?.whole && !events) || !!d.hold,
+      loops: (!!d.step?.whole && !events) || !!d.hold || sortOf(name) === 'wave',
       chance: d.chance ?? 0.5,
       ...(d.chanceFrom ? { chanceFrom: d.chanceFrom } : {}),
       seed: d.seed ?? 0,

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileSource } from './compile';
+import { planOf } from './host';
+import { eventsBetween } from './realize';
 import { codeShifts } from './program';
 import { harmonics, waveform } from './wave';
 import { parse } from './parser';
@@ -99,5 +101,33 @@ describe('ramp: values ramp', () => {
     expect(x[239]).toBeLessThan(x[219]);
     const m = mags(x);
     expect(m[1] / m[0]).toBeGreaterThan(0.4); // a saw's 1/k-ish series, not a triangle's
+  });
+});
+
+describe('a wave starts no notes, whichever way its rate is written (#1044)', () => {
+  const played = (rate: string) => {
+    const p = planOf(`&t step=4 0 2\n&v s=sine loop=C4\n&sq ${rate} 0 1\n&out map=sample [(&t + &sq) * &v]`);
+    expect(p.result.diagnostics).toEqual([]);
+    return eventsBetween(p, 0, 1);
+  };
+
+  it('step=1046.5 on two steps bends the melody as loop=523.25 does: 4 notes a second, the same', () => {
+    expect(played('loop=523.25')).toHaveLength(4);
+    expect(played('step=1046.5')).toEqual(played('loop=523.25'));
+  });
+
+  it('counts a turn by its steps, a splice as long as what it takes, a repeat and a weight counted; a figure has no turn', () => {
+    const on = (n: string) => {
+      const p = planOf(`&p 0 1 2 3 4 5 6 7\n&h step=1 [0,4,7]\n&n ${n}\n&v s=sine loop=C4\n&out map=sample [&n * &v]`);
+      return p.result.ok ? eventsBetween(p, 0, 1).length : p.result.diagnostics.map((d) => d.message).join();
+    };
+    expect(['step=256 0!16', 'step=32 &p', 'step=32 &p[0:4]', 'step=32 0@2', 'over=&h step=32 up(1)'].map(on)).toEqual([256, 32, 32, 16, 32]);
+    // (a fast line that alone would start notes is a wave, and the error says so)
+    for (const n of ['step=256 0', 'step=40 0 1', 'step=32 &p[0]']) expect(on(n), n).toMatch(/^Nothing starts notes on &v: &n turns 20 times a second or faster, so it is a wave/);
+  });
+
+  it('below an audio rate a step= line starts its notes, as before', () => {
+    // (19 turns a second: 38 steps)
+    expect(played('step=38').length).toBeGreaterThan(30);
   });
 });

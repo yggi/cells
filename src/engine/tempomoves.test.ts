@@ -83,7 +83,7 @@ describe('a meter’s rate moved by cells (decision 130)', () => {
   });
 
   it('is a meter’s or a line’s own (#1145), not a lap’s, not under a motor; its unit a rate’s, its cells known', () => {
-    expect(errors(`&t 0 1\n&x step=60..120 * &t 0${VOICE}`)).toEqual([]);
+    expect(errors(`&t 0 1\n&x step=6..12 * &t 0${VOICE}`)).toEqual([]);
     expect(errors(`&t 0 1\n&x loop=1..4 * &t 0${VOICE}`)).toEqual([
       "loop=1..4 * &…: a lap's rate isn't moved by cells yet; a line's steps are (step=4..30 * &k, read at each of its steps), and a meter's (step=60..140bpm * &k, at each 64n of its bar)",
     ]);
