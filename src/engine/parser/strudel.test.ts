@@ -90,7 +90,7 @@ const DIFFERENCES: Readonly<Record<string, string>> = {
   '0 1?': "chance is keyed on cells' own seed and time (decision 031), not Strudel's; which steps drop differs",
   '0 1? 2?': "chance is keyed on cells' own seed and time (decision 031), not Strudel's; which steps drop differs",
   '[0|1|2]': "a choice is drawn as cells' chance is (decision 031), not Strudel's; which value differs",
-  // not read yet: what cells says
+  // not read: cells names what it is and says its own spelling (`UNREAD` in braid.ts)
   '0@1.5 1': 'a weight that is not a whole number: not read',
   '0@0.5 1': 'a weight that is not a whole number: not read',
   '[0 1]*1.5': 'a fast that is not a whole number: not read',
@@ -98,11 +98,11 @@ const DIFFERENCES: Readonly<Record<string, string>> = {
   '0 1 2!': 'a bare ! (the step again): not read',
   '0(<3 5>,8)': "euclid's arguments as patterns: not read",
   '0(3,8,<0 2>)': "euclid's arguments as patterns: not read",
-  '0 . 1 2': "Strudel's . grouping: not read (#45: its own message)",
-  '0 1 . 2 3 4': "Strudel's . grouping: not read (#45: its own message)",
-  '{0 1 2}%4': "Strudel's polymeter {…}%n: not read (#45: its own message)",
-  '{0 1, 2 3 4}': "Strudel's polymeter {…}: not read (#45: its own message)",
-  '0 2|4': 'a bare | outside brackets: not read (#45: its own message)',
+  '0 . 1 2': "Strudel's . grouping: not read",
+  '0 1 . 2 3 4': "Strudel's . grouping: not read",
+  '{0 1 2}%4': "Strudel's polymeter {…}%n: not read",
+  '{0 1, 2 3 4}': "Strudel's polymeter {…}: not read",
+  '0 2|4': 'a bare | outside brackets: not read',
 };
 
 describe('I9: a braid in mini-notation plays as Strudel plays it', () => {
@@ -117,9 +117,23 @@ describe('I9: a braid in mini-notation plays as Strudel plays it', () => {
     expect(differ).toEqual(Object.keys(DIFFERENCES));
   });
 
-  it("says something for each string it doesn't read, rather than playing it another way", () => {
-    const unread = Object.entries(DIFFERENCES).filter(([, why]) => why.includes('not read'));
-    expect(unread.length).toBeGreaterThan(0);
-    for (const [s] of unread) expect(typeof cells(s), s).toBe('string');
+  it("names each form it doesn't read, and says cells' own spelling, which it reads", () => {
+    const said = Object.entries(DIFFERENCES)
+      .filter(([, why]) => why.includes('not read'))
+      .map(([s]) => [s, cells(s)] as const);
+    expect(said.length).toBeGreaterThan(0);
+    for (const [s, message] of said) {
+      expect(message, s).toMatch(/Strudel's|takes a whole number/);
+      expect(message, s).not.toMatch(/^(Unexpected|Expected)/);
+    }
+    // (inside brackets, beside a space, after a rest: the same)
+    for (const [s, name] of [
+      ['0 [1 . 2]', 'grouping'],
+      ['0 ~ | ~', 'choice'],
+      ['0 [1 {2 3}%4]', 'polymeter'],
+      ['<0 1>! 2', 'step again'],
+    ] as const)
+      expect(cells(s), s).toMatch(name);
+    for (const s of ['[0 1] [2 3]', '[0 2 | 4]', '0!2', '0@3 1@2', '[0 1]*3/2', '<0(3,8) 0(5,8)>']) expect(typeof cells(s), s).toBe('object');
   });
 });

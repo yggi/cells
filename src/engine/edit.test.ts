@@ -290,6 +290,11 @@ describe('editor operations', () => {
     expect(line(setReading('&vib ramp edge loop=5 0 .1 -.1', 'vib', 'hold'))).toBe('&vib hold loop=5 0 .1 -.1');
     expect(line(setReading('&vib map=lin loop=5 0 .1 -.1', 'vib', null))).toBe('&vib loop=5 0 .1 -.1');
     expect(setReading(v, 'vib', null)).toBe(v);
+    // (a ramp that holds its last step: `edge` beside its `ramp`, wherever that is, #1180)
+    expect(line(setReading(v, 'vib', 'ramp edge'))).toBe('&vib ramp edge loop=5 0 .1 -.1');
+    expect(line(setReading('&vib tags="x" ramp loop=5 0 .1', 'vib', 'ramp edge'))).toBe('&vib tags="x" ramp edge loop=5 0 .1');
+    expect(line(setReading('&vib ramp edge loop=5 0 .1 -.1', 'vib', 'ramp'))).toBe('&vib ramp loop=5 0 .1 -.1');
+    expect(line(setReading('&vib ramp edge loop=5 0 .1 -.1', 'vib', null))).toBe('&vib loop=5 0 .1 -.1');
   });
 
   it('deletes a cell, continuation lines included, and knows who used it', () => {
