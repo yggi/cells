@@ -7,7 +7,7 @@
 ### Changed
 
 - `readOf` plays the reading's own tracks alone (#1158), so reading a plan beside `notesOf` costs one window of its text, not two. What it reads is the same.
-- A swing written at 1/2 stays in the compiled piece as a swing that moves nothing (#1103), so a set moves it with no compile: Metronome's swing control is one. Every piece plays as before. **What a frontend sees at its next pin:** a cell's `meter.swing` lists a level at .5, where it left it out, so a frontend that says "swung" asks for a share other than .5 (Cell studio's `cellview.ts` and `meters.ts`).
+- A swing written at 1/2 stays in the compiled piece as a swing that moves nothing (#1103), so a set moves it with no compile: Metronome's swing control is one. Every piece plays as before. **What a frontend sees at its next pin:** a cell's `meter.swing` lists a level at .5, where it left it out, so a frontend that says "swung" asks for a share other than .5 (Cell studio's `cellview.ts` and `meters.ts`). A line at `step=pulse*4` under such a meter also has a clock of its own, `bar:pulse*4`, and a `rate` of 1, as under any other swing, where it had the clock `bar:pulse` and a `rate` of 4: a frontend that reads a line's steps a beat reads both (cell-universe's `sequence.ts`).
 - What Strudel writes and cells doesn't read says so, with cells' own spelling (#45): `{0 1 2}%4`, `0 . 1 2`, `0 2|4` outside brackets, a bare `!`, a weight or a speed that is no whole number, and a euclid's arguments as a pattern. They were errors before, worded as an unexpected character.
 
 ### Fixed
