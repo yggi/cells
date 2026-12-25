@@ -793,6 +793,12 @@ export const VALUE_ARGS = {
     white: { 0: 'number' },
     pink: { 0: 'number' },
     brown: { 0: 'number', 1: 'number', 3: 'number' },
+    figure: { 0: 'number', 1: 'number' },
+    up: { 0: 'number' },
+    down: { 0: 'number' },
+    updown: { 0: 'number' },
+    played: { 0: 'number' },
+    pick: { 0: 'number' },
 };
 export function parseGeneratorCall(s, name, start) {
     const values = VALUE_ARGS[name];

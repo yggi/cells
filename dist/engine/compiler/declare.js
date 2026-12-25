@@ -176,7 +176,8 @@ function modes(ctx, decls) {
     }
 }
 function meters(ctx, decls) {
-    for (const [name, d] of decls) {
+    for (const name of fillingOrder(decls)) {
+        const d = decls.get(name);
         if (d.braid.kind !== 'list' || !d.braid.deferred)
             continue;
         const { generator, call, reads, at } = d.braid.deferred;
@@ -281,6 +282,22 @@ function meters(ctx, decls) {
             for (const f of pc.factors)
                 elsewhere(f.name, f.span);
     }
+}
+function fillingOrder(decls) {
+    const order = new Set();
+    const seen = new Set();
+    const visit = (name) => {
+        const b = decls.get(name)?.braid;
+        if (seen.has(name) || b?.kind !== 'list' || !b.deferred)
+            return;
+        seen.add(name);
+        for (const r of b.deferred.reads)
+            visit(r.ref.name);
+        order.add(name);
+    };
+    for (const name of decls.keys())
+        visit(name);
+    return order;
 }
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 const lcm = (a, b) => (a / gcd(a, b)) * b;
@@ -872,6 +889,8 @@ function sectionTables(decls, error) {
             }
             names.push(a.name);
         }
+        if (d.step.kind === 'driven' && names.includes(d.step.driver.name))
+            continue;
         if (names.length !== d.braid.tokens.length || names.every((n) => decls.has(n) && !bare(decls.get(n))) || !names.some((n) => clocks.has(n)))
             continue;
         for (const [i, name] of names.entries()) {

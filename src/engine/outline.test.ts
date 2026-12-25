@@ -163,4 +163,17 @@ describe('outlineOf', () => {
     }
     expect(takes).toBeGreaterThan(150);
   });
+
+  it('a voice put through processors is one part, with the heads of all, and no line the compiler added is a part (decision 150)', () => {
+    const text = [
+      '&bar meter("4/4") step=120bpm',
+      '&line step=1m 0 3',
+      '&key scale(minor, A)',
+      '&lead s=saw loop=C4 through harmonizer(key=&key) through arpeggiator through tape_echo',
+      '&out map=sample [&line * &lead]',
+    ].join('\n');
+    const o = outlineOf(compiled(text));
+    expect(o.parts.map((p) => p.line)).toEqual([1, 2, 3, 4, 5]);
+    expect(o.parts[3]).toMatchObject({ id: 'harmonizer', heads: ['&lead_harmonizer', '&lead_arpeggiator', '&lead_tape_echo'] });
+  });
 });

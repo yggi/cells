@@ -242,7 +242,8 @@ function modes(ctx: Ctx, decls: Map<string, CellDecl>): void {
  * common multiple. An argument that moves the braid's length (euclid's n) can't move at its lap: a lap is that length.
  */
 function meters(ctx: Ctx, decls: Map<string, CellDecl>): void {
-  for (const [name, d] of decls) {
+  for (const name of fillingOrder(decls)) {
+    const d = decls.get(name)!;
     if (d.braid.kind !== 'list' || !d.braid.deferred) continue;
     const { generator, call, reads, at } = d.braid.deferred;
     let ok = true;
@@ -337,6 +338,21 @@ function meters(ctx: Ctx, decls: Map<string, CellDecl>): void {
     if (d.braid.kind === 'list') for (const t of d.braid.tokens) for (const l of leaves(t.atom)) if (l.kind === 'ref') elsewhere(l.name, t.span ?? d.span);
     for (const pc of Object.values(d.paramCells ?? {})) for (const f of pc.factors) elsewhere(f.name, f.span);
   }
+}
+
+/** The lines a generator's call is filled on, each after those its arguments read: a walk whose step is a cell (`brown(16, &amount)`) before the line it moves. */
+function fillingOrder(decls: ReadonlyMap<string, CellDecl>): ReadonlySet<string> {
+  const order = new Set<string>();
+  const seen = new Set<string>();
+  const visit = (name: string) => {
+    const b = decls.get(name)?.braid;
+    if (seen.has(name) || b?.kind !== 'list' || !b.deferred) return;
+    seen.add(name);
+    for (const r of b.deferred.reads) visit(r.ref.name);
+    order.add(name);
+  };
+  for (const name of decls.keys()) visit(name);
+  return order;
 }
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
@@ -1037,6 +1053,8 @@ function sectionTables(decls: Map<string, CellDecl>, error: Ctx['error']): Map<s
       }
       names.push(a.name);
     }
+    // (a line stepped by the cell it plays, `&led step=&in lead &in`: a reader of a line not there yet, no table)
+    if (d.step.kind === 'driven' && names.includes(d.step.driver.name)) continue;
     if (names.length !== d.braid.tokens.length || names.every((n) => decls.has(n) && !bare(decls.get(n))) || !names.some((n) => clocks.has(n))) continue;
     for (const [i, name] of names.entries()) {
       sections.set(name, d.name);
