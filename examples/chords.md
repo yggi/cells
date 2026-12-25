@@ -77,7 +77,7 @@ Try `&tonic D`: every chord and the bass move together.
 
 The hands of a pianist wouldn't jump from chord to chord as these do.
 A chord may be played with any of its notes at the bottom, an **inversion**, and `[0,2,4] [0,3,5] [-1#,1,4] [0,2,4]` is the same four chords with no note moving more than three semitones.
-(Cells can do that by itself: `lead`, under [Voicings and a scale lock](../docs/language/tables.md#voicings-and-a-scale-lock).)
+(On a line of chords that starts its own notes, without a `&strike` over it, the word `lead` finds that voicing for you: [Voicings and a scale lock](../docs/language/tables.md#voicings-and-a-scale-lock).)
 
 Next, [An arpeggio over the chords](figures.md) plays them a note at a time.
 More progressions to take from the library are in its fragments, from [a cadence](../fragments/harmony/18-authentic-cadence.md) to [a twelve-bar blues](../fragments/harmony/10-twelve-bar.md).
