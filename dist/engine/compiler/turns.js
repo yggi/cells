@@ -1,6 +1,6 @@
 import { refLabel } from "../ast.js";
 import { readsOf } from "../reads.js";
-import { isValueLine, valueCell, valueSumOf } from "../valuesum.js";
+import { isValueLine, numberCellOf, valueCell, valueSumOf } from "../valuesum.js";
 import { mapMoves } from "./moves.js";
 export function readTurns(parsed) {
     const decls = new Map(parsed.cells.map((c) => [c.name, c]));
@@ -21,7 +21,7 @@ export function readTurns(parsed) {
     const parts = (pc) => (pc.factors.some((f) => f.shift || f.pick) ? { ...pc, factors: pc.factors.map(part) } : pc);
     const levelOf = (pc) => {
         if (!pc.range) {
-            const plain = (r) => !decls.get(r.name)?.map && !valueSumOf(r.name, decls) && isValueLine(r.name, decls);
+            const plain = (r) => !decls.get(r.name)?.map && numberCellOf(decls.get(r.name)) === null && !valueSumOf(r.name, decls) && isValueLine(r.name, decls);
             return {
                 ...pc,
                 factors: pc.factors.map((r) => !r.shift && !r.pick && plain(r) ? { ...r, name: cellFor(`${r.name}+0`, () => valueCell(`${r.name}+0`, r.span, [{ ref: r, weight: 1 }], 0)) } : part(r)),

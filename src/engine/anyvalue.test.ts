@@ -119,6 +119,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   'chance=': { vs: [0, 1, 0, 1], text: (at, lines) => `&t step=2 seed=3 chance=${at} 0? 7? 3? 5?\n&v s=saw loop=C3\n${lines}\n&out map=sample [&t * &v * .5]` },
 };
 
+// law L33
 describe('a value is a value: every number that moves × every way a value is written (decision 151)', () => {
   it('holds every parameter that moves, and says which it leaves out', () => {
     // (what MIDI sends and what a performer reads isn't in the sound: `midicontrols.test.ts`, `perform.test.ts`)

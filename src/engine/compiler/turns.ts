@@ -7,7 +7,7 @@
  */
 import { refLabel, type CellDecl, type Diagnostic, type ParamCells, type ParseResult, type Ref } from '../ast';
 import { readsOf } from '../reads';
-import { isValueLine, valueCell, valueSumOf } from '../valuesum';
+import { isValueLine, numberCellOf, valueCell, valueSumOf } from '../valuesum';
 import { mapMoves } from './moves';
 
 /** The piece with every number moved by a part of a cell read through an unnamed cell that is that part. */
@@ -30,7 +30,8 @@ export function readTurns(parsed: ParseResult): ParseResult {
   /** A gate's level: a range moved by cells as the one cell it is, a plain line as its values. */
   const levelOf = (pc: ParamCells): ParamCells => {
     if (!pc.range) {
-      const plain = (r: Ref) => !decls.get(r.name)?.map && !valueSumOf(r.name, decls) && isValueLine(r.name, decls);
+      // (a cell of one number is the gain it is in a mix already, decision 088)
+      const plain = (r: Ref) => !decls.get(r.name)?.map && numberCellOf(decls.get(r.name)) === null && !valueSumOf(r.name, decls) && isValueLine(r.name, decls);
       return {
         ...pc,
         factors: pc.factors.map((r) =>
