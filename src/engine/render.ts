@@ -368,27 +368,32 @@ class Auto {
   /** Every time `cancel` cut it at, in the order cut, and whose note cut it: a key let go asks which notes cut its points. */
   readonly cuts: { readonly at: number; readonly by: unknown }[] = [];
   /**
-   * A key let go (decision 129): what its note `me`, laid from `from` with its end open (HELD on), laid there, laid where its
+   * A key let go (decision 129): what its note `me`, laid from `from` with its end open (`laid` seconds on), laid there, laid where its
    * true length `d` puts it; where another note's laying cut it since (`since`, its cuts), as that cut would have: what
    * falls before the cut kept, a ramp across it ending there. `min` is the shortest its envelope holds (attack and
-   * decay); a points track (`min` null) loses what it laid past its end.
+   * decay); a points track with no envelope in it (`min` null) loses what it laid past its end, one with an envelope
+   * (`points`) goes from what it holds there down as its release does, what else moves it standing still.
    */
-  close(me: unknown, since: number, from: number, d: number, min: number | null): void {
+  close(me: unknown, since: number, from: number, laid: number, d: number, min: number | null, points = false): void {
     const cut = Math.min(Infinity, ...this.cuts.slice(since).flatMap((c) => (c.by !== me && c.at > from ? [c.at] : [])));
     const end = from + d;
     if (min === null) {
       this.events = this.events.filter((e) => !(e.at > end && e.at < cut));
     } else {
-      const open = from + HELD;
+      const open = from + laid;
       let i = -1;
       this.events.forEach((e, k) => {
         if (e.kind === 'set' && Math.abs(e.at - open) < 1e-6) i = k;
       });
       if (i < 0) return;
       const next = this.events[i + 1];
-      const far = [this.events[i]!, ...(next && (next.kind === 'lin' || next.kind === 'exp') && next.at > open ? [next] : [])];
+      let far = [this.events[i]!, ...(next && (next.kind === 'lin' || next.kind === 'exp') && next.at > open ? [next] : [])];
       const by = open - (from + Math.max(d, min));
-      this.events = this.events.filter((e) => !far.includes(e));
+      this.events = this.events.filter((e) => !far.includes(e) && !(points && e.at > open - by && e.at < Math.min(cut, open)));
+      if (points) {
+        const fall = this.peek(open - by) - far[0]!.value;
+        far = far.map((e) => ({ ...e, value: e.value + fall }));
+      }
       let prev: AutoEvent | null = null;
       for (const f of far) {
         const e: AutoEvent = { ...f, at: f.at - by };
@@ -407,6 +412,14 @@ class Auto {
       }
     }
     if (this.j >= this.events.length) this.j = this.events.length - 1;
+  }
+  /** What it holds at `t`, wherever it is read now. */
+  private peek(t: number): number {
+    const was = [this.j, this.start] as const;
+    [this.j, this.start] = [-1, this.initial];
+    const v = this.at(t);
+    [this.j, this.start] = was;
+    return v;
   }
   private segment(t: number): number {
     const e = this.events[this.j];
@@ -1375,7 +1388,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
    * at most; a modulator's wave its own (a noise one's, as an oscillator given none, a sine). `index`: the carrier's
    * moving index= over the note, the first modulator's only, as Cell studio schedules it.
    */
-  const fmOf = (of: string, carrier: number, depth: number, index: ParamTrack | undefined, at: number, dur: number, open?: Open): Mod | null => {
+  const fmOf = (of: string, carrier: number, depth: number, index: ParamTrack | undefined, e: Played, dur: number, open?: Open): Mod | null => {
     const c = result.cells.get(of);
     const name = c?.params.fm;
     if (typeof name !== 'string' || depth > 5) return null;
@@ -1387,9 +1400,9 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     let moving: Auto | null = null;
     if (index) {
       const m = (moving = new Auto(fixed));
-      opened(open, m, index, () => schedule(m, 'index', index, at, dur));
+      opened(open, m, index, e, dur, () => schedule(m, 'index', index, e.at, dur));
     }
-    return { wave: mv?.wave ?? builtinWave('sine'), freq, index: fixed, moving, inner: fmOf(name, freq, depth + 1, undefined, at, dur), phase: 0 };
+    return { wave: mv?.wave ?? builtinWave('sine'), freq, index: fixed, moving, inner: fmOf(name, freq, depth + 1, undefined, e, dur), phase: 0 };
   };
 
   // the returns (the echoes, the reverb), in the order they are first sent to; each a stem of its own (but in a mix alone)
@@ -1844,18 +1857,25 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     }
   }
 
-  /** A key's note laid on a parameter's points, its end open: closed where it is let go (`Auto.close`). */
-  const opened = (open: Open | undefined, auto: Auto, track: ParamTrack | null, lay: () => void) => {
-    if (!open) return lay();
+  /**
+   * A note's track laid on a parameter's points. A key's has its end open, closed where it is let go (`Auto.close`); one
+   * with an envelope among its points (`holds`) was laid over the note as written, `e.dur`, and closes where it is released.
+   */
+  const opened = (open: Open | undefined, auto: Auto, track: ParamTrack | null, e: Played, dur: number, lay: () => void) => {
+    const holds = track?.kind === 'points' ? track.holds : track && track.attack + track.decay;
+    const points = track?.kind === 'points';
+    if (!open && !(points && holds !== undefined)) return lay();
     const since = auto.cuts.length;
-    Auto.by = open;
+    const me = open ?? e;
+    Auto.by = me;
     try {
       lay();
     } finally {
       Auto.by = null;
     }
-    const min = track && track.kind !== 'points' ? track.attack + track.decay + 0.003 : null;
-    open.closers.push((d) => auto.close(open, since, open.at, d, min));
+    const min = holds == null ? null : holds + 0.003;
+    if (open) open.closers.push((d) => auto.close(me, since, open.at, HELD, d, min, points));
+    else auto.close(me, since, e.at, Math.max(e.dur, min!), dur, min, points);
   };
 
   /**
@@ -1867,9 +1887,9 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     for (const k of [...FILTER, ...RES]) {
       const track = params[k];
       const auto = v.autos[k];
-      if (track && auto) opened(open, auto, track, () => scheduled(e.voice, auto, k, track, e.at, dur, open));
+      if (track && auto) opened(open, auto, track, e, dur, () => scheduled(e.voice, auto, k, track, e.at, dur, open));
     }
-    for (const sd of v.sends) if (params[sd.key]) opened(open, sd.level, params[sd.key]!, () => scheduled(e.voice, sd.level, sd.key, params[sd.key]!, e.at, dur, open));
+    for (const sd of v.sends) if (params[sd.key]) opened(open, sd.level, params[sd.key]!, e, dur, () => scheduled(e.voice, sd.level, sd.key, params[sd.key]!, e.at, dur, open));
     // the instruments it plays through, each a stage after the voice's own filters, its parameters moved by this note
     const through: Unit[] = [];
     for (const x of e.through ?? []) {
@@ -1878,10 +1898,10 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       for (const k of FILTER) {
         const track = x.params?.[k];
         const auto = st.autos[k];
-        if (track && auto) opened(open, auto, track, () => scheduled(x.instrument, auto, k, track, e.at, dur, open));
+        if (track && auto) opened(open, auto, track, e, dur, () => scheduled(x.instrument, auto, k, track, e.at, dur, open));
       }
       for (const sd of st.sends)
-        if (x.params?.[sd.key]) opened(open, sd.level, x.params[sd.key]!, () => scheduled(x.instrument, sd.level, sd.key, x.params![sd.key]!, e.at, dur, open));
+        if (x.params?.[sd.key]) opened(open, sd.level, x.params[sd.key]!, e, dur, () => scheduled(x.instrument, sd.level, sd.key, x.params![sd.key]!, e.at, dur, open));
       through.push(st);
     }
     return through;
@@ -2011,7 +2031,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       const semis = () => {
         if (!params.pitch) return null;
         const a = new Auto(0);
-        opened(open, a, params.pitch, () => pitchShape(params.pitch!, e.at, dur, a));
+        opened(open, a, params.pitch, e, dur, () => pitchShape(params.pitch!, e.at, dur, a));
         return a;
       };
       // (a blend's share where the note starts: the wave it plays through)
@@ -2055,7 +2075,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
           semis: semis(),
           cents: cents(),
           grain: v.noise ? Math.floor(grainOffset(grainKey(e.voice).seed, grainKey(e.voice).place, e.code ?? e.at, NOISE_SECONDS) * rate) : 0,
-          fm: v.noise || v.sound || v.input ? null : fmOf(e.voice, e.freq, 0, params.index, e.at, end - e.at, open),
+          fm: v.noise || v.sound || v.input ? null : fmOf(e.voice, e.freq, 0, params.index, e, end - e.at, open),
           phase: 0,
           // (where the note starts between two frames, it starts as far into the recording)
           pos: v.sound ? v.sound.from + (start - e.at * rate) * ratio : 0,
