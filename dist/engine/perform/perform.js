@@ -46,7 +46,7 @@ export function widthsOf(result, p) {
         if (typeof w === 'number')
             return w;
         const q = planOf();
-        return q ? paramAt(q, { range: w.range, series: w.factors.map((f) => q.seriesOf(f)), env: null }, at) : (w.range?.[0] ?? 0);
+        return q ? paramAt(q, q.movingOf(w), at) : (w.range?.[0] ?? 0);
     };
     return (output, at = 0) => {
         const w = output !== undefined ? byOutput.get(output) : undefined;

@@ -64,6 +64,17 @@ describe('a key pressed into an instrument (decision 129)', () => {
     expect(apart(score, pressed)).toBeLessThan(-100);
   });
 
+  it('and so where the envelope is a term of a sum (decision 151), what else moves in it left where it stood', () => {
+    const sum = (line: string) => piece(line).replace('lpf=300..3000 * &(map=adsr .01 .2 .5 .3)', 'lpf=&bright') + '\n&fenv map=adsr .01 .2 .5 .3\n&bright [&fenv * 2700 + 300]';
+    const hands: Hand[] = [
+      { at: 1, press: ['v', 4] },
+      { at: 1.9, release: ['v', 4] },
+    ];
+    const pressed = play(sum('~ ~ ~ ~'), hands, 3, [2048]).mix;
+    expect(apart(play(sum('~ 4 ~ ~'), [], 3, [2048]).mix, pressed)).toBeLessThan(-100);
+    expect(apart(play(piece('~ 4 ~ ~'), [], 3, [2048]).mix, pressed)).toBeLessThan(-60);
+  });
+
   it('a run of presses in chunks of any size is the run whole, to the bit', () => {
     const hands: Hand[] = [
       { at: 0.1, press: ['v', -12, 0.8] },

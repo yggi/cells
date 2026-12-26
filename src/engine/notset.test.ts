@@ -24,10 +24,20 @@ const piece = (voice: string, notes = '0 2 4 5') => lines('&cut step=4 1 ~ .5 ~'
 const MOVING = [...VOICE_PARAMS].filter((k) => !compileSource(piece(`&v s=saw loop=C4 ${k}=0..1 * &cut`)).diagnostics.some((d) => d.severity === 'error'));
 
 describe('the parameters a cell may move', () => {
-  it('are the filters, the sends, pan, the FM index, a resonator’s ring and mallet, and the 120 MIDI controllers', () => {
-    expect(MOVING.filter((k) => !/^cc\d+$/.test(k)).sort()).toEqual(['bpf', 'bpq', 'delay', 'hard', 'hpf', 'hpq', 'index', 'lpf', 'lpq', 'pan', 'ring', 'room'].sort());
+  it('are what a voice does to its sound (decision 151), a recording’s ends, its place, and the 120 MIDI controllers', () => {
+    expect(MOVING.filter((k) => !/^cc\d+$/.test(k)).sort()).toEqual(
+      `begin bpf bpq compressor compressorAttack compressorKnee compressorRatio compressorRelease crush delay delayfeedback delaytime distort
+      end hard hpf hpq index lpf lpq pan ring room`.split(/\s+/),
+    );
     expect(MOVING.filter((k) => /^cc\d+$/.test(k))).toHaveLength(120);
   });
+});
+
+it('a gain= at a rest is the voice’s own, 1, and a glide= at one none (decision 151)', () => {
+  const at = (v: string) => eventsBetween(plan(compiled(piece(`&v s=saw loop=C4 ${v}`)), codeShifts(compiled(piece(`&v s=saw loop=C4 ${v}`)))), 0, 1, true);
+  expect(at('gain=0...5 * &cut').map((e) => e.levels[0]!.level)).toEqual([0.5, 1, 0.25, 1]);
+  // (one run, slid into where the line says so alone: the second and the fourth note strike anew, the fourth slid from by the next lap’s first)
+  expect(at('glide=0...1 * &cut').map((e) => e.legato?.notes.length ?? 1)).toEqual([1, 2, 2]);
 });
 
 describe.each(MOVING.filter((k) => !/^cc\d+$/.test(k) && k !== 'pan'))('%s=lo..hi * &cut, the line resting', (k) => {

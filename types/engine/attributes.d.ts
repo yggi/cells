@@ -21,8 +21,10 @@ export interface Attribute {
     readonly form?: string;
     /** It makes the cell a voice (a sound parameter). */
     readonly voice?: true;
-    /** It can move: lpf=&sweep, lpf=200..3000 * &fenv. */
+    /** It can move: lpf=&sweep, lpf=200..3000 * &fenv. A numeric one that doesn't says why (`stillBecause`). */
     readonly moves?: true;
+    /** It takes values below 0 (a threshold in dB, a gain that inverts): any other that moves is held at 0. */
+    readonly signed?: true;
     /** It is a time: seconds, or a clock (delaytime=&bar*2). */
     readonly clock?: true;
     /** It is a frequency or a rate, in Hz (lpf=1200, wanderhz=.5): its slider over a wide range runs on a log scale. */
@@ -73,9 +75,11 @@ export declare const CELL_PARAMS: ReadonlySet<string>;
 export declare const TIME_PARAMS: ReadonlySet<string>;
 /** Attributes that can move (given by cells): lpf=&sweep, lpf=200..3000 * &fenv, pitch=0..30 * &drop. */
 export declare const MOVING_PARAMS: ReadonlySet<string>;
+/** Why a number stays as written (decision 151): what is made of it once, by what it acts on; null for one that moves, or isn't a number. */
+export declare function stillBecause(key: string): string | null;
 /**
  * The moving parameters a renderer turns live (decision 123): a knob that multiplies one of these is turned without a
- * load. A voice's or an instrument's filters and sends; a resonator's ring and mallet (#1185).
+ * load. A voice's or an instrument's processors, its place aside; a resonator's ring and mallet (#1185).
  */
 export declare const LIVE_KNOBS: ReadonlySet<string>;
 /** Parameters that make a cell a voice; the rest are a physical cell's (motor=, write=, scope= …) and make none. */

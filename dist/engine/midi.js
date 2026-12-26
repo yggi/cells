@@ -233,7 +233,7 @@ export function legatoNotes(e) {
     const ns = legato.notes;
     return ns.map((n, k) => {
         const next = ns[k + 1];
-        const into = next && noteOf(next.freq).note !== noteOf(n.freq).note ? Math.min(legato.glide, next.dur) : 0;
+        const into = next && noteOf(next.freq).note !== noteOf(n.freq).note ? Math.min(next.glide ?? legato.glide, next.dur) : 0;
         return { ...one, at: n.at, dur: next ? next.at - n.at + into : n.dur, freq: n.freq, bends: n.bends };
     });
 }

@@ -54,7 +54,7 @@ function playedLevels(head: string, lines: readonly string[], resolve: Resolve):
       .map((e) => e.at);
   if (at.length !== n) return null;
   const m = p.seriesOf(head);
-  const levels = at.map((t) => level(valueThen(levelSeries(p, m, t, t + 1), t, (x) => x.level)));
+  const levels = at.map((t) => level(valueThen(levelSeries(p, m, t, t + 1), t)));
   return `&${head} map=amp step=${steps[0]} ${levels.join(' ')}`;
 }
 

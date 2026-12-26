@@ -333,9 +333,9 @@ describe('gates, pitch= and what nothing reads, in the core (decision 069 §2, #
     expect(after('inert', text)).toBe(`${BAR}\n&t step=8n [0] [\n     2,4] 5\n&v s=sine loop=C4\n&out map=sample [&t * &v]`);
   });
   it('a gate is its products: its notes moved, its level, each receiver, one entry each, over a mix written on lines', () => {
-    const text = `${BAR}\n&t step=8n 0 2 4\n&acc .5 1\n&g play=&t^$-12 level=&acc*.4 [&a, &b]\n&a s=sine loop=C4\n&b s=tri loop=C4\n&out map=sample [&g,\n  &t * &a * .1]`;
+    const text = `${BAR}\n&t step=8n 0 2 4\n&acc map=amp .5 1\n&g play=&t^$-12 level=&acc*.4 [&a, &b]\n&a s=sine loop=C4\n&b s=tri loop=C4\n&out map=sample [&g,\n  &t * &a * .1]`;
     expect(after('gates', text)).toBe(
-      `${BAR}\n&t step=8n 0 2 4\n&acc .5 1\n&a s=sine loop=C4\n&b s=tri loop=C4\n&out map=sample [(&t + -12) * &acc * .4 * &a, (&t + -12) * &acc * .4 * &b,\n  &t * &a * .1]`,
+      `${BAR}\n&t step=8n 0 2 4\n&acc map=amp .5 1\n&a s=sine loop=C4\n&b s=tri loop=C4\n&out map=sample [(&t + -12) * &acc * .4 * &a, (&t + -12) * &acc * .4 * &b,\n  &t * &a * .1]`,
     );
   });
   it('a role goes and its gate is its products; kept by the interface, both stay (decision 077)', () => {

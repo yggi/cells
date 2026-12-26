@@ -7,8 +7,8 @@
  */
 import type { CompileResult, Ring } from './program';
 import { clocking, tapeMotion } from './clocking';
-import { eventsBetween, merged, retimedParams, type Held, type Plan, type Played } from './realize';
-import { levelSeries, paramAt, paramTracks } from './series';
+import { eventsBetween, retimedParams, type Held, type Plan, type Played } from './realize';
+import { joined, levelSeries, paramAt, paramTracks, product } from './series';
 import { ticksBetween, type ClockTicks } from './midiclock';
 
 /** A sound tape's speed (1 on tempo) at moments through a window: its delays follow it. */
@@ -79,10 +79,9 @@ export function motionsOf(p: Plan, from: number, to: number): Motion[] {
   for (const c of cells.values()) {
     const mv = c.tuneMoves;
     if (!mv || typeof c.params.body !== 'string') continue;
-    const series = mv.factors.map((f) => p.seriesOf(f));
-    const prm = { range: mv.range, series, env: null };
+    const prm = p.movingOf(mv);
     const times = new Set([from]);
-    for (const m of series) for (const x of levelSeries(p, m, from, to)) if (within(x.at)) times.add(x.at);
+    for (const m of prm.series) for (const x of levelSeries(p, m, from, to)) if (within(x.at)) times.add(x.at);
     out.push({ cell: c.name, param: 'tune', points: [...times].sort((a, b) => a - b).map((at) => ({ at, value: paramAt(p, prm, at) })) });
   }
   for (const r of rings) {
@@ -91,12 +90,7 @@ export function motionsOf(p: Plan, from: number, to: number): Motion[] {
     out.push({
       cell: ringId(r),
       param: 'level',
-      points: merged(
-        series,
-        (x) => x.level,
-        (a, b) => a * b,
-        1,
-      ),
+      points: joined(series, product, from),
     });
   }
   // (a head's own line, a resonator's nothing strikes, and a mix's only they play through: else each note lays it)
@@ -155,7 +149,13 @@ export function retime(w: Window, time: number, scale: number): { events: Played
       ...(e.legato && {
         legato: {
           glide: e.legato.glide * scale,
-          notes: e.legato.notes.map((n) => ({ ...n, at: at(n.at), dur: n.dur * scale, bends: n.bends.map((b) => ({ ...b, at: at(b.at) })) })),
+          notes: e.legato.notes.map((n) => ({
+            ...n,
+            at: at(n.at),
+            dur: n.dur * scale,
+            ...(n.glide === undefined ? {} : { glide: n.glide * scale }),
+            bends: n.bends.map((b) => ({ ...b, at: at(b.at) })),
+          })),
         },
       }),
     })),

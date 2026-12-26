@@ -437,7 +437,7 @@ describe('a swing’s share moved by cells, read at each bar line and held throu
 
   it('says what is wrong: a share outside 0..1, several levels, a cell nobody wrote', () => {
     expect(warnings(TEXT('swing=8n:&lean', '\n&lean step=1m .5 1.2'))).toContainEqual(expect.stringMatching(/swing=8n:&lean: a share is 0 to 1, and &lean holds 1\.2/));
-    expect(warnings(TEXT('swing=8n:.5..1.5 * &lean', '\n&lean step=1m 0 1'))).toContainEqual(expect.stringMatching(/a share's range lies within 0\.\.1/));
+    expect(warnings(TEXT('swing=8n:.5..1.5 * &lean', '\n&lean step=1m 0 1'))).toContainEqual(expect.stringMatching(/swing=8n:0\.5\.\.1\.5: a share is 0 to 1/));
     expect(warnings(TEXT('swing=8n:&lean,16n:.6', '\n&lean step=1m .5 .75'))).toContainEqual(expect.stringMatching(/a share moved by cells is one level alone/));
     expect(warnings(TEXT('swing=8n:&nobody'))).toContainEqual(expect.stringMatching(/nobody/));
   });

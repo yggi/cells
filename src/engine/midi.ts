@@ -376,7 +376,7 @@ export function legatoNotes(e: Played): Played[] {
   return ns.map((n, k) => {
     const next = ns[k + 1];
     // (a note into the next on the same key only meets it: a key can't overlap itself, its note-on would end the first)
-    const into = next && noteOf(next.freq).note !== noteOf(n.freq).note ? Math.min(legato.glide, next.dur) : 0;
+    const into = next && noteOf(next.freq).note !== noteOf(n.freq).note ? Math.min(next.glide ?? legato.glide, next.dur) : 0;
     return { ...one, at: n.at, dur: next ? next.at - n.at + into : n.dur, freq: n.freq, bends: n.bends };
   });
 }
