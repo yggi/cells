@@ -252,8 +252,22 @@ type FilterKey = (typeof FILTER)[number];
 /** A resonator's moving parameters (#1185): how long it rings, set at a block; its mallet, read at each strike. */
 const RES = ['ring', 'hard'] as const;
 type ResKey = (typeof RES)[number];
-/** What moves on a voice or a stage's automation: its filters' parameters, and a resonator's own. */
-type Moved = FilterKey | ResKey;
+/** What else moves on a voice's or a stage's automation (decision 151), each with its value where nothing sets it. */
+const PLAIN = {
+  crush: 16,
+  distort: 0,
+  /** A ladder's drive where `drive=` gives none: superdough's (decision 074 §5). */
+  drive: 0.69,
+  compressor: NaN,
+  compressorRatio: 12,
+  compressorKnee: 30,
+  compressorAttack: 0.003,
+  compressorRelease: 0.25,
+  delaytime: 0.375,
+  delayfeedback: 0.35,
+} as const;
+/** What moves on a voice or a stage's automation: its filters' parameters, a resonator's own, its grit's, its compressor's, its echo's. */
+type Moved = FilterKey | ResKey | keyof typeof PLAIN;
 /**
  * A cell's filters, in the order its sound goes through them (decision 074, superdough's): each its cutoff's key, its
  * Q's, its Web Audio type, and where it sits when it has no cutoff written but moves (a low-pass from 2 kHz …).
@@ -264,8 +278,6 @@ const FILTERS = [
   { key: 'bpf', q: 'bpq', type: 'bandpass', from: 1000 },
 ] as const;
 type Filter = (typeof FILTERS)[number]['key'];
-/** A ladder's drive where `drive=` gives none: superdough's (decision 074 §5). */
-const LADDER_DRIVE = 0.69;
 
 /** Frames between a filter's coefficients, counted from the render's first frame, so a chunk boundary moves nothing. */
 const BLOCK = 32;
@@ -591,19 +603,20 @@ const fastTanh = (x: number) => {
  * - the input driven by e^drive (`drive=`, .69 unless given), within .1 and 2000;
  * - the feedback k = min(8, 0.13 · resonance), the cell's `lpq=` read as superdough's resonance (not in dB);
  * - its output made up by min(1.75, 1 + k) over the drive.
- * Its cutoff and resonance are read once a block, as a filter's coefficients are (superdough reads them once a quantum).
+ * Its cutoff, resonance and drive are read once a block, as a filter's coefficients are (superdough reads them once a quantum).
  */
 class Ladder {
   private cutoff = 0;
   private k = 0;
   private makeup = 1;
-  private readonly drive: number;
+  private drive = 1;
   private readonly p = [new Float64Array(7), new Float64Array(7)];
-  constructor(drive: number) {
-    this.drive = Math.min(2000, Math.max(0.1, Math.exp(drive)));
-  }
   /** Let through, its cutoff not set (decision 143, #1252): as if the voice had no low-pass. */
   private through = false;
+  /** How hard its input is driven from here on (`drive=`): before `set`, which makes up for it. */
+  push(drive: number): void {
+    this.drive = Math.min(2000, Math.max(0.1, Math.exp(drive)));
+  }
   set(freq: number, q: number, rate: number): void {
     this.through = Number.isNaN(freq);
     this.cutoff = Math.min(1, (freq * 2 * Math.PI) / rate);
@@ -633,7 +646,7 @@ class Ladder {
  * defaults: Cell studio's (`src/audio/voices.ts`, `voice/voice.ts` @ 420e9d6), so an example's `postgain=` keeps
  * its meaning, as R1's levels did (decision 062 §5).
  */
-const SHARED_ECHO = { time: 0.375, feedback: 0.35 } as const;
+const SHARED_ECHO = { time: PLAIN.delaytime, feedback: PLAIN.delayfeedback } as const;
 /** A voice's send to its own echo where it gives `delaytime=` and no `delay=`. */
 const OWN_ECHO_SEND = 0.3;
 /** The shortest echo, in frames: a delay in a cycle is at least one render quantum in Web Audio, as Cell studio's are. */
@@ -662,39 +675,72 @@ interface Return {
 class Echo implements Return {
   /** Its input this block, summed from the voices that send to it. */
   readonly input: [Float64Array, Float64Array] = [new Float64Array(BLOCK), new Float64Array(BLOCK)];
-  private readonly line: [Float64Array, Float64Array];
-  private readonly whole: number;
-  private readonly frac: number;
+  private line: [Float64Array, Float64Array];
   private n = 0;
+  /**
+   * Its delay in frames and its feedback, and the delay it had a block before: where its time moves, it glides there over
+   * the block that says so (`at`), as a tape's head does. The same on each card it is heard on.
+   */
+  private readonly now: { was: number; delay: number; feedback: number; at: number };
   constructor(
     readonly name: string,
-    private readonly time: number,
-    private readonly feedback: number,
+    time: number,
+    feedback: number,
     private readonly rate: number,
     readonly card = 0,
+    of?: Echo,
   ) {
-    const d = Math.max(QUANTUM, time * rate);
-    this.whole = Math.floor(d);
-    this.frac = d - this.whole;
-    const size = this.whole + 2;
-    this.line = [new Float64Array(size), new Float64Array(size)];
-    this.memory = size;
+    const delay = Math.max(QUANTUM, time * rate);
+    this.now = of?.now ?? { was: delay, delay, feedback, at: -1 };
+    this.line = [new Float64Array(2), new Float64Array(2)];
+    this.reach();
   }
-  readonly memory: number;
+  get memory(): number {
+    return this.line[0].length;
+  }
   on(card: number): Echo {
-    return new Echo(`${this.name}@${card + 1}`, this.time, this.feedback, this.rate, card);
+    return new Echo(`${this.name}@${card + 1}`, 0, 0, this.rate, card, this);
+  }
+  /** Its time (seconds) and feedback over the block starting at `blockStart`: what first says so, the voice that has it. */
+  set(time: number, feedback: number, blockStart: number): void {
+    const { now } = this;
+    if (now.at === blockStart) return;
+    now.at = blockStart;
+    now.feedback = feedback;
+    now.was = now.delay;
+    now.delay = Math.max(QUANTUM, time * this.rate);
+  }
+  /** Its line long enough for its delay: a longer one where it isn't, what is in it kept, the oldest first. */
+  private reach(): void {
+    const size = this.line[0].length;
+    const needs = Math.floor(this.now.delay) + 2;
+    if (needs <= size) return;
+    const longer = (z: Float64Array) => {
+      const out = new Float64Array(needs);
+      out.set(z.subarray(this.n));
+      out.set(z.subarray(0, this.n), size - this.n);
+      return out;
+    };
+    this.line = [longer(this.line[0]), longer(this.line[1])];
+    this.n = size;
   }
   /** Frames [from, to) of the block starting at `blockStart`: what it gives back, written to `out`, its input cleared. */
   run(from: number, to: number, blockStart: number, out: [Float64Array, Float64Array]): void {
-    const size = this.whole + 2;
+    this.reach();
+    const { was, delay, feedback, at } = this.now;
+    const glides = at === blockStart ? delay - was : 0;
+    const size = this.line[0].length;
     for (let f = from; f < to; f++) {
       const i = f - blockStart;
-      const a = (this.n - this.whole + size * 2) % size;
+      const d = glides ? was + (glides * (i + 1)) / BLOCK : delay;
+      const whole = Math.floor(d);
+      const frac = d - whole;
+      const a = (this.n - whole + size * 2) % size;
       const b = (a - 1 + size) % size;
       for (const ch of [0, 1] as const) {
         const z = this.line[ch];
-        const y = z[a]! * (1 - this.frac) + z[b]! * this.frac;
-        z[this.n] = this.input[ch][i]! + this.feedback * y;
+        const y = z[a]! * (1 - frac) + z[b]! * frac;
+        z[this.n] = this.input[ch][i]! + feedback * y;
         out[ch][i] = y;
         this.input[ch][i] = 0;
       }
@@ -809,55 +855,35 @@ class Network {
 
 // ---- grit: a curve each sample goes through ----
 
-/**
- * A wave shaper's curve, applied as Web Audio's WaveShaperNode applies one (the spec's): the input from −1 to 1 laid
- * across the curve's points and read between the two it falls between; past either end, that end's point.
- */
-class Shaper {
-  constructor(private readonly curve: Float32Array) {}
-  run(x: number): number {
-    const c = this.curve;
-    const v = ((c.length - 1) / 2) * (x + 1);
-    if (!(v > 0)) return c[0]!;
-    if (v >= c.length - 1) return c[c.length - 1]!;
-    const k = Math.floor(v);
-    const f = v - k;
-    return (1 - f) * c[k]! + f * c[k + 1]!;
-  }
-}
+/** A sample held within a curve's ends, −1 to 1, as Web Audio's WaveShaperNode holds one. */
+const inside = (x: number) => (x > 1 ? 1 : x < -1 ? -1 : x);
 
 /**
- * `distort=`: Tone's Distortion, as Cell studio's voices play it (`voice/voice.ts` @ 420e9d6), its curve Tone's
- * (`setMap`, 1024 points): (3 + k) · x · 20° / (π + k · |x|), k = 100 · amount, and 0 within .001 of silence. Tone
- * oversamples it twice there; here it is read at the render's rate, which moves its loudness by less than its aliasing.
+ * A cell's grit, in the order its sound goes through it, as Cell studio's chain has it (`voice/voice.ts` @ 420e9d6), read
+ * once a block:
+ * - `crush=`: fewer bits, each sample rounded to 2^(bits − 1) `levels` a side; 0, none (16 bits and more, or under 1);
+ * - `distort=`: Tone's Distortion, its curve (`setMap`): (3 + k) · x · 20° / (π + k · |x|), k = 100 · amount, and 0 within
+ *   .001 of silence. Tone oversamples it twice; here it is read at the render's rate, which moves its loudness by less than
+ *   its aliasing.
  */
-function distortion(amount: number): Shaper {
-  const k = amount * 100;
-  const deg = Math.PI / 180;
-  const curve = new Float32Array(1024);
-  for (let i = 0; i < curve.length; i++) {
-    const x = (i / (curve.length - 1)) * 2 - 1;
-    curve[i] = Math.abs(x) < 0.001 ? 0 : ((3 + k) * x * 20 * deg) / (Math.PI + k * Math.abs(x));
+class Grit {
+  private levels = 0;
+  private k = 0;
+  set(crush: number, distort: number): void {
+    this.levels = crush >= 1 && crush < 16 ? Math.pow(2, Math.round(crush) - 1) : 0;
+    this.k = distort > 0 ? distort * 100 : 0;
   }
-  return new Shaper(curve);
-}
-
-/** `crush=`: fewer bits, as Cell studio's voices play it: each sample rounded to 2^(bits − 1) levels a side, a curve of 4096 points. */
-function crusher(bits: number): Shaper {
-  const levels = Math.pow(2, Math.round(bits) - 1);
-  const curve = new Float32Array(4096);
-  for (let i = 0; i < curve.length; i++) curve[i] = Math.round(((i / (curve.length - 1)) * 2 - 1) * levels) / levels;
-  return new Shaper(curve);
-}
-
-/** A cell's grit, in the order its sound goes through it: fewer bits, then distortion, as Cell studio's chain has them. */
-function gritOf(params: Readonly<Record<string, number | string>>): Shaper[] {
-  const out: Shaper[] = [];
-  const crush = params.crush;
-  if (typeof crush === 'number' && crush >= 1 && crush < 16) out.push(crusher(crush));
-  const distort = params.distort;
-  if (typeof distort === 'number' && distort > 0) out.push(distortion(distort));
-  return out;
+  /** Frames [a, b) of a channel. */
+  run(x: Float64Array, a: number, b: number): void {
+    const { levels, k } = this;
+    if (levels) for (let i = a; i < b; i++) x[i] = Math.round(inside(x[i]!) * levels) / levels;
+    if (!k) return;
+    const by = ((3 + k) * 20 * Math.PI) / 180;
+    for (let i = a; i < b; i++) {
+      const v = inside(x[i]!);
+      x[i] = Math.abs(v) < 0.001 ? 0 : (v * by) / (Math.PI + k * Math.abs(v));
+    }
+  }
 }
 
 // ---- dynamics: a compressor on a voice ----
@@ -875,7 +901,12 @@ export interface CompressorSettings {
   readonly release: number;
 }
 
-export const COMPRESSOR_DEFAULTS: Omit<CompressorSettings, 'threshold'> = { ratio: 12, knee: 30, attack: 0.003, release: 0.25 };
+export const COMPRESSOR_DEFAULTS: Omit<CompressorSettings, 'threshold'> = {
+  ratio: PLAIN.compressorRatio,
+  knee: PLAIN.compressorKnee,
+  attack: PLAIN.compressorAttack,
+  release: PLAIN.compressorRelease,
+};
 
 /**
  * A feed-forward compressor (Giannoulis, Massberg and Reiss, "Digital dynamic range compressor design", JAES 60(6),
@@ -887,19 +918,24 @@ export const COMPRESSOR_DEFAULTS: Omit<CompressorSettings, 'threshold'> = { rati
 export class Compressor {
   private held = 0;
   private level = 0;
-  private readonly attack: number;
-  private readonly release: number;
+  private attack = 0;
+  private release = 0;
   /**
    * Its make-up gain, dB: Web Audio's (the DynamicsCompressorNode's, superdough's), the curve's cut at full scale
    * given back to the power .6, `(1 / curve(1))^0.6`; 0 where full scale is under the knee, and the voice is as it was.
    */
-  readonly makeup: number;
+  makeup = 0;
   constructor(
-    private readonly s: CompressorSettings,
-    rate: number,
+    private s: CompressorSettings,
+    private readonly rate: number,
   ) {
-    this.attack = s.attack > 0 ? Math.exp(-1 / (s.attack * rate)) : 0;
-    this.release = s.release > 0 ? Math.exp(-1 / (s.release * rate)) : 0;
+    this.set(s);
+  }
+  /** Its settings from here on; a threshold that is not set (NaN) lets the sound through. */
+  set(s: CompressorSettings): void {
+    this.s = s;
+    this.attack = s.attack > 0 ? Math.exp(-1 / (s.attack * this.rate)) : 0;
+    this.release = s.release > 0 ? Math.exp(-1 / (s.release * this.rate)) : 0;
     this.makeup = -0.6 * this.curve(0) + 0; // (+ 0: not -0)
   }
   /** The gain the static curve gives a level (dB, ≤ 0). */
@@ -914,21 +950,21 @@ export class Compressor {
   next(peak: number): number {
     this.held = Math.max(peak, this.release * this.held + (1 - this.release) * peak);
     this.level = this.attack * this.level + (1 - this.attack) * this.held;
+    if (Number.isNaN(this.s.threshold)) return 1;
     const g = this.curve(this.level > 1e-9 ? 20 * Math.log10(this.level) : -180) + this.makeup;
     return g === 0 ? 1 : Math.pow(10, g / 20);
   }
 }
 
-/** A cell's compressor, from its parameters, or none: `compressor=` its threshold turns it on. */
-function compressorOf(params: Readonly<Record<string, number | string>>): CompressorSettings | null {
-  const n = (k: string, d: number) => (typeof params[k] === 'number' ? (params[k] as number) : d);
-  if (typeof params.compressor !== 'number') return null;
+/** A compressor's settings where a block begins, from its parameters' tracks. */
+function settingsAt(autos: Unit['autos'], t: number): CompressorSettings {
+  const at = (k: keyof typeof PLAIN, lo: number, hi: number) => Math.min(hi, Math.max(lo, autos[k]!.at(t)));
   return {
-    threshold: params.compressor,
-    ratio: Math.min(20, Math.max(1, n('compressorRatio', COMPRESSOR_DEFAULTS.ratio))),
-    knee: Math.min(40, Math.max(0, n('compressorKnee', COMPRESSOR_DEFAULTS.knee))),
-    attack: Math.min(1, Math.max(0, n('compressorAttack', COMPRESSOR_DEFAULTS.attack))),
-    release: Math.min(1, Math.max(0, n('compressorRelease', COMPRESSOR_DEFAULTS.release))),
+    threshold: autos.compressor!.at(t),
+    ratio: at('compressorRatio', 1, 20),
+    knee: at('compressorKnee', 0, 40),
+    attack: at('compressorAttack', 0, 1),
+    release: at('compressorRelease', 0, 1),
   };
 }
 
@@ -975,26 +1011,38 @@ interface Send {
   readonly key: 'delay' | 'room';
   readonly to: Return;
   readonly level: Auto;
+  /** An echo of its own: its time and its feedback, as they move. */
+  readonly echo?: { readonly to: Echo; readonly time: Auto; readonly feedback: Auto };
 }
 
 type Params = { readonly params: Readonly<Record<string, number | string>>; readonly paramCells?: Readonly<Record<string, { readonly range: readonly [number, number] | null }>> };
 
-/** A cell's filters, from its parameters: which it has, and their parameters' tracks. */
-function filtersOf(c: Params) {
+/** What a cell's line does to a sound, from its parameters: its filters, its grit, its compressor, its echo, each parameter a track. */
+function stagesIn(c: Params) {
   const moves = c.paramCells ?? {};
   const start = (k: string, d: number) => (typeof c.params[k] === 'number' ? c.params[k] : (moves[k]?.range?.[0] ?? d));
+  const given = (k: string) => typeof c.params[k] === 'number' || !!moves[k];
   const autos: Partial<Record<Moved, Auto>> = {};
-  const has = Object.fromEntries(FILTERS.map(({ key }) => [key, typeof c.params[key] === 'number' || !!moves[key]])) as Record<Filter, boolean>;
+  const has = Object.fromEntries(FILTERS.map(({ key }) => [key, given(key)])) as Record<Filter, boolean>;
   for (const { key, q, from } of FILTERS)
     if (has[key]) {
       // (where a line moving it rests, its own: the cutoff not set, the filter let through, and the Q's default)
       autos[key] = new Auto(start(key, from), NaN);
       autos[q] = new Auto(start(q, 1), 1);
     }
+  const plain = (...keys: (keyof typeof PLAIN)[]) => {
+    for (const k of keys) autos[k] = new Auto(start(k, PLAIN[k]), PLAIN[k]);
+  };
   // (its model: 24db two stages; a ladder its low-pass, driven by drive=, its high- and band-pass biquads)
   const model = filterModel(c.params.ftype);
-  const drive = typeof c.params.drive === 'number' ? c.params.drive : LADDER_DRIVE;
-  return { has, autos, stages: model === '24db' ? 2 : 1, ladder: model === 'ladder' && has.lpf ? drive : null };
+  const ladder = model === 'ladder' && has.lpf;
+  if (ladder) plain('drive');
+  const grit = given('crush') || given('distort');
+  if (grit) plain('crush', 'distort');
+  const compressor = given('compressor');
+  if (compressor) plain('compressor', 'compressorRatio', 'compressorKnee', 'compressorAttack', 'compressorRelease');
+  if (given('delaytime')) plain('delaytime', 'delayfeedback');
+  return { has, autos, stages: model === '24db' ? 2 : 1, ladder, grit, compressor };
 }
 
 /** A mix cell's tap's stem (#1165): `mix:` and its name; its chains sound in it alone. */
@@ -1010,25 +1058,26 @@ type Gains = readonly [number, number];
  */
 interface Unit {
   readonly name: string;
-  /** Its grit (`crush=`, `distort=`), before its filters. */
-  readonly grit: readonly Shaper[];
+  /** Has it grit (`crush=`, `distort=`), before its filters? */
+  readonly grit: boolean;
   /** Which filters it has. */
   readonly has: Readonly<Record<Filter, boolean>>;
   /** How many biquads each of its filters is: 1, or 2 under `ftype=24db` (decision 074). */
   readonly stages: number;
-  /** Under `ftype=ladder`, its low-pass is a ladder at this drive (decision 074 §5); null otherwise. */
-  readonly ladder: number | null;
+  /** Under `ftype=ladder`, its low-pass is a ladder (decision 074 §5). */
+  readonly ladder: boolean;
   readonly autos: Partial<Record<Moved, Auto>>;
-  /** Its compressor's settings (`compressor=`, #1055), after its filters, and the mix it listens to where not its own sound. */
-  readonly compressor: CompressorSettings | null;
+  /** Has it a compressor (`compressor=`, #1055), after its filters? And the mix it listens to where not its own sound. */
+  readonly compressor: boolean;
   readonly key: string | null;
   /** Its sends to an echo (`delay=`) and the reverb (`room=`), after all of it, each at the level it moves to. */
   readonly sends: readonly Send[];
 }
 
-/** A unit at work on one sound: its filters' and its compressor's state. */
+/** A unit at work on one sound: its grit, its filters' and its compressor's state. */
 interface Work {
   readonly unit: Unit;
+  readonly grit: Grit | null;
   readonly filters: readonly { readonly f: Biquad | Ladder; readonly hz: Auto; readonly q: Auto }[];
   readonly compressor: Compressor | null;
   /** What its compressor reads the sound at: a voice's at its level into the mix. */
@@ -1141,6 +1190,8 @@ interface Note {
   /** A recording's note: where it stands in the recording (frames, fractional), and its ratio at its start. */
   pos: number;
   readonly ratio: number;
+  /** The part of the recording it plays (frames). */
+  readonly cut?: { readonly from: number; readonly to: number };
   /** A noise note: where in the noise it starts (frames). */
   readonly grain: number;
   /** Its modulator (`fm=`), swinging its frequency, and the modulator's own, each started with the note; none without. */
@@ -1432,34 +1483,38 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   };
   /** Where a send returns for what is heard on the card `at`. */
   const returnOn = (to: Return, at: number) => (at === to.card ? to : returnOf(`${to.name}@${at + 1}`, () => to.on(at), returnSig.get(to)));
-  const echoOf = (name: string, time: number, feedback: number) => returnOf(name, () => new Echo(name, time, feedback, rate), `${time}|${feedback}`);
+  const echoOf = (name: string, time: number, feedback: number, sig = `${time}|${feedback}`) => returnOf(name, () => new Echo(name, time, feedback, rate), sig);
 
   /**
    * A cell's sends: to its own echo where it gives delaytime=, else to the shared one where it sends (delay=, fixed or
    * moving); to the reverb where it gives room=, fixed or moving.
    */
-  const sendsOf = (name: string, c: Params): Send[] => {
+  const sendsOf = (name: string, c: Params, autos: Unit['autos']): Send[] => {
     const out: Send[] = [];
     const start = (k: 'delay' | 'room') => (typeof c.params[k] === 'number' ? c.params[k] : c.paramCells?.[k]?.range?.[0]);
-    const own = typeof c.params.delaytime === 'number';
+    const own = !!autos.delaytime;
     if (own || typeof c.params.delay === 'number' || !!c.paramCells?.delay) {
-      const feedback = typeof c.params.delayfeedback === 'number' ? c.params.delayfeedback : SHARED_ECHO.feedback;
-      const to = own ? echoOf(`echo:${name}`, c.params.delaytime as number, feedback) : echoOf('echo', SHARED_ECHO.time, SHARED_ECHO.feedback);
-      out.push({ key: 'delay', to, level: new Auto(start('delay') ?? (own ? OWN_ECHO_SEND : 0), own ? OWN_ECHO_SEND : 0) });
+      const [time, feedback] = [autos.delaytime, autos.delayfeedback];
+      const moved = c.paramCells?.delaytime || c.paramCells?.delayfeedback;
+      const to = own
+        ? echoOf(`echo:${name}`, time!.at(-1), feedback!.at(-1), moved ? 'moves' : undefined)
+        : echoOf('echo', SHARED_ECHO.time, SHARED_ECHO.feedback);
+      out.push({ key: 'delay', to, level: new Auto(start('delay') ?? (own ? OWN_ECHO_SEND : 0), own ? OWN_ECHO_SEND : 0), ...(own ? { echo: { to: to as Echo, time: time!, feedback: feedback! } } : {}) });
     }
     if (typeof c.params.room === 'number' || !!c.paramCells?.room)
       out.push({ key: 'room', to: returnOf('reverb', () => new Reverb('reverb', rate)), level: new Auto(start('room') ?? 0, 0) });
     return out;
   };
 
-  const unitOf = (c: ResolvedCell): Unit => ({
-    name: c.name,
-    ...filtersOf(c),
-    grit: gritOf(c.params),
-    compressor: compressorOf(c.params),
-    key: typeof c.params.compressorkey === 'string' && readers.mixes.has(c.params.compressorkey) ? c.params.compressorkey : null,
-    sends: sendsOf(c.name, c),
-  });
+  const unitOf = (c: ResolvedCell): Unit => {
+    const stages = stagesIn(c);
+    return {
+      name: c.name,
+      ...stages,
+      key: typeof c.params.compressorkey === 'string' && readers.mixes.has(c.params.compressorkey) ? c.params.compressorkey : null,
+      sends: sendsOf(c.name, c, stages.autos),
+    };
+  };
   const stages = new Map<string, Unit>();
   /** An instrument's unit, or a head's, made when a sound first goes through it; null where its line does nothing to a sound. */
   const stageOf = (name: string): Unit | null => {
@@ -1470,7 +1525,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       stages.set(name, (u = unitOf(c)));
       options.onBuild?.(name);
     }
-    return FILTERS.some(({ key }) => u.has[key]) || u.sends.length || u.grit.length || u.compressor ? u : null;
+    return FILTERS.some(({ key }) => u.has[key]) || u.sends.length || u.grit || u.compressor ? u : null;
   };
   /** The instruments a sound goes through, the innermost first. */
   const unitsOf = (through: readonly string[]) => [...through].reverse().flatMap((n) => stageOf(n) ?? []);
@@ -1479,14 +1534,15 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
   /** A unit put to work on one sound: `was`, the state it goes on with. */
   const work = (unit: Unit, level: number, was?: Work): Work => ({
     unit,
+    grit: unit.grit ? new Grit() : null,
     filters: FILTERS.filter(({ key }) => unit.has[key]).flatMap(({ key, q, type }, i) =>
-      Array.from({ length: key === 'lpf' && unit.ladder !== null ? 1 : unit.stages }, (_, j) => ({
-        f: was?.filters[i * unit.stages + j]?.f ?? (key === 'lpf' && unit.ladder !== null ? new Ladder(unit.ladder) : new Biquad(type)),
+      Array.from({ length: key === 'lpf' && unit.ladder ? 1 : unit.stages }, (_, j) => ({
+        f: was?.filters[i * unit.stages + j]?.f ?? (key === 'lpf' && unit.ladder ? new Ladder() : new Biquad(type)),
         hz: unit.autos[key]!,
         q: unit.autos[q]!,
       })),
     ),
-    compressor: unit.compressor ? (was?.compressor ?? new Compressor(unit.compressor, rate)) : null,
+    compressor: unit.compressor ? (was?.compressor ?? new Compressor(settingsAt(unit.autos, -1), rate)) : null,
     level,
     key: unit.key === null ? null : sumOf(unit.key),
   });
@@ -1664,7 +1720,7 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       }
     }
     return [...by].map(([key, { exit, stem, level }]) => {
-      const sig = JSON.stringify([key, exit.units.map((u) => [u.has, u.stages, u.ladder, !!u.compressor])]);
+      const sig = JSON.stringify([key, exit.units.map((u) => [u.has, u.stages, u.ladder, u.compressor])]);
       return {
         ...settle(
           exit,
@@ -1884,10 +1940,9 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
    */
   const lay = (e: Played, v: Voice, c: ResolvedCell, dur: number, open?: Open): Unit[] => {
     const params = e.params ?? {};
-    for (const k of [...FILTER, ...RES]) {
+    for (const [k, auto] of Object.entries(v.autos) as [Moved, Auto][]) {
       const track = params[k];
-      const auto = v.autos[k];
-      if (track && auto) opened(open, auto, track, e, dur, () => scheduled(e.voice, auto, k, track, e.at, dur, open));
+      if (track) opened(open, auto, track, e, dur, () => scheduled(e.voice, auto, k, track, e.at, dur, open));
     }
     for (const sd of v.sends) if (params[sd.key]) opened(open, sd.level, params[sd.key]!, e, dur, () => scheduled(e.voice, sd.level, sd.key, params[sd.key]!, e.at, dur, open));
     // the instruments it plays through, each a stage after the voice's own filters, its parameters moved by this note
@@ -1895,10 +1950,9 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     for (const x of e.through ?? []) {
       const st = stageOf(x.instrument);
       if (!st) continue;
-      for (const k of FILTER) {
+      for (const [k, auto] of Object.entries(st.autos) as [Moved, Auto][]) {
         const track = x.params?.[k];
-        const auto = st.autos[k];
-        if (track && auto) opened(open, auto, track, e, dur, () => scheduled(x.instrument, auto, k, track, e.at, dur, open));
+        if (track) opened(open, auto, track, e, dur, () => scheduled(x.instrument, auto, k, track, e.at, dur, open));
       }
       for (const sd of st.sends)
         if (x.params?.[sd.key]) opened(open, sd.level, x.params[sd.key]!, e, dur, () => scheduled(x.instrument, sd.level, sd.key, x.params![sd.key]!, e.at, dur, open));
@@ -2005,8 +2059,9 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
       // (a recording's note lasts its step as any voice's, its part from begin= to end= at most; under oneshot=1 it plays
       // that part through, a hit (decision 068). Its ratio, the note's pitch over its root at the start and the
       // recording's rate over the render's, sets how long the part is)
+      const cut = v.sound && partOf(v.sound, e.params);
       const ratio = v.sound ? (e.freq / v.sound.root) * (v.sound.sound.rate / rate) : 1;
-      const part = v.sound ? (v.sound.to - v.sound.from) / ratio / rate : Infinity;
+      const part = cut ? (cut.to - cut.from) / ratio / rate : Infinity;
       const dur = v.sound && c.oneshot ? part : Math.min(part, Math.max(0.02, e.held ? e.dur : e.dur * ARTICULATION));
       const gateEnd = e.at + dur;
       const end = gateEnd + env.release * 4 + 0.05;
@@ -2078,7 +2133,8 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
           fm: v.noise || v.sound || v.input ? null : fmOf(e.voice, e.freq, 0, params.index, e, end - e.at, open),
           phase: 0,
           // (where the note starts between two frames, it starts as far into the recording)
-          pos: v.sound ? v.sound.from + (start - e.at * rate) * ratio : 0,
+          pos: cut ? cut.from + (start - e.at * rate) * ratio : 0,
+          ...(cut ? { cut } : {}),
           ratio,
         };
         let i = chain.notes.length;
@@ -2118,7 +2174,8 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
         let s: number;
         if (v.sound) {
           // a recording: read where the note stands, both channels, then on at its pitch's ratio
-          const { sound: rec, from: lo, to: hi } = v.sound;
+          const { sound: rec } = v.sound;
+          const { from: lo, to: hi } = n.cut!;
           let amp = envelopeAt(n, t);
           if (n.level) amp *= n.level.at(t);
           const l = readAt(rec.channels[0]!, n.pos, lo, hi) * amp;
@@ -2190,18 +2247,24 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     for (const x of all.reverse()) visit(x);
     return out;
   };
-  /** Its units' filters set where the block begins, a unit's for every sound through it alike. */
+  /** Its units set where the block begins, a unit's for every sound through it alike. */
   const setWorks = (works: readonly Work[], blockStart: number) => {
-    for (const w of works) for (const { f, hz, q } of w.filters) f.set(hz.at(blockStart / rate), q.at(blockStart / rate), rate);
+    const t = blockStart / rate;
+    for (const { unit, grit, filters, compressor } of works) {
+      const { autos } = unit;
+      if (grit) grit.set(autos.crush!.at(t), autos.distort!.at(t));
+      for (const { f, hz, q } of filters) {
+        if (f instanceof Ladder) f.push(autos.drive!.at(t));
+        f.set(hz.at(t), q.at(t), rate);
+      }
+      if (compressor) compressor.set(settingsAt(autos, t));
+    }
   };
   /** Frames [a, b) of a block through units: each one's grit, its filters, its compressor (one gain a frame, from the louder channel of what it listens to). */
   const run = (works: readonly Work[], [l, r]: Stereo, a: number, b: number) => {
     for (const w of works) {
-      for (const g of w.unit.grit)
-        for (let i = a; i < b; i++) {
-          l[i] = g.run(l[i]!);
-          r[i] = g.run(r[i]!);
-        }
+      w.grit?.run(l, a, b);
+      w.grit?.run(r, a, b);
       for (const { f } of w.filters)
         for (let i = a; i < b; i++) {
           l[i] = f.run(l[i]!, 0);
@@ -2295,7 +2358,11 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     /** What a block needs once: a unit's filters set, its sends' levels read. */
     const ready = (works: readonly Work[], from: number, to: number, blockStart: number) => {
       setWorks(works, blockStart);
-      for (const w of works) for (const sd of w.unit.sends) levels(sd, from, to, blockStart);
+      for (const w of works)
+        for (const sd of w.unit.sends) {
+          levels(sd, from, to, blockStart);
+          sd.echo?.to.set(sd.echo.time.at(blockStart / rate), sd.echo.feedback.at(blockStart / rate), blockStart);
+        }
     };
     /** A voice's chains over frames [from, to) of the block at `blockStart`. */
     const voiceBlock = (v: Voice, name: string, own: boolean, from: number, to: number, blockStart: number) => {
@@ -2907,6 +2974,18 @@ function soundKey(result: CompileResult, name: string, shifts: Shifts, depth = 0
   const src = c.params.s !== undefined && !other ? DOUGH_SOURCES[String(c.params.s)] : null;
   const braid = c.params.s === undefined || (!other && !src);
   return JSON.stringify([!!c.voice, params, moves, tuned ? c.freq : null, braid ? Array.from(waveform(result, name, shifts)) : null]);
+}
+
+/** The part of a recording a note plays (frames): its voice's, where begin= and end= move, as they stand at its start. */
+function partOf({ sound, from, to }: NonNullable<Voice['sound']>, params: Played['params']): { from: number; to: number } {
+  const n = sound.channels[0]!.length;
+  const at = (k: 'begin' | 'end') => {
+    const t = params?.[k];
+    const v = t?.kind === 'points' ? t.points[0]?.value : t?.from;
+    return v === undefined || Number.isNaN(v) ? null : Math.min(1, Math.max(0, v)) * n;
+  };
+  const [a, b] = [at('begin'), at('end')];
+  return { from: a === null ? from : Math.floor(a), to: b === null ? to : Math.ceil(b) };
 }
 
 /** What a resonator is built from: what it sounds like as a voice, and its exciters (its braid, each with its own). */

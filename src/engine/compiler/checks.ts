@@ -3,7 +3,7 @@ import { AXES, SLOTS } from '../style';
 import { loopsOfSound } from '../places';
 import { BODIES, CV_LAPS, isMidiCard } from '../program';
 import { notesCells, sortOfCells } from './sorts';
-import { FILTER_MODELS, filterModel, PROCESSORS, isHeadDecl, MOVING_PARAMS, NOTE_TAPE_IGNORES } from '../attributes';
+import { FILTER_MODELS, filterModel, PROCESSORS, isHeadDecl, MOVING_PARAMS, NOTE_TAPE_IGNORES, paramNames, PARAMS, stillBecause } from '../attributes';
 import { DOUGH_SOURCES } from '../dough-params';
 import { ownRate, refsOf } from '../readers';
 import type { Clock, ResolvedCell } from '../program';
@@ -73,7 +73,7 @@ export function checkSplices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cel
 }
 
 /** The parameters read at a note's start and held through it, where an envelope is still at its start. */
-const AT_START: ReadonlySet<string> = new Set(['pan', 'legato', 'licence', 'accents', ...SLOTS.adsr!]);
+const AT_START: ReadonlySet<string> = new Set(['pan', 'glide', 'begin', 'end', 'legato', 'licence', 'accents', ...SLOTS.adsr!]);
 
 /**
  * What moves a number (decision 151): any cell with a value moves any number that moves, so what is checked is the same
@@ -95,12 +95,16 @@ function checkMoves(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells: Cells
           error(`s=${d.params.s}..${by.to}: a blend is of two of the waves, sine tri saw square (or their other names)`, span);
       } else if (d.paramCells?.[key] === by && !MOVING_PARAMS.has(key) && !slot)
         error(
-          `${key}= can't move: it takes a number (these can: ${[...MOVING_PARAMS].join(' ')}; on a map=adsr cell, its slots; on a map=style cell, its axes; s= as a blend of two waves, s=tri..square * &x)`,
+          `${key}= can't move: it takes ${stillBecause(key) ? `a number, since ${stillBecause(key)}` : 'a number'} (these can: ${paramNames()
+            .filter((k) => MOVING_PARAMS.has(k) || k === 'ccN')
+            .join(' ')}; on a map=adsr cell, its slots; on a map=style cell, its axes; s= as a blend of two waves, s=tri..square * &x)`,
           span,
         );
+      else if (key === 'drive' && typeof d.params.write === 'string')
+        error(`drive= on a tape can't move: it takes a number, since ${stillBecause('erase')}; a ladder's drive= moves (ftype=ladder)`, span);
       const holds = holdsAt(d, at);
       if (range && holds && !range.every(holds.ok)) error(`${at}${range[0]}..${range[1]}: ${holds.say}`, span);
-      else if (range && d.paramCells?.[key] === by && !(range[0] >= 0 && range[1] >= 0)) error(`${at}: a range of positive values, low..high`, span);
+      else if (range && d.paramCells?.[key] === by && !PARAMS[key]?.signed && !(range[0] >= 0 && range[1] >= 0)) error(`${at}: a range of positive values, low..high`, span);
       let envs = 0;
       for (const f of factors) {
         const fc = cells.get(f.name);

@@ -16,7 +16,7 @@ import { clocking, EPS, heldFrom, playedCells, readAmountsBy, strikeRatio, tapeM
 import { ExpansionLimit, flatten, stepsOf, type MovingChance, type StepEvent } from './flatten';
 import { cellId } from './ids';
 import { refsOf, stepsPerSecond } from './readers';
-import { LIVE_KNOBS, VOICE_PARAMS } from './attributes';
+import { LIVE_KNOBS, PARAMS, VOICE_PARAMS } from './attributes';
 import { drawSeedOf } from './drawkey';
 import { leadTones } from './lead';
 import {
@@ -29,6 +29,7 @@ import {
   modulation,
   paramAt,
   paramTracks,
+  pointsOver,
   pitchOf,
   joined,
   product,
@@ -47,7 +48,7 @@ import { MAX_REPS } from './parser/scanner';
 
 export { SILENT } from './silence';
 /** A note's levels reach above silence somewhere. */
-const heardLevel = (levels: readonly { readonly level: number }[]): boolean => levels.some((l) => l.level >= SILENT);
+const heardLevel = (levels: readonly { readonly level: number }[]): boolean => levels.some((l) => Math.abs(l.level) >= SILENT);
 
 export interface Played {
   /** Absolute start in seconds at the code's rates. */
@@ -109,6 +110,8 @@ interface RunNote {
   readonly dur: number;
   readonly freq: number;
   readonly bends: Played['bends'];
+  /** How long the slide into it takes, where a moving glide= says so. */
+  readonly glide?: number;
 }
 
 /** How long a drone's note is held at a time, at most (s): ten minutes, then it is struck again. What moves in it (a vibrato, a level, a moving parameter) is worked out a note at a time, so this bounds that work. */
@@ -405,6 +408,19 @@ function voiceGain(result: CompileResult, voice: string): number {
   return typeof l === 'number' && Number.isFinite(l) ? l : 1;
 }
 
+/** A voice's gain= moved by cells, over a note [at, at + dur): a level as any in its product; none where it is a number. Its own, 1, where a cell rests. */
+function gainOver(p: Plan, voice: string, at: number, dur: number): Point[][] {
+  const moved = p.voiceParams.get(voice)?.gain;
+  return moved ? [pointsOver(p, moved, at, at + dur).map((x) => (Number.isNaN(x.value) ? { ...x, value: 1 } : x))] : [];
+}
+
+/** How long a voice slides into a tied note starting at `at` (`glide=`), seconds; and whether it ever does. */
+function glideAt(p: Plan, voice: string, at: number): number {
+  const moved = p.voiceParams.get(voice)?.glide;
+  return moved ? paramAt(p, moved, at, true) || 0 : (p.result.cells.get(voice)?.glide ?? 0);
+}
+const canGlide = (p: Plan, voice: string): boolean => !!p.voiceParams.get(voice)?.glide || (p.result.cells.get(voice)?.glide ?? 0) > 0;
+
 /**
  * Where a moving pan= stands at a note's start (#696, decision 085 §5): the balance of the voice's and of each instrument's
  * it plays through, read there and held for the note, as a fixed pan= is (that one is in the output's gains already);
@@ -635,10 +651,11 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
     return laps > CV_LAPS ? { ...m, rate: (m.rate * CV_LAPS) / laps } : m;
   };
   // (every number moved by cells is read by this, whoever reads it, decision 151; under a range a sum is a share, 0 to 1)
-  const movingOf = ({ range, factors }: MovedBy): VoiceParam => {
+  const movingOf = ({ range, factors }: MovedBy, signed = false): VoiceParam => {
     const env = factors.map((f) => result.cells.get(f)).find((c) => c?.map?.kind === 'adsr');
     return {
       range,
+      ...(signed ? { signed: true as const } : {}),
       series: factors
         .filter((f) => f !== env?.name)
         .map((f) => {
@@ -673,7 +690,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
         const turnable = !!pc.range && LIVE_KNOBS.has(key);
         const zero = turnable ? factors.flatMap((f, i) => (knobNumber(result, f) === 0 ? [i] : [])) : [];
         out[key] = {
-          ...movingOf(pc),
+          ...movingOf(pc, !!PARAMS[key]?.signed),
           ...(zero.length ? { zero } : {}),
         };
       }
@@ -1006,7 +1023,7 @@ export function eventsBetween(p: Plan, from: number, to: number, outputs = false
         freq: base * n.ratio,
         bends: [],
         gains: [g[0] * n.gains[0] * voiceGain(p.result, o.voice), g[1] * n.gains[1] * voiceGain(p.result, o.voice)],
-        levels: [{ at, level: n.level }],
+        levels: levelled(gainOver(p, o.voice, at, n.dur * sps), at, n.level),
         ...(heard ? {} : { unheard: true as const }),
         ...(midi.length ? { midi } : {}),
         ...(outputs ? { output: o.id, own: [n.gains[0] * voiceGain(p.result, o.voice), n.gains[1] * voiceGain(p.result, o.voice)] as const } : {}),
@@ -1253,7 +1270,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       // (each read at the note's written time, before a swung meter's swing: #287)
       const written = clk.written(t.clock).q(s / t.rate);
       const level = levelled(
-        t.levels.map((m) => levelSeries(p, m, at, at + dur, written)),
+        [...t.levels.map((m) => levelSeries(p, m, at, at + dur, written)), ...gainOver(p, v.voice, at, dur)],
         at,
         base,
       );
@@ -1316,7 +1333,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     const ties = !t.output.kit && !t.output.gate && (line?.tie ?? lasting);
     const leads = line?.lead;
     const eachOn = !!line?.each;
-    const glides = !t.output.kit && !t.output.gate && (result.cells.get(t.output.voice)?.glide ?? 0) > 0;
+    const glides = !t.output.kit && !t.output.gate && canGlide(p, t.output.voice);
     if ((ties || !!leads || eachOn) && !glides) {
       // (its steps: the events that start together, in order)
       const steps = [...new Set(t.events.map((e) => e.step))].sort((a, b) => a - b).filter((x, i, all) => i === 0 || x - all[i - 1]! >= EPS);
@@ -1439,8 +1456,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     // its envelope once, each later note a slide there over the glide's time. Each run is played from its first note,
     // whatever window it falls in (looked ahead along the track's own steps), and a note tied to the one before plays
     // nothing of its own.
-    const glide = t.output.kit || t.output.gate ? 0 : (result.cells.get(t.output.voice)?.glide ?? 0);
-    const tie = glide > 0;
+    const tie = glides;
     const n = t.events.length;
     // (a step with one note on it: a chord isn't tied)
     const single = (i: number) => (i === 0 || t.events[i - 1].step !== t.events[i].step) && (i === n - 1 || t.events[i + 1].step !== t.events[i].step);
@@ -1451,6 +1467,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     // (and as sounded: a share under 1, legato=, leaves a gap, so the note before isn't tied)
     const tied = (i: number, lap: number, minLap: number, base: number, notBefore: number): boolean => {
       if (!tie || !single(i) || mod(lap * n + i, runs) === 0) return false;
+      if (!(glideAt(p, t.output.voice, tm.q((base + lap * t.period + t.events[i].step) / t.rate)) > 0)) return false;
       const [k, kl] = before(i, lap);
       const end = kl * t.period + t.events[k].step + t.events[k].duration;
       const start = lap * t.period + t.events[i].step;
@@ -1484,6 +1501,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       if (!first) return;
       if (i < 0 || !tie || !single(i)) return void out.push(first);
       let run: Played = first;
+      const moving = !!p.voiceParams.get(t.output.voice)?.glide;
       const notes: RunNote[] = [{ at: first.at, dur: first.dur, freq: first.freq, bends: first.bends }];
       let [j, jl] = [i, lap];
       for (let guard = 0; guard < runs; guard++) {
@@ -1497,6 +1515,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
         const cents = 1200 * Math.log2(next.freq / run.freq);
         // (from where it was, held to the next note, then a slide there, at most the note's length)
         const was = run.bends.length ? run.bends[run.bends.length - 1].cents : 0;
+        const glide = glideAt(p, t.output.voice, next.at);
         const slide = Math.min(glide, next.dur);
         run = {
           ...run,
@@ -1509,9 +1528,9 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
           ],
           levels: [...run.levels, ...next.levels.filter((l) => l.at >= next.at)],
         };
-        notes.push({ at: next.at, dur: next.dur, freq: next.freq, bends: next.bends });
+        notes.push({ at: next.at, dur: next.dur, freq: next.freq, bends: next.bends, ...(moving ? { glide } : {}) });
       }
-      out.push(notes.length > 1 ? { ...run, legato: { glide, notes } } : run);
+      out.push(notes.length > 1 ? { ...run, legato: { glide: notes[1]!.glide ?? glideAt(p, t.output.voice, first.at), notes } } : run);
     };
     if (t.selects.length === 0) {
       for (let lap = Math.floor(w0 / t.period) - 1; lap * t.period < w1; lap++)
@@ -1626,7 +1645,7 @@ function droneEvents(p: Plan, from: number, to: number, outputs: boolean, held: 
       const start = pitches[0]!.value;
       const bends = pitches.slice(1).map((x) => ({ at: x.at, cents: 100 * (x.value - start), ...(x.ramp ? { ramp: true } : {}) }));
       const levels = levelled(
-        d.levels.map((m) => levelSeries(p, m, at, at + dur)),
+        [...d.levels.map((m) => levelSeries(p, m, at, at + dur)), ...gainOver(p, o.voice, at, dur)],
         at,
       );
       const freq = voice.freq * Math.pow(2, (o.offset + start) / 12);
@@ -1711,7 +1730,7 @@ export function pressedNote(p: Plan, press: Press): Played | string {
     bends: [],
     value: press.key ?? 0,
     gains,
-    levels: [{ at, level: press.velocity * press.velocity }],
+    levels: levelled(gainOver(p, press.voice, at, dur), at, press.velocity * press.velocity),
     ...(o && !o.silent && !audible(gains) && !outputRead(o, p.muted) ? { unheard: true as const } : {}),
     ...(midi.length ? { midi } : {}),
     ...(envelope ? { env: envelope } : {}),

@@ -149,7 +149,7 @@ export function retime(w: Window, time: number, scale: number): { events: Played
       ...(e.legato && {
         legato: {
           glide: e.legato.glide * scale,
-          notes: e.legato.notes.map((n) => ({ ...n, at: at(n.at), dur: n.dur * scale, bends: n.bends.map((b) => ({ ...b, at: at(b.at) })) })),
+          notes: e.legato.notes.map((n) => ({ ...n, at: at(n.at), dur: n.dur * scale, ...(n.glide === undefined ? {} : { glide: n.glide * scale }), bends: n.bends.map((b) => ({ ...b, at: at(b.at) })) })),
         },
       }),
     })),

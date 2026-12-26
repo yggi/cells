@@ -135,9 +135,19 @@ function shaped({ attack, decay, sustain, release }: Envelope, from: number, to:
 export function paramAt(p: Plan, prm: VoiceParam, at: number, unset = false): number {
   // (read over a span past it, as a note's are: a span of EPS ends on a point that may already be the next lap's; `unset`:
   // an attribute's, a rest NaN, not set there, decision 143)
-  const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1, undefined, !!prm.signed, unset), at), 1);
-  return prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * product : product;
+  return laidOn(
+    prm,
+    prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1, undefined, !!prm.signed, unset), at), 1),
+  );
 }
+
+/** What a moving value holds over [from, to): its factors multiplied, laid on its range, an envelope among them from `from`; not set (NaN) where a factor rests. */
+export function pointsOver(p: Plan, prm: VoiceParam, from: number, to: number): Point[] {
+  const series = prm.series.map((m) => levelSeries(p, m, from, to, undefined, !!prm.signed, true));
+  return joined(prm.env ? [...series, shaped(prm.env, from, to)] : series, (xs) => laidOn(prm, product(xs)), from);
+}
+
+const laidOn = ({ range }: VoiceParam, x: number) => (range ? range[0] + (range[1] - range[0]) * x : x);
 
 /** A voice's moving parameters over one note [at, at + dur). */
 export function paramTracks(p: Plan, voice: string, at: number, dur: number, sent = false): Record<string, ParamTrack> | undefined {
@@ -145,21 +155,21 @@ export function paramTracks(p: Plan, voice: string, at: number, dur: number, sen
   if (!vp || Object.keys(vp).length === 0) return undefined;
   const out: Record<string, ParamTrack> = {};
   for (const [key, prm] of Object.entries(vp)) {
-    // (a moving pan= is read at the note's start into its channel gains, as a fixed one is: realize's `movingPan`, #696)
-    if (key === 'pan') continue;
+    // (what the note itself is made with isn't laid over it: a moving pan=, read at its start into its channel gains, as a
+    // fixed one is, realize's `movingPan`, #696; a moving gain=, in its levels; a glide=, in its bends)
+    if (key === 'pan' || key === 'gain' || key === 'glide') continue;
     // (what MIDI sends of a voice, its controllers, isn't the note's sound: laid by `midiControls`, decision 125, which
     // asks for those alone, `sent`)
     if (SENT_PARAMS.has(key) !== sent) continue;
     // (a rest in a factor's line sets nothing there: the point's value NaN, the voice's own, decision 143, #1252)
     const series = prm.series.map((m) => levelSeries(p, m, at, at + dur, undefined, !!prm.signed, true));
-    const scaled = (x: number) => (prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * x : x);
     // the factors, multiplied, at a time (those in `ones` read as 1: a knob written 0, for its `unit`)
     const track = (ones: ReadonlySet<number>): ParamTrack => {
-      const product = (xs: readonly number[]) => xs.reduce((a, x, i) => (ones.has(i) ? a : a * x), 1);
+      const of = (xs: readonly number[]) => laidOn(prm, xs.reduce((a, x, i) => (ones.has(i) ? a : a * x), 1));
       // an envelope per note: from the bottom of the range to its top scaled by the other factors (an accent, a knob) at the start
-      if (prm.env && prm.range) return { kind: 'env', from: prm.range[0], peak: scaled(product(series.map((s) => valueThen(s, at)))), ...prm.env };
+      if (prm.env && prm.range) return { kind: 'env', from: prm.range[0], peak: of(series.map((s) => valueThen(s, at))), ...prm.env };
       const holds = Math.max(-1, ...prm.series.map(envelopeIn));
-      return { kind: 'points', points: joined(series, (xs) => scaled(product(xs)), at), ...(holds >= 0 ? { holds } : {}) };
+      return { kind: 'points', points: joined(series, of, at), ...(holds >= 0 ? { holds } : {}) };
     };
     out[key] = prm.zero?.length ? { ...track(new Set()), unit: track(new Set(prm.zero)) } : track(new Set());
   }

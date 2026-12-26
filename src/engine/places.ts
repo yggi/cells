@@ -19,8 +19,12 @@ const num = (c: ResolvedCell, k: string): number | null => (typeof c.params[k] =
 /** Does a mix's line do to its sum what it doesn't do to each of its sounds alone: grit, a ladder, a compressor? */
 export function isPlace(c: ResolvedCell): boolean {
   const crush = num(c, 'crush');
-  const ladder = filterModel(c.params.ftype) === 'ladder' && (num(c, 'lpf') !== null || !!c.paramCells.lpf);
-  return !!c.mix && ((num(c, 'distort') ?? 0) > 0 || (crush !== null && crush >= 1 && crush < 16) || num(c, 'compressor') !== null || ladder);
+  const moves = (k: string) => !!c.paramCells[k];
+  const ladder = filterModel(c.params.ftype) === 'ladder' && (num(c, 'lpf') !== null || moves('lpf'));
+  return (
+    !!c.mix &&
+    ((num(c, 'distort') ?? 0) > 0 || (crush !== null && crush >= 1 && crush < 16) || num(c, 'compressor') !== null || ladder || ['distort', 'crush', 'compressor'].some(moves))
+  );
 }
 
 /** What reads sound by a cell's name, with what is switched off left out. */

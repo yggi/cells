@@ -1520,7 +1520,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
       s.fail(`${key}= moves within a share, 0 to 1: ${key}=0..1 * &sweep`, at ? at.col - 1 : 0, key.length);
     }
   // (a voice plays its notes one way: each through, or tied as one)
-  if (oneshot && typeof b.params.glide === 'number' && b.params.glide > 0) {
+  if (oneshot && (b.paramCells.glide || (typeof b.params.glide === 'number' && b.params.glide > 0))) {
     const at = b.paramSpans.glide;
     s.fail('oneshot or glide=: a voice plays each note through, or ties them as one', at ? at.col - 1 : 0, 5);
   }
