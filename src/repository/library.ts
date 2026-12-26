@@ -44,6 +44,7 @@ const FOLDERS = [
   'bands',
   'styles',
   'modules',
+  'processors',
   'laws',
   'generators',
   'codes',

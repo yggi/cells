@@ -120,7 +120,8 @@ const meters = [
   'meter("16/8") step=120bpm',
   ...['bar', 'bar(meter="3/4")', 'bar(meter="6/8")', 'odd_meter', 'odd_meter(meter="7/8")', 'bar(meter="12/8")'].map((m) => `from ${m} 120bpm`),
 ];
-const TEMPLATES = LIBRARY.filter((f) => signatureOf(f.text));
+// (the processors’ main argument is a harmony, what sounds or a line of hits: processors.test.ts, decision 150)
+const TEMPLATES = LIBRARY.filter((f) => signatureOf(f.text) && !f.association.some((wp) => wp.facet === 'processor'));
 
 describe('fitsAs: every seed template', () => {
   it('there are templates of every main parameter the benches give', () => {

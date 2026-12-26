@@ -129,7 +129,11 @@ describe('Normalise: valid spellings into the canonical one (decision 049, #28)'
       const part = holes.uses.filter((n) => parts[n]).map((n) => `\n${parts[n]}`);
       // (a form is a braid of splices, its head no sound until a voice plays it: #294)
       const form = f.association.some((wp) => wp.facet === 'form') ? `\n&formV loop=C4\n&formOut [&${/^&(\w+)/.exec(f.text)![1]} * &formV]` : '';
-      const text = `${compiled(f.text).ok ? f.text : unionOf(f.text, bench).text}${kit.join('')}${part.join('')}${form}`;
+      // (a processor's main argument, decision 150: a harmony or a line of hits, else what sounds, that line on a voice)
+      const heard = !f.association.some((wp) => wp.facet === 'processor')
+        ? undefined
+        : [' step=1m [0,4,7]', ' [&hl * &hv]\n&hl step=1m 0\n&hv loop=C4'].map((line) => `${meter}\n${f.text}\n${holes.uses[0]!}${line}`).find((t) => compiled(t).ok);
+      const text = heard ?? `${compiled(f.text).ok ? f.text : unionOf(f.text, bench).text}${kit.join('')}${part.join('')}${form}`;
       // (but for the seed of a noise voice a fragment holds, or the kit's lines it is read with: a voice's place is its piece's, #932)
       expect([f.id, compiled(text).ok, normalise(text).steps.filter((step) => !NOISE_SEED.test(step))]).toEqual([f.id, true, []]);
     }

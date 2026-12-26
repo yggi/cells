@@ -616,15 +616,20 @@ function withAttributes(code: string, attributes: readonly string[]): string {
   return [name!, ...flags, ...rest.filter((t) => !(isAttribute(t) && keys.has(keyOf(t))) && !flags.includes(t)), ...set].join(' ');
 }
 
+/** How a line reads its steps, one slot (#1180): `hold`, `ramp`, `ramp edge`, or the steps as events. */
+const READINGS = new Set(['hold', 'ramp', 'edge']);
+
 /**
- * A value argument's line (decision 065 §6): its default's attributes where it sets none, and its own braid, the
- * default's dropped whole.
+ * A value argument's line (decision 065 §6): its default's attributes where it sets none, its reading (`hold`, `ramp`)
+ * where it writes none, and its own braid, the default's dropped whole.
  */
 function inherited(name: string, defaultCode: string, body: string): string {
   const set = new Set(topTokens(body).flatMap((t) => (isAttribute(t.text) ? [keyOf(t.text)] : [])));
+  const reads = topTokens(body).some((t) => READINGS.has(isAttribute(t.text) ? keyOf(t.text) : t.text));
   const kept = topTokens(defaultCode)
     .slice(1)
-    .flatMap((t) => (isAttribute(t.text) && !set.has(keyOf(t.text)) ? [t.text] : []));
+    .filter((t) => (isAttribute(t.text) ? !set.has(keyOf(t.text)) : READINGS.has(t.text) && !reads))
+    .map((t) => t.text);
   return [`&${name}`, ...kept, body].join(' ');
 }
 

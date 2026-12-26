@@ -54,9 +54,10 @@ export declare function headsOf(text: string): string[];
 export declare function playedHeadsOf(text: string): string[];
 /**
  * A text in its host (see the module's comment): what `audition` gives and `coreFragment` cores. `heads`: the heads to
- * play, by default the signature's, else the cells nothing reads.
+ * play, by default the signature's, else the cells nothing reads. `played`: stand in for the main argument by a line on a
+ * voice.
  */
-export declare function hosted(given: string, standIns: StandIns, options?: CoreOptions, heads?: readonly string[]): Hosted;
+export declare function hosted(given: string, standIns: StandIns, options?: CoreOptions, heads?: readonly string[], played?: boolean): Hosted;
 /** What `audition` is told: how to read the library, and where a style the fragment picks from stands. */
 export interface AuditionOptions extends CoreOptions {
     /** The point a style the fragment reads stands at (`{ bite: .8 }`); the centre of each axis it leaves out. */

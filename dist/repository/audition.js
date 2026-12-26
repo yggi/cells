@@ -60,7 +60,7 @@ export function playedHeadsOf(text) {
     const played = heads.filter((h) => outer.has(h));
     return played.length ? played : heads;
 }
-export function hosted(given, standIns, options = {}, heads) {
+export function hosted(given, standIns, options = {}, heads, played = false) {
     let text = given;
     const compiled = (t) => compileSource(t, undefined, options);
     const holes = holesOf(text, compiled, options.resolve);
@@ -75,7 +75,7 @@ export function hosted(given, standIns, options = {}, heads) {
     const axes = AXES.map((a) => a.name).join('|');
     for (const u of holes.uses.filter((x) => !fromKit.includes(x))) {
         const styled = standIns.style && new RegExp(`${u}\\[(?:${axes})\\]`).test(text) ? standIns.style : null;
-        lines.push({ line: standIn(u, holes.sounds.includes(u), styled), fills: u });
+        lines.push({ line: played && u === sig?.main ? `${u} [&${HOST.line} * &${HOST.voice}]` : standIn(u, holes.sounds.includes(u), styled), fills: u });
     }
     if (standIns.style && sig)
         for (const p of sig.optional.filter((o) => new RegExp(`${o}\\[(?:${axes})\\]`).test(text))) {
@@ -124,6 +124,11 @@ export function hosted(given, standIns, options = {}, heads) {
             lines.push({ line: e.line, fills: null });
     lines.push({ line: `&${HOST.card} map=sample [${entries.map((e) => e.entry).join(', ')}]`, fills: null });
     const r = compiled([text, ...written()].join('\n'));
+    if (!r.ok && !played && sig?.main && holes.uses.includes(sig.main)) {
+        const again = hosted(given, standIns, options, heads, true);
+        if (!again.why)
+            return again;
+    }
     if (!r.ok)
         return done(`the host doesn’t compile: ${r.diagnostics.find((d) => d.severity === 'error')?.message ?? ''}`);
     return done();

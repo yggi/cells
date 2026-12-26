@@ -382,11 +382,14 @@ function withAttributes(code, attributes) {
     const [name, ...rest] = topTokens(code).map((t) => t.text);
     return [name, ...flags, ...rest.filter((t) => !(isAttribute(t) && keys.has(keyOf(t))) && !flags.includes(t)), ...set].join(' ');
 }
+const READINGS = new Set(['hold', 'ramp', 'edge']);
 function inherited(name, defaultCode, body) {
     const set = new Set(topTokens(body).flatMap((t) => (isAttribute(t.text) ? [keyOf(t.text)] : [])));
+    const reads = topTokens(body).some((t) => READINGS.has(isAttribute(t.text) ? keyOf(t.text) : t.text));
     const kept = topTokens(defaultCode)
         .slice(1)
-        .flatMap((t) => (isAttribute(t.text) && !set.has(keyOf(t.text)) ? [t.text] : []));
+        .filter((t) => (isAttribute(t.text) ? !set.has(keyOf(t.text)) : READINGS.has(t.text) && !reads))
+        .map((t) => t.text);
     return [`&${name}`, ...kept, body].join(' ');
 }
 function unwrapped(argument) {

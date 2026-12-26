@@ -48,6 +48,7 @@ export const ORDER = [
   'harmonograph',
   'echotape',
   'worn',
+  'pipes',
   'dtmf',
   'telegraph',
   'daytime',

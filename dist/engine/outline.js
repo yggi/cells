@@ -14,7 +14,9 @@ function headsOf(take) {
     return gave.filter((n) => !gave.some((other) => other !== n && n.startsWith(`${other}_`)));
 }
 export function outlineOf(result, { facetsOf = () => [] } = {}) {
-    const takes = new Map((result.takes ?? []).map((t) => [t.span.line, t]));
+    const takes = new Map();
+    for (const t of result.takes ?? [])
+        takes.set(t.span.line, [...(takes.get(t.span.line) ?? []), t]);
     const unitOf = new Map();
     const made = new Map();
     const make = (key, line, id, within) => {
@@ -26,7 +28,7 @@ export function outlineOf(result, { facetsOf = () => [] } = {}) {
         make(String(take.span.line), take.span.line, take.id, null);
     const place = (cell, chain) => {
         const line = chain[0].line;
-        const take = takes.get(line);
+        const take = takes.get(line)?.[0];
         const outer = make(String(line), line, take?.id ?? chain[1]?.id ?? null, null);
         const key = chain.length >= 3 ? make(`${line}/${chain[1].line}`, line, chain[2].id, outer) : outer;
         unitOf.set(cell, key);
@@ -92,13 +94,13 @@ export function outlineOf(result, { facetsOf = () => [] } = {}) {
     }
     const parts = order.map((key) => {
         const { line, id, within, cells } = made.get(key);
-        const take = within === null ? takes.get(line) : undefined;
-        const outer = within === null ? undefined : takes.get(line);
-        const named = (outer?.names ?? []).map((n) => n.slice(1));
+        const all = takes.get(line) ?? [];
+        const take = within === null ? all[0] : undefined;
+        const named = within === null ? [] : all.flatMap((t) => t.names ?? []).map((n) => n.slice(1));
         const heads = take?.names
-            ? headsOf(take)
-            : take || outer
-                ? headsOf((take ?? outer)).filter((h) => cells.includes(h) && !named.includes(h))
+            ? all.flatMap(headsOf)
+            : all.length
+                ? all.flatMap(headsOf).filter((h) => cells.includes(h) && !named.includes(h))
                 : cells.filter((c) => !result.cells.get(c)?.lambda);
         return {
             key,

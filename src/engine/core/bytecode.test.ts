@@ -125,7 +125,7 @@ const controlsExpected = (core: string): Pick<ControlEntry, 'address' | 'value' 
   controlsOf(compileSource(core), core).map((c) => ({ address: c.address, value: c.value, lo: c.lo, hi: c.hi, unit: c.unit, played: c.played }));
 const controlsSaid = (core: string) => header(encode(core)).controls.map(({ address, value, lo, hi, unit, played }) => ({ address, value, lo, hi, unit, played }));
 
-/** The processors of `docs/language/processors.md`, by their headings: each one's text. */
+/** The processors of `docs/language/processors.md`, by their headings: each one's text (the section on the pieces they are made of shows a piece, no processor). */
 const PROCESSORS = (() => {
   const page = readFileSync(join(import.meta.dirname, '../../../docs/language/processors.md'), 'utf8');
   return new Map(
@@ -134,7 +134,7 @@ const PROCESSORS = (() => {
       .slice(1)
       .flatMap((part) => {
         const code = /```cells\n([\s\S]*?)```/.exec(part)?.[1];
-        return code ? [[part.split('\n')[0]!.trim(), code] as const] : [];
+        return code && !part.startsWith('The pieces') ? [[part.split('\n')[0]!.trim(), code] as const] : [];
       }),
   );
 })();

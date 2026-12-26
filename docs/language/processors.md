@@ -8,7 +8,7 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 - **Its stand-ins are its signature's parameters** (decision 143, #1237): `&keys from (&in, &inLevel, &bar)` declares them, and each one's line is its default, so a processor plays alone. A frontend replaces a default's line, or passes its own cell by keyword where it takes the processor as a template (decision 065). What each stands for is read from its default's own line, never from its name (I4, I10): a meter, a level (`map=amp`), a mix of notes, a harmony (a line of notes or chords). The bytecode's header lists them so ([bytecode.md](bytecode.md)).
 - **A line stepped by `&in`** (`step=&in`) strikes at each change of it; over the keys, held with no step, it is one step that lasts, struck again at each load that changes them, and let go there (#1234).
 - **Out through `map=midi`**, a voice at C4 giving the pitch. Over the keys, a key struck is heard at most one step late (`heldnotes.test.ts`), and a figure starts again from its first note (#1222).
-- **Its controls are its `free()`s**, each with an address (`controlsOf`), all of them in the bytecode's header (#1236), and each named for its performer where what it sets doesn't say it, `label="inversion"` ([free.md](free.md), decision 147). No bound is set on how many (decision 143).
+- **Its controls are its `free()`s**, each with an address (`controlsOf`), all of them in the bytecode's header (#1236), and each named for its performer where what it sets doesn't say it, `label="inversion"` ([free.md](free.md), decision 147).
 
 ## On a voice of a piece: through
 
@@ -17,18 +17,51 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 ```
 &bar meter("4/4") step=120bpm
 &tune step=1m [0,4,7] [-3,0,4]
-&lead loop=C4 from synthlead through chords(key=scale(dorian, D)) through arpeggiator(arp.legato=.3)
+&lead loop=C4 from synthlead through harmonizer(key=scale(dorian, D)) through arpeggiator(gate=.3)
 &out map=sample [&tune * &lead]
 ```
 
 - **It hears the voice's notes** as the piece plays them, its swing and its sections in them, over the piece's lap: a processor over `&in` as a harmony, one over `&inNotes` each note with its own length and level. The stand-ins and the processor's own voice are bound by it, so they take no argument.
-- **It is heard where the voice was,** at its level, through its instruments and with its envelope. No other voice moves.
-- **Its controls** are the piece's, `lead_arpeggiator_arp/param:legato`, and Keep writes a moved one in its parentheses. The live player hears one moved by loading the text with its value written (`withHeld`): the notes are worked out again.
-- **A processor of sound** comes after those of notes ([decision 149](https://github.com/yggi/cells/blob/main/docs/decisions/149-a-mix-is-a-place.md), #1214): a page whose stand-in is a live input, `&in s=input(in)`, hears the voice's sound where the input's was, and what it plays is heard where the voice was: `&lead s=saw loop=C4 through chords through tapeecho`.
-- **An id** is the library's (the host's `resolve`: the pages below are texts a host keeps, not seeds), a word or in double quotes; a page with no signature is read by the contract's names (`&in`, `&inLevel`, `&inNotes`, `&bar`, and its `map=midi` cell).
+- **It is heard where the voice was,** at its level, through its instruments, with its envelope.
+- **Its controls** are the piece's, `lead_arpeggiator_gate/param:value`, and Keep writes a moved one in its parentheses. The live player hears one moved by loading the text with its value written (`withHeld`): the notes are worked out again.
+- **A processor of sound** comes after those of notes ([decision 149](https://github.com/yggi/cells/blob/main/docs/decisions/149-a-mix-is-a-place.md), #1214): a template that takes what sounds (`tape_echo`, `lowpass`), or a page whose stand-in is a live input, `&in s=input(in)`, hears the voice's sound where the input's was, and what it plays is heard where the voice was: `&lead s=saw loop=C4 through harmonizer through tape_echo`.
+- **An id** is the library's (the host's `resolve`), a word or in double quotes: one of [the pieces](#the-pieces) below, or a page a host keeps. A template with a main argument, `&arp from (&clock) &in`, is given what comes through as that argument; a page over the contract's stand-ins is given them by keyword, and one with no signature is read by the contract's names (`&in`, `&inLevel`, `&inNotes`, `&bar`, and its `map=midi` cell).
+- **What a main argument stands for** is read from how the template reads it ([decision 150](https://github.com/yggi/cells/blob/main/docs/decisions/150-processors-from-small-pieces.md)): in `over=`, `step=` or an operation it is a harmony; as a term of a mix, what sounds, and the template is one of notes where it moves their pitch, else one of sound.
 - **What each gives out** is there for a view to draw (#1291): `stageNotes(plan, from, to)`, each note with its voice, its place among the `through`s, its id, key, start and end, the last one's being the voice's own; or as it plays, beside the voices' notes in a live player's `onsets()`, asked for by `probe('stages')`. A processor of sound gives no notes: tap its mix.
 - **It is an error** on a voice nothing plays, a kit's drum, a mix with notes of its own, a voice that plays one line in one place and another in another, and in a piece with no meter.
-- A part drawn by chance is read over at least 16 bars, then comes round; one longer than 30 minutes is cut there, with a warning.
+- A part drawn by chance is read over at least 16 bars, then comes round; past 30 minutes it is cut, with a warning.
+
+## The pieces
+
+The library's processors are small templates (decision 150): each does one thing to what the one before it gives.
+A bigger one is a chain, or a fragment made of them.
+
+| Id | Takes | Gives | Its arguments |
+| --- | --- | --- | --- |
+| `chord_root` | a harmony | the root of each chord | |
+| `harmonizer` | a harmony | the key's chord on the note held | `key` `shape` `each` |
+| `voice_leading` | a harmony | each chord's tones in the octave nearest the last chord's | |
+| `voicing` | a harmony | the chord turned over and opened | `turn` `open` |
+| `arpeggiator` | a harmony | its tones one at a time | `clock` `gate` `order` `octaves` `gaps` |
+| `transposer` | what sounds | every note moved | `shift` |
+| `scale_lock` | what sounds | every note moved onto a key | `key` `snap` |
+| `tape_echo` | what sounds | it, and an echo of it | `time` `wet` |
+| `first_accent` | a line of hits | a level a hit, the lap's first apart | `levels` |
+| `lap_walk` | a line of hits | a number that takes a step each lap | `amount` `seed` |
+| `step_sequencer` | a harmony | a `lane` on `chord_root` | `clock` `voice` |
+| `euclid_sequencer` | a harmony | even hits on `chord_root`, `lap_walk` and `first_accent` | `clock` `pulses` `rotation` `gate` `voice` |
+
+The modules `lowpass`, `highpass`, `bandpass`, `lowpass24` and `amp` go on a `through` too.
+
+```cells
+&bar meter("4/4") step=100bpm
+&line step=1m 2 7 -1 4
+&lead s=saw loop=C4 through harmonizer(key=scale(dorian, D)) through voice_leading through arpeggiator(order=2) through lowpass
+&out map=sample [&line * &lead * .3]
+```
+
+In a piece each is a template like any other: `&arp from arpeggiator &chords`, then `&arp * &lead`. [Pipes](../../examples/pipes.md) is a piece of three chains.
+The pages below put the contract's stand-ins, a voice and a card around these pieces, for a host that plays the keys, a score or a device through one.
 
 ## Arpeggiator
 
@@ -37,12 +70,12 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 &bar meter("4/4") step=120bpm
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
-&arp over=&in gaps=free(1, 0..1, "latch gaps", label="latch") step=4n*free(4, 1..8, label="rate") legato=free(.5, .1..1, label="gate") figure(free(0, 0..4, "up down updown played pick", label="order"), free(2, 1..4, label="octaves"))
+&arp from arpeggiator &in
 &lead loop=C4
 &keys map=midi [&arp * &inLevel * &lead]
 ```
 
-**latch** `gaps=`, **order** `figure(n, …)` (up 0, down 1, updown 2, played 3, pick 4), **octaves** its laps, **rate** notes a beat (`step=4n*n`), **gate** `legato=`.
+Its controls are the fragment's: **latch** `gaps`, **order** (up 0, down 1, updown 2, played 3, pick 4), **octaves**, **rate** notes a beat (its `clock`), **gate**.
 
 ## Sequencer
 
@@ -54,7 +87,7 @@ A copy of the seed's `lane` over the root of the chord in force (decision 143: a
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
 &clock step=4n*free(4, 1..8) 0
-&root over=&in gaps hold step=&in 0
+&root hold=1 from chord_root &in
 &cutoff step=&clock free(.5!16)
 &resonance step=&clock free(0!16)
 &send step=&clock free(0!16)
@@ -63,7 +96,7 @@ A copy of the seed's `lane` over the root of the chord in force (decision 143: a
 &keys map=midi [&track * &inLevel]
 ```
 
-Each step's note, velocity, gate, chance and ratchet is a braid left free on the lane's clock, the copy's own controls (`track_notes/braid`, decision 143, point 7): the line passes the notes and velocities it plays as keywords, and keeps the gate, chance and ratchet the lane's own. A hit is written `x*&track_ratchet?`, its ratchet's count and its chance read at the step (decision 143's point 3), the copy's own ratchet line read by its name; `x@n` or `_` is a step tied over the next. The cutoff, resonance and send locks are lines of the piece's, on the same clock, read by the voice it passes (`voice=&lead`). A drum machine is a lane a sound, `&kick from lane(clock=&clock, voice=&bd)`, as many as it has: no bound.
+Each step's note, velocity, gate, chance and ratchet is a braid left free on the lane's clock, the copy's own controls (`track_notes/braid`, decision 143, point 7): the line passes the notes and velocities it plays as keywords, and keeps the gate, chance and ratchet the lane's own. A hit is written `x*&track_ratchet?`, its ratchet's count and its chance read at the step (decision 143's point 3), the copy's own ratchet line read by its name; `x@n` or `_` is a step tied over the next. The cutoff, resonance and send locks are lines of the piece's, on the same clock, read by the voice it passes (`voice=&lead`). A drum machine is a lane a sound, `&kick from lane(clock=&clock, voice=&bd)`.
 
 ## Euclid
 
@@ -74,18 +107,18 @@ A lane on a generator: k hits spread over n steps, turned by a rotation that dri
 &bar meter("4/4") step=120bpm swing=16n:free(.5, .5..1)
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
-&root over=&in gaps hold step=&in 0
+&root hold=1 from chord_root &in
 &clock step=16n*free(1, 1..4) 0
-&rotation step=cycle(&hits) seed=free(1, 0..99) brown(16, free(.05, .01..1), 0..15)
+&rotation from lap_walk &hits
 &hits step=&clock legato=free(.5, .1..1) euclid(free(5, 0..16), 16, &rotation)
-&accent map=amp free(1 .6)
+&accent from first_accent &hits
 &flip map=amp step=&clock free(1!16)
 &add step=&clock free(~!16)
 &lead loop=C3
-&keys map=midi [(&root + &hits) * &(map=amp over=&accent hold step=&hits &hits.hit) * &flip * &inLevel * &lead, (&root + &add) * &inLevel * &lead]
+&keys map=midi [(&root + &hits) * &accent * &flip * &inLevel * &lead, (&root + &add) * &inLevel * &lead]
 ```
 
-**pulses** `euclid(k, …)`, **rotation** `&rotation`, moving at each lap (decision 143, point 3): a walk drawn from its seed, its **mutation** the walk's step; a still rotation writes `&rotation step=cycle(&hits) free(0)`. **Accent** the lap's first hit, a table of levels read by `&hits.hit` (#1261). **Flips** two braids left free: `&flip`, a level a step (0 mutes a hit), and `&add`, hits added.
+**pulses** `euclid(k, …)`, **rotation** `&rotation`, moving at each lap (decision 143, point 3): `lap_walk`, its **mutation** the walk's step. **Accent** the lap's first hit, `first_accent`: a table of levels read by `&hits.hit` (#1261). **Flips** two braids left free: `&flip`, a level a step (0 mutes a hit), and `&add`, hits added.
 
 ## What fifth's features are
 
@@ -107,7 +140,7 @@ Each of fifth's sequencer features (yggi/microcell `seq/sequencer.h`, `seq/eucli
 | First-hit accent | a table of levels read by `.hit` (#1261) | Euclid |
 | Manual flips | two braids left free, a mask of levels and the hits added | Euclid |
 | Melodic lane as chord, up, down, up-down, random | `figure(…)` over the keys (the Arpeggiator) | |
-| 16 drum lanes, 8 melodic | a copy of the seed's `lane` per part, `&kick from lane(clock=&clock, voice=&bd)`, its sliders the copy's controls (decision 143, point 7); no bound | lane |
+| 16 drum lanes, 8 melodic | a copy of the seed's `lane` per part, `&kick from lane(clock=&clock, voice=&bd)`, its sliders the copy's controls (decision 143, point 7) | lane |
 | Mute, solo, roll, kill, recording | the device's, outside the processor | |
 
 ## Transpose
@@ -123,25 +156,28 @@ Every note of a score moved, each with its own start and length: a pitch held on
 &tuneVoice loop=C4
 &inNotes [&bass * &bassVoice * .25, &tune * &tuneVoice * .25]
 &shift hold step=1m free(0, -48..48)
-&keys map=midi [&inNotes * &shift]
+&moved from transposer(shift=&shift) &inNotes
+&keys map=midi [&moved]
 ```
 
-Over the keys, a line stepped by the keys held is one step that lasts, struck where they change (#1234), and it ties (#1244): a key held sounds on beside a new one, which is struck alone, and a key let go is let go alone. Its defaults are keys held as `withHeldNotes` writes them, a chord with no step: a stepped `&in` and a line stepped by it would both start notes.
+Over the keys, a line stepped by the keys held is one step that lasts, struck where they change (#1234), and it ties (#1244): a key held sounds on beside a new one, which is struck alone, and a key let go is let go alone. Its default `&in` is a chord with no step, as `withHeldNotes` writes keys: stepped, both lines would start notes.
 
 ```cells
 &keys from (&in, &inLevel, &bar)
 &bar meter("4/4") step=120bpm
 &in [0,4,7]
 &inLevel map=amp 1
-&shift step=&in free(0, -48..48)
+&held step=&in &in
 &lead loop=C4
-&keys map=midi [(&in + &shift) * &inLevel * &lead]
+&shift hold step=&in free(0, -48..48)
+&moved from transposer(shift=&shift) [&held * &inLevel * &lead]
+&keys map=midi [&moved]
 ```
 
 ## Chords
 
-The key's chord on each note held: `on=&in` counts the degrees from the key's degree nearest the lowest note held (#1221). Its shape is a braid left free (`[0,2,4]` a triad).
-How it goes from one chord to the next is three words on its line, each a choice too (`word=n`):
+The key's chord on each note held, the seed's `harmonizer`: `on=&in` counts the degrees from the key's degree nearest the lowest note held (#1221). Its shape is a braid left free (`[0,2,4]` a triad).
+How it goes from one chord to the next is three words on its line, each a choice too (`word=n`), which a copy writes before `from`:
 
 - `tie` (#1244): a tone both chords hold sounds on, and only the tones that change are struck; a key added that keeps the chord strikes nothing. It is the default on a line stepped by the keys held, so Chords and Transpose tie without saying so; `tie=0` strikes every change anew.
 - `lead` (#1243): each tone of a new chord at the octave that moves the voices least from the chord before (matched one for one), within an octave either side of the chord as written or a range it names, `lead=C3..C5`. The first chord plays as written; over the keys, a load leads from the chord sounding.
@@ -153,7 +189,7 @@ How it goes from one chord to the next is three words on its line, each a choice
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
 &key scale(even(7, 12, free(5, 0..6, "locrian phrygian aeolian dorian mixolydian ionian lydian", label="mode")), free(C))
-&chord over=&key on=&in step=&in lead each=free(0, 0..1, "lowest each", label="chord on") free([0,2,4,6])
+&chord lead=1 from harmonizer(key=&key, shape=free([0,2,4,6])) &in
 &lead loop=C4
 &keys map=midi [&chord * &inLevel * &lead]
 ```
@@ -166,15 +202,15 @@ Its voicing is the shape's, turned, dropped or spread by octaves of the key ([br
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
 &key scale(ionian, C)
-&shape free([0,2,4,6])
-&chord over=&key on=&in step=&in spread(invert(&shape, free(1, -3..3, label="inversion")), free(0, 0..2, label="spread"))
+&shape [0,2,4,6]
+&chord from harmonizer(key=&key, shape=spread(invert(&shape, free(1, -3..3, label="inversion")), free(0, 0..2, label="spread"))) &in
 &lead loop=C4
 &keys map=midi [&chord * &inLevel * &lead]
 ```
 
 ## Scale lock
 
-Every note it is given moved onto a key (#1246): to the nearest degree, a tie going down, to the one below, to the one above, or left as it is (off), a choice of the performer's (`snap=`, [tables.md](tables.md)). Each note keeps its start and length, and the key is the text's own, a control as Chords' is. It runs over a score's notes, each voice moved, as the Transpose does, and a kit's drums go past it at their own pitches:
+Every note it is given moved onto a key (#1246): to the nearest degree, a tie going down, to the one below, to the one above, or left as it is (off), a choice of the performer's (`snap=`, [tables.md](tables.md)). The key is the text's own, a control as Chords' is. It runs over a score's notes, each voice moved, as the Transpose does, and a kit's drums go past it at their own pitches:
 
 ```cells
 &keys from (&inNotes, &bar)
@@ -185,7 +221,7 @@ Every note it is given moved onto a key (#1246): to the nearest degree, a tie go
 &tuneVoice loop=C4
 &inNotes [&bass * &bassVoice * .25, &tune * &tuneVoice * .25]
 &key scale(even(7, 12, free(2, 0..6, "locrian phrygian aeolian dorian mixolydian ionian lydian", label="mode")), free(C))
-&locked over=&key snap=free(0, 0..3, "nearest down up off") [&inNotes]
+&locked from scale_lock(key=&key) &inNotes
 &keys map=midi &locked
 ```
 
@@ -199,11 +235,11 @@ Over the keys held, each key struck is moved as it sounds:
 &held step=&in &in
 &lead loop=C4
 &key scale(even(7, 12, free(2, 0..6, "locrian phrygian aeolian dorian mixolydian ionian lydian", label="mode")), free(C))
-&locked over=&key snap=free(0, 0..3, "nearest down up off") [&held * &inLevel * &lead]
+&locked from scale_lock(key=&key) [&held * &inLevel * &lead]
 &keys map=midi &locked
 ```
 
-Over C minor, its default, the keys held over C major lose their E and A to E♭ and A♭ (a tie each, so down), and C, D, F and G stay. It can sit before another processor or an instrument in a chain: what reads `&keys` reads the notes locked.
+Over C minor, its default, the keys held over C major lose their E and A to E♭ and A♭ (a tie each, so down), and C, D, F and G stay.
 
 ## Tape echo
 
@@ -212,10 +248,8 @@ A processor of audio, over the input its stage is played through.
 ```cells
 &in s=input(in) label="the input"
 &dry [&in]
-&time step=free(150bpm, 40..600) 0
-&tape write=&dry length=&time erase=free(.5, .1..1) tone=4500 drive=.3 hiss=.002
-&back read=&tape at=&time wander=.0005 wanderhz=.7
-&out map=sample [&in, &back * free(.5, 0..1)]
+&echo from tape_echo &dry
+&out map=sample [&echo]
 ```
 
 ## The profile
@@ -231,9 +265,9 @@ What a native reader (yggi/microcell, profile 0 today) needs for the processors 
 | `free(…)`, a braid left free | all | 2 |
 | `hold` | Sequencer, Transpose | 1 (#1239: how a stepped line reads, profile 1's by its word) |
 | `x?`, `x*&r`, `chance=&p`, a generator's argument moving at its lap, `brown(…)` | Sequencer, Euclid | 2 |
-| `swing=` | Sequencer, Euclid | 3 (each processor's profile is its join, law L28: the Sequencer and the Euclid are 3's for their swing alone) |
+| `swing=` | Sequencer, Euclid | 3 (law L28: without their swing they are profile 2's) |
 
-None needs physics (profile 4, the Tape echo's); a Sequencer or a Euclid without its swing is profile 2's. The figures, `gaps` and `on=` are profile 2's since #1219 and #1221; `tie`, `lead` and `each` since #1243 to #1245; `snap=` since #1246. A line stepped by the keys held ties by default (#1244), whatever its profile: a reader holds a tone a load keeps on, as the vectors over the keys show.
+None needs physics (profile 4, the Tape echo's). A line stepped by the keys held ties by default (#1244): a reader holds a tone a load keeps on, as the vectors over the keys show.
 
 ## Vectors over the keys
 

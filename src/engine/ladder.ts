@@ -41,8 +41,6 @@ export const PENDING: ReadonlySet<string> = new Set([
   // (a processor's forms, #1221 and #1222: a chord on the note held and latch as a choice, shown by docs/language/processors.md;
   // a tutorial piece over a harmony that shows them goes on tier 3 with them)
   'attribute on',
-  // (a processor on a voice's line, decision 148: its processors are a host's texts, so no piece of the library's shows one)
-  'line … through id(cell=…)',
   // (the Scale lock's snap=, #1246: shown by docs/language/processors.md, a tutorial piece over a harmony goes on tier 3 with it)
   'attribute snap',
   'line word=n',
@@ -358,7 +356,7 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
   },
   {
     name: 'Tape, text and time',
-    concept: 'a tape; a sound tape: worn, wandering heads; text: spell(); clock time and a law',
+    concept: 'a tape; a sound tape: worn, wandering heads; a chain of processors on a voice’s line; text: spell(); clock time and a law',
     forms: [
       // a tape
       'parameter write',
@@ -378,6 +376,8 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       'parameter dropout',
       'parameter wander',
       'parameter wanderhz',
+      // a voice through processors (decisions 148 and 150)
+      'line … through id(cell=…)',
       // text
       'generator spell("text", &table, "names")',
       'free free("text")',

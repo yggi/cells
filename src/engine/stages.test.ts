@@ -9,11 +9,13 @@ import { codeShifts } from './program';
 import { eventsBetween, plan } from './realize';
 import { stageNotes } from './stages';
 import { resolveSeed } from '../repository/library';
+import { expand } from './use';
 
 const PAGES = new Map<string, string>();
 for (const part of readFileSync('docs/language/processors.md', 'utf8').split(/^## /m).slice(1)) {
   const code = [...part.matchAll(/```cells\n([\s\S]*?)```/g)].map((m) => m[1]!).find((c) => /map=midi/.test(c));
-  if (code) PAGES.set(part.split('\n')[0]!.trim().toLowerCase().replace(' ', '_'), code);
+  // (written out: a page under a library fragment's id would take itself)
+  if (code) PAGES.set(part.split('\n')[0]!.trim().toLowerCase().replace(' ', '_'), expand(code, resolveSeed));
 }
 PAGES.set('dull', '&fx from (&in)\n&in s=input(mic)\n&fx lpf=800 [&in]');
 const resolve = (id: string, hash?: string) => PAGES.get(id) ?? resolveSeed(id, hash);
@@ -22,7 +24,7 @@ const TWO = [
   '&tune step=1m [0,4,7] [-3,0,4]',
   '&bass s=tri loop=C2',
   '&line step=2n 0 -5',
-  '&lead s=saw loop=C3 through chords(key=scale(dorian, D)) through arpeggiator(arp.legato=.3)',
+  '&lead s=saw loop=C3 through chords(key=scale(dorian, D)) through arpeggiator(arp_gate=.3)',
   '&out map=sample [&tune * &lead * .5, &line * &bass]',
 ].join('\n');
 const planned = (text: string) => {
