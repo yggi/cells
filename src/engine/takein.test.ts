@@ -7,6 +7,7 @@ import { EXAMPLES } from './examples';
 import { readFrom } from './parser/use';
 import { soundsIdentical } from './sameness';
 import { takeIn } from './takein';
+import { hasThrough } from './through';
 import { resolveSeed } from '../repository/library';
 
 const O = { resolve: resolveSeed };
@@ -77,14 +78,16 @@ describe('where a given cell came from (origins)', () => {
     expect(resolveSeed(last.id!)!.split('\n')[last.line - 1]).toMatch(/^&hh /);
   });
 
-  it("gives every given cell of every example a chain: from one of the piece's from lines to a line of the fragment that defines it", () => {
+  it("gives every given cell of every example a chain: from one of the piece's from (or through) lines to a line of the fragment that defines it", () => {
     let n = 0;
     for (const ex of Object.values(EXAMPLES)) {
       const r = compileSource(ex.source, undefined, O);
       const lines = ex.source.split('\n');
       for (const [name, origin] of r.origins ?? []) {
         expect(origin[0], name).toMatchObject({ id: null });
-        expect(readFrom(lines[origin[0]!.line - 1]!.trim().replace(/\s+#.*$/, ''))?.kind, `${name}: ${lines[origin[0]!.line - 1]}`).toBe('use');
+        const line = lines[origin[0]!.line - 1]!.trim().replace(/\s+#.*$/, '');
+        // (or from a voice's line that ends in processors, decision 148)
+        expect(readFrom(line)?.kind === 'use' || hasThrough(line), `${name}: ${line}`).toBe(true);
         const last = origin.at(-1)!;
         if (last.id === null) continue;
         expect(resolveSeed(last.id)!.split('\n')[last.line - 1], `${name} at ${last.id}:${last.line}`).toMatch(/^\s*&\w/);

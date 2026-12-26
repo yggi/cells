@@ -19,7 +19,6 @@ export const STUBS = new Set([
 export const PENDING = new Set([
     'mix (a >= b)',
     'attribute on',
-    'line … through id(cell=…)',
     'attribute snap',
     'line word=n',
     'reference invert(&name, n)',
@@ -254,7 +253,7 @@ export const TIERS = [
     },
     {
         name: 'Tape, text and time',
-        concept: 'a tape; a sound tape: worn, wandering heads; text: spell(); clock time and a law',
+        concept: 'a tape; a sound tape: worn, wandering heads; a chain of processors on a voice’s line; text: spell(); clock time and a law',
         forms: [
             'parameter write',
             'parameter length',
@@ -272,6 +271,7 @@ export const TIERS = [
             'parameter dropout',
             'parameter wander',
             'parameter wanderhz',
+            'line … through id(cell=…)',
             'generator spell("text", &table, "names")',
             'free free("text")',
             'rate nmin',

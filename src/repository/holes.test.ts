@@ -69,10 +69,11 @@ describe('a hole read as a line (#314)', () => {
     expect([h.sounds, h.lines]).toEqual([['&bd', '&sd'], []]);
   });
 
-  it('no fragment of the library but the four forms reads a hole as a line, so no other’s holes move', () => {
+  // (a processor of a harmony turns the line it is given, `invert(&in, n)`: decision 150)
+  it('no fragment of the library but the forms and the processor voicing reads a hole as a line, so no other’s holes move', () => {
     const forms = new Set(FORM_FRAGMENTS.map((f) => f.id));
     const read = LIBRARY.filter((f) => holesOf(f.text, compileSource, resolveSeed).lines.length).map((f) => f.id);
-    expect(new Set(read)).toEqual(forms);
+    expect(new Set(read)).toEqual(new Set([...forms, 'voicing']));
   });
 });
 

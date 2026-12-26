@@ -31,9 +31,9 @@ import { pieceTime } from './duration';
 import { stepsPerPulse } from './meter';
 import { MAX_HELD } from './heldnotes';
 import { parametersOf, playsInput, type ParameterKind } from './parameters';
-import { codeShifts, type CompileOptions, type CompileResult, type Output, type Stage, type Take } from './program';
+import { codeShifts, type CompileOptions, type CompileResult, type Origin, type Output, type Stage, type Take } from './program';
 import { eventsBetween, plan, voiceFor } from './realize';
-import { resolvedHash, signatureOf } from './use';
+import { readsAsValue, resolvedHash, signatureOf } from './use';
 import { MAX_REPS } from './parser/scanner';
 
 /** Notes are written in steps of a pulse over one of these, the coarsest that holds them all, else the last. */
@@ -54,10 +54,17 @@ interface Template {
   /** Its cell that plays out, bare. */
   readonly head: string;
   readonly params: ReadonlyMap<ParameterKind, string>;
+  /** The kind of its main parameter, given after the arguments; null where what the voice gives is all by keyword. */
+  readonly main: ParameterKind | null;
+  /** Is its head a line of notes (`&arp over=&in …`), with no voice or level of its own? The voice and its levels are put to it. */
+  readonly line: boolean;
   /** The voices it plays its own notes on, bare: the piece's voice takes their place; and the key the first plays its 0 at (semitones from C4). */
   readonly voices: readonly string[];
   readonly root: number;
 }
+
+/** A line's own cell. */
+const HEAD_OF = /^\s*&([A-Za-z_][A-Za-z0-9_]*)/;
 
 /** The contract's stand-ins (processors.md), for a page that declares no signature. */
 const STAND_INS = ['in', 'inLevel', 'inNotes', 'bar'];
@@ -70,6 +77,7 @@ function templateOf(id: string, page: string, compile: (text: string) => Compile
   const codeOf = (l: string) => splitComment(l)[0];
   const nameOf = (l: string) => /^\s*&([A-Za-z_][A-Za-z0-9_]*)(?=\s|$)/.exec(codeOf(l))?.[1];
   const signature = signatureOf(page);
+  if (signature?.main) return overMain(id, page, signature, compile, a4);
   const isCard = (l: string) => /\smap=(?:sample|midi(?:\([^)]*\))?)(?=\s|$)/.test(codeOf(l));
   const heads = signature ? signature.names.map((n) => n.slice(1)) : lines.filter(isCard).map((l) => nameOf(l)!);
   // (a card that names no map=, `&out over=&key snap=… [&inNotes]`: the page's &out, as the contract has it)
@@ -98,11 +106,11 @@ function templateOf(id: string, page: string, compile: (text: string) => Compile
       ].join('\n');
   const params = new Map<ParameterKind, string>();
   for (const p of parametersOf(text)) if (!params.has(p.kind)) params.set(p.kind, p.name);
-  if (params.has('sound')) return { text, head, params, voices: [], root: 0 };
+  if (params.has('sound')) return { text, head, params, main: null, line: false, voices: [], root: 0 };
   if (!params.has('harmony') && !params.has('notes'))
     return { problem: `"${id}" is no processor: no parameter of it stands for a harmony (&in), for notes (&inNotes) or for a sound (&in s=input(mic))` };
   // (its own voices: those its page plays, but over a score's notes, which bring theirs)
-  if (!params.has('harmony')) return { text, head, params, voices: [], root: 0 };
+  if (!params.has('harmony')) return { text, head, params, main: null, line: false, voices: [], root: 0 };
   const alone = compile(page);
   const voices = [...new Set(alone.outputs.filter((o) => !o.kit).map((o) => o.voice))];
   if (!voices.length || voices.some((v) => !defined.has(v))) return { problem: `"${id}" plays on no voice of its own for the piece's to take the place of` };
@@ -110,18 +118,64 @@ function templateOf(id: string, page: string, compile: (text: string) => Compile
     text,
     head,
     params,
+    main: null,
+    line: false,
     voices,
-    root: Math.round(
-      semis(
-        voiceFor(
-          alone,
-          alone.outputs.find((o) => o.voice === voices[0])!,
-          0,
-        )!.freq,
-        a4,
-      ),
-    ),
+    root: rootOf(alone, voices[0]!, a4),
   };
+}
+
+/** The key a voice plays its 0 at, in whole semitones from C4. */
+const rootOf = (r: CompileResult, voice: string, a4: number): number =>
+  Math.round(
+    semis(
+      voiceFor(
+        r,
+        r.outputs.find((o) => o.voice === voice)!,
+        0,
+      )!.freq,
+      a4,
+    ),
+  );
+
+/**
+ * A template with a main parameter (`&arp from (&clock) &in`) as a processor: what comes through is its main argument. What
+ * that stands for is read from how the template reads it, since it has no default to say so: as a value, a table, a clock
+ * or an operation's cell (`over=&in`, `step=&in`, `invert(&in, 1)`), it is a harmony; as a term of a mix it is what sounds,
+ * and the template is one of notes where it moves their pitch (`over=&key snap [&in]`, `[&in * &shift]`), else one of sound.
+ * It is taken once over a chord, or over a note on a voice, to see which.
+ */
+function overMain(
+  id: string,
+  page: string,
+  signature: NonNullable<ReturnType<typeof signatureOf>>,
+  compile: (text: string) => CompileResult,
+  a4: number,
+): Template | { readonly problem: string } {
+  const [name] = signature.names;
+  if (signature.names.length !== 1 || !name) return { problem: `"${id}" is no processor: it plays out through more than one cell (docs/language/processors.md)` };
+  const main = signature.main!.slice(1);
+  // (the cells it is taken over, none of whose names a copy's can be: `&probe_…`)
+  const taken = (given: string) =>
+    compile(['&meter meter("4/4") step=120bpm', given, '&sine s=sine loop=C4', `&probe from "${id}" &given`, '&card map=sample [&probe]'].join('\n'));
+  const base = { text: page, head: name.slice(1), voices: [], root: 0 };
+  const chord = taken('&given step=1m [0,4,7]');
+  const lines = (chord.expanded ?? '').split('\n').map((l) => splitComment(l)[0]);
+  // (`write=&in`, `excite=&in`, `compressorkey=&in` hear a sound, as a mix's term does)
+  if (lines.some((l) => HEAD_OF.exec(l)?.[1] !== 'given' && readsAsValue(l.replace(/\s(?:write|excite|compressorkey)=\S+/g, ''), 'given'))) {
+    const params = new Map<ParameterKind, string>([['harmony', main]]);
+    // (its own voices, `&voice loop=C4`: the piece's takes their place; a head that is a line has none)
+    const voices = [...new Set(chord.outputs.map((o) => o.voice))];
+    if (!voices.length && chord.cells.get('probe')?.map?.kind === 'amp') return { problem: `"${id}" is no processor: it gives levels, not notes` };
+    if (!voices.length) return { ...base, params, main: 'harmony', line: true };
+    if (voices.some((v) => !v.startsWith('probe_'))) return { problem: `"${id}" plays on no voice of its own for the piece's to take the place of` };
+    return { ...base, params, main: 'harmony', line: false, voices: voices.map((v) => v.slice('probe_'.length)), root: rootOf(chord, voices[0]!, a4) };
+  }
+  const note = taken('&given [&(step=1m 0) * &sine]');
+  const heard = note.outputs.filter((o) => o.voice === 'sine');
+  if (!heard.length) return { problem: `"${id}" is no processor: what goes into its &${main} doesn't come out of it (docs/language/processors.md)` };
+  const kind: ParameterKind = heard.some((o) => o.mods.length || o.locks?.length) ? 'notes' : 'sound';
+  return { ...base, params: new Map([[kind, main]]), main: kind, line: false };
 }
 
 /** Is it a signature or a `from` line, not a cell's own? */
@@ -260,6 +314,25 @@ function braid(values: readonly { readonly from: number; readonly to: number; re
   return out.join(' ');
 }
 
+/** Values over steps as one step each, however long: how long each is, and what it says, the rests between them steps too. */
+function changesOf(values: readonly { readonly from: number; readonly to: number; readonly text: string }[], length: number) {
+  const sizes: number[] = [];
+  const texts: string[] = [];
+  const put = (size: number, text: string) => {
+    if (size <= 0) return;
+    sizes.push(size);
+    texts.push(text);
+  };
+  let now = 0;
+  for (const v of values) {
+    put(v.from - now, '~');
+    put(v.to - v.from, v.text);
+    now = v.to;
+  }
+  put(length - now, '~');
+  return { sizes, texts };
+}
+
 /** Notes as a harmony: a stack at each change in the order struck, and its loudest level (decision 119). */
 function harmonyOf(notes: readonly Step[], length: number) {
   const starts = new Set(notes.map((n) => n.from));
@@ -340,6 +413,8 @@ export function compileThrough(
   // (which processor each added line takes, by its private id; and which voice's line each added line is of)
   const pages = new Map<string, string>();
   const spans: Span[] = [];
+  // (the cards written for the compile alone: no output of the piece's is heard on one)
+  const cards = new Set<string>();
   const takes = new Map<string, { id: string; hash: string; index: number; head: string; span: Span }>();
   const add = (line: string, span: Span) => {
     added.push(line);
@@ -398,7 +473,8 @@ export function compileThrough(
       continue;
     }
     const under = readUnder(plain.expanded ?? text, voice);
-    const written = before.find((o) => under.has(o.cell));
+    // (a voice of its own line may read the tune's time, `loop=cycle(&tune)`, and has no notes of its own for that)
+    const written = before.find((o) => o.voice !== voice && under.has(o.cell));
     if (written) {
       say(
         `&${voice} is a mix with notes of its own (&${written.cell}), not the voice they play on: put &${written.voice} through the processor, or its sound through one of sound (&loud from echo(in=&${voice}))`,
@@ -424,16 +500,23 @@ export function compileThrough(
     let failed = false;
     let sound: { dry: string; head: string } | null = null;
     /** A processor taken with what the voice gives it: its line, and the cell it plays out through. */
-    const take = (k: number, p: (typeof through)[number], hash: string, template: Template, given: readonly string[]): string => {
+    const take = (k: number, p: (typeof through)[number], hash: string, template: Template, given: ReadonlyMap<string, string>): string => {
       const head = fresh(`${voice}_${p.id.replace(/[^A-Za-z0-9_]+/g, '_')}`);
       const id = `through:${takes.size}`;
       pages.set(id, template.text);
       takes.set(id, { id: p.id, hash, index: k, head: template.head, span });
-      add(`&${head} from "${id}"(${[...given, ...(p.args ?? []).map((a) => `${a.name}=${a.value}`)].join(', ')})`, span);
+      const main = template.main && template.params.get(template.main);
+      const named = [...[...given].filter(([n]) => n !== main).map(([n, v]) => `${n}=&${v}`), ...(p.args ?? []).map((a) => `${a.name}=${a.value}`)];
+      add(`&${head} from "${id}"${named.length ? `(${named.join(', ')})` : ''}${main ? ` &${given.get(main)}` : ''}`, span);
       return head;
     };
     // (heard, for its outputs to be there to move: on a card of its own, or the built-in one where the piece writes none)
-    const hear = (cell: string) => void (plain.builtinCard || add(`&${fresh(`${cell}_card`)} map=sample [&${cell}]`, span));
+    const hear = (cell: string) => {
+      if (plain.builtinCard) return;
+      const card = fresh(`${cell}_card`);
+      cards.add(card);
+      add(`&${card} map=sample [&${cell}]`, span);
+    };
     for (const [k, { p, page, template }] of stagesOf.entries()) {
       const bound = (p.args ?? []).find(
         (a) => template.voices.includes(a.name.split('.')[0]!) || [...template.params].some(([kind, n]) => kind !== 'value' && n === a.name.split('.')[0]),
@@ -452,29 +535,38 @@ export function compileThrough(
           sound = { dry, head: dry };
         }
         const bar = template.params.get('meter');
-        sound.head = take(k, p, page.hash, template, [`${source}=&${sound.head}`, ...(bar && meter ? [`${bar}=&${meter}`] : [])]);
+        sound.head = take(k, p, page.hash, template, new Map([[source, sound.head], ...(bar && meter ? [[bar, meter] as const] : [])]));
         continue;
       }
       if (!meter) break;
       const read = notesOf(now, playing, meter, a4, lasted);
       lasted = read.seconds;
       if (read.cut) say(`&${voice}'s notes are read for ${LONGEST_READ / 60} minutes, then come round: they are back together later than that, or never`, 'warning');
-      const step = `legato=1 step=&${meter}:${pulsesOf(plain, meter).value}${read.per === 1 ? '' : `*${read.per}`}${read.ends ? ' laps=1' : ''}`;
-      const args: string[] = [];
+      const { value } = pulsesOf(plain, meter);
+      const once = read.ends ? ' laps=1' : '';
+      const step = `legato=1 step=&${meter}:${value}${read.per === 1 ? '' : `*${read.per}`}${once}`;
+      const args = new Map<string, string>();
+      let levels: string | null = null;
       const harmony = template.params.get('harmony');
       const level = template.params.get('level');
       const notes = template.params.get('notes');
       const bar = template.params.get('meter');
       let line = '';
       if (harmony) {
-        const { stacks, levels } = harmonyOf(read.notes, read.length);
+        // (each change one step of a time of its own, however long it lasts: a line stepped by `&in` strikes at each step of
+        // it, so a chord held is struck once)
+        const { stacks, levels: loud } = harmonyOf(read.notes, read.length);
+        const { sizes, texts } = changesOf(stacks, read.length);
+        const time = fresh(`${voice}_inTime`);
+        add(`&${time} scan(${sizes.join(' ')}) step=&${meter}:${value}*${sizes.length * read.per}/${read.length}`, span);
+        const change = `legato=1 step=&${time}:pulse${once}`;
         line = fresh(`${voice}_in`);
-        add(`&${line} ${step} ${braid(stacks, read.length)}`, span);
-        args.push(`${harmony}=&${line}`);
-        if (level) {
-          const l = fresh(`${voice}_inLevel`);
-          add(`&${l} map=amp ${step} ${braid(levels, read.length)}`, span);
-          args.push(`${level}=&${l}`);
+        add(`&${line} ${change} ${texts.join(' ')}`, span);
+        args.set(harmony, line);
+        if (level || template.main) {
+          levels = fresh(`${voice}_inLevel`);
+          add(`&${levels} map=amp ${change} ${changesOf(loud, read.length).texts.join(' ')}`, span);
+          if (level) args.set(level, levels);
         }
       }
       if (notes) {
@@ -499,11 +591,17 @@ export function compileThrough(
           return `&${n} * &${l} * &${voice}`;
         });
         add(`&${mix} [${terms.join(', ')}]`, span);
-        args.push(`${notes}=&${mix}`);
+        args.set(notes, mix);
       }
-      if (bar) args.push(`${bar}=&${meter}`);
-      for (const v of template.voices) args.push(`${v}=&${voice}`);
-      const head = take(k, p, page.hash, template, args);
+      if (bar) args.set(bar, meter);
+      for (const v of template.voices) args.set(v, voice);
+      let head = take(k, p, page.hash, template, args);
+      // (a template over a harmony says nothing of its levels, and a line nothing of a voice: both are put to what it plays)
+      if (template.main && levels) {
+        const played = fresh(`${head}_played`);
+        add(`&${played} [&${head} * &${levels}${template.line ? ` * &${voice}` : ''}]`, span);
+        head = played;
+      }
       hear(head);
       passes.push({ cell: head, index: k, id: p.id, root: template.root, ends: read.ends ? line : null });
       if (k === through.length - 1) break;
@@ -527,9 +625,16 @@ export function compileThrough(
   const all = added.length ? compile(added, withPages) : plain;
   const placed = (d: Diagnostic): Diagnostic => (d.span.line > own && d.span.line <= own + spans.length ? { ...d, span: spans[d.span.line - own - 1]! } : d);
   const diagnostics = [...all.diagnostics.map(placed), ...said].sort((a, b) => a.span.line - b.span.line || a.span.col - b.span.col);
+  const written = (line: number) => (line > own ? (spans[line - own - 1]?.line ?? line) : line);
+  const from = (x: Origin): Origin => (x.id === null ? { ...x, line: written(x.line) } : { ...x, id: takes.get(x.id)?.id ?? x.id });
+  // (a line added here is the voice's line's, so that a reader of the piece, an outline, counts none of them as written)
+  const lent = [...all.cells.values()].flatMap((c): [string, Origin[]][] =>
+    c.span.line > own && c.span.line <= own + spans.length && !cards.has(c.name) ? [[c.name, [{ id: null, line: written(c.span.line) }]]] : [],
+  );
   return {
     ...all,
     ...(moved.length ? routed(all, moved, a4) : {}),
+    ...(cards.size ? { cells: new Map([...all.cells].filter(([n]) => !cards.has(n))) as CompileResult['cells'] } : {}),
     ok: !diagnostics.some((d) => d.severity === 'error'),
     diagnostics,
     ...(all.takes
@@ -540,23 +645,7 @@ export function compileThrough(
           }),
         }
       : {}),
-    ...(all.origins
-      ? {
-          origins: new Map(
-            [...all.origins].map(
-              ([n, o]) =>
-                [
-                  n,
-                  o.map((x) => ({
-                    ...x,
-                    ...(x.id !== null && takes.has(x.id) ? { id: takes.get(x.id)!.id } : {}),
-                    ...(x.id === null && x.line > own ? { line: spans[x.line - own - 1]?.line ?? x.line } : {}),
-                  })),
-                ] as const,
-            ),
-          ),
-        }
-      : {}),
+    ...(all.origins || added.length ? { origins: new Map([...lent, ...[...(all.origins ?? [])].map(([n, o]) => [n, o.map(from)] as [string, Origin[]])]) } : {}),
   };
 }
 

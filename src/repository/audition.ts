@@ -116,9 +116,10 @@ export function playedHeadsOf(text: string): string[] {
 
 /**
  * A text in its host (see the module's comment): what `audition` gives and `coreFragment` cores. `heads`: the heads to
- * play, by default the signature's, else the cells nothing reads.
+ * play, by default the signature's, else the cells nothing reads. `played`: stand in for the main argument by a line on a
+ * voice.
  */
-export function hosted(given: string, standIns: StandIns, options: CoreOptions = {}, heads?: readonly string[]): Hosted {
+export function hosted(given: string, standIns: StandIns, options: CoreOptions = {}, heads?: readonly string[], played = false): Hosted {
   let text = given;
   const compiled = (t: string) => compileSource(t, undefined, options);
   const holes = holesOf(text, compiled, options.resolve);
@@ -133,7 +134,7 @@ export function hosted(given: string, standIns: StandIns, options: CoreOptions =
   const axes = AXES.map((a) => a.name).join('|');
   for (const u of holes.uses.filter((x) => !fromKit.includes(x))) {
     const styled = standIns.style && new RegExp(`${u}\\[(?:${axes})\\]`).test(text) ? standIns.style : null;
-    lines.push({ line: standIn(u, holes.sounds.includes(u), styled), fills: u });
+    lines.push({ line: played && u === sig?.main ? `${u} [&${HOST.line} * &${HOST.voice}]` : standIn(u, holes.sounds.includes(u), styled), fills: u });
   }
   // (an optional parameter the fragment picks a style from takes the point given, as a from line's argument would: its
   // default line written over)
@@ -185,6 +186,11 @@ export function hosted(given: string, standIns: StandIns, options: CoreOptions =
   for (const e of entries) if (e.line) lines.push({ line: e.line, fills: null });
   lines.push({ line: `&${HOST.card} map=sample [${entries.map((e) => e.entry).join(', ')}]`, fills: null });
   const r = compiled([text, ...written()].join('\n'));
+  if (!r.ok && !played && sig?.main && holes.uses.includes(sig.main)) {
+    // (a template that works on what sounds, a line playing on a voice, where a voice alone or a line alone is not it: decision 150)
+    const again = hosted(given, standIns, options, heads, true);
+    if (!again.why) return again;
+  }
   if (!r.ok) return done(`the host doesn’t compile: ${r.diagnostics.find((d) => d.severity === 'error')?.message ?? ''}`);
   return done();
 }
