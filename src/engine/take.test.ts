@@ -256,7 +256,7 @@ describe('a take of note-start free()s (decision 130)', () => {
     expect(tune.range).toEqual([434, 446]);
     // (its value at each second, as the host reads it: the set last made by then, within a 64n)
     const p = plan(taken, codeShifts(taken));
-    const hz = (t: number) => paramAt(p, { range: tune.range, series: tune.factors.map((f) => p.seriesOf(f)), env: null }, t);
+    const hz = (t: number) => paramAt(p, p.movingOf(tune), t);
     expect(hz(0.5)).toBeCloseTo(440, 9);
     expect(hz(1.5)).toBeCloseTo(436, 9);
     expect(hz(3)).toBeCloseTo(445, 9);

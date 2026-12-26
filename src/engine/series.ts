@@ -36,20 +36,38 @@ export interface Series {
    * as a melody's are), or null where it doesn't play; absent, each step as written.
    */
   readonly drawn?: (e: StepEvent, lap: number) => StepEvent | null;
-  /** A sum of values (decision 079): its terms' series, each by its weight, and a constant; read as their weighted sum. */
+  /**
+   * A sum of values (decision 079): its terms, each its factors' series multiplied by its weight, and a constant; read as
+   * their sum. `share`: a range reads it, so it is held to 0…1 (decision 151).
+   */
   readonly sum?: {
     readonly terms: readonly {
-      readonly series: Series;
+      readonly factors: readonly Series[];
       readonly weight: number;
       /** Comparisons the term is multiplied by, 1 where each holds and 0 where it doesn't (#1258). */
-      readonly gates?: readonly { readonly series: Series; readonly op: Comparison; readonly edge: number }[];
-      /** The term is its gates alone: 1 times its weight where they hold. */
-      readonly one?: true;
+      readonly gates: readonly { readonly series: Series; readonly op: Comparison; readonly edge: number }[];
     }[];
     readonly constant: number;
+    readonly share?: true;
   };
+  /** An envelope, in a sum of values a note reads (decision 151): 0 to 1 and back over the note it is read for. */
+  readonly env?: Envelope;
   /** The sums of values its steps splice, each by name (decision 097): a step that reads one is its value while it lasts. */
   readonly reads?: ReadonlyMap<string, Series>;
+}
+
+export interface Envelope {
+  readonly attack: number;
+  readonly decay: number;
+  readonly sustain: number;
+  readonly release: number;
+}
+
+/** A stream's value from a time on: held to the next point, or, where that one is `ramp`, on its way to it. */
+export interface Point {
+  readonly at: number;
+  readonly value: number;
+  readonly ramp?: boolean;
 }
 
 /** A series' step on a lap, as drawn (a step that doesn't play: null). */
@@ -58,9 +76,11 @@ const drawnOf = (m: Series, e: StepEvent, lap: number): StepEvent | null => (m.d
 export interface VoiceParam {
   readonly range: readonly [number, number] | null;
   readonly series: readonly Series[];
+  /** It takes values below 0 (a compressor's dB): any other holds them at 0. */
+  readonly signed?: boolean;
   /** Which of `series` are knobs written 0 that a renderer turns (decision 123, #1096): a note's track has a `unit` beside it. */
   readonly zero?: readonly number[];
-  readonly env: { readonly attack: number; readonly decay: number; readonly sustain: number; readonly release: number } | null;
+  readonly env: Envelope | null;
 }
 
 /**
@@ -72,7 +92,12 @@ export interface VoiceParam {
  * line the parameter reads): the voice's own value, as if the parameter weren't written; each reader says what that is.
  */
 export type ParamTrack = (
-  | { readonly kind: 'points'; readonly points: readonly { readonly at: number; readonly value: number; readonly ramp?: boolean }[] }
+  | {
+      readonly kind: 'points';
+      readonly points: readonly Point[];
+      /** With an envelope in it, the shortest it holds (attack and decay): its release follows the note's end, a key's when it is let go. */
+      readonly holds?: number;
+    }
   | { readonly kind: 'env'; readonly from: number; readonly peak: number; readonly attack: number; readonly decay: number; readonly sustain: number; readonly release: number }
 ) & {
   /**
@@ -90,11 +115,27 @@ export function knobNumber(result: CompileResult, cell: string): number | null {
   return a.kind === 'note' && typeof a.value === 'number' && Number.isFinite(a.value) && !a.alter ? a.value : null;
 }
 
+/** The longest attack and decay of the envelopes in a sum, or −1 where it has none. */
+const envelopeIn = (m: Series): number =>
+  m.env ? m.env.attack + m.env.decay : Math.max(-1, ...(m.sum?.terms ?? []).flatMap((t) => t.factors.map(envelopeIn)), ...[...(m.reads?.values() ?? [])].map(envelopeIn));
+
+/** An envelope over a note [from, to), 0 to 1 and back: with no attack it starts at its peak; its release after the note. */
+function shaped({ attack, decay, sustain, release }: Envelope, from: number, to: number): Point[] {
+  const held = Math.max(to, from + attack + decay + 0.003);
+  return [
+    { at: from, value: attack > 0 ? 0 : 1 },
+    ...(attack > 0 ? [{ at: from + attack, value: 1, ramp: true }] : []),
+    { at: from + Math.max(0.002, attack + decay), value: sustain, ramp: true },
+    { at: held, value: sustain },
+    { at: held + Math.max(0.005, release), value: 0, ramp: true },
+  ];
+}
+
 /** A moving value at one moment: its factors multiplied there, laid on its range (an envelope's slot at a note's start, #411). */
 export function paramAt(p: Plan, prm: VoiceParam, at: number, unset = false): number {
   // (read over a span past it, as a note's are: a span of EPS ends on a point that may already be the next lap's; `unset`:
   // an attribute's, a rest NaN, not set there, decision 143)
-  const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1, undefined, false, unset), at, (x) => x.level), 1);
+  const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1, undefined, !!prm.signed, unset), at), 1);
   return prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * product : product;
 }
 
@@ -110,22 +151,15 @@ export function paramTracks(p: Plan, voice: string, at: number, dur: number, sen
     // asks for those alone, `sent`)
     if (SENT_PARAMS.has(key) !== sent) continue;
     // (a rest in a factor's line sets nothing there: the point's value NaN, the voice's own, decision 143, #1252)
-    const series = prm.series.map((m) => levelSeries(p, m, at, at + dur, undefined, false, true));
+    const series = prm.series.map((m) => levelSeries(p, m, at, at + dur, undefined, !!prm.signed, true));
     const scaled = (x: number) => (prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * x : x);
     // the factors, multiplied, at a time (those in `ones` read as 1: a knob written 0, for its `unit`)
     const track = (ones: ReadonlySet<number>): ParamTrack => {
-      const product = (time: number) => series.reduce((a, s, i) => (ones.has(i) ? a : a * valueThen(s, time, (x) => x.level)), 1);
+      const product = (xs: readonly number[]) => xs.reduce((a, x, i) => (ones.has(i) ? a : a * x), 1);
       // an envelope per note: from the bottom of the range to its top scaled by the other factors (an accent, a knob) at the start
-      if (prm.env && prm.range) return { kind: 'env', from: prm.range[0], peak: scaled(product(at)), ...prm.env };
-      const times = [...new Set(series.flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
-      return {
-        kind: 'points',
-        points: (times.length ? times : [at]).map((time) => ({
-          at: time,
-          value: scaled(product(time)),
-          ...(series.some((s) => s.some((x) => x.ramp && Math.abs(x.at - time) < EPS)) ? { ramp: true } : {}),
-        })),
-      };
+      if (prm.env && prm.range) return { kind: 'env', from: prm.range[0], peak: scaled(product(series.map((s) => valueThen(s, at)))), ...prm.env };
+      const holds = Math.max(-1, ...prm.series.map(envelopeIn));
+      return { kind: 'points', points: joined(series, (xs) => scaled(product(xs)), at), ...(holds >= 0 ? { holds } : {}) };
     };
     out[key] = prm.zero?.length ? { ...track(new Set()), unit: track(new Set(prm.zero)) } : track(new Set());
   }
@@ -376,10 +410,12 @@ function draw(seed: number, step: number): number {
  * (hold between steps). Rests hold the previous value; a static term holds
  * its first.
  */
-export function modulation(p: Plan, m: Series, from: number, to: number, pick?: number): { at: number; semis: number; ramp?: boolean }[] {
-  if (m.events.length === 0) return [{ at: from, semis: 0 }];
-  if (!m.clock) return [{ at: from, semis: m.sign * pitchOf(p, entryOf(m, m.events[0], pick), from) }];
-  if (m.lin) return rampedSeries(p, m, from, to, (e, at) => m.sign * pitchOf(p, e, at)).map((x) => ({ at: x.at, semis: x.v, ramp: x.ramp }));
+export function modulation(p: Plan, m: Series, from: number, to: number, pick?: number): Point[] {
+  // (a sum of values: semitones, as it says, decision 151)
+  if (m.sum) return levelSeries(p, m, from, to, undefined, true).map((x) => ({ ...x, value: m.sign * x.value }));
+  if (m.events.length === 0) return [{ at: from, value: 0 }];
+  if (!m.clock) return [{ at: from, value: m.sign * pitchOf(p, entryOf(m, m.events[0], pick), from) }];
+  if (m.lin) return rampedSeries(p, m, from, to, (e, at) => m.sign * pitchOf(p, e, at));
   if (pick !== undefined) {
     // (one entry of each chord, the pick-th, wrapping where a chord has fewer: #978)
     // (each step kept where it is that entry of its chord on the laps it plays: <[0,4] [2,5]> picks within each lap's)
@@ -391,10 +427,10 @@ export function modulation(p: Plan, m: Series, from: number, to: number, pick?: 
   // (a clock gone wild: hold where it was — the series keeps its first value)
   if (!Number.isFinite(c0)) c0 = 0;
   if (!Number.isFinite(c1)) c1 = c0;
-  const out: { at: number; semis: number }[] = [];
+  const out: Point[] = [];
   const lap0 = Math.floor(c0 / m.period);
   const last = inForce(m, c0);
-  out.push({ at: from, semis: last ? m.sign * pitchOf(p, last, from) : 0 });
+  out.push({ at: from, value: last ? m.sign * pitchOf(p, last, from) : 0 });
   for (let lap = lap0; lap * m.period < c1; lap++) {
     for (const e of m.events) {
       const s = lap * m.period + e.step;
@@ -404,8 +440,8 @@ export function modulation(p: Plan, m: Series, from: number, to: number, pick?: 
       if (!d) continue;
       const at = tm.q(s / m.rate);
       // (a reader that rests with its harmony, decision 120: a held note keeps its pitch through the rest)
-      const semis = m.sign * pitchOf(p, d, at);
-      if (Number.isFinite(semis)) out.push({ at, semis });
+      const value = m.sign * pitchOf(p, d, at);
+      if (Number.isFinite(value)) out.push({ at, value });
     }
   }
   return out;
@@ -546,7 +582,7 @@ function firstFrom(xs: Float64Array, x: number): number {
   return lo;
 }
 
-function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e: StepEvent, at: number) => number) {
+function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e: StepEvent, at: number) => number): Point[] {
   const tm = clocking(p.result, p.statics).map(m.clock!);
   const { starts, startSteps } = stepIndex(m.events);
   const at = (c: number) => tm.q(c / m.rate);
@@ -581,17 +617,17 @@ function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e:
   // (a clock gone wild: hold where it was — the series keeps its first value)
   if (!Number.isFinite(c0)) c0 = 0;
   if (!Number.isFinite(c1)) c1 = c0;
-  const out: { at: number; v: number; ramp: boolean }[] = [{ at: from, v: valueAt(c0), ramp: false }];
+  const out: Point[] = [{ at: from, value: valueAt(c0), ramp: false }];
   for (let lap = Math.floor(c0 / m.period); lap * m.period < c1; lap++) {
     const base = lap * m.period;
     // (the starts inside the window on this lap, by search, #929)
     for (let k = firstFrom(startSteps, c0 - base); k < starts.length && starts[k]!.step + base < c1; k++) {
       const e = starts[k]!;
       const c = base + e.step;
-      if (c > c0 + EPS && c < c1 - EPS) out.push({ at: at(c), v: value(e, lap, at(c)), ramp: !m.edge || e !== starts[0] });
+      if (c > c0 + EPS && c < c1 - EPS) out.push({ at: at(c), value: value(e, lap, at(c)), ramp: !m.edge || e !== starts[0] });
     }
   }
-  out.push({ at: to, v: valueAt(c1 - 1e-6), ramp: true }); // just before the end, not the next pass's start
+  out.push({ at: to, value: valueAt(c1 - 1e-6), ramp: true }); // just before the end, not the next pass's start
   return out;
 }
 
@@ -613,38 +649,27 @@ function throughTable(result: CompileResult, e: StepEvent): number {
  * Levels are the values as written (map=amp: 1 full, 0 silent); a rest is
  * silence; a stream that doesn't move holds its first value.
  */
-export function levelSeries(p: Plan, m: Series, from: number, to: number, written?: number, signed = false, unset = false): { at: number; level: number; ramp?: boolean }[] {
-  // a sum of values (decision 079): its terms' levels, each by its weight, and the constant, at each change of any term;
-  // held to 0…1, the share a factor reads it as
+export function levelSeries(p: Plan, m: Series, from: number, to: number, written?: number, signed = false, unset = false): Point[] {
+  if (m.env) return shaped(m.env, from, to);
+  // a sum of values (decision 079): its terms, each its factors multiplied by its weight, and the constant, at each change
+  // of any (a comparison met or not there, #1258). Not set where none of its cells is, as a line that rests is not
   if (m.sum) {
-    const { terms, constant } = m.sum;
-    // (a term is read signed: a line below 0 is an offset downward, and the sum is held where it lands)
-    const parts = terms.map((t) => levelSeries(p, t.series, from, to, written, true));
-    // (each comparison read as its cell is, and met or not at each change, #1258)
-    const gates = terms.map((t) => (t.gates ?? []).map((g) => ({ ...g, part: levelSeries(p, g.series, from, to, written, true) })));
-    const times = [...new Set([...parts, ...gates.flatMap((gs) => gs.map((g) => g.part))].flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
-    const termAt = (i: number, at: number): number => {
-      const t = terms[i]!;
-      const met = gates[i]!.every((g) =>
-        holdsGate(
-          valueThen(g.part, at, (x) => x.level),
-          g.op,
-          g.edge,
-        ),
-      );
-      return met ? (t.one ? 1 : valueThen(parts[i]!, at, (x) => x.level)) : 0;
+    const { terms, constant, share } = m.sum;
+    const parts = terms.flatMap((t) => [...t.factors, ...t.gates.map((g) => g.series)].map((x) => levelSeries(p, x, from, to, written, true, true)));
+    const sum = (xs: readonly number[]) => {
+      let [v, k, set] = [constant, 0, !terms.length || !unset];
+      for (const t of terms) {
+        let x = t.weight;
+        for (const _ of t.factors) x *= xs[k++]!;
+        for (const g of t.gates) if (!holdsGate(xs[k++]! || 0, g.op, g.edge)) x = Number.isNaN(x) ? x : 0;
+        if (Number.isNaN(x)) continue;
+        set = true;
+        v += x;
+      }
+      if (!set) return NaN;
+      return share ? Math.min(1, Math.max(0, v)) : signed ? v : Math.max(0, v);
     };
-    return (times.length ? times : [from]).map((at) => ({
-      at,
-      level: Math.min(
-        1,
-        Math.max(
-          0,
-          terms.reduce((a, t, i) => a + t.weight * termAt(i, at), constant),
-        ),
-      ),
-      ...(parts.some((s) => s.some((x) => x.ramp && Math.abs(x.at - at) < EPS)) ? { ramp: true } : {}),
-    }));
+    return joined(parts, sum, from);
   }
   // (a value is what it says: at 0 or above as written, below 0 held at 0 as a level or a factor, signed as a term of a sum)
   const val = (e: StepEvent) => {
@@ -652,11 +677,11 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
     return m.db ? Math.pow(10, v / 20) : signed ? v : Math.max(0, v);
   };
   const none = signed ? -Infinity : -1;
-  if (m.events.length === 0) return [{ at: from, level: 0 }];
+  if (m.events.length === 0) return [{ at: from, value: 0 }];
   // (a line that splices sums of values, decision 097: each step that reads one is that sum while it lasts)
-  if (m.reads?.size) return readingSeries(p, m, from, to, written, val, none);
-  if (!m.clock) return [{ at: from, level: val(m.events[0]) }];
-  if (m.lin) return rampedSeries(p, m, from, to, (e) => val(e)).map((x) => ({ at: x.at, level: signed ? x.v : Math.max(0, x.v), ramp: x.ramp }));
+  if (m.reads?.size) return readingSeries(p, m, from, to, written, val, signed, unset);
+  if (!m.clock) return [{ at: from, value: val(m.events[0]) }];
+  if (m.lin) return rampedSeries(p, m, from, to, (e) => val(e)).map((x) => ({ ...x, value: signed ? x.value : Math.max(0, x.value) }));
   const tm = clocking(p.result, p.statics).map(m.clock);
   let c0 = tm.stepAt(Math.max(0, from)) * m.rate;
   let c1 = tm.stepAt(Math.max(0, to)) * m.rate;
@@ -682,7 +707,7 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
   // (a note's level is read where it is written, before a swung meter's swing (#287): at the step of this line, as written,
   // that holds the note's written time; a level line on 16n under a lean gives a straight stroke its own level)
   const w = written === undefined ? NaN : clocking(p.result, p.statics).written(m.clock).stepAt(Math.max(0, written)) * m.rate;
-  const out: { at: number; level: number }[] = [{ at: from, level: levelAt(Number.isFinite(w) ? w : c0) }];
+  const out: Point[] = [{ at: from, value: levelAt(Number.isFinite(w) ? w : c0) }];
   const edges = new Set<number>();
   for (let lap = Math.floor(c0 / m.period); lap * m.period < c1; lap++) {
     const base = lap * m.period;
@@ -693,8 +718,8 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
     }
   }
   for (const s of [...edges].sort((a, b) => a - b)) {
-    const level = levelAt(s + EPS * 10);
-    if (!Object.is(level, out[out.length - 1].level)) out.push({ at: tm.q(s / m.rate), level });
+    const value = levelAt(s + EPS * 10);
+    if (!Object.is(value, out[out.length - 1].value)) out.push({ at: tm.q(s / m.rate), value });
   }
   return out;
 }
@@ -704,9 +729,9 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
  * it reads, the level of the step sounding then, a step that reads a sum that sum's level at that moment. A step that
  * holds a number is read as `levelSeries` reads it.
  */
-function readingSeries(p: Plan, m: Series, from: number, to: number, written: number | undefined, val: (e: StepEvent) => number, none = -1) {
-  const read = new Map([...m.reads!].map(([name, s]) => [name, levelSeries(p, s, from, to, written)]));
-  const held = (v: number) => Math.min(1, Math.max(0, v));
+function readingSeries(p: Plan, m: Series, from: number, to: number, written: number | undefined, val: (e: StepEvent) => number, signed: boolean, unset: boolean): Point[] {
+  const read = new Map([...m.reads!].map(([name, s]) => [name, levelSeries(p, s, from, to, written, signed)]));
+  const none = signed ? -Infinity : -1;
   const tm = m.clock ? clocking(p.result, p.statics).map(m.clock) : null;
   const stepAt = (t: number) => (tm ? tm.stepAt(Math.max(0, t)) * m.rate : 0);
   // (the step sounding at a moment, as drawn on its lap: a chord's loudest, a step that reads a sum its sum's level)
@@ -721,10 +746,10 @@ function readingSeries(p: Plan, m: Series, from: number, to: number, written: nu
       const d = drawnOf(m, e, lap);
       if (!d) continue;
       const s = d.reads ? read.get(d.reads) : undefined;
-      const v = s ? held(valueThen(s, t, (x) => x.level)) : val(d);
+      const v = s ? valueThen(s, t) : val(d);
       if (v > best) [best, ramp] = [v, !!s && s.some((x) => x.ramp && Math.abs(x.at - t) < EPS)];
     }
-    return { level: best === none ? 0 : best, ramp };
+    return { value: best === none ? (unset ? NaN : 0) : best, ramp };
   };
   const times = new Set<number>([from]);
   for (const s of read.values()) for (const x of s) if (x.at > from + EPS && x.at < to - EPS) times.add(x.at);
@@ -734,11 +759,11 @@ function readingSeries(p: Plan, m: Series, from: number, to: number, written: nu
     for (let lap = Math.floor(c0 / m.period); lap * m.period < c1; lap++)
       for (const e of m.events) for (const s of [lap * m.period + e.step, lap * m.period + e.step + e.duration]) if (s > c0 + EPS && s < c1 - EPS) times.add(tm.q(s / m.rate));
   }
-  const out: { at: number; level: number; ramp?: boolean }[] = [];
+  const out: Point[] = [];
   for (const at of [...times].sort((a, b) => a - b)) {
-    const { level, ramp } = levelAt(at);
+    const { value, ramp } = levelAt(at);
     const last = out[out.length - 1];
-    if (!last || level !== last.level || ramp) out.push({ at, level, ...(ramp ? { ramp: true } : {}) });
+    if (!last || !Object.is(value, last.value) || ramp) out.push({ at, value, ...(ramp ? { ramp: true } : {}) });
   }
   return out;
 }
@@ -747,10 +772,58 @@ function readingSeries(p: Plan, m: Series, from: number, to: number, written: nu
  * A series' value at a time: held series hold their last point; ramped ones
  * (any point with ramp) are interpolated between the points around it.
  */
-export function valueThen<T extends { at: number; ramp?: boolean }>(s: readonly T[], time: number, v: (x: T) => number): number {
+export function valueThen(s: readonly Point[], time: number): number {
   let i = 0;
   for (let k = 0; k < s.length; k++) if (s[k].at <= time + EPS) i = k;
+  return between(s, i, time);
+}
+
+/** The value at a time whose last point is the ith. */
+function between(s: readonly Point[], i: number, time: number): number {
+  const a = s[i]!;
   const next = s[i + 1];
-  if (!next?.ramp || Math.abs(s[i].at - time) < EPS) return v(s[i]);
-  return v(s[i]) + ((v(next) - v(s[i])) * (time - s[i].at)) / Math.max(EPS, next.at - s[i].at);
+  return !next?.ramp || Math.abs(a.at - time) < EPS ? a.value : a.value + ((next.value - a.value) * (time - a.at)) / Math.max(EPS, next.at - a.at);
+}
+
+/** Values multiplied: levels, a share's factors. */
+export const product = (xs: readonly number[]): number => xs.reduce((a, x) => a * x, 1);
+export const total = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0);
+
+/**
+ * Several streams over one span as one: `combine` of their values at each moment any of them changes (a sum of semitones,
+ * a product of levels), ramped where one ramps there; just `combine` of nothing at `from` where there is none. A step one
+ * takes while another is on its way stays a step: there up to it, and from it on. In one pass over the points (a drone's
+ * note is long: a search at each would be quadratic).
+ */
+export function joined(parts: readonly (readonly Point[])[], combine: (values: readonly number[], at: number) => number, from: number): Point[] {
+  if (!parts.length) return [{ at: from, value: combine([], from) }];
+  const times = [...new Set(parts.flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
+  const last = parts.map(() => 0);
+  const out: Point[] = [];
+  for (const at of times) {
+    let ramp = false;
+    const before: number[] = [];
+    const now = parts.map((s, k) => {
+      let i = last[k]!;
+      let to: Point | undefined;
+      while (i + 1 < s.length && s[i + 1]!.at <= at + EPS) {
+        i++;
+        if (s[i]!.ramp && Math.abs(s[i]!.at - at) < EPS) to = s[i];
+      }
+      const value = between(s, i, at);
+      const under = !!s[i + 1]?.ramp && Math.abs(s[i]!.at - at) >= EPS;
+      if (to || under) ramp = true;
+      before.push(to ? to.value : under ? value : s[last[k]!]!.value);
+      last[k] = i;
+      return value;
+    });
+    const value = combine(now, at);
+    if (ramp && out.length) {
+      const to = combine(before, at);
+      out.push({ at, value: to, ramp });
+      if (Object.is(to, value)) continue;
+    }
+    out.push({ at, value });
+  }
+  return out;
 }

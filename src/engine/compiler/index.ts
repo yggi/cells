@@ -25,6 +25,7 @@ import { banded, bandsOf, checkBands, performersOf } from './band';
 import { readSlots } from './slots';
 import { readDigits } from './digits';
 import { readBounds } from './bounds';
+import { readTurns } from './turns';
 import { restingParts, unplayed } from './parts';
 import { checkInstruments, instrumentsOf } from './instruments';
 
@@ -35,8 +36,9 @@ const pluginsOf = (parsed: ParseResult): ReadonlyMap<string, ShowPlugin> => new 
 export function compile(written: ParseResult, env: Env, used: ReadonlySet<string> = new Set()): CompileResult {
   // (a pick by name, &env[sustain], read as its slot's position first: decision 063; a digit by name, &bar.beat, as the
   // unnamed cell that counts it: decision 111)
+  // (and a part of a cell a number is moved by, as a cell of its own: decision 151)
   // (and a part a gate plays that no line writes rests: decision 063 §4)
-  const { parsed, rested } = restingParts(readBounds(readDigits(readSlots(written))));
+  const { parsed, rested } = restingParts(readTurns(readBounds(readDigits(readSlots(written)))));
   const ctx = context(parsed, env);
   // (a part that rests is declared nowhere all the same: a hole, as an unknown name is, but no error)
   for (const [name, span] of rested) ctx.unknown.set(name, [span]);

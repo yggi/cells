@@ -10,7 +10,7 @@ import type { Pick } from './ast';
 import { anchorSteps, pluginIn, textOf, unitOf, type PluginFragment } from './fills';
 import { parse } from './parser';
 import { compile } from './compiler';
-import { adsrOf, balance, codeShifts, CV_LAPS, DEFAULT_ENV, type CompileResult, type Output, type Shifts } from './program';
+import { adsrOf, balance, codeShifts, CV_LAPS, DEFAULT_ENV, type CompileResult, type MovedBy, type Output, type Shifts } from './program';
 import { tableChain } from './helix';
 import { clocking, EPS, heldFrom, playedCells, readAmountsBy, strikeRatio, tapeMotion, turnLap, varispeedOf } from './clocking';
 import { ExpansionLimit, flatten, stepsOf, type MovingChance, type StepEvent } from './flatten';
@@ -23,7 +23,6 @@ import {
   chordsOn,
   chordSizeAt,
   heldAt,
-  soundingAt,
   knobNumber,
   levelSeries,
   lockedPitch,
@@ -31,8 +30,11 @@ import {
   paramAt,
   paramTracks,
   pitchOf,
-  valueThen,
+  joined,
+  product,
+  total,
   type ParamTrack,
+  type Point,
   type Series,
   type VoiceParam,
 } from './series';
@@ -142,12 +144,12 @@ interface PlanTrack extends Series {
    * time map as its onset is (#120), a number (1: as written), or cells read at the note's onset (their product, scaled by
    * a range when one is written).
    */
-  readonly share: number | { readonly range: readonly [number, number] | null; readonly series: readonly Series[]; readonly own: number };
+  readonly share: number | (VoiceParam & { readonly own: number });
   /**
    * Its line's `pan=` (#739, as `legato=` is a line's): where the notes it plays sit, read at each onset, a balance after
    * its voice's own; null where the line writes none, or is the voice itself (a voice alone: its pan= is its voice's).
    */
-  readonly place: number | { readonly range: readonly [number, number] | null; readonly series: readonly Series[] } | null;
+  readonly place: number | VoiceParam | null;
 }
 
 /** A series of nothing: what an unknown cell reads as (silence, level 0). */
@@ -170,6 +172,8 @@ export interface Plan {
   readonly end: number;
   /** A cell's values as a series, read as a moving parameter reads it (`levelSeries`): `styleAt` reads a style's axes so. */
   readonly seriesOf: (cell: string, pick?: Pick | null, shift?: number) => Series;
+  /** A number moved by cells, its cells as series: what `paramAt` reads, wherever the number is (decision 151). */
+  readonly movingOf: (moved: MovedBy) => VoiceParam;
   /**
    * The harmonies struck anew at a second of the piece (#1222): a live host's line loaded with other notes (the keys held,
    * `withHeldNotes`), where the text alone can't say when. A figure over one counts its steps from there, so a chord
@@ -539,7 +543,7 @@ export function strikeRound(events: readonly StepEvent[], period: number, strike
 /** What to play. A program with errors plays nothing: it may name cells it doesn't have. */
 export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<string> = new Set()): Plan {
   if (!result.ok)
-    return { result, statics, muted, tracks: [], drones: [], played: new Set(), voiceParams: new Map(), envParams: new Map(), end: Infinity, seriesOf: () => NO_SERIES };
+    return { result, statics, muted, tracks: [], drones: [], played: new Set(), voiceParams: new Map(), envParams: new Map(), end: Infinity, seriesOf: () => NO_SERIES, movingOf: () => ({ range: null, series: [], env: null }) };
   const tracks: PlanTrack[] = [];
   const drones: DroneTrack[] = [];
   const voiceParams = new Map<string, Record<string, VoiceParam>>();
@@ -557,6 +561,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
   };
   const series = (cell: string, pick: Pick | null, shift: number, sign: 1 | -1, climbs = true): Series => {
     const m = result.cells.get(cell)!;
+    if (m.map?.kind === 'adsr') return { ...NO_SERIES, env: adsrOf(m)! };
     // (a sum of values, decision 079: its terms' series, read as their weighted sum by levelSeries)
     if (m.sum)
       return {
@@ -569,10 +574,9 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
         events: [],
         sum: {
           terms: m.sum.terms.map((t) => ({
-            series: series(t.cell, null, t.shift, 1, false),
+            factors: t.factors.map((f) => series(f.cell, f.pick ?? null, f.shift, 1, false)),
             weight: t.weight,
-            ...(t.gates ? { gates: t.gates.map((g) => ({ series: series(g.cell, null, g.shift, 1, false), op: g.op, edge: g.edge })) } : {}),
-            ...(t.one ? { one: true as const } : {}),
+            gates: (t.gates ?? []).map((g) => ({ series: series(g.cell, null, g.shift, 1, false), op: g.op, edge: g.edge })),
           })),
           constant: m.sum.constant,
         },
@@ -617,18 +621,32 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
   // (a pitch term inside its output's scale locks says how deep, #1246)
   const deep = (m: Series, depth: number | undefined): Series => (depth ? { ...m, depth } : m);
   // a moving amount (decision 143): a stepped cell's value at a second, null where it rests; each cell's series once
-  const amountSeries = new Map<string, Series>();
+  const amountSeries = new Map<string, VoiceParam>();
   const amountAt = (name: string, at: number): number | null => {
     if (!result.cells.has(name)) return null;
     let m = amountSeries.get(name);
-    if (!m) amountSeries.set(name, (m = series(name, null, 0, 1)));
-    const e = soundingAt({ result, statics }, m, at);
-    return e ? e.value + e.alter : null;
+    if (!m) amountSeries.set(name, (m = movingOf({ range: null, factors: [name] })));
+    const v = paramAt(out, m, at, true);
+    return Number.isNaN(v) ? null : v;
   };
   // (a CV turning faster than CV_LAPS laps a second is read turning at that: #427, the compiler's warning says so)
   const capped = (m: Series, cell: string): Series => {
     const laps = (stepsPerSecond(result, cell) ?? 0) / m.period;
     return laps > CV_LAPS ? { ...m, rate: (m.rate * CV_LAPS) / laps } : m;
+  };
+  // (every number moved by cells is read by this, whoever reads it, decision 151; under a range a sum is a share, 0 to 1)
+  const movingOf = ({ range, factors }: MovedBy): VoiceParam => {
+    const env = factors.map((f) => result.cells.get(f)).find((c) => c?.map?.kind === 'adsr');
+    return {
+      range,
+      series: factors
+        .filter((f) => f !== env?.name)
+        .map((f) => {
+          const m = capped(series(f, null, 0, 1), f);
+          return range && m.sum ? { ...m, sum: { ...m.sum, share: true as const } } : m;
+        }),
+      env: env ? adsrOf(env) : null,
+    };
   };
   // the envelopes' moving slots (attack=.3..0.01 * &style[bite], #411): their cells, as series, read at each note's start
   const envParams = new Map<string, Record<string, VoiceParam>>();
@@ -637,7 +655,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
     try {
       envParams.set(
         c.name,
-        Object.fromEntries(Object.entries(c.paramCells).map(([k, pc]) => [k, { range: pc.range, series: pc.factors.map((f) => series(f, null, 0, 1)), env: null }])),
+        Object.fromEntries(Object.entries(c.paramCells).map(([k, pc]) => [k, movingOf(pc)])),
       );
     } catch (e) {
       if (!(e instanceof ExpansionLimit)) throw e;
@@ -650,15 +668,12 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       const vc = result.cells.get(voice);
       const out: Record<string, VoiceParam> = {};
       for (const [key, pc] of Object.entries(vc?.paramCells ?? {})) {
-        const envCell = pc.factors.find((f) => result.cells.get(f)?.map?.kind === 'adsr');
-        const factors = pc.factors.filter((f) => f !== envCell);
+        const factors = pc.factors.filter((f) => result.cells.get(f)?.map?.kind !== 'adsr');
         // (a knob written 0 on a parameter a renderer moves: its notes carry their track at 1 beside, #1096)
         const turnable = !!pc.range && LIVE_KNOBS.has(key);
         const zero = turnable ? factors.flatMap((f, i) => (knobNumber(result, f) === 0 ? [i] : [])) : [];
         out[key] = {
-          range: pc.range,
-          series: factors.map((f) => capped(series(f, null, 0, 1), f)),
-          env: envCell ? adsrOf(result.cells.get(envCell)!) : null,
+          ...movingOf(pc),
           ...(zero.length ? { zero } : {}),
         };
       }
@@ -674,8 +689,8 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       if (o.drone) {
         drones.push({
           output: o,
-          mods: o.mods.map((t) => deep(series(t.cell, t.pick, t.shift, t.sign), t.depth)).filter((m) => m.events.length > 0),
-          levels: o.levels.map((t) => series(t.cell, t.pick, t.shift, t.sign)),
+          mods: o.mods.map((t) => deep(series(t.cell, t.pick, t.shift, t.sign), t.depth)).filter((m) => m.events.length > 0 || m.sum),
+          levels: o.levels.map((t) => series(t.cell, t.pick, t.shift, t.sign, false)),
         });
         continue;
       }
@@ -683,10 +698,10 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       const mods = o.mods
         .filter((t) => !t.picks)
         .map((t) => deep(series(t.cell, t.pick, t.shift, t.sign), t.depth))
-        .filter((m) => m.events.length > 0);
+        .filter((m) => m.events.length > 0 || m.sum);
       const picks = o.mods.find((t) => t.picks);
       const picker = picks ? series(picks.cell, picks.pick, picks.shift, 1) : undefined;
-      const levels = o.levels.map((t) => series(t.cell, t.pick, t.shift, t.sign));
+      const levels = o.levels.map((t) => series(t.cell, t.pick, t.shift, t.sign, false));
       const selects = o.select.map((x) => ({
         series: series(x.cell, null, 0, 1),
         entry: x.entry,
@@ -698,10 +713,10 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       const ratio = c.step?.chain.reduce((r, x) => (x.op === '×' ? r * x.n : r / x.n), 1) ?? 1;
       // (its own share, where a cell moving it rests: a tap's meter's, else whole, decision 143, #1252)
       const own = tapped ? tapShare(tapped, c.step!.tap!, ratio) : 1;
-      const share = lc ? { range: lc.range, series: lc.factors.map((f) => series(f, null, 0, 1)), own } : typeof c.params.legato === 'number' ? c.params.legato : own;
+      const share = lc ? { ...movingOf(lc), own } : typeof c.params.legato === 'number' ? c.params.legato : own;
       // (the line's own pan=, #739: none where the line is its voice, whose pan= is in the output's gains)
       const pc = o.cell !== o.voice ? c.paramCells.pan : undefined;
-      const place = pc ? { range: pc.range, series: pc.factors.map((f) => series(f, null, 0, 1)) } : o.cell !== o.voice && typeof c.params.pan === 'number' ? c.params.pan : null;
+      const place = pc ? movingOf(pc) : o.cell !== o.voice && typeof c.params.pan === 'number' ? c.params.pan : null;
       if (main.events.length)
         tracks.push({ ...main, output: o, clock: c.clock!, mods, ...(picker ? { picker } : {}), levels, selects, end: endOf(result, statics, o), share, place });
     } catch (e) {
@@ -727,6 +742,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
     envParams,
     end: Math.min(lapsEnd, stops > -Infinity ? stops : Infinity),
     seriesOf: (cell, pick = null, shift = 0) => (result.cells.has(cell) ? series(cell, pick, shift, 1) : NO_SERIES),
+    movingOf,
     amountAt,
   };
   // a swing whose share moves by cells (decision 081): its cells read as a moving parameter's, at each bar line the
@@ -745,7 +761,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
     for (const [amount, mv] of moving) {
       if (!mv) continue;
       try {
-        amounts[amount].set(c.name, { range: mv.range, series: mv.factors.map((f) => series(f, null, 0, 1)), env: null });
+        amounts[amount].set(c.name, movingOf(mv));
       } catch (e) {
         if (!(e instanceof ExpansionLimit)) throw e;
       }
@@ -1143,14 +1159,9 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     const shareAt = (s: number, at: number): number => {
       const l = t.share;
       if (typeof l === 'number') return l;
-      // (each factor's step sounding at the onset; one resting there sets nothing: the line's own share, decision 143, #1252)
-      let x = 1;
-      for (const m of l.series) {
-        const e = soundingAt(p, m, at);
-        if (!e) return l.own;
-        x *= e.value + e.alter;
-      }
-      return l.range ? l.range[0] + (l.range[1] - l.range[0]) * x : x;
+      // (a rest sets nothing: the line's own share, decision 143, #1252)
+      const v = paramAt(p, l, at, true);
+      return Number.isNaN(v) ? l.own : v;
     };
     // pan= on the line (#739): where a note starting at `at` sits, a balance after its voice's, read at its onset as a
     // moving parameter is
@@ -1158,7 +1169,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       const l = t.place;
       if (l === null) return [1, 1];
       // (a rest in a line moving it sets nothing: the note where its voice puts it, decision 143, #1252)
-      const v = typeof l === 'number' ? l : paramAt(p, { range: l.range, series: l.series, env: null }, at, true);
+      const v = typeof l === 'number' ? l : paramAt(p, l, at, true);
       return Number.isNaN(v) ? [1, 1] : balance(v);
     };
     // a note at step s, held until step `upto` as written, sounding its share of those steps (legato=, #120: Strudel's
@@ -1206,34 +1217,21 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       let semis = selects || t.output.gate ? t.output.offset : t.sign * pitchOf(p, e, at, nth) + t.output.offset;
       // modulation: the sum at the start sets the pitch; later changes become bends
       const bends: { at: number; cents: number; ramp?: boolean }[] = [];
-      if (t.output.locks) {
-        // (through scale locks, #1246: each term placed inside the locks it is in, the pitch at each time moved onto them)
+      if (t.output.locks || t.mods.length) {
         const lead = semis - t.output.offset;
         const series = t.mods.map((m, k) => modulation(p, m, at, at + dur, picks?.[k]));
-        const total = (time: number) =>
-          lockedPitch(
-            p,
-            t.output,
-            [{ depth: t.output.depth ?? 0, semis: lead }, ...series.map((s, k) => ({ depth: t.mods[k]!.depth ?? 0, semis: valueThen(s, time, (x) => x.semis) }))],
-            time,
-          );
-        semis = total(at);
-        const times = [...new Set(series.flatMap((s) => s.slice(1).map((x) => x.at)))].sort((a, b) => a - b);
-        for (const time of times) {
-          const ramp = series.some((s) => s.some((x) => x.ramp && Math.abs(x.at - time) < EPS));
-          bends.push({ at: time, cents: 100 * (total(time) - semis), ...(ramp ? { ramp } : {}) });
-        }
-      } else if (t.mods.length) {
-        const series = t.mods.map((m, k) => modulation(p, m, at, at + dur, picks?.[k]));
-        const start = series.reduce((a, s) => a + s[0].semis, 0);
-        semis += start;
-        const times = [...new Set(series.flatMap((s) => s.slice(1).map((x) => x.at)))].sort((a, b) => a - b);
-        for (const time of times) {
-          // a ramped term ramps the whole sum to here; held ones step
-          const ramp = series.some((s) => s.some((x) => x.ramp && Math.abs(x.at - time) < EPS));
-          const total = series.reduce((a, s) => a + valueThen(s, time, (x) => x.semis), 0);
-          bends.push({ at: time, cents: 100 * (total - start), ...(ramp ? { ramp } : {}) });
-        }
+        // (through scale locks, #1246: each term placed inside the locks it is in, the pitch at each time moved onto them)
+        const pitches = joined(
+          series,
+          (xs, time) =>
+            t.output.locks
+              ? lockedPitch(p, t.output, [{ depth: t.output.depth ?? 0, semis: lead }, ...xs.map((x, k) => ({ depth: t.mods[k]!.depth ?? 0, semis: x }))], time)
+              : total(xs),
+          at,
+        );
+        const start = pitches[0]!.value;
+        semis = t.output.locks ? start : semis + start;
+        for (const x of pitches.slice(1)) bends.push({ at: x.at, cents: 100 * (x.value - start), ...(x.ramp ? { ramp: true } : {}) });
       }
       // varispeed: on a physical clock that asks for it, pitch follows its speed — as tape does
       const vs = varispeedOf(result, t.clock);
@@ -1251,21 +1249,14 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       // volume: the product of the streams (and a gate's own value), over the note
       const own = t.db ? Math.pow(10, (e.value + e.alter) / 20) : Math.max(0, e.value + e.alter);
       // (&x:0:g: the hit's own gain)
-      const level: { at: number; level: number; ramp?: boolean }[] = [{ at, level: (t.output.gate ? own : 1) * (e.level ?? 1) }];
-      if (t.levels.length) {
-        // (each read at the note's written time, before a swung meter's swing: #287)
-        const written = clk.written(t.clock).q(s / t.rate);
-        const series = t.levels.map((m) => levelSeries(p, m, at, at + dur, written));
-        const times = [...new Set(series.flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
-        const base = level[0].level;
-        level.length = 0;
-        for (const time of times)
-          level.push({
-            at: time,
-            level: base * series.reduce((a, s) => a * valueThen(s, time, (x) => x.level), 1),
-            ...(series.some((s) => s.some((x) => x.ramp && Math.abs(x.at - time) < EPS)) ? { ramp: true } : {}),
-          });
-      }
+      const base = (t.output.gate ? own : 1) * (e.level ?? 1);
+      // (each read at the note's written time, before a swung meter's swing: #287)
+      const written = clk.written(t.clock).q(s / t.rate);
+      const level = levelled(
+        t.levels.map((m) => levelSeries(p, m, at, at + dur, written)),
+        at,
+        base,
+      );
       const freq = v.freq * Math.pow(2, semis / 12);
       const params = paramTracks(p, v.voice, at, dur);
       const env = envelope;
@@ -1594,37 +1585,9 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
   return out.sort((a, b) => a.at - b.at);
 }
 
-/**
- * Several streams over one note as one: their value at each moment any of them changes, `combine` folding the values
- * (a sum of semitones, a product of levels); ramped where one ramps there. In one pass over the points (a drone's note
- * is long: `valueThen` at each point would be quadratic).
- */
-export function merged<T extends { at: number; ramp?: boolean }>(
-  series: readonly (readonly T[])[],
-  v: (x: T) => number,
-  combine: (a: number, b: number) => number,
-  unit: number,
-): { at: number; value: number; ramp?: boolean }[] {
-  const times = [...new Set(series.flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
-  const idx = series.map(() => 0);
-  const out: { at: number; value: number; ramp?: boolean }[] = [];
-  for (const time of times) {
-    let value = unit;
-    let ramp = false;
-    series.forEach((s, k) => {
-      let i = idx[k];
-      while (i + 1 < s.length && s[i + 1].at <= time + EPS) i++;
-      idx[k] = i;
-      const a = s[i];
-      const next = s[i + 1];
-      const x = !next?.ramp || Math.abs(a.at - time) < EPS ? v(a) : v(a) + ((v(next) - v(a)) * (time - a.at)) / Math.max(EPS, next.at - a.at);
-      value = combine(value, x);
-      if (a.ramp && Math.abs(a.at - time) < EPS) ramp = true;
-    });
-    out.push({ at: time, value, ...(ramp ? { ramp } : {}) });
-  }
-  return out;
-}
+/** A note's level over its length: the streams multiplied, times `by`. */
+const levelled = (series: readonly (readonly Point[])[], from: number, by = 1): Played['levels'] =>
+  joined(series, (xs) => by * product(xs), from).map((x) => ({ at: x.at, level: x.value, ...(x.ramp ? { ramp: true } : {}) }));
 
 /**
  * The drones' notes in [from, to) (decision 028): each voice alone sounds one note at its own pitch from where play
@@ -1645,34 +1608,27 @@ function droneEvents(p: Plan, from: number, to: number, outputs: boolean, held: 
       const o = d.output;
       const voice = p.result.cells.get(o.voice);
       if (!voice) continue;
-      const mods = d.mods.map((m) => modulation(p, m, at, at + dur));
-      // (as any note's: the sum at the start sets its pitch, later changes are bends)
-      const bend = merged(
-        mods,
-        (x) => x.semis,
-        (a, b) => a + b,
-        0,
+      // (as any note's: the sum at the start sets its pitch, later changes are bends; through scale locks, #1246, placed
+      // inside them, the output's constant semitones with it)
+      const pitches = joined(
+        d.mods.map((m) => modulation(p, m, at, at + dur)),
+        (xs, time) =>
+          o.locks
+            ? lockedPitch(
+                p,
+                o,
+                xs.map((x, k) => ({ depth: d.mods[k]!.depth ?? 0, semis: x })),
+                time,
+              ) - o.offset
+            : total(xs),
+        at,
       );
-      // (through scale locks, #1246: the sum placed inside them, the output's constant semitones with it)
-      const through = (time: number, sum: number) =>
-        o.locks
-          ? lockedPitch(
-              p,
-              o,
-              d.mods.map((m, k) => ({ depth: m.depth ?? 0, semis: valueThen(mods[k]!, time, (x) => x.semis) })),
-              time,
-            ) - o.offset
-          : sum;
-      const start = through(at, bend[0]?.value ?? 0);
-      const bends = bend.slice(1).map((x) => ({ at: x.at, cents: 100 * (through(x.at, x.value) - start), ...(x.ramp ? { ramp: true } : {}) }));
-      const levels = d.levels.length
-        ? merged(
-            d.levels.map((m) => levelSeries(p, m, at, at + dur)),
-            (x) => x.level,
-            (a, b) => a * b,
-            1,
-          ).map((x) => ({ at: x.at, level: x.value, ...(x.ramp ? { ramp: true } : {}) }))
-        : [{ at, level: 1 }];
+      const start = pitches[0]!.value;
+      const bends = pitches.slice(1).map((x) => ({ at: x.at, cents: 100 * (x.value - start), ...(x.ramp ? { ramp: true } : {}) }));
+      const levels = levelled(
+        d.levels.map((m) => levelSeries(p, m, at, at + dur)),
+        at,
+      );
       const freq = voice.freq * Math.pow(2, (o.offset + start) / 12);
       if (!(freq > 0 && freq < 20000) || !heardLevel(levels)) continue;
       const [ml, mr] = movingPan(p, [o.voice, ...o.through], at);

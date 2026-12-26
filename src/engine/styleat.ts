@@ -5,12 +5,12 @@
  * `styles.ts` lays it. A frontend that plays a score's style itself (Jambot's radio, at each section's start) reads it so.
  *
  * It reads by asking: one line a style's axis is read on is added to the text for each axis, and its cell's series read
- * as a moving parameter reads it (`levelSeries`). The lines sound nothing, and what they warn of isn't said.
+ * as a moving parameter reads it (`paramAt`). The lines sound nothing, and what they warn of isn't said.
  */
 import { compileSource } from './compile';
 import { codeShifts, DEFAULT_ENV, type CompileOptions, type CompileResult, type Env } from './program';
 import { plan, type Plan } from './realize';
-import { levelSeries, valueThen } from './series';
+import { paramAt } from './series';
 import { AXES, STYLE } from './style';
 
 /** The probe line's cell for an axis. */
@@ -52,8 +52,7 @@ export function styleAt(source: string, seconds: number, options: CompileOptions
   if (!p) return null;
   const at = Math.max(0, seconds);
   return AXES.map((_, i) => {
-    const factor = p.result.cells.get(probe(i))?.paramCells.lpf?.factors[0];
-    // (read over a span past it, as paramAt reads: a span of nothing ends on a point that may be the next lap's)
-    return factor === undefined ? NaN : valueThen(levelSeries(p, p.seriesOf(factor), at, at + 1), at, (x) => x.level);
+    const read = p.result.cells.get(probe(i))?.paramCells.lpf;
+    return read ? paramAt(p, p.movingOf(read), at) : NaN;
   });
 }
