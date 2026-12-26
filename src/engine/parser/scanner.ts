@@ -273,7 +273,9 @@ export class LineScanner {
     const how = ranged ? 'a range moved by cells' : 'a cell';
     this.fail(
       place.fills
-        ? `${place.form} is read as the piece is built: a number, a cell that is one number, or free(v, lo..hi), whose slider compiles it again — ${how} moves only a number read while the piece plays (decision 078)`
+        ? `${place.form} is read as the piece is built: a number, a cell that is one number, or free(v, lo..hi), whose slider compiles it again — ${how} moves only a number read while the piece plays (decision 078)${
+            place.plays ? `; here a cell named alone is read ${place.plays}: write &m [${ranged ? '&k * .5 + .5' : '&k[>>1] + 0'}], then &m` : ''
+          }`
         : place.cell.startsWith(BUILT)
           ? `${place.form} is read as the piece is built: a number, or free(v, lo..hi), whose slider compiles it again — ${how} moves only a number read while the piece plays (decision 078)`
           : `${place.form} takes a number, or free(v, lo..hi), and ${how} isn't read here: ${place.cell.replace(/^no: /, '')} (decision 078)`,

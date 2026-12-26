@@ -30,6 +30,8 @@ export interface NumberPlace {
   readonly cell: string;
   /** A place whose cell is `FILLED`: the number the line holds until compile fills it, and how a message names the place. */
   readonly fills?: { readonly placeholder: number; readonly read: string };
+  /** A filled place that also reads a cell that steps, or a sum of cells, while the piece plays (decision 143, point 3): where. */
+  readonly plays?: string;
   /** Moved by a cell: a text where only a number may stand refuses one with the rule; this place reads its cells itself. */
   readonly moves?: true;
   /** A text with a free(…) here (or, for a fixed place, its number), parsed by the tests and shown in the table. */
@@ -43,6 +45,8 @@ export const BUILT = 'no: read as the piece is built';
  * (decision 105, after 093): the one mechanism for every place whose cell is filled, `compiler/built.ts`.
  */
 export const FILLED = '`&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105)';
+/** What a filled place whose cell may step says of it: named alone, and read where the line stands. */
+const PLAYED = (at: string) => `${FILLED}; a cell that steps or a sum of cells, read ${at} (decision 143)`;
 const NOT_YET = (what: string) => `not yet: ${what}`;
 const MOVES = '`&k`, `lo..hi * &k`';
 
@@ -200,7 +204,8 @@ export const NUMBER_PLACES = {
     key: 'chance',
     min: 0,
     max: 1,
-    cell: FILLED,
+    cell: PLAYED('at each step'),
+    plays: 'at each step',
     fills: { placeholder: 0, read: 'chance=' },
     example: '&ghost chance=free(.7, 0..1) step=4 0? 0?',
   }),
@@ -264,7 +269,8 @@ export const NUMBER_PLACES = {
     whole: true,
     min: 0,
     max: 3,
-    cell: `${FILLED}; a stepped line, read where each note starts (decision 143: a rest there, off)`,
+    cell: PLAYED('where each note starts, a rest there off'),
+    plays: 'where each note starts, a rest there off',
     fills: { placeholder: 0, read: 'snap=' },
     example: '&locked over=&key snap=free(0, 0..3, "nearest down up off") [&in * &lead]',
   }),
@@ -301,11 +307,12 @@ export const NUMBER_PLACES = {
     whole: true,
     min: 1,
     max: 4096,
-    cell: FILLED,
+    cell: PLAYED('at the step, as x*&k alone'),
+    plays: 'at the step, as x*&k alone',
     fills: { placeholder: 1, read: 'a count' },
     example: '&beat step=4 0!free(4, 1..8) 2',
   }),
-  drop: place({ form: 'x?p', name: 'drop', min: 0, max: 1, cell: FILLED, fills: { placeholder: 0, read: 'x?p' }, example: '&hats step=4 0 0?free(.3, 0..1)' }),
+  drop: place({ form: 'x?p', name: 'drop', min: 0, max: 1, cell: PLAYED('at the step'), plays: 'at the step', fills: { placeholder: 0, read: 'x?p' }, example: '&hats step=4 0 0?free(.3, 0..1)' }),
   euclidOn: place({ form: 'x(k, n, r)', name: 'euclid', whole: true, cell: FILLED, fills: { placeholder: 1, read: 'x(k, n, r)' }, example: '&groove step=1 0(free(3, 0..8),8)' }),
   pick: place({
     form: '&x[i] · &x[a:b:s] · &x[$i]',

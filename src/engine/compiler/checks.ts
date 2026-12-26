@@ -11,6 +11,8 @@ import { leaves } from '../subseq';
 import type { CellDecl, StepSpec } from '../ast';
 import type { Cells, Ctx } from './context';
 import { strikeRatio } from '../clocking';
+import { shapesNotes } from '../valuesum';
+import { holdsAt, movesOf, valuesOf } from './moves';
 
 /**
  * `%&c` (decision 121): a line comes round where &c strikes, so &c is a line with steps, on a clock the line's steps can
@@ -68,6 +70,67 @@ export function checkSplices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cel
         );
       }
   }
+}
+
+/** The parameters read at a note's start and held through it, where an envelope is still at its start. */
+const AT_START: ReadonlySet<string> = new Set(['pan', 'legato', 'licence', 'accents', ...SLOTS.adsr!]);
+
+/**
+ * What moves a number (decision 151): any cell with a value moves any number that moves, so what is checked is the same
+ * wherever it stands: the cells exist and are values, no sound and no notes, and what they hold is something the place can.
+ */
+function checkMoves(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells: Cells): void {
+  const { error, warn, unknownCell } = ctx;
+  const sortOf = sortOfCells(ctx, decls);
+  const isNotes = notesCells(ctx, decls);
+  for (const d of decls.values())
+    for (const { at, by } of movesOf(d)) {
+      const { range, factors, span } = by;
+      const key = at.slice(0, at.indexOf('='));
+      // (an envelope's slots move on a map=adsr cell, and s= as a blend of two waves: #411)
+      const slot = (d.map?.kind === 'adsr' && SLOTS.adsr!.includes(key)) || (d.map?.kind === 'style' && SLOTS.style!.includes(key));
+      if (by.to !== undefined) {
+        const waves = [d.params.s, by.to].map((w) => (typeof w === 'string' ? DOUGH_SOURCES[w] : undefined));
+        if (waves.some((w) => w === undefined || w === 'white' || w === 'pink' || w === 'brown'))
+          error(`s=${d.params.s}..${by.to}: a blend is of two of the waves, sine tri saw square (or their other names)`, span);
+      } else if (d.paramCells?.[key] === by && !MOVING_PARAMS.has(key) && !slot)
+        error(
+          `${key}= can't move: it takes a number (these can: ${[...MOVING_PARAMS].join(' ')}; on a map=adsr cell, its slots; on a map=style cell, its axes; s= as a blend of two waves, s=tri..square * &x)`,
+          span,
+        );
+      const holds = holdsAt(d, at);
+      if (range && holds && !range.every(holds.ok)) error(`${at}${range[0]}..${range[1]}: ${holds.say}`, span);
+      else if (range && d.paramCells?.[key] === by && !(range[0] >= 0 && range[1] >= 0)) error(`${at}: a range of positive values, low..high`, span);
+      let envs = 0;
+      for (const f of factors) {
+        const fc = cells.get(f.name);
+        const shapes = fc?.map?.kind === 'adsr' || shapesNotes(f.name, decls);
+        if (!fc) unknownCell(f.name, f.span);
+        // (notes with their levels are what a voice plays, not a value: decision 087)
+        else if (isNotes(f.name))
+          error(
+            `${at}&${f.name}: &${f.name} is notes with their levels (a product with no voice), what a voice plays, not a value that moves: write map=amp on the lines it multiplies, and it is their product; or multiply it by a voice in a mix`,
+            f.span,
+          );
+        // (a factor is a CV: a voice isn't one, #426, and one turning at an audio rate is read at CV_LAPS, #427)
+        else if (sortOf(f.name) === 'signal')
+          warn(`${at}&${f.name}: &${f.name} is a sound, not a value that moves, and moves nothing here. A CV is a braid: &${f.name} loop=.5 sin(12)`, f.span);
+        else if (sortOf(f.name) === 'wave' && key !== 'pitch')
+          warn(
+            `${at}&${f.name}: &${f.name} turns at an audio rate, and ${at} follows a cell turning at most ${CV_LAPS} times a second: it is read turning at that. A sound moved at an audio rate is FM's: fm= a voice`,
+            f.span,
+          );
+        else if (shapes && (at.includes(':') || key === 'step' || key === 'loop'))
+          error(`${at}&${f.name}: an envelope is a note's, from its start, and ${at} is read where no note is: move it by a line, a ramp or a wave`, f.span);
+        else if (shapes && AT_START.has(key))
+          warn(`${at}&${f.name}: ${at} is read at each note's start, where its envelope only begins, so &${f.name} stands still there: move it by a line, a ramp or a wave`, f.span);
+        if (fc?.map?.kind === 'adsr') envs++;
+        const bad = !range && holds ? valuesOf(decls, f.name).find((v) => !holds.ok(v)) : undefined;
+        if (bad !== undefined) error(`${at}&${f.name}: ${holds!.say}, and &${f.name} holds ${bad}`, span);
+      }
+      if (envs > 1) error(`${at}: one envelope (map=adsr) at most — the other factors scale it`, span);
+      if (envs && !range && key !== 'pitch') error(`${at}&env: an envelope runs 0 to 1 — give it a range: ${at}200..3000 * &env`, span);
+    }
 }
 
 export function checkCells(
@@ -164,7 +227,7 @@ export function checkCells(
           warn(`${k}= does nothing on &${c.name}: it reads a tape of notes (&${t.name}), and ${k}= is a sound head's`, span(k));
       }
       for (const k of Object.keys(d.paramCells ?? {}))
-        if (PROCESSORS.has(k) && (k === 'pan' || d.paramCells![k]!.factors.some((f) => cells.get(f.name)?.map?.kind === 'adsr')))
+        if (PROCESSORS.has(k) && (k === 'pan' || d.paramCells![k]!.factors.some((f) => cells.get(f.name)?.map?.kind === 'adsr' || shapesNotes(f.name, decls))))
           error(
             `${k}= is set at a note's start here, and a read head plays no notes: ${k === 'pan' ? 'write a number (pan=.3)' : 'move it by a line, a ramp or a wave, not by an envelope'}`,
             d.paramCells![k]!.span,
@@ -190,47 +253,7 @@ export function checkCells(
       }
     }
   }
-  // parameters that move: only those that can, through cells that exist; one envelope at most
-  const sortOf = sortOfCells(ctx, decls);
-  const isNotes = notesCells(ctx, decls);
-  for (const d of decls.values())
-    for (const [key, pc] of Object.entries(d.paramCells ?? {})) {
-      // (an envelope's slots move on a map=adsr cell, and s= as a blend of two waves: #411)
-      const slot = (d.map?.kind === 'adsr' && SLOTS.adsr!.includes(key)) || (d.map?.kind === 'style' && SLOTS.style!.includes(key));
-      const blend = key === 's' && pc.to !== undefined;
-      if (blend) {
-        const waves = [d.params.s, pc.to].map((w) => (typeof w === 'string' ? DOUGH_SOURCES[w] : undefined));
-        if (waves.some((w) => w === undefined || w === 'white' || w === 'pink' || w === 'brown'))
-          error(`s=${d.params.s}..${pc.to}: a blend is of two of the waves, sine tri saw square (or their other names)`, pc.span);
-      } else if (!MOVING_PARAMS.has(key) && !slot)
-        error(
-          `${key}= can't move: it takes a number (these can: ${[...MOVING_PARAMS].join(' ')}; on a map=adsr cell, its slots; on a map=style cell, its axes; s= as a blend of two waves, s=tri..square * &x)`,
-          pc.span,
-        );
-      if (pc.range && !(pc.range[0] >= 0 && pc.range[1] >= 0)) error(`${key}=: a range of positive values, low..high`, pc.span);
-      let envs = 0;
-      for (const f of pc.factors) {
-        const fc = cells.get(f.name);
-        if (!fc) unknownCell(f.name, f.span);
-        else if (fc.map?.kind === 'adsr') envs++;
-        // (notes with their levels are what a voice plays, not a value: decision 087)
-        else if (isNotes(f.name))
-          error(
-            `${key}= * &${f.name}: &${f.name} is notes with their levels (a product with no voice), what a voice plays, not a value that moves: multiply it by a voice in a mix`,
-            f.span,
-          );
-        // (a factor is a CV: a voice isn't one, #426, and one turning at an audio rate is read at CV_LAPS, #427)
-        else if (sortOf(f.name) === 'signal')
-          warn(`${key}= * &${f.name}: &${f.name} is a sound, not a value that moves, and moves nothing here. A CV is a braid: &${f.name} loop=.5 sin(12)`, f.span);
-        else if (sortOf(f.name) === 'wave')
-          warn(
-            `${key}= * &${f.name}: &${f.name} turns at an audio rate, and ${key}= follows a cell turning at most ${CV_LAPS} times a second: it is read turning at that. A sound moved at an audio rate is FM's: fm= a voice`,
-            f.span,
-          );
-      }
-      if (envs > 1) error(`${key}=: one envelope (map=adsr) at most — the other factors scale it`, pc.span);
-      if (envs && !pc.range) error(`${key}=&env: an envelope runs 0 to 1 — give it a range: ${key}=200..3000 * &env`, pc.span);
-    }
+  checkMoves(ctx, decls, cells);
   // legato= (#94): a share of each note's held length, above 0 — as written, left free, or each number of the cell it reads
   for (const d of decls.values()) {
     const share = d.params.legato;
@@ -245,39 +268,6 @@ export function checkCells(
     if (low) bad(`${low.level}:${low.share}`);
     if (d.legato && !cells.get(d.name)?.meter)
       warn(`legato=${d.legato.map((l) => `${l.level}:${l.share}`).join(',')} gives the lines tapping a meter their share: &${d.name} is not a meter, so it does nothing`, span);
-    const pc = d.paramCells?.legato;
-    if (pc?.range && !(pc.range[0] > 0)) bad(`${pc.range[0]}..${pc.range[1]}`);
-    for (const f of pc && !pc.range ? pc.factors : []) {
-      const fd = decls.get(f.name);
-      const shares =
-        fd?.braid.kind === 'list'
-          ? fd.braid.tokens.flatMap((t) => leaves(t.atom)).flatMap((a) => (a.kind === 'note' ? [a.value + a.alter] : a.kind === 'chord' ? a.notes : []))
-          : [];
-      const low = shares.find((v) => !(v > 0));
-      if (low !== undefined) bad(`&${f.name}: its ${low}`);
-    }
-  }
-  // an envelope's slot moved by a cell alone (attack=&k, #597): its values the slot's, seconds above 0, a sustain 0 to 1
-  for (const d of decls.values()) {
-    if (d.map?.kind !== 'adsr') continue;
-    for (const [slot, pc] of Object.entries(d.paramCells ?? {})) {
-      if (pc.range || !SLOTS.adsr!.includes(slot)) continue;
-      for (const f of pc.factors) {
-        const fd = decls.get(f.name);
-        const values =
-          fd && fd.map?.kind !== 'adsr' && fd.braid.kind === 'list'
-            ? fd.braid.tokens.flatMap((t) => leaves(t.atom)).flatMap((a) => (a.kind === 'note' ? [a.value + a.alter] : a.kind === 'chord' ? a.notes : []))
-            : [];
-        const bad = values.find((v) => (slot === 'sustain' ? !(v >= 0 && v <= 1) : !(v >= 0)));
-        if (bad !== undefined)
-          error(
-            slot === 'sustain'
-              ? `sustain=&${f.name}: a sustain is a level, 0 to 1, and &${f.name} holds ${bad}`
-              : `${slot}=&${f.name}: ${slot === 'attack' ? 'an' : 'a'} ${slot} is seconds, 0 or more, and &${f.name} holds ${bad}`,
-            pc.span,
-          );
-      }
-    }
   }
   for (const d of decls.values())
     if (d.stride !== null && d.step?.kind !== 'driven' && d.step?.kind !== 'tap') warn(`stride= only matters with step=&cell or a tap (step=1m)`, d.paramSpans?.stride ?? d.span);

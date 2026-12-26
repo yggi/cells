@@ -377,13 +377,13 @@ describe('a modular patch (docs/notes/modular.md)', () => {
   it('a voice read as CV is a warning: it moves nothing (#426)', () => {
     const lfo = '&v s=saw loop=A2 lpf=200..3000 * &lfo\n&out map=sample [&tune * &v * .4]';
     expect(diags(PATCH + '&lfo s=sine loop=.5\n' + lfo)).toEqual([
-      expect.objectContaining({ severity: 'warning', line: 4, message: expect.stringMatching(/lpf= \* &lfo: &lfo is a sound, not a value that moves.*&lfo loop=\.5 sin\(12\)/) }),
+      expect.objectContaining({ severity: 'warning', line: 4, message: expect.stringMatching(/lpf=&lfo: &lfo is a sound, not a value that moves.*&lfo loop=\.5 sin\(12\)/) }),
     ]);
     expect(messages(PATCH + '&lfo loop=.5 sin(12)\n' + lfo)).toEqual([]);
   });
   it(`a CV turning ${CV_LAPS} laps a second or faster is a warning, and one faster is read turning at that (#427)`, () => {
     const cv = (loop: number) => `&a loop=${loop} sin(12)\n&v s=saw loop=A2 lpf=200..3000 * &a\n&out map=sample [&tune * &v * .4]`;
-    expect(messages(PATCH + cv(220))).toEqual([expect.stringMatching(/lpf= \* &a: &a turns at an audio rate, .* at most 20 times a second/)]);
+    expect(messages(PATCH + cv(220))).toEqual([expect.stringMatching(/lpf=&a: &a turns at an audio rate, .* at most 20 times a second/)]);
     expect(messages(PATCH + cv(CV_LAPS - 1))).toEqual([]);
     // (the edge: at CV_LAPS it warns and plays as itself; one lap more warns and plays as CV_LAPS)
     expect(messages(PATCH + cv(CV_LAPS))).toHaveLength(1);

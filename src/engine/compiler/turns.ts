@@ -7,6 +7,7 @@
 import { refLabel, type CellDecl, type Diagnostic, type ParamCells, type ParseResult, type Ref } from '../ast';
 import { readsOf } from '../reads';
 import { valueCell, valueSumOf } from '../valuesum';
+import { mapMoves } from './moves';
 
 /** The piece with every number moved by a part of a cell read through an unnamed cell that is that part. */
 export function readTurns(parsed: ParseResult): ParseResult {
@@ -24,10 +25,10 @@ export function readTurns(parsed: ParseResult): ParseResult {
     const name = cellFor(text, () => valueCell(text, r.span, [{ ref: r, weight: 1 }], 0));
     return { ...r, name, pick: null, shift: 0 };
   };
-  const parts = <T extends ParamCells>(pc: T): T => (pc.factors.some((f) => f.shift || f.pick) ? { ...pc, factors: pc.factors.map(part) } : pc);
+  const parts = (pc: ParamCells): ParamCells => (pc.factors.some((f) => f.shift || f.pick) ? { ...pc, factors: pc.factors.map(part) } : pc);
   /** A range moved by cells, as the one cell it is. */
   const ranged = (pc: ParamCells): ParamCells => {
-    if (!pc.range) return pc;
+    if (!pc.range) return parts(pc);
     const [lo, hi] = pc.range;
     const text = `${lo}..${hi}${pc.factors.map((f) => ` * &${f.name}${refLabel(f)}`).join('')}`;
     const name = cellFor(text, () => valueCell(text, pc.span, [{ ref: pc.factors, weight: hi - lo }], lo));
@@ -41,15 +42,8 @@ export function readTurns(parsed: ParseResult): ParseResult {
           message: `&${ref.name}${refLabel(ref as Ref)}: &${ref.name} is a sum of values, with no steps of its own to turn or pick: turn the cells it adds, &${ref.name} [&a${refLabel(ref as Ref)} * .5 + &b]`,
           span: 'span' in ref ? ref.span : c.span,
         });
-    const { swing, level, ...rest } = c.paramCells ?? {};
-    const moved = Object.fromEntries(Object.entries(rest).map(([k, pc]) => [k, parts(pc)]));
-    return {
-      ...c,
-      ...(c.paramCells ? { paramCells: { ...moved, ...(swing ? { swing } : {}), ...(level ? { level: ranged(level) } : {}) } } : {}),
-      ...(c.swingMoves ? { swingMoves: parts(c.swingMoves) } : {}),
-      ...(c.bend?.depthMoves ? { bend: { ...c.bend, depthMoves: parts(c.bend.depthMoves) } } : {}),
-      ...(c.step?.kind === 'rate' && c.step.moves ? { step: { ...c.step, moves: parts(c.step.moves) } } : {}),
-    };
+    // (swing=&x names a cell that holds a swing, read whole: `swings`)
+    return mapMoves(c, (pc, key) => (key === 'level' ? ranged(pc) : pc === c.paramCells?.swing ? pc : parts(pc)));
   });
   return made.size || diagnostics.length ? { ...parsed, cells: [...cells, ...made.values()], diagnostics: [...parsed.diagnostics, ...diagnostics] } : parsed;
 }
