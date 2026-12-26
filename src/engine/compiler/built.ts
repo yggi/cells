@@ -191,7 +191,8 @@ export function fillBuilt(parsed: ParseResult): ParseResult {
         continue;
       }
       const got = readBuilt(decls, h.ref, place.fills!.read);
-      if ('problem' in got) diagnostics.push({ severity: 'error', message: got.problem, span: got.at });
+      const played = movesHere(h, b.text) ? `; or one that steps, or a sum or a product of levels (map=amp), read ${place.plays}` : '';
+      if ('problem' in got) diagnostics.push({ severity: 'error', message: got.problem + played, span: got.at });
       if (!('value' in got)) {
         ok = false;
         continue;

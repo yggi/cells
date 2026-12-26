@@ -559,7 +559,19 @@ export function strikeRound(events: readonly StepEvent[], period: number, strike
 /** What to play. A program with errors plays nothing: it may name cells it doesn't have. */
 export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<string> = new Set()): Plan {
   if (!result.ok)
-    return { result, statics, muted, tracks: [], drones: [], played: new Set(), voiceParams: new Map(), envParams: new Map(), end: Infinity, seriesOf: () => NO_SERIES, movingOf: () => ({ range: null, series: [], env: null }) };
+    return {
+      result,
+      statics,
+      muted,
+      tracks: [],
+      drones: [],
+      played: new Set(),
+      voiceParams: new Map(),
+      envParams: new Map(),
+      end: Infinity,
+      seriesOf: () => NO_SERIES,
+      movingOf: () => ({ range: null, series: [], env: null }),
+    };
   const tracks: PlanTrack[] = [];
   const drones: DroneTrack[] = [];
   const voiceParams = new Map<string, Record<string, VoiceParam>>();
@@ -670,10 +682,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
   for (const c of result.cells.values()) {
     if (c.map?.kind !== 'adsr' || !Object.keys(c.paramCells).length) continue;
     try {
-      envParams.set(
-        c.name,
-        Object.fromEntries(Object.entries(c.paramCells).map(([k, pc]) => [k, movingOf(pc)])),
-      );
+      envParams.set(c.name, Object.fromEntries(Object.entries(c.paramCells).map(([k, pc]) => [k, movingOf(pc)])));
     } catch (e) {
       if (!(e instanceof ExpansionLimit)) throw e;
     }
@@ -1269,11 +1278,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       const base = (t.output.gate ? own : 1) * (e.level ?? 1);
       // (each read at the note's written time, before a swung meter's swing: #287)
       const written = clk.written(t.clock).q(s / t.rate);
-      const level = levelled(
-        [...t.levels.map((m) => levelSeries(p, m, at, at + dur, written)), ...gainOver(p, v.voice, at, dur)],
-        at,
-        base,
-      );
+      const level = levelled([...t.levels.map((m) => levelSeries(p, m, at, at + dur, written)), ...gainOver(p, v.voice, at, dur)], at, base);
       const freq = v.freq * Math.pow(2, semis / 12);
       const params = paramTracks(p, v.voice, at, dur);
       const env = envelope;
@@ -1644,13 +1649,10 @@ function droneEvents(p: Plan, from: number, to: number, outputs: boolean, held: 
       );
       const start = pitches[0]!.value;
       const bends = pitches.slice(1).map((x) => ({ at: x.at, cents: 100 * (x.value - start), ...(x.ramp ? { ramp: true } : {}) }));
-      const levels = levelled(
-        [...d.levels.map((m) => levelSeries(p, m, at, at + dur)), ...gainOver(p, o.voice, at, dur)],
-        at,
-      );
+      const levels = levelled([...d.levels.map((m) => levelSeries(p, m, at, at + dur)), ...gainOver(p, o.voice, at, dur)], at);
       const freq = voice.freq * Math.pow(2, (o.offset + start) / 12);
       if (!(freq > 0 && freq < 20000) || !heardLevel(levels)) continue;
-      const [ml, mr] = movingPan(p, [o.voice, ...o.through], at);
+      const [ml, mr] = movingPan(p, [o.voice, ...o.through], at).map((x) => x * voiceGain(p.result, o.voice)) as [number, number];
       const heard = heardGains(o, p.muted);
       const gains: [number, number] = [heard[0] * ml, heard[1] * mr];
       const midi = o.midi ? liveMidi(o, p.muted) : [];

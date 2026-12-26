@@ -1,6 +1,6 @@
 import { parse } from "./parser/index.js";
 import { AXES, CENTRE, STYLE } from "./style.js";
-import { valueSumOf } from "./valuesum.js";
+import { valueCell, valueSumOf } from "./valuesum.js";
 import { unitsOf } from "./compiler/tables.js";
 const valuesOf = (d) => {
     if (!d || d.braid.kind !== 'list')
@@ -106,67 +106,18 @@ export function readStyles(parsed, scope) {
             return null;
         }
         const sumCell = (name, terms, constant) => {
-            const at = r.span;
-            const item = (cell, weight, shift) => ({
-                e: {
-                    k: 'prod',
-                    factors: [
-                        { k: 'ref', ref: { name: cell, pick: null, shift, span: at } },
-                        { k: 'num', value: weight, span: at },
-                    ],
-                    span: at,
-                },
-                sign: 1,
-            });
-            const items = [...terms.map((t) => item(t.cell, t.weight, t.shift)), ...(constant !== 0 ? [{ e: { k: 'num', value: constant, span: at }, sign: 1 }] : [])];
-            const exprs = [{ k: 'sum', items, span: at }];
-            made.set(name, {
-                ...(made.get(terms[0].cell) ?? decls.get(terms[0].cell)),
-                name,
-                span: at,
-                params: {},
-                paramSpans: {},
-                paramCells: undefined,
-                paramClocks: undefined,
-                map: null,
-                step: null,
-                label: null,
-                about: undefined,
-                style: undefined,
-                braid: { kind: 'list', tokens: [{ atom: { kind: 'mix', exprs }, repeat: 1, subdivide: 1, elongate: 1, span: at }] },
-            });
+            const refs = terms.map((t) => ({ ref: { name: t.cell, pick: null, shift: 0, span: r.span }, weight: t.weight }));
+            made.set(name, valueCell(name, r.span, refs, constant));
             return name;
         };
         const laid = (cell, a, b, name, span) => {
             if (made.has(name))
                 return name;
             const sum = valueSumOf(cell, decls);
-            if (sum && !sum.terms.length) {
-                const at = decls.get(cell).span;
-                made.set(name, {
-                    ...decls.get(cell),
-                    name,
-                    span: at,
-                    params: {},
-                    paramSpans: {},
-                    paramCells: undefined,
-                    paramClocks: undefined,
-                    map: null,
-                    step: null,
-                    label: null,
-                    about: undefined,
-                    style: undefined,
-                    braid: { kind: 'list', tokens: [{ atom: { kind: 'note', value: a + (b - a) * share(sum.constant), alter: 0 }, repeat: 1, subdivide: 1, elongate: 1, span: at }] },
-                });
-                return name;
-            }
-            if (sum) {
-                const w = sum.terms.reduce((s, t) => s + t.weight, 0);
-                const terms = sum.terms.map((t, k) => ({ cell: laid(t.cell, a, b, `${name}_${k}`, span), weight: t.weight, shift: t.shift }));
-                if (terms.some((t) => t.cell === null))
-                    return null;
-                return sumCell(name, terms, a * (1 - w) + (b - a) * sum.constant);
-            }
+            if (sum && !sum.terms.length)
+                return sumCell(name, [], a + (b - a) * share(sum.constant));
+            if (sum)
+                return sumCell(name, [{ cell, weight: b - a }], a);
             const written = decls.get(cell);
             if (!written)
                 return null;
@@ -222,7 +173,7 @@ export function readStyles(parsed, scope) {
                     const c = movingCell(m, `λ${t.ref.name}_${i}`);
                     if (c === null)
                         return null;
-                    terms.push({ cell: c, weight: t.weight, shift: 0 });
+                    terms.push({ cell: c, weight: t.weight });
                 }
                 else
                     constant += t.weight * (valuesOf(decls.get(t.ref.name))?.[i] ?? 0);

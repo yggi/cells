@@ -165,7 +165,11 @@ export function paramTracks(p: Plan, voice: string, at: number, dur: number, sen
     const series = prm.series.map((m) => levelSeries(p, m, at, at + dur, undefined, !!prm.signed, true));
     // the factors, multiplied, at a time (those in `ones` read as 1: a knob written 0, for its `unit`)
     const track = (ones: ReadonlySet<number>): ParamTrack => {
-      const of = (xs: readonly number[]) => laidOn(prm, xs.reduce((a, x, i) => (ones.has(i) ? a : a * x), 1));
+      const of = (xs: readonly number[]) =>
+        laidOn(
+          prm,
+          xs.reduce((a, x, i) => (ones.has(i) ? a : a * x), 1),
+        );
       // an envelope per note: from the bottom of the range to its top scaled by the other factors (an accent, a knob) at the start
       if (prm.env && prm.range) return { kind: 'env', from: prm.range[0], peak: of(series.map((s) => valueThen(s, at))), ...prm.env };
       const holds = Math.max(-1, ...prm.series.map(envelopeIn));

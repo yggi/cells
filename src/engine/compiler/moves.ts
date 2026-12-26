@@ -5,7 +5,7 @@
  */
 import type { CellDecl, ParamCells } from '../ast';
 import { perSecond } from '../parser/units';
-import { AXIS_NAMES, SLOTS } from '../style';
+import { SLOTS } from '../style';
 import { leaves } from '../subseq';
 import { valueSumOf } from '../valuesum';
 
@@ -34,7 +34,16 @@ export function mapMoves(d: CellDecl, f: (by: ParamCells, key: string) => ParamC
 export function movesOf(d: CellDecl): Moved[] {
   const out: Moved[] = d.pitch ? [{ at: 'pitch=', by: { range: null, factors: [d.pitch], span: d.pitch.span } }] : [];
   mapMoves(d, (by, key) => {
-    const at = by === d.swingMoves ? `swing=${d.swingMoves.level}:` : by === d.bend?.depthMoves ? `bend=${d.bend.level}:&${d.bend.table.name}:` : key === 'step' ? (d.step!.whole ? 'loop=' : 'step=') : `${key}=`;
+    const at =
+      by === d.swingMoves
+        ? `swing=${d.swingMoves.level}:`
+        : by === d.bend?.depthMoves
+          ? `bend=${d.bend.level}:&${d.bend.table.name}:`
+          : key === 'step'
+            ? d.step!.whole
+              ? 'loop='
+              : 'step='
+            : `${key}=`;
     out.push({ at, by });
     return by;
   });

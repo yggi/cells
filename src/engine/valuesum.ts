@@ -190,7 +190,7 @@ export function valueSumOf(name: string, decls: ReadonlyMap<string, CellDecl>, s
   // (several cells multiplied are a value in a sum written out, and alone where each is a level, decision 151; plain lines
   // multiplied alone are notes with their levels, 087)
   const factor = (f: ValueRead, alone: boolean) =>
-    isEnvelope(decls.get(f.cell)) ? !f.shift && !f.pick : (alone ? isValueLine(f.cell, decls, inner) : carriesValue(f.cell, decls, inner));
+    isEnvelope(decls.get(f.cell)) ? !f.shift && !f.pick : alone ? isValueLine(f.cell, decls, inner) : carriesValue(f.cell, decls, inner);
   return terms.every((t) => t.factors.every((f) => factor(f, e.k === 'sum' || t.factors.length === 1)) && (t.gates ?? []).every((g) => isValueLine(g.cell, decls, inner)))
     ? { terms, constant }
     : null;

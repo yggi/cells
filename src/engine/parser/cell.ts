@@ -834,7 +834,7 @@ function readMoving(s: LineScanner, key: string, vs: number): ParamCells | null 
 
 /**
  * `lpf=200..3000 * (&a + &b)`, a CV sum in parentheses (#431): no expressions inside a parameter (decision 079's why-not);
- * a sum of values is a cell, named or inline, read as any factor is and held to 0…1. Fails, saying so.
+ * a sum of values is a cell, named or inline, read as any factor is. Fails, saying so.
  */
 function sumInParens(s: LineScanner, key: string, range: readonly [number, number] | null, vs: number): never {
   const close = s.text.indexOf(')', s.i);

@@ -2,11 +2,12 @@
  * A part of a cell read for its value (decision 151): `lpf=&k[>>1]`, `swing=8n:&lean[2]`. Before anything else compiles,
  * the reference becomes one to an unnamed sum of that one term, `[&k[>>1] + 0]`, named `k[>>1]`, a name no line can write,
  * so what reads a number reads a whole cell, and a tool that writes the piece out writes `&k[>>1]` again. A gate's level is
- * a mix's, which takes a part itself, unless a range scales it: that is the sum it says, `lo..hi * &g` as `[&g * (hi − lo) + lo]`.
+ * played as a mix's gain, where a plain line would be a pitch, so what it reads is written as the sum it is: a line `[&k + 0]`,
+ * a range `lo..hi * &g` `[&g * (hi − lo) + lo]`.
  */
 import { refLabel, type CellDecl, type Diagnostic, type ParamCells, type ParseResult, type Ref } from '../ast';
 import { readsOf } from '../reads';
-import { valueCell, valueSumOf } from '../valuesum';
+import { isValueLine, valueCell, valueSumOf } from '../valuesum';
 import { mapMoves } from './moves';
 
 /** The piece with every number moved by a part of a cell read through an unnamed cell that is that part. */
@@ -26,9 +27,17 @@ export function readTurns(parsed: ParseResult): ParseResult {
     return { ...r, name, pick: null, shift: 0 };
   };
   const parts = (pc: ParamCells): ParamCells => (pc.factors.some((f) => f.shift || f.pick) ? { ...pc, factors: pc.factors.map(part) } : pc);
-  /** A range moved by cells, as the one cell it is. */
-  const ranged = (pc: ParamCells): ParamCells => {
-    if (!pc.range) return parts(pc);
+  /** A gate's level: a range moved by cells as the one cell it is, a plain line as its values. */
+  const levelOf = (pc: ParamCells): ParamCells => {
+    if (!pc.range) {
+      const plain = (r: Ref) => !decls.get(r.name)?.map && !valueSumOf(r.name, decls) && isValueLine(r.name, decls);
+      return {
+        ...pc,
+        factors: pc.factors.map((r) =>
+          !r.shift && !r.pick && plain(r) ? { ...r, name: cellFor(`${r.name}+0`, () => valueCell(`${r.name}+0`, r.span, [{ ref: r, weight: 1 }], 0)) } : part(r),
+        ),
+      };
+    }
     const [lo, hi] = pc.range;
     const text = `${lo}..${hi}${pc.factors.map((f) => ` * &${f.name}${refLabel(f)}`).join('')}`;
     const name = cellFor(text, () => valueCell(text, pc.span, [{ ref: pc.factors, weight: hi - lo }], lo));
@@ -43,7 +52,7 @@ export function readTurns(parsed: ParseResult): ParseResult {
           span: 'span' in ref ? ref.span : c.span,
         });
     // (swing=&x names a cell that holds a swing, read whole: `swings`)
-    return mapMoves(c, (pc, key) => (key === 'level' ? ranged(pc) : pc === c.paramCells?.swing ? pc : parts(pc)));
+    return mapMoves(c, (pc, key) => (key === 'level' ? levelOf(pc) : pc === c.paramCells?.swing ? pc : parts(pc)));
   });
   return made.size || diagnostics.length ? { ...parsed, cells: [...cells, ...made.values()], diagnostics: [...parsed.diagnostics, ...diagnostics] } : parsed;
 }

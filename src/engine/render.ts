@@ -240,15 +240,14 @@ export interface Renderer {
   tapMixes(names: readonly string[]): string[];
 }
 
-/** A filter's parameters, which move per note on the voice's filter. */
-const FILTER = ['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq'] as const;
 /** A moving parameter a knob multiplies: its range's bottom, its factors, and whether a knob written 0 is one (its notes' `unit`). */
 interface Knobbed {
   readonly lo: number;
   readonly factors: readonly string[];
   readonly unit: boolean;
 }
-type FilterKey = (typeof FILTER)[number];
+/** A filter's parameters, which move per note on the voice's filter. */
+type FilterKey = (typeof FILTERS)[number]['key' | 'q'];
 /** A resonator's moving parameters (#1185): how long it rings, set at a block; its mallet, read at each strike. */
 const RES = ['ring', 'hard'] as const;
 type ResKey = (typeof RES)[number];
@@ -855,34 +854,60 @@ class Network {
 
 // ---- grit: a curve each sample goes through ----
 
-/** A sample held within a curve's ends, −1 to 1, as Web Audio's WaveShaperNode holds one. */
-const inside = (x: number) => (x > 1 ? 1 : x < -1 ? -1 : x);
+/**
+ * A wave shaper's curve, applied as Web Audio's WaveShaperNode applies one (the spec's): the input from −1 to 1 laid across
+ * the curve's points and read between the two it falls between; past either end, that end's point. A point is worked out
+ * when it is first read, so a curve that moves each block costs what it is read.
+ */
+class Shaper {
+  private readonly points: Float32Array;
+  private amount = 0;
+  constructor(
+    n: number,
+    private readonly at: (x: number, amount: number) => number,
+  ) {
+    this.points = new Float32Array(n).fill(NaN);
+  }
+  /** Frames [a, b) of a channel, through the curve of `amount`. */
+  run(x: Float64Array, a: number, b: number, amount: number): void {
+    if (amount !== this.amount) this.points.fill(NaN);
+    this.amount = amount;
+    const end = this.points.length - 1;
+    for (let j = a; j < b; j++) {
+      const v = (end / 2) * (x[j]! + 1);
+      const i = !(v > 0) ? 0 : v >= end ? end : Math.floor(v);
+      const f = i < end && v > 0 ? v - i : 0;
+      x[j] = f ? (1 - f) * this.point(i) + f * this.point(i + 1) : this.point(i);
+    }
+  }
+  private point(i: number): number {
+    const p = this.points[i]!;
+    return p === p ? p : (this.points[i] = Math.fround(this.at((i / (this.points.length - 1)) * 2 - 1, this.amount)));
+  }
+}
 
 /**
  * A cell's grit, in the order its sound goes through it, as Cell studio's chain has it (`voice/voice.ts` @ 420e9d6), read
  * once a block:
- * - `crush=`: fewer bits, each sample rounded to 2^(bits − 1) `levels` a side; 0, none (16 bits and more, or under 1);
- * - `distort=`: Tone's Distortion, its curve (`setMap`): (3 + k) · x · 20° / (π + k · |x|), k = 100 · amount, and 0 within
+ * - `crush=`: fewer bits, each sample rounded to 2^(bits − 1) `levels` a side, a curve of 4096 points; 0, none (16 bits and
+ *   more, or under 1);
+ * - `distort=`: Tone's Distortion, its curve (`setMap`, 1024 points): (3 + k) · x · 20° / (π + k · |x|), k = 100 · amount, and 0 within
  *   .001 of silence. Tone oversamples it twice; here it is read at the render's rate, which moves its loudness by less than
  *   its aliasing.
  */
 class Grit {
   private levels = 0;
   private k = 0;
+  private readonly crushed = new Shaper(4096, (x, levels) => Math.round(x * levels) / levels);
+  private readonly distorted = new Shaper(1024, (x, k) => (Math.abs(x) < 0.001 ? 0 : ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x))));
   set(crush: number, distort: number): void {
     this.levels = crush >= 1 && crush < 16 ? Math.pow(2, Math.round(crush) - 1) : 0;
     this.k = distort > 0 ? distort * 100 : 0;
   }
   /** Frames [a, b) of a channel. */
   run(x: Float64Array, a: number, b: number): void {
-    const { levels, k } = this;
-    if (levels) for (let i = a; i < b; i++) x[i] = Math.round(inside(x[i]!) * levels) / levels;
-    if (!k) return;
-    const by = ((3 + k) * 20 * Math.PI) / 180;
-    for (let i = a; i < b; i++) {
-      const v = inside(x[i]!);
-      x[i] = Math.abs(v) < 0.001 ? 0 : (v * by) / (Math.PI + k * Math.abs(v));
-    }
+    if (this.levels) this.crushed.run(x, a, b, this.levels);
+    if (this.k) this.distorted.run(x, a, b, this.k);
   }
 }
 
@@ -1496,10 +1521,13 @@ export function createRenderer(result: CompileResult, shifts: Shifts, options: R
     if (own || typeof c.params.delay === 'number' || !!c.paramCells?.delay) {
       const [time, feedback] = [autos.delaytime, autos.delayfeedback];
       const moved = c.paramCells?.delaytime || c.paramCells?.delayfeedback;
-      const to = own
-        ? echoOf(`echo:${name}`, time!.at(-1), feedback!.at(-1), moved ? 'moves' : undefined)
-        : echoOf('echo', SHARED_ECHO.time, SHARED_ECHO.feedback);
-      out.push({ key: 'delay', to, level: new Auto(start('delay') ?? (own ? OWN_ECHO_SEND : 0), own ? OWN_ECHO_SEND : 0), ...(own ? { echo: { to: to as Echo, time: time!, feedback: feedback! } } : {}) });
+      const to = own ? echoOf(`echo:${name}`, time!.at(-1), feedback!.at(-1), moved ? 'moves' : undefined) : echoOf('echo', SHARED_ECHO.time, SHARED_ECHO.feedback);
+      out.push({
+        key: 'delay',
+        to,
+        level: new Auto(start('delay') ?? (own ? OWN_ECHO_SEND : 0), own ? OWN_ECHO_SEND : 0),
+        ...(own ? { echo: { to: to as Echo, time: time!, feedback: feedback! } } : {}),
+      });
     }
     if (typeof c.params.room === 'number' || !!c.paramCells?.room)
       out.push({ key: 'room', to: returnOf('reverb', () => new Reverb('reverb', rate)), level: new Auto(start('room') ?? 0, 0) });

@@ -7,7 +7,7 @@
  * numbers in `flatten.ts`, streams of values over a note in `series.ts`.
  */
 import type { Pick } from './ast';
-import { type CompileResult, type Output, type Shifts } from './program';
+import { type CompileResult, type MovedBy, type Output, type Shifts } from './program';
 import { type StepEvent } from './flatten';
 import { type ParamTrack, type Series, type VoiceParam } from './series';
 export { SILENT } from './silence';
@@ -89,6 +89,8 @@ interface RunNote {
     readonly dur: number;
     readonly freq: number;
     readonly bends: Played['bends'];
+    /** How long the slide into it takes, where a moving glide= says so. */
+    readonly glide?: number;
 }
 /** How long a drone's note is held at a time, at most (s): ten minutes, then it is struck again. What moves in it (a vibrato, a level, a moving parameter) is worked out a note at a time, so this bounds that work. */
 export declare const HELD = 600;
@@ -124,19 +126,14 @@ interface PlanTrack extends Series {
      * time map as its onset is (#120), a number (1: as written), or cells read at the note's onset (their product, scaled by
      * a range when one is written).
      */
-    readonly share: number | {
-        readonly range: readonly [number, number] | null;
-        readonly series: readonly Series[];
+    readonly share: number | (VoiceParam & {
         readonly own: number;
-    };
+    });
     /**
      * Its line's `pan=` (#739, as `legato=` is a line's): where the notes it plays sit, read at each onset, a balance after
      * its voice's own; null where the line writes none, or is the voice itself (a voice alone: its pan= is its voice's).
      */
-    readonly place: number | {
-        readonly range: readonly [number, number] | null;
-        readonly series: readonly Series[];
-    } | null;
+    readonly place: number | VoiceParam | null;
 }
 /** The static part of playback (braids flattened); pitches are resolved per moment. */
 export interface Plan {
@@ -155,6 +152,8 @@ export interface Plan {
     readonly end: number;
     /** A cell's values as a series, read as a moving parameter reads it (`levelSeries`): `styleAt` reads a style's axes so. */
     readonly seriesOf: (cell: string, pick?: Pick | null, shift?: number) => Series;
+    /** A number moved by cells, its cells as series: what `paramAt` reads, wherever the number is (decision 151). */
+    readonly movingOf: (moved: MovedBy) => VoiceParam;
     /**
      * The harmonies struck anew at a second of the piece (#1222): a live host's line loaded with other notes (the keys held,
      * `withHeldNotes`), where the text alone can't say when. A figure over one counts its steps from there, so a chord
@@ -260,19 +259,6 @@ export declare const retimedParams: (e: Played, at: (x: number) => number) => {
     params?: Played["params"];
     through?: Played["through"];
 };
-/**
- * Several streams over one note as one: their value at each moment any of them changes, `combine` folding the values
- * (a sum of semitones, a product of levels); ramped where one ramps there. In one pass over the points (a drone's note
- * is long: `valueThen` at each point would be quadratic).
- */
-export declare function merged<T extends {
-    at: number;
-    ramp?: boolean;
-}>(series: readonly (readonly T[])[], v: (x: T) => number, combine: (a: number, b: number) => number, unit: number): {
-    at: number;
-    value: number;
-    ramp?: boolean;
-}[];
 /** What a key pressed into an instrument asks (decision 129): its cell, its key, how hard, from when. */
 export interface Press {
     /** The voice it sounds: a voice cell of the piece, a kit's member among them, by name. */

@@ -14,14 +14,24 @@ import { knobNumber } from "./series.js";
 import { harmonics, waveform } from "./wave.js";
 export const DEFAULT_RATE = 48000;
 export const RATES = { lowest: 8000, highest: 192000 };
-const FILTER = ['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq'];
 const RES = ['ring', 'hard'];
+const PLAIN = {
+    crush: 16,
+    distort: 0,
+    drive: 0.69,
+    compressor: NaN,
+    compressorRatio: 12,
+    compressorKnee: 30,
+    compressorAttack: 0.003,
+    compressorRelease: 0.25,
+    delaytime: 0.375,
+    delayfeedback: 0.35,
+};
 const FILTERS = [
     { key: 'lpf', q: 'lpq', type: 'lowpass', from: 2000 },
     { key: 'hpf', q: 'hpq', type: 'highpass', from: 200 },
     { key: 'bpf', q: 'bpq', type: 'bandpass', from: 1000 },
 ];
-const LADDER_DRIVE = 0.69;
 const BLOCK = 32;
 const NOTE_PEAK = 0.35;
 const NOISE_PEAK = 2.8;
@@ -87,14 +97,14 @@ class Auto {
     }
     static by = null;
     cuts = [];
-    close(me, since, from, d, min) {
+    close(me, since, from, laid, d, min, points = false) {
         const cut = Math.min(Infinity, ...this.cuts.slice(since).flatMap((c) => (c.by !== me && c.at > from ? [c.at] : [])));
         const end = from + d;
         if (min === null) {
             this.events = this.events.filter((e) => !(e.at > end && e.at < cut));
         }
         else {
-            const open = from + HELD;
+            const open = from + laid;
             let i = -1;
             this.events.forEach((e, k) => {
                 if (e.kind === 'set' && Math.abs(e.at - open) < 1e-6)
@@ -103,9 +113,13 @@ class Auto {
             if (i < 0)
                 return;
             const next = this.events[i + 1];
-            const far = [this.events[i], ...(next && (next.kind === 'lin' || next.kind === 'exp') && next.at > open ? [next] : [])];
+            let far = [this.events[i], ...(next && (next.kind === 'lin' || next.kind === 'exp') && next.at > open ? [next] : [])];
             const by = open - (from + Math.max(d, min));
-            this.events = this.events.filter((e) => !far.includes(e));
+            this.events = this.events.filter((e) => !far.includes(e) && !(points && e.at > open - by && e.at < Math.min(cut, open)));
+            if (points) {
+                const fall = this.peek(open - by) - far[0].value;
+                far = far.map((e) => ({ ...e, value: e.value + fall }));
+            }
             let prev = null;
             for (const f of far) {
                 const e = { ...f, at: f.at - by };
@@ -125,6 +139,13 @@ class Auto {
         }
         if (this.j >= this.events.length)
             this.j = this.events.length - 1;
+    }
+    peek(t) {
+        const was = [this.j, this.start];
+        [this.j, this.start] = [-1, this.initial];
+        const v = this.at(t);
+        [this.j, this.start] = was;
+        return v;
     }
     segment(t) {
         const e = this.events[this.j];
@@ -260,12 +281,12 @@ class Ladder {
     cutoff = 0;
     k = 0;
     makeup = 1;
-    drive;
+    drive = 1;
     p = [new Float64Array(7), new Float64Array(7)];
-    constructor(drive) {
+    through = false;
+    push(drive) {
         this.drive = Math.min(2000, Math.max(0.1, Math.exp(drive)));
     }
-    through = false;
     set(freq, q, rate) {
         this.through = Number.isNaN(freq);
         this.cutoff = Math.min(1, (freq * 2 * Math.PI) / rate);
@@ -287,47 +308,71 @@ class Ladder {
         return out * this.makeup;
     }
 }
-const SHARED_ECHO = { time: 0.375, feedback: 0.35 };
+const SHARED_ECHO = { time: PLAIN.delaytime, feedback: PLAIN.delayfeedback };
 const OWN_ECHO_SEND = 0.3;
 const QUANTUM = 128;
 class Echo {
     name;
-    time;
-    feedback;
     rate;
     card;
     input = [new Float64Array(BLOCK), new Float64Array(BLOCK)];
     line;
-    whole;
-    frac;
     n = 0;
-    constructor(name, time, feedback, rate, card = 0) {
+    now;
+    constructor(name, time, feedback, rate, card = 0, of) {
         this.name = name;
-        this.time = time;
-        this.feedback = feedback;
         this.rate = rate;
         this.card = card;
-        const d = Math.max(QUANTUM, time * rate);
-        this.whole = Math.floor(d);
-        this.frac = d - this.whole;
-        const size = this.whole + 2;
-        this.line = [new Float64Array(size), new Float64Array(size)];
-        this.memory = size;
+        const delay = Math.max(QUANTUM, time * rate);
+        this.now = of?.now ?? { was: delay, delay, feedback, at: -1 };
+        this.line = [new Float64Array(2), new Float64Array(2)];
+        this.reach();
     }
-    memory;
+    get memory() {
+        return this.line[0].length;
+    }
     on(card) {
-        return new Echo(`${this.name}@${card + 1}`, this.time, this.feedback, this.rate, card);
+        return new Echo(`${this.name}@${card + 1}`, 0, 0, this.rate, card, this);
+    }
+    set(time, feedback, blockStart) {
+        const { now } = this;
+        if (now.at === blockStart)
+            return;
+        now.at = blockStart;
+        now.feedback = feedback;
+        now.was = now.delay;
+        now.delay = Math.max(QUANTUM, time * this.rate);
+    }
+    reach() {
+        const size = this.line[0].length;
+        const needs = Math.floor(this.now.delay) + 2;
+        if (needs <= size)
+            return;
+        const longer = (z) => {
+            const out = new Float64Array(needs);
+            out.set(z.subarray(this.n));
+            out.set(z.subarray(0, this.n), size - this.n);
+            return out;
+        };
+        this.line = [longer(this.line[0]), longer(this.line[1])];
+        this.n = size;
     }
     run(from, to, blockStart, out) {
-        const size = this.whole + 2;
+        this.reach();
+        const { was, delay, feedback, at } = this.now;
+        const glides = at === blockStart ? delay - was : 0;
+        const size = this.line[0].length;
         for (let f = from; f < to; f++) {
             const i = f - blockStart;
-            const a = (this.n - this.whole + size * 2) % size;
+            const d = glides ? was + (glides * (i + 1)) / BLOCK : delay;
+            const whole = Math.floor(d);
+            const frac = d - whole;
+            const a = (this.n - whole + size * 2) % size;
             const b = (a - 1 + size) % size;
             for (const ch of [0, 1]) {
                 const z = this.line[ch];
-                const y = z[a] * (1 - this.frac) + z[b] * this.frac;
-                z[this.n] = this.input[ch][i] + this.feedback * y;
+                const y = z[a] * (1 - frac) + z[b] * frac;
+                z[this.n] = this.input[ch][i] + feedback * y;
                 out[ch][i] = y;
                 this.input[ch][i] = 0;
             }
@@ -420,61 +465,69 @@ class Network {
     }
 }
 class Shaper {
-    curve;
-    constructor(curve) {
-        this.curve = curve;
+    at;
+    points;
+    amount = 0;
+    constructor(n, at) {
+        this.at = at;
+        this.points = new Float32Array(n).fill(NaN);
     }
-    run(x) {
-        const c = this.curve;
-        const v = ((c.length - 1) / 2) * (x + 1);
-        if (!(v > 0))
-            return c[0];
-        if (v >= c.length - 1)
-            return c[c.length - 1];
-        const k = Math.floor(v);
-        const f = v - k;
-        return (1 - f) * c[k] + f * c[k + 1];
+    run(x, a, b, amount) {
+        if (amount !== this.amount)
+            this.points.fill(NaN);
+        this.amount = amount;
+        const end = this.points.length - 1;
+        for (let j = a; j < b; j++) {
+            const v = (end / 2) * (x[j] + 1);
+            const i = !(v > 0) ? 0 : v >= end ? end : Math.floor(v);
+            const f = i < end && v > 0 ? v - i : 0;
+            x[j] = f ? (1 - f) * this.point(i) + f * this.point(i + 1) : this.point(i);
+        }
+    }
+    point(i) {
+        const p = this.points[i];
+        return p === p ? p : (this.points[i] = Math.fround(this.at((i / (this.points.length - 1)) * 2 - 1, this.amount)));
     }
 }
-function distortion(amount) {
-    const k = amount * 100;
-    const deg = Math.PI / 180;
-    const curve = new Float32Array(1024);
-    for (let i = 0; i < curve.length; i++) {
-        const x = (i / (curve.length - 1)) * 2 - 1;
-        curve[i] = Math.abs(x) < 0.001 ? 0 : ((3 + k) * x * 20 * deg) / (Math.PI + k * Math.abs(x));
+class Grit {
+    levels = 0;
+    k = 0;
+    crushed = new Shaper(4096, (x, levels) => Math.round(x * levels) / levels);
+    distorted = new Shaper(1024, (x, k) => (Math.abs(x) < 0.001 ? 0 : ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x))));
+    set(crush, distort) {
+        this.levels = crush >= 1 && crush < 16 ? Math.pow(2, Math.round(crush) - 1) : 0;
+        this.k = distort > 0 ? distort * 100 : 0;
     }
-    return new Shaper(curve);
+    run(x, a, b) {
+        if (this.levels)
+            this.crushed.run(x, a, b, this.levels);
+        if (this.k)
+            this.distorted.run(x, a, b, this.k);
+    }
 }
-function crusher(bits) {
-    const levels = Math.pow(2, Math.round(bits) - 1);
-    const curve = new Float32Array(4096);
-    for (let i = 0; i < curve.length; i++)
-        curve[i] = Math.round(((i / (curve.length - 1)) * 2 - 1) * levels) / levels;
-    return new Shaper(curve);
-}
-function gritOf(params) {
-    const out = [];
-    const crush = params.crush;
-    if (typeof crush === 'number' && crush >= 1 && crush < 16)
-        out.push(crusher(crush));
-    const distort = params.distort;
-    if (typeof distort === 'number' && distort > 0)
-        out.push(distortion(distort));
-    return out;
-}
-export const COMPRESSOR_DEFAULTS = { ratio: 12, knee: 30, attack: 0.003, release: 0.25 };
+export const COMPRESSOR_DEFAULTS = {
+    ratio: PLAIN.compressorRatio,
+    knee: PLAIN.compressorKnee,
+    attack: PLAIN.compressorAttack,
+    release: PLAIN.compressorRelease,
+};
 export class Compressor {
     s;
+    rate;
     held = 0;
     level = 0;
-    attack;
-    release;
-    makeup;
+    attack = 0;
+    release = 0;
+    makeup = 0;
     constructor(s, rate) {
         this.s = s;
-        this.attack = s.attack > 0 ? Math.exp(-1 / (s.attack * rate)) : 0;
-        this.release = s.release > 0 ? Math.exp(-1 / (s.release * rate)) : 0;
+        this.rate = rate;
+        this.set(s);
+    }
+    set(s) {
+        this.s = s;
+        this.attack = s.attack > 0 ? Math.exp(-1 / (s.attack * this.rate)) : 0;
+        this.release = s.release > 0 ? Math.exp(-1 / (s.release * this.rate)) : 0;
         this.makeup = -0.6 * this.curve(0) + 0;
     }
     curve(db) {
@@ -489,20 +542,20 @@ export class Compressor {
     next(peak) {
         this.held = Math.max(peak, this.release * this.held + (1 - this.release) * peak);
         this.level = this.attack * this.level + (1 - this.attack) * this.held;
+        if (Number.isNaN(this.s.threshold))
+            return 1;
         const g = this.curve(this.level > 1e-9 ? 20 * Math.log10(this.level) : -180) + this.makeup;
         return g === 0 ? 1 : Math.pow(10, g / 20);
     }
 }
-function compressorOf(params) {
-    const n = (k, d) => (typeof params[k] === 'number' ? params[k] : d);
-    if (typeof params.compressor !== 'number')
-        return null;
+function settingsAt(autos, t) {
+    const at = (k, lo, hi) => Math.min(hi, Math.max(lo, autos[k].at(t)));
     return {
-        threshold: params.compressor,
-        ratio: Math.min(20, Math.max(1, n('compressorRatio', COMPRESSOR_DEFAULTS.ratio))),
-        knee: Math.min(40, Math.max(0, n('compressorKnee', COMPRESSOR_DEFAULTS.knee))),
-        attack: Math.min(1, Math.max(0, n('compressorAttack', COMPRESSOR_DEFAULTS.attack))),
-        release: Math.min(1, Math.max(0, n('compressorRelease', COMPRESSOR_DEFAULTS.release))),
+        threshold: autos.compressor.at(t),
+        ratio: at('compressorRatio', 1, 20),
+        knee: at('compressorKnee', 0, 40),
+        attack: at('compressorAttack', 0, 1),
+        release: at('compressorRelease', 0, 1),
     };
 }
 function swing(m, t, rate) {
@@ -521,19 +574,34 @@ function swing(m, t, rate) {
     m.phase -= Math.floor(m.phase);
     return y * m.freq * (m.moving ? m.moving.at(t) : m.index);
 }
-function filtersOf(c) {
+function stagesIn(c) {
     const moves = c.paramCells ?? {};
     const start = (k, d) => (typeof c.params[k] === 'number' ? c.params[k] : (moves[k]?.range?.[0] ?? d));
+    const given = (k) => typeof c.params[k] === 'number' || !!moves[k];
     const autos = {};
-    const has = Object.fromEntries(FILTERS.map(({ key }) => [key, typeof c.params[key] === 'number' || !!moves[key]]));
+    const has = Object.fromEntries(FILTERS.map(({ key }) => [key, given(key)]));
     for (const { key, q, from } of FILTERS)
         if (has[key]) {
             autos[key] = new Auto(start(key, from), NaN);
             autos[q] = new Auto(start(q, 1), 1);
         }
+    const plain = (...keys) => {
+        for (const k of keys)
+            autos[k] = new Auto(start(k, PLAIN[k]), PLAIN[k]);
+    };
     const model = filterModel(c.params.ftype);
-    const drive = typeof c.params.drive === 'number' ? c.params.drive : LADDER_DRIVE;
-    return { has, autos, stages: model === '24db' ? 2 : 1, ladder: model === 'ladder' && has.lpf ? drive : null };
+    const ladder = model === 'ladder' && has.lpf;
+    if (ladder)
+        plain('drive');
+    const grit = given('crush') || given('distort');
+    if (grit)
+        plain('crush', 'distort');
+    const compressor = given('compressor');
+    if (compressor)
+        plain('compressor', 'compressorRatio', 'compressorKnee', 'compressorAttack', 'compressorRelease');
+    if (given('delaytime'))
+        plain('delaytime', 'delayfeedback');
+    return { has, autos, stages: model === '24db' ? 2 : 1, ladder, grit, compressor };
 }
 const TAP = 'mix:';
 const stereo = () => [new Float64Array(BLOCK), new Float64Array(BLOCK)];
@@ -754,7 +822,7 @@ export function createRenderer(result, shifts, options = {}) {
         }
         return pc.range ? pc.range[0] + (pc.range[1] - pc.range[0]) * product : product;
     };
-    const fmOf = (of, carrier, depth, index, at, dur, open) => {
+    const fmOf = (of, carrier, depth, index, e, dur, open) => {
         const c = result.cells.get(of);
         const name = c?.params.fm;
         if (typeof name !== 'string' || depth > 5)
@@ -768,9 +836,9 @@ export function createRenderer(result, shifts, options = {}) {
         let moving = null;
         if (index) {
             const m = (moving = new Auto(fixed));
-            opened(open, m, index, () => schedule(m, 'index', index, at, dur));
+            opened(open, m, index, e, dur, () => schedule(m, 'index', index, e.at, dur));
         }
-        return { wave: mv?.wave ?? builtinWave('sine'), freq, index: fixed, moving, inner: fmOf(name, freq, depth + 1, undefined, at, dur), phase: 0 };
+        return { wave: mv?.wave ?? builtinWave('sine'), freq, index: fixed, moving, inner: fmOf(name, freq, depth + 1, undefined, e, dur), phase: 0 };
     };
     const returns = new Map();
     const returnSig = new Map();
@@ -794,28 +862,35 @@ export function createRenderer(result, shifts, options = {}) {
         return e;
     };
     const returnOn = (to, at) => (at === to.card ? to : returnOf(`${to.name}@${at + 1}`, () => to.on(at), returnSig.get(to)));
-    const echoOf = (name, time, feedback) => returnOf(name, () => new Echo(name, time, feedback, rate), `${time}|${feedback}`);
-    const sendsOf = (name, c) => {
+    const echoOf = (name, time, feedback, sig = `${time}|${feedback}`) => returnOf(name, () => new Echo(name, time, feedback, rate), sig);
+    const sendsOf = (name, c, autos) => {
         const out = [];
         const start = (k) => (typeof c.params[k] === 'number' ? c.params[k] : c.paramCells?.[k]?.range?.[0]);
-        const own = typeof c.params.delaytime === 'number';
+        const own = !!autos.delaytime;
         if (own || typeof c.params.delay === 'number' || !!c.paramCells?.delay) {
-            const feedback = typeof c.params.delayfeedback === 'number' ? c.params.delayfeedback : SHARED_ECHO.feedback;
-            const to = own ? echoOf(`echo:${name}`, c.params.delaytime, feedback) : echoOf('echo', SHARED_ECHO.time, SHARED_ECHO.feedback);
-            out.push({ key: 'delay', to, level: new Auto(start('delay') ?? (own ? OWN_ECHO_SEND : 0), own ? OWN_ECHO_SEND : 0) });
+            const [time, feedback] = [autos.delaytime, autos.delayfeedback];
+            const moved = c.paramCells?.delaytime || c.paramCells?.delayfeedback;
+            const to = own ? echoOf(`echo:${name}`, time.at(-1), feedback.at(-1), moved ? 'moves' : undefined) : echoOf('echo', SHARED_ECHO.time, SHARED_ECHO.feedback);
+            out.push({
+                key: 'delay',
+                to,
+                level: new Auto(start('delay') ?? (own ? OWN_ECHO_SEND : 0), own ? OWN_ECHO_SEND : 0),
+                ...(own ? { echo: { to: to, time: time, feedback: feedback } } : {}),
+            });
         }
         if (typeof c.params.room === 'number' || !!c.paramCells?.room)
             out.push({ key: 'room', to: returnOf('reverb', () => new Reverb('reverb', rate)), level: new Auto(start('room') ?? 0, 0) });
         return out;
     };
-    const unitOf = (c) => ({
-        name: c.name,
-        ...filtersOf(c),
-        grit: gritOf(c.params),
-        compressor: compressorOf(c.params),
-        key: typeof c.params.compressorkey === 'string' && readers.mixes.has(c.params.compressorkey) ? c.params.compressorkey : null,
-        sends: sendsOf(c.name, c),
-    });
+    const unitOf = (c) => {
+        const stages = stagesIn(c);
+        return {
+            name: c.name,
+            ...stages,
+            key: typeof c.params.compressorkey === 'string' && readers.mixes.has(c.params.compressorkey) ? c.params.compressorkey : null,
+            sends: sendsOf(c.name, c, stages.autos),
+        };
+    };
     const stages = new Map();
     const stageOf = (name) => {
         let u = stages.get(name);
@@ -826,19 +901,20 @@ export function createRenderer(result, shifts, options = {}) {
             stages.set(name, (u = unitOf(c)));
             options.onBuild?.(name);
         }
-        return FILTERS.some(({ key }) => u.has[key]) || u.sends.length || u.grit.length || u.compressor ? u : null;
+        return FILTERS.some(({ key }) => u.has[key]) || u.sends.length || u.grit || u.compressor ? u : null;
     };
     const unitsOf = (through) => [...through].reverse().flatMap((n) => stageOf(n) ?? []);
     const sums = new Map(prior?.sums());
     const sumOf = (mix) => sums.get(mix) ?? sums.set(mix, { mix, x: stereo() }).get(mix);
     const work = (unit, level, was) => ({
         unit,
-        filters: FILTERS.filter(({ key }) => unit.has[key]).flatMap(({ key, q, type }, i) => Array.from({ length: key === 'lpf' && unit.ladder !== null ? 1 : unit.stages }, (_, j) => ({
-            f: was?.filters[i * unit.stages + j]?.f ?? (key === 'lpf' && unit.ladder !== null ? new Ladder(unit.ladder) : new Biquad(type)),
+        grit: unit.grit ? new Grit() : null,
+        filters: FILTERS.filter(({ key }) => unit.has[key]).flatMap(({ key, q, type }, i) => Array.from({ length: key === 'lpf' && unit.ladder ? 1 : unit.stages }, (_, j) => ({
+            f: was?.filters[i * unit.stages + j]?.f ?? (key === 'lpf' && unit.ladder ? new Ladder() : new Biquad(type)),
             hz: unit.autos[key],
             q: unit.autos[q],
         }))),
-        compressor: unit.compressor ? (was?.compressor ?? new Compressor(unit.compressor, rate)) : null,
+        compressor: unit.compressor ? (was?.compressor ?? new Compressor(settingsAt(unit.autos, -1), rate)) : null,
         level,
         key: unit.key === null ? null : sumOf(unit.key),
     });
@@ -995,7 +1071,7 @@ export function createRenderer(result, shifts, options = {}) {
             }
         }
         return [...by].map(([key, { exit, stem, level }]) => {
-            const sig = JSON.stringify([key, exit.units.map((u) => [u.has, u.stages, u.ladder, !!u.compressor])]);
+            const sig = JSON.stringify([key, exit.units.map((u) => [u.has, u.stages, u.ladder, u.compressor])]);
             return {
                 ...settle(exit, law, stem, from, was?.ways.find((w) => w.sig === sig)),
                 level,
@@ -1172,45 +1248,49 @@ export function createRenderer(result, shifts, options = {}) {
             ringing = [...prior.ringing(), ...gone.map((x) => ({ ...x, excite: null, ext: 0 }))];
         }
     }
-    const opened = (open, auto, track, lay) => {
-        if (!open)
+    const opened = (open, auto, track, e, dur, lay) => {
+        const holds = track?.kind === 'points' ? track.holds : track && track.attack + track.decay;
+        const points = track?.kind === 'points';
+        if (!open && !(points && holds !== undefined))
             return lay();
         const since = auto.cuts.length;
-        Auto.by = open;
+        const me = open ?? e;
+        Auto.by = me;
         try {
             lay();
         }
         finally {
             Auto.by = null;
         }
-        const min = track && track.kind !== 'points' ? track.attack + track.decay + 0.003 : null;
-        open.closers.push((d) => auto.close(open, since, open.at, d, min));
+        const min = holds == null ? null : holds + 0.003;
+        if (open)
+            open.closers.push((d) => auto.close(me, since, open.at, HELD, d, min, points));
+        else
+            auto.close(me, since, e.at, Math.max(e.dur, min), dur, min, points);
     };
     const lay = (e, v, c, dur, open) => {
         const params = e.params ?? {};
-        for (const k of [...FILTER, ...RES]) {
+        for (const [k, auto] of Object.entries(v.autos)) {
             const track = params[k];
-            const auto = v.autos[k];
-            if (track && auto)
-                opened(open, auto, track, () => scheduled(e.voice, auto, k, track, e.at, dur, open));
+            if (track)
+                opened(open, auto, track, e, dur, () => scheduled(e.voice, auto, k, track, e.at, dur, open));
         }
         for (const sd of v.sends)
             if (params[sd.key])
-                opened(open, sd.level, params[sd.key], () => scheduled(e.voice, sd.level, sd.key, params[sd.key], e.at, dur, open));
+                opened(open, sd.level, params[sd.key], e, dur, () => scheduled(e.voice, sd.level, sd.key, params[sd.key], e.at, dur, open));
         const through = [];
         for (const x of e.through ?? []) {
             const st = stageOf(x.instrument);
             if (!st)
                 continue;
-            for (const k of FILTER) {
+            for (const [k, auto] of Object.entries(st.autos)) {
                 const track = x.params?.[k];
-                const auto = st.autos[k];
-                if (track && auto)
-                    opened(open, auto, track, () => scheduled(x.instrument, auto, k, track, e.at, dur, open));
+                if (track)
+                    opened(open, auto, track, e, dur, () => scheduled(x.instrument, auto, k, track, e.at, dur, open));
             }
             for (const sd of st.sends)
                 if (x.params?.[sd.key])
-                    opened(open, sd.level, x.params[sd.key], () => scheduled(x.instrument, sd.level, sd.key, x.params[sd.key], e.at, dur, open));
+                    opened(open, sd.level, x.params[sd.key], e, dur, () => scheduled(x.instrument, sd.level, sd.key, x.params[sd.key], e.at, dur, open));
             through.push(st);
         }
         return through;
@@ -1300,8 +1380,9 @@ export function createRenderer(result, shifts, options = {}) {
             }
             const size = Math.max(Math.abs(e.gains[0]), Math.abs(e.gains[1]));
             const env = e.env ?? (v.sound || v.input ? SOUND_ENV : DEFAULT_ENV);
+            const cut = v.sound && partOf(v.sound, e.params);
             const ratio = v.sound ? (e.freq / v.sound.root) * (v.sound.sound.rate / rate) : 1;
-            const part = v.sound ? (v.sound.to - v.sound.from) / ratio / rate : Infinity;
+            const part = cut ? (cut.to - cut.from) / ratio / rate : Infinity;
             const dur = v.sound && c.oneshot ? part : Math.min(part, Math.max(0.02, e.held ? e.dur : e.dur * ARTICULATION));
             const gateEnd = e.at + dur;
             const end = gateEnd + env.release * 4 + 0.05;
@@ -1330,7 +1411,7 @@ export function createRenderer(result, shifts, options = {}) {
                 if (!params.pitch)
                     return null;
                 const a = new Auto(0);
-                opened(open, a, params.pitch, () => pitchShape(params.pitch, e.at, dur, a));
+                opened(open, a, params.pitch, e, dur, () => pitchShape(params.pitch, e.at, dur, a));
                 return a;
             };
             const first = params.s?.kind === 'points' ? params.s.points[0]?.value : undefined;
@@ -1373,9 +1454,10 @@ export function createRenderer(result, shifts, options = {}) {
                     semis: semis(),
                     cents: cents(),
                     grain: v.noise ? Math.floor(grainOffset(grainKey(e.voice).seed, grainKey(e.voice).place, e.code ?? e.at, NOISE_SECONDS) * rate) : 0,
-                    fm: v.noise || v.sound || v.input ? null : fmOf(e.voice, e.freq, 0, params.index, e.at, end - e.at, open),
+                    fm: v.noise || v.sound || v.input ? null : fmOf(e.voice, e.freq, 0, params.index, e, end - e.at, open),
                     phase: 0,
-                    pos: v.sound ? v.sound.from + (start - e.at * rate) * ratio : 0,
+                    pos: cut ? cut.from + (start - e.at * rate) * ratio : 0,
+                    ...(cut ? { cut } : {}),
                     ratio,
                 };
                 let i = chain.notes.length;
@@ -1413,7 +1495,8 @@ export function createRenderer(result, shifts, options = {}) {
                     n.phase = 0;
                 let s;
                 if (v.sound) {
-                    const { sound: rec, from: lo, to: hi } = v.sound;
+                    const { sound: rec } = v.sound;
+                    const { from: lo, to: hi } = n.cut;
                     let amp = envelopeAt(n, t);
                     if (n.level)
                         amp *= n.level.at(t);
@@ -1500,17 +1583,24 @@ export function createRenderer(result, shifts, options = {}) {
         return out;
     };
     const setWorks = (works, blockStart) => {
-        for (const w of works)
-            for (const { f, hz, q } of w.filters)
-                f.set(hz.at(blockStart / rate), q.at(blockStart / rate), rate);
+        const t = blockStart / rate;
+        for (const { unit, grit, filters, compressor } of works) {
+            const { autos } = unit;
+            if (grit)
+                grit.set(autos.crush.at(t), autos.distort.at(t));
+            for (const { f, hz, q } of filters) {
+                if (f instanceof Ladder)
+                    f.push(autos.drive.at(t));
+                f.set(hz.at(t), q.at(t), rate);
+            }
+            if (compressor)
+                compressor.set(settingsAt(autos, t));
+        }
     };
     const run = (works, [l, r], a, b) => {
         for (const w of works) {
-            for (const g of w.unit.grit)
-                for (let i = a; i < b; i++) {
-                    l[i] = g.run(l[i]);
-                    r[i] = g.run(r[i]);
-                }
+            w.grit?.run(l, a, b);
+            w.grit?.run(r, a, b);
             for (const { f } of w.filters)
                 for (let i = a; i < b; i++) {
                     l[i] = f.run(l[i], 0);
@@ -1606,8 +1696,10 @@ export function createRenderer(result, shifts, options = {}) {
         const ready = (works, from, to, blockStart) => {
             setWorks(works, blockStart);
             for (const w of works)
-                for (const sd of w.unit.sends)
+                for (const sd of w.unit.sends) {
                     levels(sd, from, to, blockStart);
+                    sd.echo?.to.set(sd.echo.time.at(blockStart / rate), sd.echo.feedback.at(blockStart / rate), blockStart);
+                }
         };
         const voiceBlock = (v, name, own, from, to, blockStart) => {
             for (const ch of v.chains) {
@@ -2198,6 +2290,16 @@ function soundKey(result, name, shifts, depth = 0, tuned = true) {
     const src = c.params.s !== undefined && !other ? DOUGH_SOURCES[String(c.params.s)] : null;
     const braid = c.params.s === undefined || (!other && !src);
     return JSON.stringify([!!c.voice, params, moves, tuned ? c.freq : null, braid ? Array.from(waveform(result, name, shifts)) : null]);
+}
+function partOf({ sound, from, to }, params) {
+    const n = sound.channels[0].length;
+    const at = (k) => {
+        const t = params?.[k];
+        const v = t?.kind === 'points' ? t.points[0]?.value : t?.from;
+        return v === undefined || Number.isNaN(v) ? null : Math.min(1, Math.max(0, v)) * n;
+    };
+    const [a, b] = [at('begin'), at('end')];
+    return { from: a === null ? from : Math.floor(a), to: b === null ? to : Math.ceil(b) };
 }
 function resonatorKey(result, name, shifts) {
     return JSON.stringify([soundKey(result, name, shifts, 0, false), result.cells.get(name)?.exciters ?? null]);

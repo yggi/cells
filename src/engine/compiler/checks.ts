@@ -83,7 +83,15 @@ function checkMoves(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells: Cells
   const { error, warn, unknownCell } = ctx;
   const sortOf = sortOfCells(ctx, decls);
   const isNotes = notesCells(ctx, decls);
-  for (const d of decls.values())
+  for (const d of decls.values()) {
+    for (const l of d.gate?.levels ?? [])
+      if (cells.has(l.name) && (isNotes(l.name) || sortOf(l.name) === 'pitch'))
+        error(
+          isNotes(l.name)
+            ? `level=&${l.name}: &${l.name} is notes with their levels (a product with no voice), not a level: write map=amp on the lines it multiplies, and it is their product`
+            : `level=&${l.name}: &${l.name} is a melody, read through a table or spliced from notes, not a level: write map=amp on it, and it is its values`,
+          d.paramSpans.level ?? d.span,
+        );
     for (const { at, by } of movesOf(d)) {
       const { range, factors, span } = by;
       const key = at.slice(0, at.indexOf('='));
@@ -95,7 +103,7 @@ function checkMoves(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells: Cells
           error(`s=${d.params.s}..${by.to}: a blend is of two of the waves, sine tri saw square (or their other names)`, span);
       } else if (d.paramCells?.[key] === by && !MOVING_PARAMS.has(key) && !slot)
         error(
-          `${key}= can't move: it takes ${stillBecause(key) ? `a number, since ${stillBecause(key)}` : 'a number'} (these can: ${paramNames()
+          `${key}= can't move: it takes ${stillBecause(key) ? `a number, since ${stillBecause(key)}` : PARAMS[key]?.value === 'word' ? 'a word' : 'a number'} (these can: ${paramNames()
             .filter((k) => MOVING_PARAMS.has(k) || k === 'ccN')
             .join(' ')}; on a map=adsr cell, its slots; on a map=style cell, its axes; s= as a blend of two waves, s=tri..square * &x)`,
           span,
@@ -127,7 +135,10 @@ function checkMoves(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells: Cells
         else if (shapes && (at.includes(':') || key === 'step' || key === 'loop'))
           error(`${at}&${f.name}: an envelope is a note's, from its start, and ${at} is read where no note is: move it by a line, a ramp or a wave`, f.span);
         else if (shapes && AT_START.has(key))
-          warn(`${at}&${f.name}: ${at} is read at each note's start, where its envelope only begins, so &${f.name} stands still there: move it by a line, a ramp or a wave`, f.span);
+          warn(
+            `${at}&${f.name}: ${at} is read at each note's start, where its envelope only begins, so &${f.name} stands still there: move it by a line, a ramp or a wave`,
+            f.span,
+          );
         if (fc?.map?.kind === 'adsr') envs++;
         const bad = !range && holds ? valuesOf(decls, f.name).find((v) => !holds.ok(v)) : undefined;
         if (bad !== undefined) error(`${at}&${f.name}: ${holds!.say}, and &${f.name} holds ${bad}`, span);
@@ -135,6 +146,7 @@ function checkMoves(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells: Cells
       if (envs > 1) error(`${at}: one envelope (map=adsr) at most — the other factors scale it`, span);
       if (envs && !range && key !== 'pitch') error(`${at}&env: an envelope runs 0 to 1 — give it a range: ${at}200..3000 * &env`, span);
     }
+  }
 }
 
 export function checkCells(

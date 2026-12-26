@@ -312,7 +312,16 @@ export const NUMBER_PLACES = {
     fills: { placeholder: 1, read: 'a count' },
     example: '&beat step=4 0!free(4, 1..8) 2',
   }),
-  drop: place({ form: 'x?p', name: 'drop', min: 0, max: 1, cell: PLAYED('at the step'), plays: 'at the step', fills: { placeholder: 0, read: 'x?p' }, example: '&hats step=4 0 0?free(.3, 0..1)' }),
+  drop: place({
+    form: 'x?p',
+    name: 'drop',
+    min: 0,
+    max: 1,
+    cell: PLAYED('at the step'),
+    plays: 'at the step',
+    fills: { placeholder: 0, read: 'x?p' },
+    example: '&hats step=4 0 0?free(.3, 0..1)',
+  }),
   euclidOn: place({ form: 'x(k, n, r)', name: 'euclid', whole: true, cell: FILLED, fills: { placeholder: 1, read: 'x(k, n, r)' }, example: '&groove step=1 0(free(3, 0..8),8)' }),
   pick: place({
     form: '&x[i] · &x[a:b:s] · &x[$i]',

@@ -41,7 +41,7 @@ The places, from the parser's own table:
 | %n | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105); a stepped line, where it strikes (decision 121: step=16n%&chords) | `&key step=cycle(&theme)%free(12, 1..24) stride=2` |
 | helix=span | ✓ | ✗ read as the piece is built | `&seq over=&key helix=free(1, -7..7) step=8n%4m 0 2 4 2 4 6 4 2` |
 | laps=n | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&bar meter("4/4") step=84bpm laps=free(30, 1..60)` |
-| chance=p | ✓ | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&ghost chance=free(.7, 0..1) step=4 0? 0?` |
+| chance=p | ✓ | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105); a cell that steps or a sum of cells, read at each step (decision 143) | `&ghost chance=free(.7, 0..1) step=4 0? 0?` |
 | seed=n | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&ghost seed=free(7, 0..99) step=4 0? 0? 0? 0?` |
 | size=x | ✓ | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&theme size=free(2, .25..4) step=2 0 2 4` |
 | scan(n …) (an interval) | ✓ | ✗ read as the piece is built | `&mode scan(2 2 free(1, 1..2) 2 2 2 1)` |
@@ -54,13 +54,13 @@ The places, from the parser's own table:
 | fifths(n) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&circle fifths(free(1, 0..11))` |
 | meter(n, n) | ✓ | `&k`, filled as the piece is built (decision 101): a text cell for its signature (`&meter "3/4"`), a cell that is one number for its step | `&bar meter(free(2, 0..3, "2/4 3/4 4/4 6/8")) step=90bpm` |
 | gaps=n · ramp=n · hold=n · mirror=n · edge=n · off=n · tie=n · lead=n · each=n (a line’s word) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&arp over=&in gaps=free(1, 0..1, "latch gaps") step=16n up(2)` |
-| snap=n | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105); a stepped line, read where each note starts (decision 143: a rest there, off) | `&locked over=&key snap=free(0, 0..3, "nearest down up off") [&in * &lead]` |
+| snap=n | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105); a cell that steps or a sum of cells, read where each note starts, a rest there off (decision 143) | `&locked over=&key snap=free(0, 0..3, "nearest down up off") [&in * &lead]` |
 | figure(kind, n) (its kind) | ✓ whole | `&k`, a cell that is one number, filled as the piece is built (decisions 101, 150) | `&arp over=&in step=16n figure(free(0, 0..4, "up down updown played pick"), 2)` |
 | map=edo(n) · map=ed(n, r) · map=midi(c, p) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&edo map=edo(free(19, 5..31))` |
 | map=ed(r) | ✓ | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&bp map=ed(13, free(3, 1.5..4))` |
 | 0 2 4 (a step of a braid) | ✓ | a cell plays there (`&k`, spliced) | `&tune step=2 0 free(2, 0..7) 4` |
-| x!n · x@n · x*n · x/n | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&beat step=4 0!free(4, 1..8) 2` |
-| x?p | ✓ | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&hats step=4 0 0?free(.3, 0..1)` |
+| x!n · x@n · x*n · x/n | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105); a cell that steps or a sum of cells, read at the step, as x*&k alone (decision 143) | `&beat step=4 0!free(4, 1..8) 2` |
+| x?p | ✓ | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105); a cell that steps or a sum of cells, read at the step (decision 143) | `&hats step=4 0 0?free(.3, 0..1)` |
 | x(k, n, r) | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&groove step=1 0(free(3, 0..8),8)` |
 | &x[i] · &x[a:b:s] · &x[$i] | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&tune step=2 &motif[free(0, 0..3)]` |
 | &x[<<n] · &x[>>n] | ✓ whole | `&k`, a cell that is one number, or a sum of numbers alone, filled as the piece is built (decision 105) | `&canon step=2 &theme[>>free(4, 0..7)]` |

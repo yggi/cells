@@ -122,7 +122,10 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
   ),
   room: sound('reverb send 0–1', { moves: true }),
   delay: sound('delay send 0–1', { moves: true }),
-  delaytime: sound('echo time, seconds — or a clock: &bar*2 (an eighth at the tempo) — or a tap: 8n, 4n. A range moved by cells glides as a tape’s head does (delaytime=.1...3 * &k)', { clock: true, moves: true }),
+  delaytime: sound(
+    'echo time, seconds — or a clock: &bar*2 (an eighth at the tempo) — or a tap: 8n, 4n. A range moved by cells glides as a tape’s head does (delaytime=.1...3 * &k)',
+    { clock: true, moves: true },
+  ),
   delayfeedback: sound('echo feedback 0–1', { moves: true }),
   glide: {
     help: 'tied notes (each starting as the one before ends) play as one: its envelope once, each next a slide there over this many seconds (dough’s glide; 0 or none: each note its own); it can move, each slide as long as it says where it starts',

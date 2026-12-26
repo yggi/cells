@@ -9,8 +9,8 @@ import { IMPLICIT, isRootDecl, tableOf, unitsOf } from "./tables.js";
 import { countedTokens, digitCell } from "./digits.js";
 import { leaves } from "../subseq.js";
 import { overdub } from "../parser/base.js";
+import { heldMoves } from "./moves.js";
 import { diatonicSteps, mod } from "../../theory/modes.js";
-import { perSecond as rateIn } from "../parser/units.js";
 export function declare(ctx) {
     const { parsed, error, unknownCell } = ctx;
     const decls = new Map();
@@ -28,9 +28,7 @@ export function declare(ctx) {
     modes(ctx, decls);
     evens(ctx, decls);
     swings(ctx, decls);
-    movingSwings(ctx, decls);
-    movingRates(ctx, decls);
-    movingDepths(ctx, decls);
+    heldMoves(decls);
     const sections = sectionTables(decls, error);
     const stacks = gates(decls, implicit, error);
     mixSelectors(ctx, decls);
@@ -476,83 +474,6 @@ function swings(ctx, decls) {
             ...(t.swingMoves ? { swingMoves: t.swingMoves } : {}),
             swingFrom: ref,
         });
-    }
-}
-function movingSwings(ctx, decls) {
-    for (const [name, d] of decls) {
-        const mv = d.swingMoves;
-        if (!mv)
-            continue;
-        for (const f of mv.factors)
-            if (!decls.has(f.name))
-                ctx.unknownCell(f.name, f.span);
-        if (mv.range) {
-            if (!mv.range.every((x) => x >= 0 && x <= 1)) {
-                ctx.error(`swing=${mv.level}:${mv.range[0]}..${mv.range[1]}: a share's range lies within 0..1 — swing=${mv.level}:.5...75 * &k`, mv.span);
-                continue;
-            }
-            const share = firstsOf(decls, mv.factors);
-            if (share === null)
-                continue;
-            const held = mv.range[0] + (mv.range[1] - mv.range[0]) * share;
-            decls.set(name, { ...d, params: { ...d.params, swing: held }, swing: (d.swing ?? []).map((l) => (l.level === mv.level ? { ...l, share: held } : l)) });
-            continue;
-        }
-        const cell = decls.get(mv.factors[0].name);
-        const values = cell?.braid.kind === 'list'
-            ? cell.braid.tokens.flatMap((t) => leaves(t.atom)).flatMap((a) => (a.kind === 'note' ? [a.value + a.alter] : a.kind === 'chord' ? a.notes : []))
-            : [];
-        const bad = values.find((v) => !(v >= 0 && v <= 1));
-        if (bad !== undefined)
-            ctx.error(`swing=${mv.level}:&${cell.name}: a share is 0 to 1, and &${cell.name} holds ${bad}`, mv.span);
-        const held = values[0];
-        if (held === undefined || bad !== undefined)
-            continue;
-        decls.set(name, { ...d, params: { ...d.params, swing: held }, swing: (d.swing ?? []).map((l) => (l.level === mv.level ? { ...l, share: held } : l)) });
-    }
-}
-function movingRates(ctx, decls) {
-    for (const [name, d] of decls) {
-        const st = d.step;
-        const mv = st?.kind === 'rate' ? st.moves : undefined;
-        if (!mv?.range || st?.kind !== 'rate')
-            continue;
-        for (const f of mv.factors)
-            if (!decls.has(f.name))
-                ctx.unknownCell(f.name, f.span);
-        const share = firstsOf(decls, mv.factors);
-        if (share === null)
-            continue;
-        const held = mv.range[0] + (mv.range[1] - mv.range[0]) * share;
-        if (held > 0)
-            decls.set(name, { ...d, step: { ...st, perSecond: rateIn(held, mv.unit) } });
-    }
-}
-function firstsOf(decls, factors) {
-    let share = 1;
-    for (const f of factors) {
-        const cell = decls.get(f.name);
-        const first = cell?.braid.kind === 'list' ? cell.braid.tokens.flatMap((t) => leaves(t.atom)).find((a) => a.kind === 'note') : undefined;
-        if (first?.kind !== 'note')
-            return null;
-        share *= first.value + first.alter;
-    }
-    return share;
-}
-function movingDepths(ctx, decls) {
-    for (const [name, d] of decls) {
-        const mv = d.bend?.depthMoves;
-        if (!mv)
-            continue;
-        for (const f of mv.factors)
-            if (!decls.has(f.name))
-                ctx.unknownCell(f.name, f.span);
-        if (mv.range)
-            continue;
-        const cell = decls.get(mv.factors[0].name);
-        const first = cell?.braid.kind === 'list' ? cell.braid.tokens.flatMap((t) => leaves(t.atom)).find((a) => a.kind === 'note') : undefined;
-        if (first?.kind === 'note')
-            decls.set(name, { ...d, bend: { ...d.bend, depth: first.value + first.alter } });
     }
 }
 function mainKeyOf(decls) {
