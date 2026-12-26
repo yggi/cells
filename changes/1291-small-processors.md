@@ -17,3 +17,6 @@
 - A generator's argument that is itself drawn from a cell (`&r step=cycle(&hits) brown(16, &amount, 0..15)`) was an error where its line came after the line it moves.
 - A voice whose own line reads the tune's time (`lpf=300..900 * &sweep`, `&sweep loop=cycle(&tune)`) was refused by `through` as a mix with notes of its own.
 - `outlineOf`: a voice put through several processors is one part with the heads of all of them, and the lines the compiler adds for a `through` are that voice line's (`origins` says so), no parts of their own.
+- `withTake` threw on a control of a fragment's own (one inside a processor, or a template a `from` line takes). It names it in `problems` and writes no take for it.
+- `extract` said "not the same" of a line that puts a voice through a processor. It says why it can't be a fragment.
+- **For a native reader:** a core keeps its `through`s (decision 148), so `fixtures/native/pipes.json` is the first example whose bytecode a reader without the library can't play whole.

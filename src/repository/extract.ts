@@ -16,6 +16,7 @@ import { readFrom } from '../engine/parser/use';
 import { readsAsValue } from '../engine/use';
 import type { Resolve } from '../engine/program';
 import { soundsIdentical } from '../engine/sameness';
+import { hasThrough } from '../engine/through';
 import { LIBRARY } from './library';
 import { sameText } from './learned';
 
@@ -128,6 +129,8 @@ export function extract(text: string, lines: readonly number[], options: Extract
     return {
       why: `the lines hold a selector over the band, &${selectors[0]}, which switches the piece's own players: a fragment's copy switches none (leave its line in the piece)`,
     };
+  // (a voice goes through processors where the piece plays it, decision 148)
+  if (hasThrough(body)) return { why: "the lines put a voice through a processor, which only a piece's own line may: leave its line in the piece" };
   const heads = defined.filter((n) => rest.some((g) => g.reads.includes(n)));
   if (!heads.length) return { why: 'nothing else in the piece reads what these lines define' };
   // (what the lines read and don't define: an input where a line reads it as a value, as the expansion asks a fragment to

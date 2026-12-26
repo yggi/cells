@@ -261,4 +261,14 @@ describe('a take of note-start free()s (decision 130)', () => {
     expect(hz(1.5)).toBeCloseTo(436, 9);
     expect(hz(3)).toBeCloseTo(445, 9);
   });
+
+  it("a fragment's own control is on no line of the piece: named, and the text left as it was", () => {
+    const o: CompileOptions = { resolve: (id) => (id === 'quiet' ? '&quiet from &in\n&quiet [&in * free(.5, .1..1)]' : null) };
+    const text = '&bar meter("4/4") step=120bpm\n&v s=saw loop=A2\n&n step=8n 0 3 5 7\n&q from quiet [&n * &v]\n&out map=sample [&q]';
+    const r = compileSource(text, undefined, o);
+    expect(r.diagnostics).toEqual([]);
+    const w = withTake(text, r, { frees: new Map([[0, [{ at: window(1), value: 0.9 }]]]) }, { seconds: SECONDS, compile: o });
+    expect(w.problems).toEqual(["free() #0: its take isn't written: it is a fragment's own, on no line of the piece: pass it on the line that takes the fragment"]);
+    expect(w.text).toBe(text);
+  });
 });
