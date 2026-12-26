@@ -3,6 +3,7 @@ import { splitComment } from "../engine/edit.js";
 import { readFrom } from "../engine/parser/use.js";
 import { readsAsValue } from "../engine/use.js";
 import { soundsIdentical } from "../engine/sameness.js";
+import { hasThrough } from "../engine/through.js";
 import { LIBRARY } from "./library.js";
 import { sameText } from "./learned.js";
 const CONTINUES = /[+*,[]\s*$/;
@@ -64,6 +65,8 @@ export function extract(text, lines, options) {
         return {
             why: `the lines hold a selector over the band, &${selectors[0]}, which switches the piece's own players: a fragment's copy switches none (leave its line in the piece)`,
         };
+    if (hasThrough(body))
+        return { why: "the lines put a voice through a processor, which only a piece's own line may: leave its line in the piece" };
     const heads = defined.filter((n) => rest.some((g) => g.reads.includes(n)));
     if (!heads.length)
         return { why: 'nothing else in the piece reads what these lines define' };

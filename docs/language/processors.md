@@ -8,7 +8,7 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 - **Its stand-ins are its signature's parameters** (decision 143, #1237): `&keys from (&in, &inLevel, &bar)` declares them, and each one's line is its default, so a processor plays alone. A frontend replaces a default's line, or passes its own cell by keyword where it takes the processor as a template (decision 065). What each stands for is read from its default's own line, never from its name (I4, I10): a meter, a level (`map=amp`), a mix of notes, a harmony (a line of notes or chords). The bytecode's header lists them so ([bytecode.md](bytecode.md)).
 - **A line stepped by `&in`** (`step=&in`) strikes at each change of it; over the keys, held with no step, it is one step that lasts, struck again at each load that changes them, and let go there (#1234).
 - **Out through `map=midi`**, a voice at C4 giving the pitch. Over the keys, a key struck is heard at most one step late (`heldnotes.test.ts`), and a figure starts again from its first note (#1222).
-- **Its controls are its `free()`s**, each with an address (`controlsOf`), all of them in the bytecode's header (#1236), and each named for its performer where what it sets doesn't say it, `label="inversion"` ([free.md](free.md), decision 147). No bound is set on how many (decision 143).
+- **Its controls are its `free()`s**, each with an address (`controlsOf`), all of them in the bytecode's header (#1236), and each named for its performer where what it sets doesn't say it, `label="inversion"` ([free.md](free.md), decision 147).
 
 ## On a voice of a piece: through
 
@@ -22,14 +22,14 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 ```
 
 - **It hears the voice's notes** as the piece plays them, its swing and its sections in them, over the piece's lap: a processor over `&in` as a harmony, one over `&inNotes` each note with its own length and level. The stand-ins and the processor's own voice are bound by it, so they take no argument.
-- **It is heard where the voice was,** at its level, through its instruments and with its envelope. No other voice moves.
+- **It is heard where the voice was,** at its level, through its instruments, with its envelope.
 - **Its controls** are the piece's, `lead_arpeggiator_gate/param:value`, and Keep writes a moved one in its parentheses. The live player hears one moved by loading the text with its value written (`withHeld`): the notes are worked out again.
 - **A processor of sound** comes after those of notes ([decision 149](https://github.com/yggi/cells/blob/main/docs/decisions/149-a-mix-is-a-place.md), #1214): a template that takes what sounds (`tape_echo`, `lowpass`), or a page whose stand-in is a live input, `&in s=input(in)`, hears the voice's sound where the input's was, and what it plays is heard where the voice was: `&lead s=saw loop=C4 through harmonizer through tape_echo`.
 - **An id** is the library's (the host's `resolve`), a word or in double quotes: one of [the pieces](#the-pieces) below, or a page a host keeps. A template with a main argument, `&arp from (&clock) &in`, is given what comes through as that argument; a page over the contract's stand-ins is given them by keyword, and one with no signature is read by the contract's names (`&in`, `&inLevel`, `&inNotes`, `&bar`, and its `map=midi` cell).
 - **What a main argument stands for** is read from how the template reads it ([decision 150](https://github.com/yggi/cells/blob/main/docs/decisions/150-processors-from-small-pieces.md)): in `over=`, `step=` or an operation it is a harmony; as a term of a mix, what sounds, and the template is one of notes where it moves their pitch, else one of sound.
 - **What each gives out** is there for a view to draw (#1291): `stageNotes(plan, from, to)`, each note with its voice, its place among the `through`s, its id, key, start and end, the last one's being the voice's own; or as it plays, beside the voices' notes in a live player's `onsets()`, asked for by `probe('stages')`. A processor of sound gives no notes: tap its mix.
 - **It is an error** on a voice nothing plays, a kit's drum, a mix with notes of its own, a voice that plays one line in one place and another in another, and in a piece with no meter.
-- A part drawn by chance is read over at least 16 bars, then comes round; one longer than 30 minutes is cut there, with a warning.
+- A part drawn by chance is read over at least 16 bars, then comes round; past 30 minutes it is cut, with a warning.
 
 ## The pieces
 
@@ -96,7 +96,7 @@ A copy of the seed's `lane` over the root of the chord in force (decision 143: a
 &keys map=midi [&track * &inLevel]
 ```
 
-Each step's note, velocity, gate, chance and ratchet is a braid left free on the lane's clock, the copy's own controls (`track_notes/braid`, decision 143, point 7): the line passes the notes and velocities it plays as keywords, and keeps the gate, chance and ratchet the lane's own. A hit is written `x*&track_ratchet?`, its ratchet's count and its chance read at the step (decision 143's point 3), the copy's own ratchet line read by its name; `x@n` or `_` is a step tied over the next. The cutoff, resonance and send locks are lines of the piece's, on the same clock, read by the voice it passes (`voice=&lead`). A drum machine is a lane a sound, `&kick from lane(clock=&clock, voice=&bd)`, as many as it has: no bound.
+Each step's note, velocity, gate, chance and ratchet is a braid left free on the lane's clock, the copy's own controls (`track_notes/braid`, decision 143, point 7): the line passes the notes and velocities it plays as keywords, and keeps the gate, chance and ratchet the lane's own. A hit is written `x*&track_ratchet?`, its ratchet's count and its chance read at the step (decision 143's point 3), the copy's own ratchet line read by its name; `x@n` or `_` is a step tied over the next. The cutoff, resonance and send locks are lines of the piece's, on the same clock, read by the voice it passes (`voice=&lead`). A drum machine is a lane a sound, `&kick from lane(clock=&clock, voice=&bd)`.
 
 ## Euclid
 
@@ -140,7 +140,7 @@ Each of fifth's sequencer features (yggi/microcell `seq/sequencer.h`, `seq/eucli
 | First-hit accent | a table of levels read by `.hit` (#1261) | Euclid |
 | Manual flips | two braids left free, a mask of levels and the hits added | Euclid |
 | Melodic lane as chord, up, down, up-down, random | `figure(…)` over the keys (the Arpeggiator) | |
-| 16 drum lanes, 8 melodic | a copy of the seed's `lane` per part, `&kick from lane(clock=&clock, voice=&bd)`, its sliders the copy's controls (decision 143, point 7); no bound | lane |
+| 16 drum lanes, 8 melodic | a copy of the seed's `lane` per part, `&kick from lane(clock=&clock, voice=&bd)`, its sliders the copy's controls (decision 143, point 7) | lane |
 | Mute, solo, roll, kill, recording | the device's, outside the processor | |
 
 ## Transpose
@@ -160,7 +160,7 @@ Every note of a score moved, each with its own start and length: a pitch held on
 &keys map=midi [&moved]
 ```
 
-Over the keys, a line stepped by the keys held is one step that lasts, struck where they change (#1234), and it ties (#1244): a key held sounds on beside a new one, which is struck alone, and a key let go is let go alone. Its defaults are keys held as `withHeldNotes` writes them, a chord with no step: a stepped `&in` and a line stepped by it would both start notes.
+Over the keys, a line stepped by the keys held is one step that lasts, struck where they change (#1234), and it ties (#1244): a key held sounds on beside a new one, which is struck alone, and a key let go is let go alone. Its default `&in` is a chord with no step, as `withHeldNotes` writes keys: stepped, both lines would start notes.
 
 ```cells
 &keys from (&in, &inLevel, &bar)
@@ -265,9 +265,9 @@ What a native reader (yggi/microcell, profile 0 today) needs for the processors 
 | `free(…)`, a braid left free | all | 2 |
 | `hold` | Sequencer, Transpose | 1 (#1239: how a stepped line reads, profile 1's by its word) |
 | `x?`, `x*&r`, `chance=&p`, a generator's argument moving at its lap, `brown(…)` | Sequencer, Euclid | 2 |
-| `swing=` | Sequencer, Euclid | 3 (each processor's profile is its join, law L28: the Sequencer and the Euclid are 3's for their swing alone) |
+| `swing=` | Sequencer, Euclid | 3 (law L28: without their swing they are profile 2's) |
 
-None needs physics (profile 4, the Tape echo's); a Sequencer or a Euclid without its swing is profile 2's. A line stepped by the keys held ties by default (#1244): a reader holds a tone a load keeps on, as the vectors over the keys show.
+None needs physics (profile 4, the Tape echo's). A line stepped by the keys held ties by default (#1244): a reader holds a tone a load keeps on, as the vectors over the keys show.
 
 ## Vectors over the keys
 

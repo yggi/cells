@@ -98,7 +98,7 @@ describe('a take of note-start free()s over every example (decision 130)', () =>
         const take = withTake(ex.source, r, { frees: new Map([[i, sets.map(([at, , value]) => ({ at, value }))]]) }, { seconds: SECONDS, compile });
         if (take.problems.length) {
           expect(
-            take.problems.every((x) => /a set on it is a load|a cell can't move it there/.test(x)),
+            take.problems.every((x) => /a set on it is a load|a cell can't move it there|a fragment's own/.test(x)),
             `${key}: ${take.problems.join('; ')}`,
           ).toBe(true);
           named.push(`${key} ${f.param ?? f.key}`);
@@ -125,6 +125,7 @@ describe('a take of note-start free()s over every example (decision 130)', () =>
     expect(held).toBeGreaterThanOrEqual(4);
     // (the sets moved what is heard in some of them: a take that holds over a set that moves nothing proves nothing)
     expect(heard).toBeGreaterThanOrEqual(2);
-    expect(named.sort()).toEqual(['advanced-meter depth', 'twelve depth']);
+    // (Pipes' are its processors' own, on no line of the piece)
+    expect(named.sort()).toEqual(['advanced-meter depth', 'pipes erase', ...Array<string>(6).fill('pipes value'), 'twelve depth']);
   });
 });
