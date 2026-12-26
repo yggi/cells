@@ -98,7 +98,8 @@ describe('a pick by name, &x[slot]', () => {
       const r = compileSource(ex.source);
       for (const c of r.cells.values()) {
         // (an unnamed envelope, &( … ), can't be named in a probe line)
-        if (c.map?.kind !== 'adsr' || !/^[A-Za-z]\w*$/.test(c.name)) continue;
+        // (nor a processor's own, on a voice's `through`: a line of the piece can't read it)
+        if (c.map?.kind !== 'adsr' || !/^[A-Za-z]\w*$/.test(c.name) || r.takes?.some((t) => t.through && c.name.startsWith(`${t.through.head}_`))) continue;
         const probe = `${ex.source}\n&slotProbe step=4n ${SLOTS.adsr.map((s) => `&${c.name}[${s}]`).join(' ')} ${SLOTS.adsr.map((_, i) => `&${c.name}[$${i}]`).join(' ')}`;
         const picks = picksOf(probe, 'slotProbe');
         expect(picks.slice(0, 4), `${key}: &${c.name}`).toEqual(picks.slice(4));

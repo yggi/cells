@@ -253,7 +253,8 @@ export const NUMBER_PLACES = {
     whole: true,
     min: 0,
     max: 1,
-    cell: BUILT,
+    cell: FILLED,
+    fills: { placeholder: 0, read: 'a line’s word' },
     example: '&arp over=&in gaps=free(1, 0..1, "latch gaps") step=16n up(2)',
   }),
   snap: place({
@@ -274,7 +275,7 @@ export const NUMBER_PLACES = {
     whole: true,
     min: 0,
     max: 4,
-    cell: BUILT,
+    cell: '`&k`, a cell that is one number, filled as the piece is built (decisions 101, 150)',
     example: '&arp over=&in step=16n figure(free(0, 0..4, "up down updown played pick"), 2)',
   }),
   grid: place({

@@ -197,6 +197,10 @@
    "kind": "example"
   },
   {
+   "id": "pipes",
+   "kind": "example"
+  },
+  {
    "id": "dtmf",
    "kind": "example"
   },

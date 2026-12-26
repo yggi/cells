@@ -162,6 +162,7 @@ describe('putting a rewritten code back', () => {
 
 /** The examples written as literate cells (decision 051): prose between their blocks (tier 1 of the tutorial among them, decision 137). */
 const LITERATE_EXAMPLES = new Set([
+  'pipes',
   'electroswing',
   'spooky',
   'kinderlied',

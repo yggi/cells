@@ -86,7 +86,9 @@ function headsOf(take: Take): string[] {
 
 /** The outline of a compiled piece (see the module's comment). */
 export function outlineOf(result: CompileResult, { facetsOf = () => [] }: OutlineOptions = {}): Outline {
-  const takes = new Map((result.takes ?? []).map((t) => [t.span.line, t]));
+  // (a line has several where it ends in `through`s, decision 148: one part, by the first one's id, with the heads of all)
+  const takes = new Map<number, Take[]>();
+  for (const t of result.takes ?? []) takes.set(t.span.line, [...(takes.get(t.span.line) ?? []), t]);
   const unitOf = new Map<string, string>();
   const made = new Map<string, { line: number; id: string | null; within: string | null; cells: string[] }>();
   const make = (key: string, line: number, id: string | null, within: string | null) => {
@@ -97,7 +99,7 @@ export function outlineOf(result: CompileResult, { facetsOf = () => [] }: Outlin
 
   const place = (cell: string, chain: readonly Origin[]) => {
     const line = chain[0]!.line;
-    const take = takes.get(line);
+    const take = takes.get(line)?.[0];
     const outer = make(String(line), line, take?.id ?? chain[1]?.id ?? null, null);
     // (a cell that came through one of the fragment's own `from` lines: a part of its own inside the take)
     const key = chain.length >= 3 ? make(`${line}/${chain[1]!.line}`, line, chain[2]!.id, outer) : outer;
@@ -163,15 +165,15 @@ export function outlineOf(result: CompileResult, { facetsOf = () => [] }: Outlin
 
   const parts: OutlinePart[] = order.map((key) => {
     const { line, id, within, cells } = made.get(key)!;
-    const take = within === null ? takes.get(line) : undefined;
-    const outer = within === null ? undefined : takes.get(line);
+    const all = takes.get(line) ?? [];
+    const take = within === null ? all[0] : undefined;
     // (a take's named heads are its own, given or not; `*`'s, and an inner part's, are those of its cells, but for an inner
     // part those its take names already, which are that take's: a groove's `&euclidLevel` its nested from line gives, #799)
-    const named = (outer?.names ?? []).map((n) => n.slice(1));
+    const named = within === null ? [] : all.flatMap((t) => t.names ?? []).map((n) => n.slice(1));
     const heads = take?.names
-      ? headsOf(take)
-      : take || outer
-        ? headsOf((take ?? outer)!).filter((h) => cells.includes(h) && !named.includes(h))
+      ? all.flatMap(headsOf)
+      : all.length
+        ? all.flatMap(headsOf).filter((h) => cells.includes(h) && !named.includes(h))
         : cells.filter((c) => !result.cells.get(c)?.lambda);
     return {
       key,

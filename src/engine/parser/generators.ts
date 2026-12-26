@@ -1023,6 +1023,13 @@ export const VALUE_ARGS: Readonly<Record<string, Readonly<Record<number, 'number
   white: { 0: 'number' },
   pink: { 0: 'number' },
   brown: { 0: 'number', 1: 'number', 3: 'number' },
+  // (a figure's kind by its number, and its laps: a template's order and octaves are its parameters)
+  figure: { 0: 'number', 1: 'number' },
+  up: { 0: 'number' },
+  down: { 0: 'number' },
+  updown: { 0: 'number' },
+  played: { 0: 'number' },
+  pick: { 0: 'number' },
 };
 
 /** A generator's call whose value arguments read cells (decision 101): its text, each cell read where it is written. */

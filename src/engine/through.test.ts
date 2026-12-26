@@ -21,7 +21,9 @@ import { resolveSeed } from '../repository/library';
 const PAGES = new Map<string, string>();
 for (const part of readFileSync('docs/language/processors.md', 'utf8').split(/^## /m).slice(1)) {
   const id = part.split('\n')[0]!.trim().toLowerCase().replace(' ', '_');
-  const code = [...part.matchAll(/```cells\n([\s\S]*?)```/g)].map((m) => m[1]!).find((c) => /map=midi/.test(c));
+  const block = [...part.matchAll(/```cells\n([\s\S]*?)```/g)].map((m) => m[1]!).find((c) => /map=midi/.test(c));
+  // (written out: a page kept under a library fragment's id, `arpeggiator`, would take itself)
+  const code = block && expand(block, resolveSeed);
   if (!code || !/^&keys from/m.test(code)) continue;
   PAGES.set(id, code);
   PAGES.set(`bare_${id}`, code.replace(/^&keys from.*\n/m, ''));
@@ -103,7 +105,7 @@ describe('a processor on one voice of a piece (decision 148)', () => {
   });
 
   it('arpeggiates the chord in force, one note at a time, in the key and the octave of the voice', () => {
-    const notes = heard(compiled(piece(' through arpeggiator(arp=figure(0, 1))', 'step=120bpm')), 'voice', 0.5);
+    const notes = heard(compiled(piece(' through arpeggiator(arp_order=0, arp_octaves=1)', 'step=120bpm')), 'voice', 0.5);
     expect(notes.map((n) => [n.at, n.key])).toEqual([
       [0, 0],
       [0.125, 4],
@@ -179,13 +181,13 @@ describe('its controls are the piece’s (decision 148)', () => {
     expect(mine).toEqual([
       'voice_chords_key/param:even',
       'voice_chords_key/tonic',
-      'voice_chords_chord/choice',
-      'voice_chords_chord/braid',
-      'voice_arpeggiator_arp/choice',
-      'voice_arpeggiator_arp/param:by',
-      'voice_arpeggiator_arp/param:legato',
-      'voice_arpeggiator_arp/choice#1',
-      'voice_arpeggiator_arp/param:laps',
+      'voice_chords_chord_shape/braid',
+      'voice_chords_chord_each/param:value',
+      'voice_arpeggiator_arp_clock/param:by',
+      'voice_arpeggiator_arp_gate/param:value',
+      'voice_arpeggiator_arp_order/param:value',
+      'voice_arpeggiator_arp_octaves/param:value',
+      'voice_arpeggiator_arp_gaps/param:value',
     ]);
     const twice = piece(' through transpose through transpose');
     expect(new Set(controlsOf(compiled(twice), twice).map((c) => c.address)).size).toBe(2);
@@ -375,5 +377,85 @@ describe('through processors of sound (decision 149, #1214)', () => {
   it('on a voice that drones, and where the piece has no meter', () => {
     const drone = '&lead s=saw loop=C3 through grit\n&out map=sample [&lead * .5]';
     expect(residual(sounding(drone), sounding('&lead s=saw loop=C3\n&dry [&lead]\n&stage from grit_(in=&dry)\n&out map=sample [&stage * .5]'))).toBeLessThan(-120);
+  });
+});
+
+describe('through the library’s small processors (decision 150)', () => {
+  const lib = (lead: string, tune = '[0,4,7]@4 [5,9]@2 ~ 2') =>
+    ['&bar meter("4/4") step=120bpm', `&tune step=4n ${tune}`, `&voice s=saw loop=C4 ${lead}`, '&out map=sample [&tune * &voice * .5]'].join('\n');
+  const plays = (text: string, seconds = 4) => {
+    const r = compileSource(text, undefined, { resolve: resolveSeed });
+    expect(
+      r.diagnostics.map((d) => d.message),
+      text,
+    ).toEqual([]);
+    return heard(r, 'voice', seconds);
+  };
+  const keys = (notes: readonly Heard[]) => notes.map((n) => `${n.at}:${n.key}/${n.dur}`);
+
+  it('takes each by its id, what comes through its main argument', () => {
+    expect(keys(plays(lib('through chord_root')))).toEqual(['0:0/2', '2:5/1', '3.5:2/0.5']);
+    expect(keys(plays(lib('through voicing(turn=1)')))).toEqual(['0:4/2', '0:7/2', '0:12/2', '2:9/1', '2:17/1', '3.5:14/0.5']);
+    expect(keys(plays(lib('through transposer(shift=5)')))).toEqual(['0:5/2', '0:9/2', '0:12/2', '2:10/1', '2:14/1', '3.5:7/0.5']);
+    expect(keys(plays(lib('through scale_lock(key=scale(minor, C))')))).toEqual(['0:0/2', '0:3/2', '0:7/2', '2:5/1', '2:8/1', '3.5:2/0.5']);
+    expect(keys(plays(lib('through arpeggiator(clock=step=4n, order=1, octaves=1, gate=1)')))).toEqual([
+      '0:7/0.5',
+      '0.5:4/0.5',
+      '1:0/0.5',
+      '1.5:7/0.5',
+      '2:9/0.5',
+      '2.5:5/0.5',
+      '3.5:2/0.5',
+    ]);
+  });
+
+  it('strikes a chord held over many steps once', () => {
+    expect(keys(plays(lib('through harmonizer', '0@4 5@4')))).toEqual(['0:0/2', '0:4/2', '0:7/2', '2:5/2', '2:9/2', '2:12/2']);
+  });
+
+  it('leads a chord to the next: over C then F, the nearest tones', () => {
+    expect(keys(plays(lib('through voice_leading', '[0,4,7]@4 [5,9,12]@4')))).toEqual(['0:0/2', '0:4/2', '0:7/2', '2:0/2', '2:5/2', '2:9/2']);
+  });
+
+  it('a module of sound is a processor too, after those of notes: the notes as they were, through its filter', () => {
+    const dry = plays(lib('through harmonizer'));
+    expect(plays(lib('through harmonizer through lowpass(cutoff=.2) through tape_echo')).filter((n) => n.level > 0).length).toBeGreaterThanOrEqual(dry.length);
+    const r = compileSource(lib('through harmonizer through lowpass(cutoff=.2)'), undefined, { resolve: resolveSeed });
+    expect(heard(r, 'voice', 4)).toEqual(dry);
+    expect(r.outputs.some((o) => o.voice === 'voice' && o.through.includes('voice_lowpass'))).toBe(true);
+    const wrong = compileSource(lib('through lowpass through harmonizer'), undefined, { resolve: resolveSeed });
+    expect(wrong.diagnostics.map((d) => d.message)).toEqual([expect.stringMatching(/"harmonizer" is a processor of notes, and "lowpass" before it gives sound/)]);
+  });
+
+  it('one made of others plays what they play written out', () => {
+    const made = plays(lib('through euclid_sequencer(pulses=7, rotation=0, gate=1)'));
+    const out = plays(
+      [
+        '&bar meter("4/4") step=120bpm',
+        '&tune step=4n [0,4,7]@4 [5,9]@2 ~ 2',
+        '&root hold=1 from chord_root &tune',
+        '&hits step=16n legato=1 euclid(7, 16)',
+        '&accent from first_accent &hits',
+        '&voice s=saw loop=C4',
+        '&out map=sample [(&root + &hits) * &accent * &voice * .5]',
+      ].join('\n'),
+    );
+    expect(made.length).toBeGreaterThan(5);
+    expect(keys(made)).toEqual(keys(out));
+    expect(plays(lib('through step_sequencer')).length).toBeGreaterThan(2);
+  });
+
+  it('adds no card to the piece’s: what a host gives an output each', () => {
+    const r = compileSource(lib('through harmonizer through arpeggiator through lowpass'), undefined, { resolve: resolveSeed });
+    expect([...r.cells.values()].filter((c) => c.sink).map((c) => c.name)).toEqual(['out']);
+  });
+
+  it('a template that gives levels is no processor', () => {
+    const r = compileSource(lib('through first_accent'), undefined, { resolve: resolveSeed });
+    expect(r.diagnostics.map((d) => d.message)).toEqual([expect.stringMatching(/"first_accent" is no processor: it gives levels, not notes/)]);
+  });
+
+  it('a voice that reads the tune’s time goes through one', () => {
+    expect(plays(lib('lpf=300..900 * &sweep through transposer(shift=5)') + '\n&sweep ramp loop=cycle(&tune) 0 1').length).toBe(6);
   });
 });
