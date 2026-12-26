@@ -75,6 +75,8 @@ const OUTSIDE: Readonly<Record<string, string>> = {
   // (a tape's speed bends what it plays: a motor's, which no text's pitch moves)
   echotape: "a tape's varispeed",
   tape: "a tape's varispeed",
+  // (a processor hears the notes and answers in a key of its own: a chord mirrored is another chord, law L30's exception)
+  pipes: 'a chord built in a key by a processor',
   // (a gate plays its play= line, an attribute: the action reaches only what a mix reads)
   kinderlied: "a gate's play= line",
   radio: "a gate's play= line",

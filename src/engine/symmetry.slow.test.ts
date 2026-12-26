@@ -200,7 +200,7 @@ type Tool = keyof typeof TOOLS;
 
 /**
  * Outside time scaling's statement (L14, invariant I14): a text that holds a time in seconds besides its sounds, which no
- * rate it writes scales. (Transposition has none; a text with an absolute pitch in a line, not a voice, would be one.)
+ * rate it writes scales. (Transposition’s are `KEY_HELD`.)
  */
 const SECONDS_HELD: Record<string, string> = {
   musicbox: 'a physical model: the bar’s motor, mass and friction act in seconds',
@@ -210,6 +210,9 @@ const SECONDS_HELD: Record<string, string> = {
   daytime: 'a law over the wall clock: fiveto12 reads the day, 84 steps a minute',
   fiveto12: 'a law over the wall clock: fiveto12 reads the day, 84 steps a minute',
 };
+
+/** Outside transposition's statement: a processor that answers in a key of its own (law L30's exception, the harmonizer's), the notes it hears moved and its key not. */
+const KEY_HELD: Record<string, string> = { pipes: 'its chords are built in a key by a processor' };
 
 /**
  * The expand row's exceptions: an action reaches the lines a text writes and what its `from` lines take (`onFrom`), so a
@@ -262,13 +265,19 @@ describe('the language’s symmetries: each action on the events (the compile ro
     expect(soundsIdentical(text, renamed(text), undefined, O)).toBe(true);
   });
 
-  it.each(KEYS)('transposition: %s plays every frequency a whole tone up, at the same times and lengths', (key) => {
+  it.each(KEYS.filter((k) => !(k in KEY_HELD)))('transposition: %s plays every frequency a whole tone up, at the same times and lengths', (key) => {
     const text = written(source(key), O);
     const a = events(text);
     const b = events(transposed(text));
     expect(b.length).toBe(a.length);
     const off = a.flatMap((e, i) => (near(b[i]!.at, e.at) && near(b[i]!.dur, e.dur) && near(b[i]!.freq / e.freq, TONE) ? [] : [i]));
     expect(off).toEqual([]);
+  });
+
+  it.each(Object.keys(KEY_HELD))('transposition: %s holds a key, outside the statement, and doesn’t move whole', (key) => {
+    const text = written(source(key), O);
+    const b = events(transposed(text));
+    expect(events(text).every((e, i) => near(b[i]!.freq / e.freq, TONE))).toBe(false);
   });
 
   it.each(KEYS.filter((k) => !(k in SECONDS_HELD)))('time scaling: %s plays every onset at its time over r, every pitch kept, every length over r or held', (key) => {

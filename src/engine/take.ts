@@ -99,8 +99,14 @@ export function withTake(source: string, result: CompileResult, takes: Takes, op
   const live = takes.frees?.size ? new Set(createRenderer(result, codeShifts(result)).live) : new Set<number>();
   const owners = new Map(frees.map((f) => [f, [...result.cells.values()].find((c) => c.frees.includes(f))] as const));
   const refused = new Map<number, string>();
+  const own = source.split('\n').length;
   const startsOf = (i: number) => {
     const f = frees[i];
+    // (a fragment's copy's: its line is the fragment's, not one of the piece's to write a take in)
+    if (f && f.span.line > own) {
+      refused.set(i, "it is a fragment's own, on no line of the piece: pass it on the line that takes the fragment");
+      return null;
+    }
     const owner = f && owners.get(f);
     // (a meter's own rate or swing, or a tempo cell's or a swing cell's a meter reads: `&bar meter("4/4") step=&tempo
     // swing=&swing`, #290)
@@ -273,7 +279,7 @@ export function withTake(source: string, result: CompileResult, takes: Takes, op
         continue;
       }
       if (refused.has(i)) {
-        problems.push(`free() #${i} (line ${f.span.line}): its take isn't written: ${refused.get(i)}`);
+        problems.push(`free() #${i}${f.span.line > own ? '' : ` (line ${f.span.line})`}: its take isn't written: ${refused.get(i)}`);
         continue;
       }
       if (!live.has(i) || f.key !== 'param' || !f.param) {
