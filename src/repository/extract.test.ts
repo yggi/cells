@@ -84,5 +84,6 @@ describe('extract', () => {
     expect(extract(twoInputs, [5], O)).toEqual({ why: expect.stringMatching(/^the lines read &harm, &tempo/) });
     const meter = ['&bar meter("4/4") step=100bpm', '&line step=8n 0 2', '&v s=sine loop=C4', '&out map=sample [&line * &v]'].join('\n');
     expect(extract(meter, [1, 2], O)).toEqual({ why: expect.stringMatching(/^the lines define the piece's main meter, &bar/) });
+    expect(extract(meter.replace('loop=C4', 'loop=C4 through arpeggiator'), [3], O)).toEqual({ why: expect.stringMatching(/^the lines put a voice through a processor/) });
   });
 });
