@@ -10,6 +10,90 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.42.0 — 2026-12-27
+
+### Added
+
+- `setReading(source, name, 'ramp edge')` on `@yggi/cells/edit` (#1180): a line's reading is one slot of four, its steps as events, `hold`, `ramp` or `ramp edge` (a ramp that holds its last step). Setting another reading clears `edge`, as before.
+- `collides(text, bench)` on `@yggi/cells/repository` (#879): whether `unionOf(text, bench)` would rename a name, without writing the union. Each text's declarations are read once (the last 512 texts), so 11,594 checks take about 30 ms rather than 1.6 s. Jambot's `collides` can go.
+- `notesOf(plan, { to, guides })` (#1158): each note then has `guide`, the guide it comes from or null, and the guides that hold are held as `holdGuides` holds them. Without `guides` nothing changes. Jambot's `guideNotes` can go.
+
+- **A mix is a place** (decision 149, #1290, law L32): a voice, a tape's head, a resonator, a live input and a mix all play into a mix alike, its line acts on their sum, and whatever names it hears the result. Of the 48 ways to send one into another, 19 did nothing and said nothing: a mix inside a mix onto a tape or a resonator, a head or a resonator through the filter of the mix it is in, a second distortion in series.
+- **A compressor on a mix**, on its sum, and **`compressorkey=&kicks`**, which has it listen to another mix: `&duck compressor=-40:8 compressorkey=&kicks [&pad]`, a sidechain. The bytecode dictionary gains the word (326, `e2c86907`); yggi/microcell's follows at its pin.
+- **`through` takes a processor of sound** (#1214): `&lead s=saw loop=C4 through chords through tapeecho`, a page whose stand-in is a live input, after the processors of notes.
+- **Each sound card an output** (#1284), up to 8 on one clock: `createLivePlayer({ cards })` gives each a node (`player.cards`), `pieceAudio(…, { cards: true })` and `createRenderer(…, { cards })` its frames. Without `cards` a host hears their sum, as before.
+- `pan=` on a mix is a balance of its sum, where it warned and did nothing.
+
+- **Processors in the library, small ones** (decision 150): `chord_root`, `harmonizer`, `voice_leading`, `voicing`, `arpeggiator`, `transposer`, `scale_lock`, `tape_echo`, `first_accent` and `lap_walk`, each a template that does one thing, and `step_sequencer` and `euclid_sequencer`, made of them. A piece chains them with no page of a host's: `&lead s=saw loop=C4 through harmonizer through voice_leading through arpeggiator`. `ofFacet('processor')` lists them.
+- **`through` takes any template with a main argument**, and gives it what comes through: the seed's modules too, `through lowpass(cutoff=.3)`.
+- **Pipes**, an example of three voices on one line, each through its own chain (#1291).
+- A figure's kind and laps (`figure(&order, &octaves)`, `up(&n)`) and a line's words (`gaps=&g`, `each=&e`) read a cell that is one number.
+
+- **What each processor on a voice's `through` gives out** (#1291): `stageNotes(plan, from, to)`, each note with its voice, its processor (`stage`: its place among the `through`s, its id, and the note's key), its start and its end; the last one's are the voice's own. As it plays, `probe('stages')` on the live player and the shell adds them to `onsets()`, each with its `stage` (`NoteOnset.stage`); `probe(true)` gives what it gave. Three voices of three processors cost about .06 ms a block of 128 frames, and nothing unless asked.
+- **A tape head's filters and sends move** (`&near read=&tape lpf=200..3000 * &k`), as a mix's do, where they had to be numbers.
+- **A tape head's compressor takes `compressorkey=`**, an echo ducked by what it echoes: `&near read=&tape compressor=-40:8 compressorkey=&dry`.
+
+- **A value is a value** (decision 151, #1297, law L33): a number that moves takes any cell that has a value, however it is written. A line turned (`lpf=&k[>>1]`), read through a table or scaled, a sum (`&cut [&g * 2700 + 300]`, `lpf=&cut`), an envelope in a sum and a product of levels (`map=amp`) play as the same values in a plain line, or are an error that says what to write. Of 190 combinations measured, 31 played something else and said nothing, and 79 were errors.
+- **More of a sound moves:** `gain=`, `glide=`, `begin=`, `end=`, `distort=`, `crush=`, a ladder's `drive=`, `compressor=` and its four settings, `delayfeedback=`, and `delaytime=` over a range, `delaytime=.1..0.3 * &k`, which glides as a tape's head does (#1132). A knob on the grit, the drive, the compressor or the echo is live (`LIVE_KNOBS`). A number that stays as written says why, and what moves instead.
+
+### Changed
+
+- **A wave written with `step=` is a wave, as with `loop=`** (#1044): a braid with no sound of its own turning 20 times a second or faster starts no notes, whichever way its rate is written. `&sq step=1046.5 0 1` in a pitch sum bends the melody at 523 Hz, as `&sq loop=523.25 0 1` does, where it started 1,047 notes a second. No example or seed writes one, so none moves. **What breaks a piece, and its migration:** a fast line that alone starts a voice's notes, `&n step=256 0`, is an error that says it is a wave. Repeat its steps so that one turn lasts longer, `&n step=256 0!16`, and it plays the same 256 notes a second.
+- What makes a stepped braid a wave counts its steps as they play: `0!16` is 16 and `&phrase` as many as the phrase has, where each counted as one (#1044).
+
+- `readOf` plays the reading's own tracks alone (#1158), so reading a plan beside `notesOf` costs one window of its text, not two. What it reads is the same.
+- A swing written at 1/2 stays in the compiled piece as a swing that moves nothing (#1103), so a set moves it with no compile: Metronome's swing control is one. Every piece plays as before. **What a frontend sees at its next pin:** a cell's `meter.swing` lists a level at .5, where it left it out, so a frontend that says "swung" asks for a share other than .5 (Cell studio's `cellview.ts` and `meters.ts`). A line at `step=pulse*4` under such a meter also has a clock of its own, `bar:pulse*4`, and a `rate` of 1, as under any other swing, where it had the clock `bar:pulse` and a `rate` of 4: a frontend that reads a line's steps a beat reads both (cell-universe's `sequence.ts`).
+- What Strudel writes and cells doesn't read says so, with cells' own spelling (#45): `{0 1 2}%4`, `0 . 1 2`, `0 2|4` outside brackets, a bare `!`, a weight or a speed that is no whole number, and a euclid's arguments as a pattern. They were errors before, worded as an unexpected character.
+
+- **A tape and a resonator hear a mix at its written level once.** A mix's levels under 1 counted twice for them, so `&mix [&a * .3]` was recorded at .09. A piece that records or resonates a mix is louder there; to keep the old sound, give the reader a mix of its own, `&send [&mix * .3]` and `write=&send`. The examples soundtape, worn, sympathy, fiveto12, resonanz and testtones do, and sound as they did.
+- `CompileResult.rings` replaces `returns` and `resonances`: every head, resonator and live source, with the mixes it comes through. A tape no longer lists its heads' processors.
+- `motions`, `motionsOf` and the renderer's `move` replace `tunings`, `bodyTunings` and `tune`.
+- A sound that goes round through no tape (a resonator driven by a mix it plays in, a compressor keyed by what it feeds) is an error on the line that closes it.
+
+- **The pages of processors.md are written with the library's processors.** They play the same notes over the keys, on the same MIDI card. **What a frontend that copies a page sees:** the controls of the Arpeggiator, the Euclid, the Chords and the Scale lock have new addresses, `arp_gate/param:value` where it was `arp/param:legato`, so a kept `arpeggiator(arp.legato=.3)` is `arpeggiator(arp_gate=.3)`. A page kept under a library fragment's id (`arpeggiator`) must be written out (`expand(page, resolveSeed)`) or renamed, or it takes itself. The Sequencer's lane is as it was; its root is `chord_root`'s.
+- `fixtures/native/processor-*.json`: the cores and bytecode of the pages moved, their notes didn't (a voice may go by another short name). The dictionary is the same.
+- An argument of a `from` line keeps its default's `hold` or `ramp` where it writes neither, as it keeps its attributes. No example or seed plays otherwise.
+
+- **A sum of values isn't held at 1** as a level or as a parameter's value; a range still reads it as a share, 0 to 1. **What breaks a piece, and its migration:** `&pad * &fade` with a `&fade` summing past 1 is louder there. Scale its terms so they sum to 1. No example or seed has one.
+- **A gate's `level=` reads a plain line as its values** (`level=&k`, `&k step=2 .2 .8`), where it was an error or a pitch, and takes a range, `level=.2..0.6 * &g`, which it ignored.
+- Plain lines multiplied alone (`&k [&a * &b]`) in a number's place are an error where `pitch=` and `swing=` played something else: write `map=amp` on them.
+- **What a frontend sees at its next pin:** a factor of `paramCells`, of a swing or a bend may be a name the compiler gives a turned or offset line, not one the text declares, so a frontend that looks a factor up in the text allows for none (such a name holds a `[`, a `+` or a `..`, which no written name does: `k[>>]`, `g+0`); `MOVING_PARAMS` and `LIVE_KNOBS` are longer. The bytecode's dictionary is the same.
+
+### Removed
+
+- `ResolvedCell.inherited`: an instrument's parameters are read from the note's stages (`Played.through`) alone. An event of a voice behind an instrument no longer carries a copy of them in `params`.
+
+### Fixed
+
+- An instrument's moving parameters (`&vcf lpf=200..4000 * &sweep [&osc]`) are on time after a load that kept the beat (#1114): they were laid early or late by as much as the tempo had moved the piece.
+
+- Two sound cards each keep their own `postgain=`: the first one's was used for both.
+- A line heard two ways, dry and through a filter, was two outputs with one id, and one of them went silent where a tape recorded them.
+
+- A chord or a note held longer than a step, on a voice put through a processor that strikes at each change (Chords), was struck again at each step of the grid. It is struck once.
+- A generator's argument that is itself drawn from a cell (`&r step=cycle(&hits) brown(16, &amount, 0..15)`) was an error where its line came after the line it moves.
+- A voice whose own line reads the tune's time (`lpf=300..900 * &sweep`, `&sweep loop=cycle(&tune)`) was refused by `through` as a mix with notes of its own.
+- `outlineOf`: a voice put through several processors is one part with the heads of all of them, and the lines the compiler adds for a `through` are that voice line's (`origins` says so), no parts of their own.
+- `withTake` threw on a control of a fragment's own (one inside a processor, or a template a `from` line takes). It names it in `problems` and writes no take for it.
+- `extract` said "not the same" of a line that puts a voice through a processor. It says why it can't be a fragment.
+- **For a native reader:** a core keeps its `through`s (decision 148), so `fixtures/native/pipes.json` is the first example whose bytecode a reader without the library can't play whole.
+
+- A resonator nothing strikes, driven by a mix (`excite=`) or by another it is coupled to, moves its `lpf=`, `ring=` and sends where cells move them. It stood where they began. No example has one.
+
+- `lpf=&k` with `&k [&g * 2700 + 300]` held the filter at 1 Hz; `&k[>>1]` as a parameter's value played unturned; a turned level in a mix climbed by 12 a lap.
+- A voice that sounds alone (`[&v * .5]`, no notes) plays at its own `gain=`, where it was at 1. No example has one; five kits of the seed (`drumkit`, `brothers_kit`, `ensemble_kit`, `hypercell_kit`, `wales_kit`) do, when a member sounds with nothing played on it, and their native vectors moved.
+
+- The band-pass piece said its moving centre is read at each note's start: it moves while the note sounds, once an eighth.
+- A link on the docs site to a heading with an apostrophe or an ampersand lands on it.
+- A block of a piece that shows no roll (every block but its first) leaves no empty band for one on the docs site.
+- The Time page's blocks on the docs site each show their own code: one in a list was skipped, so every block after it showed the next one's.
+
+### Repository
+
+- Tier 2 of the tutorial (a clock, a voice, filters and effects, a band-pass, a compressor) explains itself in prose around its blocks, as tier 1 does; both tiers link to the language pages where a word is met, and each page of the docs site lists the tutorial pieces that link to it, under the heading they link to (decision 137, amended). No piece sounds different: the pieces' code is the same lines, cut into blocks.
+
+- Tier 3 of the tutorial (a key and a mode, motifs, chords and a progression, an arpeggio over them) explains itself in prose around its blocks, as tiers 1 and 2 do, linked to the language pages where a word is met. No piece sounds different: the pieces' code is the same lines, cut into blocks. The Tables page of the language has headings, so the tutorial's links land where they mean to.
+
 ## v0.41.0 — 2026-12-23
 
 ### Added
