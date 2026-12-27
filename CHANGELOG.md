@@ -10,7 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
-## v0.42.0 — 2026-12-26
+## v0.42.0 — 2026-12-27
 
 ### Added
 
@@ -33,6 +33,9 @@ Entries not yet released are in [`changes/`](changes/), one file each; a release
 - **A tape head's filters and sends move** (`&near read=&tape lpf=200..3000 * &k`), as a mix's do, where they had to be numbers.
 - **A tape head's compressor takes `compressorkey=`**, an echo ducked by what it echoes: `&near read=&tape compressor=-40:8 compressorkey=&dry`.
 
+- **A value is a value** (decision 151, #1297, law L33): a number that moves takes any cell that has a value, however it is written. A line turned (`lpf=&k[>>1]`), read through a table or scaled, a sum (`&cut [&g * 2700 + 300]`, `lpf=&cut`), an envelope in a sum and a product of levels (`map=amp`) play as the same values in a plain line, or are an error that says what to write. Of 190 combinations measured, 31 played something else and said nothing, and 79 were errors.
+- **More of a sound moves:** `gain=`, `glide=`, `begin=`, `end=`, `distort=`, `crush=`, a ladder's `drive=`, `compressor=` and its four settings, `delayfeedback=`, and `delaytime=` over a range, `delaytime=.1..0.3 * &k`, which glides as a tape's head does (#1132). A knob on the grit, the drive, the compressor or the echo is live (`LIVE_KNOBS`). A number that stays as written says why, and what moves instead.
+
 ### Changed
 
 - **A wave written with `step=` is a wave, as with `loop=`** (#1044): a braid with no sound of its own turning 20 times a second or faster starts no notes, whichever way its rate is written. `&sq step=1046.5 0 1` in a pitch sum bends the melody at 523 Hz, as `&sq loop=523.25 0 1` does, where it started 1,047 notes a second. No example or seed writes one, so none moves. **What breaks a piece, and its migration:** a fast line that alone starts a voice's notes, `&n step=256 0`, is an error that says it is a wave. Repeat its steps so that one turn lasts longer, `&n step=256 0!16`, and it plays the same 256 notes a second.
@@ -50,6 +53,11 @@ Entries not yet released are in [`changes/`](changes/), one file each; a release
 - **The pages of processors.md are written with the library's processors.** They play the same notes over the keys, on the same MIDI card. **What a frontend that copies a page sees:** the controls of the Arpeggiator, the Euclid, the Chords and the Scale lock have new addresses, `arp_gate/param:value` where it was `arp/param:legato`, so a kept `arpeggiator(arp.legato=.3)` is `arpeggiator(arp_gate=.3)`. A page kept under a library fragment's id (`arpeggiator`) must be written out (`expand(page, resolveSeed)`) or renamed, or it takes itself. The Sequencer's lane is as it was; its root is `chord_root`'s.
 - `fixtures/native/processor-*.json`: the cores and bytecode of the pages moved, their notes didn't (a voice may go by another short name). The dictionary is the same.
 - An argument of a `from` line keeps its default's `hold` or `ramp` where it writes neither, as it keeps its attributes. No example or seed plays otherwise.
+
+- **A sum of values isn't held at 1** as a level or as a parameter's value; a range still reads it as a share, 0 to 1. **What breaks a piece, and its migration:** `&pad * &fade` with a `&fade` summing past 1 is louder there. Scale its terms so they sum to 1. No example or seed has one.
+- **A gate's `level=` reads a plain line as its values** (`level=&k`, `&k step=2 .2 .8`), where it was an error or a pitch, and takes a range, `level=.2..0.6 * &g`, which it ignored.
+- Plain lines multiplied alone (`&k [&a * &b]`) in a number's place are an error where `pitch=` and `swing=` played something else: write `map=amp` on them.
+- **What a frontend sees at its next pin:** a factor of `paramCells`, of a swing or a bend may be a name the compiler gives a turned or offset line, not one the text declares, so a frontend that looks a factor up in the text allows for none (such a name holds a `[`, a `+` or a `..`, which no written name does: `k[>>]`, `g+0`); `MOVING_PARAMS` and `LIVE_KNOBS` are longer. The bytecode's dictionary is the same.
 
 ### Removed
 
@@ -71,6 +79,9 @@ Entries not yet released are in [`changes/`](changes/), one file each; a release
 - **For a native reader:** a core keeps its `through`s (decision 148), so `fixtures/native/pipes.json` is the first example whose bytecode a reader without the library can't play whole.
 
 - A resonator nothing strikes, driven by a mix (`excite=`) or by another it is coupled to, moves its `lpf=`, `ring=` and sends where cells move them. It stood where they began. No example has one.
+
+- `lpf=&k` with `&k [&g * 2700 + 300]` held the filter at 1 Hz; `&k[>>1]` as a parameter's value played unturned; a turned level in a mix climbed by 12 a lap.
+- A voice that sounds alone (`[&v * .5]`, no notes) plays at its own `gain=`, where it was at 1. No example has one; five kits of the seed (`drumkit`, `brothers_kit`, `ensemble_kit`, `hypercell_kit`, `wales_kit`) do, when a member sounds with nothing played on it, and their native vectors moved.
 
 - The band-pass piece said its moving centre is read at each note's start: it moves while the note sounds, once an eighth.
 - A link on the docs site to a heading with an apostrophe or an ampersand lands on it.
