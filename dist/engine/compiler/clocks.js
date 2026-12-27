@@ -328,7 +328,7 @@ export function clockCells(ctx, decls, given) {
             const drv = timeOf(st.driver.name);
             const c = cells.get(d.name);
             if (!drv || !c) {
-                error(`${key}=&${st.driver.name}: that cell keeps no time`, st.span);
+                error(`${key}=&${st.driver.name}: that cell keeps no time, and a cell alone here is its clock (for what it holds, a range: ${key}=0..1 * &${st.driver.name})`, st.span);
                 continue;
             }
             const perSecond = clocks.get(drv.clock).perSecond * drv.rate * st.ratio;

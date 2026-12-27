@@ -57,6 +57,15 @@ export interface Unit {
   readonly level?: number;
 }
 
+/**
+ * A number moved by cells (decisions 079, 151): its range, scaled by the cells multiplied (a sum of them a share, 0 to 1),
+ * or, with none, the cell's values as they are. The reader says when it reads (a note's start, a bar line, as it sounds).
+ */
+export interface MovedBy {
+  readonly range: readonly [number, number] | null;
+  readonly factors: readonly string[];
+}
+
 export interface ResolvedCell {
   readonly name: string;
   readonly span: Span;
@@ -144,17 +153,17 @@ export interface ResolvedCell {
    * A swing's share moved by cells (decision 081): its level, its range (null: a bare cell, its values the share) and its
    * cells. Read at each bar line by the plan's reader (`clocking.ts`); `meter`'s share for the level is the one held.
    */
-  readonly swingMoves?: { readonly level: string; readonly range: readonly [number, number] | null; readonly factors: readonly string[] };
+  readonly swingMoves?: MovedBy & { readonly level: string };
   /**
    * A meter's rate moved by cells (#1102, `step=60..140bpm * &take`): its range in beats a second and its cells, read at
    * each 64n of the meter by the plan's reader (`clocking.ts`); the clock's `perSecond` is the first end's, the one held.
    */
-  readonly tempoMoves?: { readonly range: readonly [number, number]; readonly factors: readonly string[] };
+  readonly tempoMoves?: MovedBy;
   /**
    * A body's tuning moved by cells (#1145), `loop=434..446hz * &k`: its range in hertz and its cells, read as it rings by
    * a host that rings resonators by it; `freq` is its value as built; cells' renderer retunes the body in place as it moves (`motionsOf`, decision 130).
    */
-  readonly tuneMoves?: { readonly range: readonly [number, number]; readonly factors: readonly string[] };
+  readonly tuneMoves?: MovedBy;
   /** A scan(…): its intervals, and its lap (their sum) — the cell climbs by that lap. */
   readonly scan: { readonly lap: number; readonly steps: readonly number[] } | null;
   /**
@@ -172,9 +181,7 @@ export interface ResolvedCell {
      * the cells, read at each line of the table's span (`bars` bars) by the plan's reader; and the table, its nodes' steps
      * (`per`) and how many nodes a bar holds, to lay each span out at its depth (`bentSteps`). `positions` are the held depth's.
      */
-    readonly depth?: {
-      readonly range: readonly [number, number] | null;
-      readonly factors: readonly string[];
+    readonly depth?: MovedBy & {
       readonly table: readonly number[];
       readonly per: number;
       readonly nodes: number;
@@ -271,7 +278,7 @@ export interface ResolvedCell {
   readonly params: Readonly<Record<string, number | string>>;
   /** Parameters that move: a range scaled by cells (or, no range, one cell's values as they are). */
   /** Its moving parameters: a range and the cells that move it; `to`, a blend's second wave (`s=tri..square * &x`, #411); on a map=adsr cell, its moving slots (`attack=.3..0.01 * &x`). */
-  readonly paramCells: Readonly<Record<string, { readonly range: readonly [number, number] | null; readonly factors: readonly string[]; readonly to?: string }>>;
+  readonly paramCells: Readonly<Record<string, MovedBy & { readonly to?: string }>>;
   /** A fill a plugin-fragment's code writes (decision 085, #792): its fragment, its name there, the clock its call site gave. */
   readonly fill?: CellDecl['fill'];
   /** A text cell's text (decision 101): `&meter "3/4"`, read by a generator's argument; it plays nothing. */

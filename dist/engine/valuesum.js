@@ -17,32 +17,24 @@ function gateOf(e, constant) {
         return { cell: b.name, shift: b.shift, op: FLIPPED[e.op], edge: left };
     return null;
 }
-function itemOf(e, sign, constant = () => null) {
-    if (e.k === 'num')
-        return { constant: sign * e.value };
-    if (e.k === 'cmp') {
-        const g = gateOf(e, constant);
-        return g ? { term: { cell: g.cell, weight: sign, shift: 0, gates: [g], one: true } } : null;
+const readOf = (r) => ({ cell: r.name, shift: r.shift, ...(r.pick ? { pick: r.pick } : {}) });
+function itemOf(e, sign, constant, picks) {
+    const factors = [];
+    const gates = [];
+    let weight = sign;
+    for (const f of e.k === 'prod' ? e.factors : [e]) {
+        if (f.k === 'num')
+            weight *= f.value;
+        else if (f.k === 'ref' && f.level === undefined && (picks || !f.ref.pick))
+            factors.push(readOf(f.ref));
+        else {
+            const g = f.k === 'cmp' ? gateOf(f, constant) : null;
+            if (!g)
+                return null;
+            gates.push(g);
+        }
     }
-    if (e.k === 'ref')
-        return e.ref.pick || e.level !== undefined ? null : { term: { cell: e.ref.name, weight: sign, shift: e.ref.shift } };
-    if (e.k === 'prod') {
-        if (e.factors.every((f) => f.k === 'num'))
-            return { constant: e.factors.reduce((w, f) => (f.k === 'num' ? w * f.value : w), sign) };
-        const refs = e.factors.filter((f) => f.k === 'ref');
-        const cmps = e.factors.flatMap((f) => (f.k === 'cmp' ? [f] : []));
-        const gates = cmps.map((c) => gateOf(c, constant));
-        if (gates.some((g) => g === null))
-            return null;
-        const weight = e.factors.reduce((w, f) => (f.k === 'num' ? w * f.value : w), sign);
-        const gated = gates.length ? { gates: gates } : {};
-        if (!refs.length && gates.length)
-            return { term: { cell: gates[0].cell, weight, shift: 0, ...gated, one: true } };
-        if (refs.length !== 1 || refs[0].k !== 'ref' || refs[0].ref.pick || !e.factors.every((f) => f.k === 'ref' || f.k === 'num' || f.k === 'cmp'))
-            return null;
-        return { term: { cell: refs[0].ref.name, weight, shift: refs[0].ref.shift, ...gated } };
-    }
-    return null;
+    return factors.length || gates.length ? { term: { factors, weight, ...(gates.length ? { gates } : {}) } } : { constant: weight };
 }
 const names = (e) => e.k === 'ref' ? true : e.k === 'sum' ? e.items.some((it) => names(it.e)) : e.k === 'prod' ? e.factors.some(names) : e.k === 'cmp' ? names(e.a) || names(e.b) : false;
 const valueAtom = (atom, decls, seen) => atom.kind === 'note' ||
@@ -89,6 +81,8 @@ export function splicesSum(name, decls, seen = new Set()) {
         : atom.kind === 'seq' && atom.layers.some((l) => l.some((t) => atomSplices(t.atom)));
     return d.braid.tokens.some((t) => atomSplices(t.atom));
 }
+const isEnvelope = (d) => d?.map?.kind === 'adsr';
+export const shapesNotes = (name, decls) => !!valueSumOf(name, decls)?.terms.some((t) => t.factors.some((f) => isEnvelope(decls.get(f.cell)) || shapesNotes(f.cell, decls)));
 export function valueSumOf(name, decls, seen = new Set()) {
     const exprs = chordOf(decls.get(name));
     if (!exprs || exprs.length !== 1 || seen.has(name))
@@ -100,7 +94,7 @@ export function valueSumOf(name, decls, seen = new Set()) {
     let constant = 0;
     const fixed = (n) => constantOf(decls, n, new Set([...seen, name]));
     for (const it of items) {
-        const x = itemOf(it.e, it.sign, fixed);
+        const x = itemOf(it.e, it.sign, fixed, e.k === 'sum');
         if (!x)
             return null;
         if ('term' in x)
@@ -111,10 +105,35 @@ export function valueSumOf(name, decls, seen = new Set()) {
     if (!terms.length)
         return names(written) ? { terms, constant } : null;
     const t0 = terms[0];
-    if (written.k !== 'sum' && terms.length === 1 && t0.weight === 1 && constant === 0 && !t0.gates?.length && !t0.one)
+    if (written.k !== 'sum' && terms.length === 1 && t0.factors.length === 1 && t0.weight === 1 && constant === 0 && !t0.gates)
         return null;
     const inner = new Set([...seen, name]);
-    return terms.every((t) => isValueLine(t.cell, decls, inner) && (t.gates ?? []).every((g) => isValueLine(g.cell, decls, inner))) ? { terms, constant } : null;
+    const factor = (f, alone) => isEnvelope(decls.get(f.cell)) ? !f.shift && !f.pick : alone ? isValueLine(f.cell, decls, inner) : carriesValue(f.cell, decls, inner);
+    return terms.every((t) => t.factors.every((f) => factor(f, e.k === 'sum' || t.factors.length === 1)) && (t.gates ?? []).every((g) => isValueLine(g.cell, decls, inner)))
+        ? { terms, constant }
+        : null;
+}
+export function valueCell(name, span, terms, constant) {
+    const num = (value) => ({ k: 'num', value, span });
+    const items = [
+        ...terms.map(({ ref, weight }) => ({ k: 'prod', factors: [...[ref].flat().map((r) => ({ k: 'ref', ref: r })), num(weight)], span })),
+        num(constant),
+    ].map((e) => ({ e, sign: 1 }));
+    const atom = terms.length ? { kind: 'mix', exprs: [{ k: 'sum', items, span }] } : { kind: 'note', value: constant, alter: 0 };
+    return {
+        name,
+        span,
+        over: null,
+        shift: null,
+        off: false,
+        step: null,
+        map: null,
+        stride: null,
+        bound: null,
+        params: {},
+        paramSpans: {},
+        braid: { kind: 'list', tokens: [{ atom, repeat: 1, subdivide: 1, elongate: 1, span }] },
+    };
 }
 export function notesProductOf(name, decls, sounds, seen = new Set()) {
     const exprs = chordOf(decls.get(name));
@@ -178,10 +197,12 @@ export function constantOf(decls, name, seen = new Set()) {
     for (const t of sum.terms) {
         if (t.gates)
             return null;
-        const v = constantOf(decls, t.cell, inner);
-        if (v === null)
+        let v = t.weight;
+        for (const f of t.factors)
+            v *= (f.pick ? null : constantOf(decls, f.cell, inner)) ?? NaN;
+        if (Number.isNaN(v))
             return null;
-        total += t.weight * v;
+        total += v;
     }
     return Math.round(total * 1e9) / 1e9;
 }

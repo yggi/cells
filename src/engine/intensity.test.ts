@@ -32,11 +32,12 @@ describe('a section’s intensity: its song’s plus its kind’s offset, a sum 
     expect(levels(['&song step=1m .5', '&rise step=1m 0 .25 .5 .75 1', '&i [&song + -.15 + &rise * .45]'])).toEqual([0.35, 0.4625, 0.575, 0.6875, 0.8, 0.35, 0.4625, 0.575]);
   });
 
-  it('a sum is held to 0…1 at its own cell, a term of another sum too (decision 079): so an offset is a number, not a sum of its own', () => {
-    expect(levels(['&song step=1m .9', '&i [&song + .3]'])).toEqual(Array<number>(8).fill(1));
-    expect(levels(['&song step=1m .2', '&i [&song + -.45]', '&d [&i * .5 + .5]'], '&d')).toEqual(Array<number>(8).fill(0.5));
-    // (an offset written as a sum of its own is held at 0 before it is added: the build's first bar reads the song's .5, not .35)
-    expect(levels(['&song step=1m .5', '&rise step=1m 0 .5 1', '&build [-.15 + &rise * .45]', '&i [&song + &build]'])).toEqual([0.5, 0.575, 0.8, 0.5, 0.575, 0.8, 0.5, 0.575]);
+  it('a sum is what it says, a level or a term of another sum (decision 151): a level is held at 0, and nothing holds it at 1', () => {
+    expect(levels(['&song step=1m .9', '&i [&song + .3]'])).toEqual(Array<number>(8).fill(1.2));
+    expect(levels(['&song step=1m .2', '&i [&song + -.45]', '&d [&i * .5 + .5]'], '&d')).toEqual(Array<number>(8).fill(0.375));
+    expect(levels(['&song step=1m .2', '&i [&song + -.45]'])).toEqual([]);
+    // (an offset written as a sum of its own is the offset: the build's first bar is a little under the song)
+    expect(levels(['&song step=1m .5', '&rise step=1m 0 .5 1', '&build [-.15 + &rise * .45]', '&i [&song + &build]'])).toEqual([0.35, 0.575, 0.8, 0.35, 0.575, 0.8, 0.35, 0.575]);
   });
 
   it('a cell that is one number is a term (decision 088): the song’s intensity written as its number', () => {

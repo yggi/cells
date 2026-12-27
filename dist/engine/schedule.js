@@ -1,6 +1,6 @@
 import { clocking, tapeMotion } from "./clocking.js";
-import { eventsBetween, merged, retimedParams } from "./realize.js";
-import { levelSeries, paramAt, paramTracks } from "./series.js";
+import { eventsBetween, retimedParams } from "./realize.js";
+import { joined, levelSeries, paramAt, paramTracks, product } from "./series.js";
 import { ticksBetween } from "./midiclock.js";
 export const ringId = (r) => [r.cell, ...r.levels.map((l) => l.cell)].join('*');
 const SPEED_STEP = 0.05;
@@ -30,10 +30,9 @@ export function motionsOf(p, from, to) {
         const mv = c.tuneMoves;
         if (!mv || typeof c.params.body !== 'string')
             continue;
-        const series = mv.factors.map((f) => p.seriesOf(f));
-        const prm = { range: mv.range, series, env: null };
+        const prm = p.movingOf(mv);
         const times = new Set([from]);
-        for (const m of series)
+        for (const m of prm.series)
             for (const x of levelSeries(p, m, from, to))
                 if (within(x.at))
                     times.add(x.at);
@@ -46,7 +45,7 @@ export function motionsOf(p, from, to) {
         out.push({
             cell: ringId(r),
             param: 'level',
-            points: merged(series, (x) => x.level, (a, b) => a * b, 1),
+            points: joined(series, product, from),
         });
     }
     const struck = new Set(outputs.flatMap((o) => [o.voice, ...o.through]));
@@ -88,7 +87,13 @@ export function retime(w, time, scale) {
             ...(e.legato && {
                 legato: {
                     glide: e.legato.glide * scale,
-                    notes: e.legato.notes.map((n) => ({ ...n, at: at(n.at), dur: n.dur * scale, bends: n.bends.map((b) => ({ ...b, at: at(b.at) })) })),
+                    notes: e.legato.notes.map((n) => ({
+                        ...n,
+                        at: at(n.at),
+                        dur: n.dur * scale,
+                        ...(n.glide === undefined ? {} : { glide: n.glide * scale }),
+                        bends: n.bends.map((b) => ({ ...b, at: at(b.at) })),
+                    })),
                 },
             }),
         })),

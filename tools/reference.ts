@@ -23,7 +23,7 @@ import { RATE_UNITS } from '../src/engine/parser/units';
 import { SORT_SYNTAX } from '../src/engine/compiler/sorts';
 
 const sentence = (s: string) => s[0].toUpperCase() + s.slice(1) + (/[.)]$/.test(s) ? '' : '.');
-const meaning = (a: Attribute) => sentence(`${a.help}${a.on ? ` — on ${rolesText(a.on)}` : ''}${a.voice ? '; it makes the cell a voice' : ''}`);
+const meaning = (a: Attribute) => sentence(`${a.help}${a.on ? ` — on ${rolesText(a.on)}` : ''}${a.voice ? ' ♪' : ''}`);
 
 /** A parameter's forms, from what it takes. */
 function paramForm(key: string, a: Attribute): string {
@@ -33,7 +33,7 @@ function paramForm(key: string, a: Attribute): string {
     const words = key === 's' ? Object.keys(DOUGH_SOURCES) : key === 'body' ? Object.keys(BODIES) : key === 'board' ? ['none', ...Object.keys(BODIES)] : null;
     return `${key}=${words ? words.join('|') : 'word'}`;
   }
-  return [`${key}=n`, `${key}=free(n, lo..hi)`, ...(a.moves ? [`${key}=&x`, `${key}=lo..hi * &a * &b`] : []), ...(a.clock ? [`${key}=&clock/n`] : [])].join(' · ');
+  return [`${key}=n`, ...(a.moves ? [`${key}=&x`] : []), ...(a.clock ? [`${key}=&clock/n`] : [])].join(' · ');
 }
 
 /** Every entry the parser declares, in reference order. */
@@ -118,7 +118,7 @@ export function renderReference(): string {
       );
     if (section === 'parameter')
       out.push(
-        `Parameters belong to voices (the sound ones keep dough's names) and to physical cells. A word where a number belongs, or a parameter on a cell where it does nothing, is a warning. Strudel's and dough's other names for a parameter that means the same here read as ours (${Object.entries(
+        `Parameters belong to voices (the sound ones keep dough's names; one marked ♪ makes its cell a voice) and to physical cells. Where one takes \`n\` it takes \`free(n, lo..hi)\`; where it takes \`&x\`, a cell that moves it, also a range times cells, \`lo..hi * &a * &b\`. A word where a number belongs, or a parameter on a cell where it does nothing, is a warning. Strudel's and dough's other names for a parameter that means the same here read as ours (${Object.entries(
           PARAM_ALIASES,
         )
           .map(([k, v]) => `\`${k}\` → \`${v}\``)

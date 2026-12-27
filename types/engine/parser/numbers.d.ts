@@ -31,6 +31,8 @@ export interface NumberPlace {
         readonly placeholder: number;
         readonly read: string;
     };
+    /** A filled place that also reads a cell that steps, or a sum of cells, while the piece plays (decision 143, point 3): where. */
+    readonly plays?: string;
     /** Moved by a cell: a text where only a number may stand refuses one with the rule; this place reads its cells itself. */
     readonly moves?: true;
     /** A text with a free(…) here (or, for a fixed place, its number), parsed by the tests and shown in the table. */

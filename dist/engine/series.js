@@ -11,35 +11,42 @@ export function knobNumber(result, cell) {
     const a = c.units[0].atom;
     return a.kind === 'note' && typeof a.value === 'number' && Number.isFinite(a.value) && !a.alter ? a.value : null;
 }
-export function paramAt(p, prm, at, unset = false) {
-    const product = prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1, undefined, false, unset), at, (x) => x.level), 1);
-    return prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * product : product;
+const envelopeIn = (m) => m.env ? m.env.attack + m.env.decay : Math.max(-1, ...(m.sum?.terms ?? []).flatMap((t) => t.factors.map(envelopeIn)), ...[...(m.reads?.values() ?? [])].map(envelopeIn));
+function shaped({ attack, decay, sustain, release }, from, to) {
+    const held = Math.max(to, from + attack + decay + 0.003);
+    return [
+        { at: from, value: attack > 0 ? 0 : 1 },
+        ...(attack > 0 ? [{ at: from + attack, value: 1, ramp: true }] : []),
+        { at: from + Math.max(0.002, attack + decay), value: sustain, ramp: true },
+        { at: held, value: sustain },
+        { at: held + Math.max(0.005, release), value: 0, ramp: true },
+    ];
 }
+export function paramAt(p, prm, at, unset = false) {
+    return laidOn(prm, prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1, undefined, !!prm.signed, unset), at), 1));
+}
+export function pointsOver(p, prm, from, to) {
+    const series = prm.series.map((m) => levelSeries(p, m, from, to, undefined, !!prm.signed, true));
+    return joined(prm.env ? [...series, shaped(prm.env, from, to)] : series, (xs) => laidOn(prm, product(xs)), from);
+}
+const laidOn = ({ range }, x) => (range ? range[0] + (range[1] - range[0]) * x : x);
 export function paramTracks(p, voice, at, dur, sent = false) {
     const vp = p.voiceParams.get(voice);
     if (!vp || Object.keys(vp).length === 0)
         return undefined;
     const out = {};
     for (const [key, prm] of Object.entries(vp)) {
-        if (key === 'pan')
+        if (key === 'pan' || key === 'gain' || key === 'glide')
             continue;
         if (SENT_PARAMS.has(key) !== sent)
             continue;
-        const series = prm.series.map((m) => levelSeries(p, m, at, at + dur, undefined, false, true));
-        const scaled = (x) => (prm.range ? prm.range[0] + (prm.range[1] - prm.range[0]) * x : x);
+        const series = prm.series.map((m) => levelSeries(p, m, at, at + dur, undefined, !!prm.signed, true));
         const track = (ones) => {
-            const product = (time) => series.reduce((a, s, i) => (ones.has(i) ? a : a * valueThen(s, time, (x) => x.level)), 1);
+            const of = (xs) => laidOn(prm, xs.reduce((a, x, i) => (ones.has(i) ? a : a * x), 1));
             if (prm.env && prm.range)
-                return { kind: 'env', from: prm.range[0], peak: scaled(product(at)), ...prm.env };
-            const times = [...new Set(series.flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
-            return {
-                kind: 'points',
-                points: (times.length ? times : [at]).map((time) => ({
-                    at: time,
-                    value: scaled(product(time)),
-                    ...(series.some((s) => s.some((x) => x.ramp && Math.abs(x.at - time) < EPS)) ? { ramp: true } : {}),
-                })),
-            };
+                return { kind: 'env', from: prm.range[0], peak: of(series.map((s) => valueThen(s, at))), ...prm.env };
+            const holds = Math.max(-1, ...prm.series.map(envelopeIn));
+            return { kind: 'points', points: joined(series, of, at), ...(holds >= 0 ? { holds } : {}) };
         };
         out[key] = prm.zero?.length ? { ...track(new Set()), unit: track(new Set(prm.zero)) } : track(new Set());
     }
@@ -243,12 +250,14 @@ function draw(seed, step) {
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 export function modulation(p, m, from, to, pick) {
+    if (m.sum)
+        return levelSeries(p, m, from, to, undefined, true).map((x) => ({ ...x, value: m.sign * x.value }));
     if (m.events.length === 0)
-        return [{ at: from, semis: 0 }];
+        return [{ at: from, value: 0 }];
     if (!m.clock)
-        return [{ at: from, semis: m.sign * pitchOf(p, entryOf(m, m.events[0], pick), from) }];
+        return [{ at: from, value: m.sign * pitchOf(p, entryOf(m, m.events[0], pick), from) }];
     if (m.lin)
-        return rampedSeries(p, m, from, to, (e, at) => m.sign * pitchOf(p, e, at)).map((x) => ({ at: x.at, semis: x.v, ramp: x.ramp }));
+        return rampedSeries(p, m, from, to, (e, at) => m.sign * pitchOf(p, e, at));
     if (pick !== undefined) {
         return modulation(p, { ...m, events: m.events.filter((e) => entryOf(m, e, pick) === e) }, from, to);
     }
@@ -262,7 +271,7 @@ export function modulation(p, m, from, to, pick) {
     const out = [];
     const lap0 = Math.floor(c0 / m.period);
     const last = inForce(m, c0);
-    out.push({ at: from, semis: last ? m.sign * pitchOf(p, last, from) : 0 });
+    out.push({ at: from, value: last ? m.sign * pitchOf(p, last, from) : 0 });
     for (let lap = lap0; lap * m.period < c1; lap++) {
         for (const e of m.events) {
             const s = lap * m.period + e.step;
@@ -272,9 +281,9 @@ export function modulation(p, m, from, to, pick) {
             if (!d)
                 continue;
             const at = tm.q(s / m.rate);
-            const semis = m.sign * pitchOf(p, d, at);
-            if (Number.isFinite(semis))
-                out.push({ at, semis });
+            const value = m.sign * pitchOf(p, d, at);
+            if (Number.isFinite(value))
+                out.push({ at, value });
         }
     }
     return out;
@@ -409,17 +418,17 @@ function rampedSeries(p, m, from, to, valueOf) {
         c0 = 0;
     if (!Number.isFinite(c1))
         c1 = c0;
-    const out = [{ at: from, v: valueAt(c0), ramp: false }];
+    const out = [{ at: from, value: valueAt(c0), ramp: false }];
     for (let lap = Math.floor(c0 / m.period); lap * m.period < c1; lap++) {
         const base = lap * m.period;
         for (let k = firstFrom(startSteps, c0 - base); k < starts.length && starts[k].step + base < c1; k++) {
             const e = starts[k];
             const c = base + e.step;
             if (c > c0 + EPS && c < c1 - EPS)
-                out.push({ at: at(c), v: value(e, lap, at(c)), ramp: !m.edge || e !== starts[0] });
+                out.push({ at: at(c), value: value(e, lap, at(c)), ramp: !m.edge || e !== starts[0] });
         }
     }
-    out.push({ at: to, v: valueAt(c1 - 1e-6), ramp: true });
+    out.push({ at: to, value: valueAt(c1 - 1e-6), ramp: true });
     return out;
 }
 function throughTable(result, e) {
@@ -431,21 +440,30 @@ function throughTable(result, e) {
     return a.kind === 'note' ? a.value + a.alter : a.kind === 'chord' ? a.notes[0] + a.alters[0] : e.value + e.alter;
 }
 export function levelSeries(p, m, from, to, written, signed = false, unset = false) {
+    if (m.env)
+        return shaped(m.env, from, to);
     if (m.sum) {
-        const { terms, constant } = m.sum;
-        const parts = terms.map((t) => levelSeries(p, t.series, from, to, written, true));
-        const gates = terms.map((t) => (t.gates ?? []).map((g) => ({ ...g, part: levelSeries(p, g.series, from, to, written, true) })));
-        const times = [...new Set([...parts, ...gates.flatMap((gs) => gs.map((g) => g.part))].flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
-        const termAt = (i, at) => {
-            const t = terms[i];
-            const met = gates[i].every((g) => holdsGate(valueThen(g.part, at, (x) => x.level), g.op, g.edge));
-            return met ? (t.one ? 1 : valueThen(parts[i], at, (x) => x.level)) : 0;
+        const { terms, constant, share } = m.sum;
+        const parts = terms.flatMap((t) => [...t.factors, ...t.gates.map((g) => g.series)].map((x) => levelSeries(p, x, from, to, written, true, true)));
+        const sum = (xs) => {
+            let [v, k, set] = [constant, 0, !terms.length || !unset];
+            for (const t of terms) {
+                let x = t.weight;
+                for (const _ of t.factors)
+                    x *= xs[k++];
+                for (const g of t.gates)
+                    if (!holdsGate(xs[k++] || 0, g.op, g.edge))
+                        x = Number.isNaN(x) ? x : 0;
+                if (Number.isNaN(x))
+                    continue;
+                set = true;
+                v += x;
+            }
+            if (!set)
+                return NaN;
+            return share ? Math.min(1, Math.max(0, v)) : signed ? v : Math.max(0, v);
         };
-        return (times.length ? times : [from]).map((at) => ({
-            at,
-            level: Math.min(1, Math.max(0, terms.reduce((a, t, i) => a + t.weight * termAt(i, at), constant))),
-            ...(parts.some((s) => s.some((x) => x.ramp && Math.abs(x.at - at) < EPS)) ? { ramp: true } : {}),
-        }));
+        return joined(parts, sum, from);
     }
     const val = (e) => {
         const v = throughTable(p.result, e);
@@ -453,13 +471,13 @@ export function levelSeries(p, m, from, to, written, signed = false, unset = fal
     };
     const none = signed ? -Infinity : -1;
     if (m.events.length === 0)
-        return [{ at: from, level: 0 }];
+        return [{ at: from, value: 0 }];
     if (m.reads?.size)
-        return readingSeries(p, m, from, to, written, val, none);
+        return readingSeries(p, m, from, to, written, val, signed, unset);
     if (!m.clock)
-        return [{ at: from, level: val(m.events[0]) }];
+        return [{ at: from, value: val(m.events[0]) }];
     if (m.lin)
-        return rampedSeries(p, m, from, to, (e) => val(e)).map((x) => ({ at: x.at, level: signed ? x.v : Math.max(0, x.v), ramp: x.ramp }));
+        return rampedSeries(p, m, from, to, (e) => val(e)).map((x) => ({ ...x, value: signed ? x.value : Math.max(0, x.value) }));
     const tm = clocking(p.result, p.statics).map(m.clock);
     let c0 = tm.stepAt(Math.max(0, from)) * m.rate;
     let c1 = tm.stepAt(Math.max(0, to)) * m.rate;
@@ -483,7 +501,7 @@ export function levelSeries(p, m, from, to, written, signed = false, unset = fal
         return best === none ? (unset ? NaN : 0) : best;
     };
     const w = written === undefined ? NaN : clocking(p.result, p.statics).written(m.clock).stepAt(Math.max(0, written)) * m.rate;
-    const out = [{ at: from, level: levelAt(Number.isFinite(w) ? w : c0) }];
+    const out = [{ at: from, value: levelAt(Number.isFinite(w) ? w : c0) }];
     const edges = new Set();
     for (let lap = Math.floor(c0 / m.period); lap * m.period < c1; lap++) {
         const base = lap * m.period;
@@ -495,15 +513,15 @@ export function levelSeries(p, m, from, to, written, signed = false, unset = fal
         }
     }
     for (const s of [...edges].sort((a, b) => a - b)) {
-        const level = levelAt(s + EPS * 10);
-        if (!Object.is(level, out[out.length - 1].level))
-            out.push({ at: tm.q(s / m.rate), level });
+        const value = levelAt(s + EPS * 10);
+        if (!Object.is(value, out[out.length - 1].value))
+            out.push({ at: tm.q(s / m.rate), value });
     }
     return out;
 }
-function readingSeries(p, m, from, to, written, val, none = -1) {
-    const read = new Map([...m.reads].map(([name, s]) => [name, levelSeries(p, s, from, to, written)]));
-    const held = (v) => Math.min(1, Math.max(0, v));
+function readingSeries(p, m, from, to, written, val, signed, unset) {
+    const read = new Map([...m.reads].map(([name, s]) => [name, levelSeries(p, s, from, to, written, signed)]));
+    const none = signed ? -Infinity : -1;
     const tm = m.clock ? clocking(p.result, p.statics).map(m.clock) : null;
     const stepAt = (t) => (tm ? tm.stepAt(Math.max(0, t)) * m.rate : 0);
     const levelAt = (t) => {
@@ -519,11 +537,11 @@ function readingSeries(p, m, from, to, written, val, none = -1) {
             if (!d)
                 continue;
             const s = d.reads ? read.get(d.reads) : undefined;
-            const v = s ? held(valueThen(s, t, (x) => x.level)) : val(d);
+            const v = s ? valueThen(s, t) : val(d);
             if (v > best)
                 [best, ramp] = [v, !!s && s.some((x) => x.ramp && Math.abs(x.at - t) < EPS)];
         }
-        return { level: best === none ? 0 : best, ramp };
+        return { value: best === none ? (unset ? NaN : 0) : best, ramp };
     };
     const times = new Set([from]);
     for (const s of read.values())
@@ -541,20 +559,60 @@ function readingSeries(p, m, from, to, written, val, none = -1) {
     }
     const out = [];
     for (const at of [...times].sort((a, b) => a - b)) {
-        const { level, ramp } = levelAt(at);
+        const { value, ramp } = levelAt(at);
         const last = out[out.length - 1];
-        if (!last || level !== last.level || ramp)
-            out.push({ at, level, ...(ramp ? { ramp: true } : {}) });
+        if (!last || !Object.is(value, last.value) || ramp)
+            out.push({ at, value, ...(ramp ? { ramp: true } : {}) });
     }
     return out;
 }
-export function valueThen(s, time, v) {
+export function valueThen(s, time) {
     let i = 0;
     for (let k = 0; k < s.length; k++)
         if (s[k].at <= time + EPS)
             i = k;
+    return between(s, i, time);
+}
+function between(s, i, time) {
+    const a = s[i];
     const next = s[i + 1];
-    if (!next?.ramp || Math.abs(s[i].at - time) < EPS)
-        return v(s[i]);
-    return v(s[i]) + ((v(next) - v(s[i])) * (time - s[i].at)) / Math.max(EPS, next.at - s[i].at);
+    return !next?.ramp || Math.abs(a.at - time) < EPS ? a.value : a.value + ((next.value - a.value) * (time - a.at)) / Math.max(EPS, next.at - a.at);
+}
+export const product = (xs) => xs.reduce((a, x) => a * x, 1);
+export const total = (xs) => xs.reduce((a, x) => a + x, 0);
+export function joined(parts, combine, from) {
+    if (!parts.length)
+        return [{ at: from, value: combine([], from) }];
+    const times = [...new Set(parts.flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
+    const last = parts.map(() => 0);
+    const out = [];
+    for (const at of times) {
+        let ramp = false;
+        const before = [];
+        const now = parts.map((s, k) => {
+            let i = last[k];
+            let to;
+            while (i + 1 < s.length && s[i + 1].at <= at + EPS) {
+                i++;
+                if (s[i].ramp && Math.abs(s[i].at - at) < EPS)
+                    to = s[i];
+            }
+            const value = between(s, i, at);
+            const under = !!s[i + 1]?.ramp && Math.abs(s[i].at - at) >= EPS;
+            if (to || under)
+                ramp = true;
+            before.push(to ? to.value : under ? value : s[last[k]].value);
+            last[k] = i;
+            return value;
+        });
+        const value = combine(now, at);
+        if (ramp && out.length) {
+            const to = combine(before, at);
+            out.push({ at, value: to, ramp });
+            if (Object.is(to, value))
+                continue;
+        }
+        out.push({ at, value });
+    }
+    return out;
 }

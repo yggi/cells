@@ -7,17 +7,17 @@ import { clocking, EPS, heldFrom, playedCells, readAmountsBy, strikeRatio, tapeM
 import { ExpansionLimit, flatten, stepsOf } from "./flatten.js";
 import { cellId } from "./ids.js";
 import { refsOf, stepsPerSecond } from "./readers.js";
-import { LIVE_KNOBS, VOICE_PARAMS } from "./attributes.js";
+import { LIVE_KNOBS, PARAMS, VOICE_PARAMS } from "./attributes.js";
 import { drawSeedOf } from "./drawkey.js";
 import { leadTones } from "./lead.js";
-import { chordsOn, chordSizeAt, heldAt, soundingAt, knobNumber, levelSeries, lockedPitch, modulation, paramAt, paramTracks, pitchOf, valueThen, } from "./series.js";
+import { chordsOn, chordSizeAt, heldAt, knobNumber, levelSeries, lockedPitch, modulation, paramAt, paramTracks, pointsOver, pitchOf, joined, product, total, } from "./series.js";
 import { warpOf } from "./physics.js";
 import { tapShare } from "./meter.js";
 import { mod } from "../theory/modes.js";
 import { SILENT } from "./silence.js";
 import { MAX_REPS } from "./parser/scanner.js";
 export { SILENT } from "./silence.js";
-const heardLevel = (levels) => levels.some((l) => l.level >= SILENT);
+const heardLevel = (levels) => levels.some((l) => Math.abs(l.level) >= SILENT);
 export const HELD = 600;
 const NO_SERIES = { sign: 1, lin: false, db: false, clock: null, rate: 0, period: 1, events: [] };
 function movingChance(c, read) {
@@ -189,6 +189,15 @@ function voiceGain(result, voice) {
     const l = c?.voice ? c.params.gain : undefined;
     return typeof l === 'number' && Number.isFinite(l) ? l : 1;
 }
+function gainOver(p, voice, at, dur) {
+    const moved = p.voiceParams.get(voice)?.gain;
+    return moved ? [pointsOver(p, moved, at, at + dur).map((x) => (Number.isNaN(x.value) ? { ...x, value: 1 } : x))] : [];
+}
+function glideAt(p, voice, at) {
+    const moved = p.voiceParams.get(voice)?.glide;
+    return moved ? paramAt(p, moved, at, true) || 0 : (p.result.cells.get(voice)?.glide ?? 0);
+}
+const canGlide = (p, voice) => !!p.voiceParams.get(voice)?.glide || (p.result.cells.get(voice)?.glide ?? 0) > 0;
 function movingPan(p, voices, at) {
     let [l, r] = [1, 1];
     for (const v of voices) {
@@ -291,7 +300,19 @@ export function strikeRound(events, period, strikes, lap) {
 }
 export function plan(result, statics, muted = new Set()) {
     if (!result.ok)
-        return { result, statics, muted, tracks: [], drones: [], played: new Set(), voiceParams: new Map(), envParams: new Map(), end: Infinity, seriesOf: () => NO_SERIES };
+        return {
+            result,
+            statics,
+            muted,
+            tracks: [],
+            drones: [],
+            played: new Set(),
+            voiceParams: new Map(),
+            envParams: new Map(),
+            end: Infinity,
+            seriesOf: () => NO_SERIES,
+            movingOf: () => ({ range: null, series: [], env: null }),
+        };
     const tracks = [];
     const drones = [];
     const voiceParams = new Map();
@@ -309,6 +330,8 @@ export function plan(result, statics, muted = new Set()) {
     };
     const series = (cell, pick, shift, sign, climbs = true) => {
         const m = result.cells.get(cell);
+        if (m.map?.kind === 'adsr')
+            return { ...NO_SERIES, env: adsrOf(m) };
         if (m.sum)
             return {
                 sign,
@@ -320,10 +343,9 @@ export function plan(result, statics, muted = new Set()) {
                 events: [],
                 sum: {
                     terms: m.sum.terms.map((t) => ({
-                        series: series(t.cell, null, t.shift, 1, false),
+                        factors: t.factors.map((f) => series(f.cell, f.pick ?? null, f.shift, 1, false)),
                         weight: t.weight,
-                        ...(t.gates ? { gates: t.gates.map((g) => ({ series: series(g.cell, null, g.shift, 1, false), op: g.op, edge: g.edge })) } : {}),
-                        ...(t.one ? { one: true } : {}),
+                        gates: (t.gates ?? []).map((g) => ({ series: series(g.cell, null, g.shift, 1, false), op: g.op, edge: g.edge })),
                     })),
                     constant: m.sum.constant,
                 },
@@ -367,20 +389,34 @@ export function plan(result, statics, muted = new Set()) {
             return null;
         let m = amountSeries.get(name);
         if (!m)
-            amountSeries.set(name, (m = series(name, null, 0, 1)));
-        const e = soundingAt({ result, statics }, m, at);
-        return e ? e.value + e.alter : null;
+            amountSeries.set(name, (m = movingOf({ range: null, factors: [name] })));
+        const v = paramAt(out, m, at, true);
+        return Number.isNaN(v) ? null : v;
     };
     const capped = (m, cell) => {
         const laps = (stepsPerSecond(result, cell) ?? 0) / m.period;
         return laps > CV_LAPS ? { ...m, rate: (m.rate * CV_LAPS) / laps } : m;
+    };
+    const movingOf = ({ range, factors }, signed = false) => {
+        const env = factors.map((f) => result.cells.get(f)).find((c) => c?.map?.kind === 'adsr');
+        return {
+            range,
+            ...(signed ? { signed: true } : {}),
+            series: factors
+                .filter((f) => f !== env?.name)
+                .map((f) => {
+                const m = capped(series(f, null, 0, 1), f);
+                return range && m.sum ? { ...m, sum: { ...m.sum, share: true } } : m;
+            }),
+            env: env ? adsrOf(env) : null,
+        };
     };
     const envParams = new Map();
     for (const c of result.cells.values()) {
         if (c.map?.kind !== 'adsr' || !Object.keys(c.paramCells).length)
             continue;
         try {
-            envParams.set(c.name, Object.fromEntries(Object.entries(c.paramCells).map(([k, pc]) => [k, { range: pc.range, series: pc.factors.map((f) => series(f, null, 0, 1)), env: null }])));
+            envParams.set(c.name, Object.fromEntries(Object.entries(c.paramCells).map(([k, pc]) => [k, movingOf(pc)])));
         }
         catch (e) {
             if (!(e instanceof ExpansionLimit))
@@ -394,14 +430,11 @@ export function plan(result, statics, muted = new Set()) {
             const vc = result.cells.get(voice);
             const out = {};
             for (const [key, pc] of Object.entries(vc?.paramCells ?? {})) {
-                const envCell = pc.factors.find((f) => result.cells.get(f)?.map?.kind === 'adsr');
-                const factors = pc.factors.filter((f) => f !== envCell);
+                const factors = pc.factors.filter((f) => result.cells.get(f)?.map?.kind !== 'adsr');
                 const turnable = !!pc.range && LIVE_KNOBS.has(key);
                 const zero = turnable ? factors.flatMap((f, i) => (knobNumber(result, f) === 0 ? [i] : [])) : [];
                 out[key] = {
-                    range: pc.range,
-                    series: factors.map((f) => capped(series(f, null, 0, 1), f)),
-                    env: envCell ? adsrOf(result.cells.get(envCell)) : null,
+                    ...movingOf(pc, !!PARAMS[key]?.signed),
                     ...(zero.length ? { zero } : {}),
                 };
             }
@@ -419,8 +452,8 @@ export function plan(result, statics, muted = new Set()) {
             if (o.drone) {
                 drones.push({
                     output: o,
-                    mods: o.mods.map((t) => deep(series(t.cell, t.pick, t.shift, t.sign), t.depth)).filter((m) => m.events.length > 0),
-                    levels: o.levels.map((t) => series(t.cell, t.pick, t.shift, t.sign)),
+                    mods: o.mods.map((t) => deep(series(t.cell, t.pick, t.shift, t.sign), t.depth)).filter((m) => m.events.length > 0 || m.sum),
+                    levels: o.levels.map((t) => series(t.cell, t.pick, t.shift, t.sign, false)),
                 });
                 continue;
             }
@@ -428,10 +461,10 @@ export function plan(result, statics, muted = new Set()) {
             const mods = o.mods
                 .filter((t) => !t.picks)
                 .map((t) => deep(series(t.cell, t.pick, t.shift, t.sign), t.depth))
-                .filter((m) => m.events.length > 0);
+                .filter((m) => m.events.length > 0 || m.sum);
             const picks = o.mods.find((t) => t.picks);
             const picker = picks ? series(picks.cell, picks.pick, picks.shift, 1) : undefined;
-            const levels = o.levels.map((t) => series(t.cell, t.pick, t.shift, t.sign));
+            const levels = o.levels.map((t) => series(t.cell, t.pick, t.shift, t.sign, false));
             const selects = o.select.map((x) => ({
                 series: series(x.cell, null, 0, 1),
                 entry: x.entry,
@@ -441,9 +474,9 @@ export function plan(result, statics, muted = new Set()) {
             const tapped = c.step?.tap ? result.cells.get(c.step.driver)?.meter : null;
             const ratio = c.step?.chain.reduce((r, x) => (x.op === '×' ? r * x.n : r / x.n), 1) ?? 1;
             const own = tapped ? tapShare(tapped, c.step.tap, ratio) : 1;
-            const share = lc ? { range: lc.range, series: lc.factors.map((f) => series(f, null, 0, 1)), own } : typeof c.params.legato === 'number' ? c.params.legato : own;
+            const share = lc ? { ...movingOf(lc), own } : typeof c.params.legato === 'number' ? c.params.legato : own;
             const pc = o.cell !== o.voice ? c.paramCells.pan : undefined;
-            const place = pc ? { range: pc.range, series: pc.factors.map((f) => series(f, null, 0, 1)) } : o.cell !== o.voice && typeof c.params.pan === 'number' ? c.params.pan : null;
+            const place = pc ? movingOf(pc) : o.cell !== o.voice && typeof c.params.pan === 'number' ? c.params.pan : null;
             if (main.events.length)
                 tracks.push({ ...main, output: o, clock: c.clock, mods, ...(picker ? { picker } : {}), levels, selects, end: endOf(result, statics, o), share, place });
         }
@@ -471,6 +504,7 @@ export function plan(result, statics, muted = new Set()) {
         envParams,
         end: Math.min(lapsEnd, stops > -Infinity ? stops : Infinity),
         seriesOf: (cell, pick = null, shift = 0) => (result.cells.has(cell) ? series(cell, pick, shift, 1) : NO_SERIES),
+        movingOf,
         amountAt,
     };
     const amounts = { swing: new Map(), depth: new Map(), tempo: new Map() };
@@ -485,7 +519,7 @@ export function plan(result, statics, muted = new Set()) {
             if (!mv)
                 continue;
             try {
-                amounts[amount].set(c.name, { range: mv.range, series: mv.factors.map((f) => series(f, null, 0, 1)), env: null });
+                amounts[amount].set(c.name, movingOf(mv));
             }
             catch (e) {
                 if (!(e instanceof ExpansionLimit))
@@ -662,7 +696,7 @@ export function eventsBetween(p, from, to, outputs = false, held = {}) {
                 freq: base * n.ratio,
                 bends: [],
                 gains: [g[0] * n.gains[0] * voiceGain(p.result, o.voice), g[1] * n.gains[1] * voiceGain(p.result, o.voice)],
-                levels: [{ at, level: n.level }],
+                levels: levelled(gainOver(p, o.voice, at, n.dur * sps), at, n.level),
                 ...(heard ? {} : { unheard: true }),
                 ...(midi.length ? { midi } : {}),
                 ...(outputs ? { output: o.id, own: [n.gains[0] * voiceGain(p.result, o.voice), n.gains[1] * voiceGain(p.result, o.voice)] } : {}),
@@ -790,20 +824,14 @@ function plainEvents(p, from, to, outputs) {
             const l = t.share;
             if (typeof l === 'number')
                 return l;
-            let x = 1;
-            for (const m of l.series) {
-                const e = soundingAt(p, m, at);
-                if (!e)
-                    return l.own;
-                x *= e.value + e.alter;
-            }
-            return l.range ? l.range[0] + (l.range[1] - l.range[0]) * x : x;
+            const v = paramAt(p, l, at, true);
+            return Number.isNaN(v) ? l.own : v;
         };
         const placeAt = (at) => {
             const l = t.place;
             if (l === null)
                 return [1, 1];
-            const v = typeof l === 'number' ? l : paramAt(p, { range: l.range, series: l.series, env: null }, at, true);
+            const v = typeof l === 'number' ? l : paramAt(p, l, at, true);
             return Number.isNaN(v) ? [1, 1] : balance(v);
         };
         const voicings = (s, e) => {
@@ -844,27 +872,16 @@ function plainEvents(p, from, to, outputs) {
             const selects = t.output.kit && !t.picker;
             let semis = selects || t.output.gate ? t.output.offset : t.sign * pitchOf(p, e, at, nth) + t.output.offset;
             const bends = [];
-            if (t.output.locks) {
+            if (t.output.locks || t.mods.length) {
                 const lead = semis - t.output.offset;
                 const series = t.mods.map((m, k) => modulation(p, m, at, at + dur, picks?.[k]));
-                const total = (time) => lockedPitch(p, t.output, [{ depth: t.output.depth ?? 0, semis: lead }, ...series.map((s, k) => ({ depth: t.mods[k].depth ?? 0, semis: valueThen(s, time, (x) => x.semis) }))], time);
-                semis = total(at);
-                const times = [...new Set(series.flatMap((s) => s.slice(1).map((x) => x.at)))].sort((a, b) => a - b);
-                for (const time of times) {
-                    const ramp = series.some((s) => s.some((x) => x.ramp && Math.abs(x.at - time) < EPS));
-                    bends.push({ at: time, cents: 100 * (total(time) - semis), ...(ramp ? { ramp } : {}) });
-                }
-            }
-            else if (t.mods.length) {
-                const series = t.mods.map((m, k) => modulation(p, m, at, at + dur, picks?.[k]));
-                const start = series.reduce((a, s) => a + s[0].semis, 0);
-                semis += start;
-                const times = [...new Set(series.flatMap((s) => s.slice(1).map((x) => x.at)))].sort((a, b) => a - b);
-                for (const time of times) {
-                    const ramp = series.some((s) => s.some((x) => x.ramp && Math.abs(x.at - time) < EPS));
-                    const total = series.reduce((a, s) => a + valueThen(s, time, (x) => x.semis), 0);
-                    bends.push({ at: time, cents: 100 * (total - start), ...(ramp ? { ramp } : {}) });
-                }
+                const pitches = joined(series, (xs, time) => t.output.locks
+                    ? lockedPitch(p, t.output, [{ depth: t.output.depth ?? 0, semis: lead }, ...xs.map((x, k) => ({ depth: t.mods[k].depth ?? 0, semis: x }))], time)
+                    : total(xs), at);
+                const start = pitches[0].value;
+                semis = t.output.locks ? start : semis + start;
+                for (const x of pitches.slice(1))
+                    bends.push({ at: x.at, cents: 100 * (x.value - start), ...(x.ramp ? { ramp: true } : {}) });
             }
             const vs = varispeedOf(result, t.clock);
             if (vs && tm.speed && !t.output.gate) {
@@ -881,20 +898,9 @@ function plainEvents(p, from, to, outputs) {
                     }
             }
             const own = t.db ? Math.pow(10, (e.value + e.alter) / 20) : Math.max(0, e.value + e.alter);
-            const level = [{ at, level: (t.output.gate ? own : 1) * (e.level ?? 1) }];
-            if (t.levels.length) {
-                const written = clk.written(t.clock).q(s / t.rate);
-                const series = t.levels.map((m) => levelSeries(p, m, at, at + dur, written));
-                const times = [...new Set(series.flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
-                const base = level[0].level;
-                level.length = 0;
-                for (const time of times)
-                    level.push({
-                        at: time,
-                        level: base * series.reduce((a, s) => a * valueThen(s, time, (x) => x.level), 1),
-                        ...(series.some((s) => s.some((x) => x.ramp && Math.abs(x.at - time) < EPS)) ? { ramp: true } : {}),
-                    });
-            }
+            const base = (t.output.gate ? own : 1) * (e.level ?? 1);
+            const written = clk.written(t.clock).q(s / t.rate);
+            const level = levelled([...t.levels.map((m) => levelSeries(p, m, at, at + dur, written)), ...gainOver(p, v.voice, at, dur)], at, base);
             const freq = v.freq * Math.pow(2, semis / 12);
             const params = paramTracks(p, v.voice, at, dur);
             const env = envelope;
@@ -946,7 +952,7 @@ function plainEvents(p, from, to, outputs) {
         const ties = !t.output.kit && !t.output.gate && (line?.tie ?? lasting);
         const leads = line?.lead;
         const eachOn = !!line?.each;
-        const glides = !t.output.kit && !t.output.gate && (result.cells.get(t.output.voice)?.glide ?? 0) > 0;
+        const glides = !t.output.kit && !t.output.gate && canGlide(p, t.output.voice);
         if ((ties || !!leads || eachOn) && !glides) {
             const steps = [...new Set(t.events.map((e) => e.step))].sort((a, b) => a - b).filter((x, i, all) => i === 0 || x - all[i - 1] >= EPS);
             const groups = steps.map((x) => [...t.events.keys()].filter((i) => Math.abs(t.events[i].step - x) < EPS));
@@ -1060,13 +1066,14 @@ function plainEvents(p, from, to, outputs) {
             }
             stepwiseSelects.set(t, (lap, step, base, minLap, bound, notBefore) => emitStep(lap, groups.findIndex((is) => Math.abs(t.events[is[0]].step - step) < EPS), base, minLap, bound, notBefore));
         }
-        const glide = t.output.kit || t.output.gate ? 0 : (result.cells.get(t.output.voice)?.glide ?? 0);
-        const tie = glide > 0;
+        const tie = glides;
         const n = t.events.length;
         const single = (i) => (i === 0 || t.events[i - 1].step !== t.events[i].step) && (i === n - 1 || t.events[i + 1].step !== t.events[i].step);
         const before = (i, lap) => (i > 0 ? [i - 1, lap] : [n - 1, lap - 1]);
         const tied = (i, lap, minLap, base, notBefore) => {
             if (!tie || !single(i) || mod(lap * n + i, runs) === 0)
+                return false;
+            if (!(glideAt(p, t.output.voice, tm.q((base + lap * t.period + t.events[i].step) / t.rate)) > 0))
                 return false;
             const [k, kl] = before(i, lap);
             const end = kl * t.period + t.events[k].step + t.events[k].duration;
@@ -1098,6 +1105,7 @@ function plainEvents(p, from, to, outputs) {
             if (i < 0 || !tie || !single(i))
                 return void out.push(first);
             let run = first;
+            const moving = !!p.voiceParams.get(t.output.voice)?.glide;
             const notes = [{ at: first.at, dur: first.dur, freq: first.freq, bends: first.bends }];
             let [j, jl] = [i, lap];
             for (let guard = 0; guard < runs; guard++) {
@@ -1111,6 +1119,7 @@ function plainEvents(p, from, to, outputs) {
                     break;
                 const cents = 1200 * Math.log2(next.freq / run.freq);
                 const was = run.bends.length ? run.bends[run.bends.length - 1].cents : 0;
+                const glide = glideAt(p, t.output.voice, next.at);
                 const slide = Math.min(glide, next.dur);
                 run = {
                     ...run,
@@ -1123,9 +1132,9 @@ function plainEvents(p, from, to, outputs) {
                     ],
                     levels: [...run.levels, ...next.levels.filter((l) => l.at >= next.at)],
                 };
-                notes.push({ at: next.at, dur: next.dur, freq: next.freq, bends: next.bends });
+                notes.push({ at: next.at, dur: next.dur, freq: next.freq, bends: next.bends, ...(moving ? { glide } : {}) });
             }
-            out.push(notes.length > 1 ? { ...run, legato: { glide, notes } } : run);
+            out.push(notes.length > 1 ? { ...run, legato: { glide: notes[1].glide ?? glideAt(p, t.output.voice, first.at), notes } } : run);
         };
         if (t.selects.length === 0) {
             for (let lap = Math.floor(w0 / t.period) - 1; lap * t.period < w1; lap++)
@@ -1196,29 +1205,7 @@ function plainEvents(p, from, to, outputs) {
     }
     return out.sort((a, b) => a.at - b.at);
 }
-export function merged(series, v, combine, unit) {
-    const times = [...new Set(series.flatMap((s) => s.map((x) => x.at)))].sort((a, b) => a - b);
-    const idx = series.map(() => 0);
-    const out = [];
-    for (const time of times) {
-        let value = unit;
-        let ramp = false;
-        series.forEach((s, k) => {
-            let i = idx[k];
-            while (i + 1 < s.length && s[i + 1].at <= time + EPS)
-                i++;
-            idx[k] = i;
-            const a = s[i];
-            const next = s[i + 1];
-            const x = !next?.ramp || Math.abs(a.at - time) < EPS ? v(a) : v(a) + ((v(next) - v(a)) * (time - a.at)) / Math.max(EPS, next.at - a.at);
-            value = combine(value, x);
-            if (a.ramp && Math.abs(a.at - time) < EPS)
-                ramp = true;
-        });
-        out.push({ at: time, value, ...(ramp ? { ramp } : {}) });
-    }
-    return out;
-}
+const levelled = (series, from, by = 1) => joined(series, (xs) => by * product(xs), from).map((x) => ({ at: x.at, level: x.value, ...(x.ramp ? { ramp: true } : {}) }));
 function droneEvents(p, from, to, outputs, held) {
     const begins = Math.max(0, held.begins ?? 0);
     const ends = Math.min(p.end, held.until ?? Infinity);
@@ -1235,20 +1222,16 @@ function droneEvents(p, from, to, outputs, held) {
             const voice = p.result.cells.get(o.voice);
             if (!voice)
                 continue;
-            const mods = d.mods.map((m) => modulation(p, m, at, at + dur));
-            const bend = merged(mods, (x) => x.semis, (a, b) => a + b, 0);
-            const through = (time, sum) => o.locks
-                ? lockedPitch(p, o, d.mods.map((m, k) => ({ depth: m.depth ?? 0, semis: valueThen(mods[k], time, (x) => x.semis) })), time) - o.offset
-                : sum;
-            const start = through(at, bend[0]?.value ?? 0);
-            const bends = bend.slice(1).map((x) => ({ at: x.at, cents: 100 * (through(x.at, x.value) - start), ...(x.ramp ? { ramp: true } : {}) }));
-            const levels = d.levels.length
-                ? merged(d.levels.map((m) => levelSeries(p, m, at, at + dur)), (x) => x.level, (a, b) => a * b, 1).map((x) => ({ at: x.at, level: x.value, ...(x.ramp ? { ramp: true } : {}) }))
-                : [{ at, level: 1 }];
+            const pitches = joined(d.mods.map((m) => modulation(p, m, at, at + dur)), (xs, time) => o.locks
+                ? lockedPitch(p, o, xs.map((x, k) => ({ depth: d.mods[k].depth ?? 0, semis: x })), time) - o.offset
+                : total(xs), at);
+            const start = pitches[0].value;
+            const bends = pitches.slice(1).map((x) => ({ at: x.at, cents: 100 * (x.value - start), ...(x.ramp ? { ramp: true } : {}) }));
+            const levels = levelled([...d.levels.map((m) => levelSeries(p, m, at, at + dur)), ...gainOver(p, o.voice, at, dur)], at);
             const freq = voice.freq * Math.pow(2, (o.offset + start) / 12);
             if (!(freq > 0 && freq < 20000) || !heardLevel(levels))
                 continue;
-            const [ml, mr] = movingPan(p, [o.voice, ...o.through], at);
+            const [ml, mr] = movingPan(p, [o.voice, ...o.through], at).map((x) => x * voiceGain(p.result, o.voice));
             const heard = heardGains(o, p.muted);
             const gains = [heard[0] * ml, heard[1] * mr];
             const midi = o.midi ? liveMidi(o, p.muted) : [];
@@ -1311,7 +1294,7 @@ export function pressedNote(p, press) {
         bends: [],
         value: press.key ?? 0,
         gains,
-        levels: [{ at, level: press.velocity * press.velocity }],
+        levels: levelled(gainOver(p, press.voice, at, dur), at, press.velocity * press.velocity),
         ...(o && !o.silent && !audible(gains) && !outputRead(o, p.muted) ? { unheard: true } : {}),
         ...(midi.length ? { midi } : {}),
         ...(envelope ? { env: envelope } : {}),

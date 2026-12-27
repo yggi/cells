@@ -30,7 +30,7 @@ describe('the roles an attribute acts on, over every example (#782)', () => {
         "clock + driven + motor": 3,
         "clock + law": 6,
         "clock + motor": 5,
-        "driven": 513,
+        "driven": 507,
         "driven + section": 76,
         "driven + selector": 15,
         "driven + tape": 6,

@@ -26,36 +26,49 @@ export interface Series {
      * as a melody's are), or null where it doesn't play; absent, each step as written.
      */
     readonly drawn?: (e: StepEvent, lap: number) => StepEvent | null;
-    /** A sum of values (decision 079): its terms' series, each by its weight, and a constant; read as their weighted sum. */
+    /**
+     * A sum of values (decision 079): its terms, each its factors' series multiplied by its weight, and a constant; read as
+     * their sum. `share`: a range reads it, so it is held to 0…1 (decision 151).
+     */
     readonly sum?: {
         readonly terms: readonly {
-            readonly series: Series;
+            readonly factors: readonly Series[];
             readonly weight: number;
             /** Comparisons the term is multiplied by, 1 where each holds and 0 where it doesn't (#1258). */
-            readonly gates?: readonly {
+            readonly gates: readonly {
                 readonly series: Series;
                 readonly op: Comparison;
                 readonly edge: number;
             }[];
-            /** The term is its gates alone: 1 times its weight where they hold. */
-            readonly one?: true;
         }[];
         readonly constant: number;
+        readonly share?: true;
     };
+    /** An envelope, in a sum of values a note reads (decision 151): 0 to 1 and back over the note it is read for. */
+    readonly env?: Envelope;
     /** The sums of values its steps splice, each by name (decision 097): a step that reads one is its value while it lasts. */
     readonly reads?: ReadonlyMap<string, Series>;
+}
+export interface Envelope {
+    readonly attack: number;
+    readonly decay: number;
+    readonly sustain: number;
+    readonly release: number;
+}
+/** A stream's value from a time on: held to the next point, or, where that one is `ramp`, on its way to it. */
+export interface Point {
+    readonly at: number;
+    readonly value: number;
+    readonly ramp?: boolean;
 }
 export interface VoiceParam {
     readonly range: readonly [number, number] | null;
     readonly series: readonly Series[];
+    /** It takes values below 0 (a compressor's dB): any other holds them at 0. */
+    readonly signed?: boolean;
     /** Which of `series` are knobs written 0 that a renderer turns (decision 123, #1096): a note's track has a `unit` beside it. */
     readonly zero?: readonly number[];
-    readonly env: {
-        readonly attack: number;
-        readonly decay: number;
-        readonly sustain: number;
-        readonly release: number;
-    } | null;
+    readonly env: Envelope | null;
 }
 /**
  * A parameter over one note: points (held, or ramp: glide there), or an
@@ -67,11 +80,9 @@ export interface VoiceParam {
  */
 export type ParamTrack = ({
     readonly kind: 'points';
-    readonly points: readonly {
-        readonly at: number;
-        readonly value: number;
-        readonly ramp?: boolean;
-    }[];
+    readonly points: readonly Point[];
+    /** With an envelope in it, the shortest it holds (attack and decay): its release follows the note's end, a key's when it is let go. */
+    readonly holds?: number;
 } | {
     readonly kind: 'env';
     readonly from: number;
@@ -91,6 +102,8 @@ export type ParamTrack = ({
 export declare function knobNumber(result: CompileResult, cell: string): number | null;
 /** A moving value at one moment: its factors multiplied there, laid on its range (an envelope's slot at a note's start, #411). */
 export declare function paramAt(p: Plan, prm: VoiceParam, at: number, unset?: boolean): number;
+/** What a moving value holds over [from, to): its factors multiplied, laid on its range, an envelope among them from `from`; not set (NaN) where a factor rests. */
+export declare function pointsOver(p: Plan, prm: VoiceParam, from: number, to: number): Point[];
 /** A voice's moving parameters over one note [at, at + dur). */
 export declare function paramTracks(p: Plan, voice: string, at: number, dur: number, sent?: boolean): Record<string, ParamTrack> | undefined;
 /**
@@ -123,11 +136,7 @@ export declare function chordsOn(p: Plan, e: StepEvent, at: number): number;
  * (hold between steps). Rests hold the previous value; a static term holds
  * its first.
  */
-export declare function modulation(p: Plan, m: Series, from: number, to: number, pick?: number): {
-    at: number;
-    semis: number;
-    ramp?: boolean;
-}[];
+export declare function modulation(p: Plan, m: Series, from: number, to: number, pick?: number): Point[];
 /**
  * How many entries the chord a held pitch term holds at a time has (#978): a chord held under the term that starts notes
  * voices each note once an entry, as Strudel's `add` does (`n("[0,4,7]").add("<0 12>")` plays the chord on each step).
@@ -149,16 +158,19 @@ export declare function soundingAt(p: Pick<Plan, 'result' | 'statics'>, m: Serie
  * Levels are the values as written (map=amp: 1 full, 0 silent); a rest is
  * silence; a stream that doesn't move holds its first value.
  */
-export declare function levelSeries(p: Plan, m: Series, from: number, to: number, written?: number, signed?: boolean, unset?: boolean): {
-    at: number;
-    level: number;
-    ramp?: boolean;
-}[];
+export declare function levelSeries(p: Plan, m: Series, from: number, to: number, written?: number, signed?: boolean, unset?: boolean): Point[];
 /**
  * A series' value at a time: held series hold their last point; ramped ones
  * (any point with ramp) are interpolated between the points around it.
  */
-export declare function valueThen<T extends {
-    at: number;
-    ramp?: boolean;
-}>(s: readonly T[], time: number, v: (x: T) => number): number;
+export declare function valueThen(s: readonly Point[], time: number): number;
+/** Values multiplied: levels, a share's factors. */
+export declare const product: (xs: readonly number[]) => number;
+export declare const total: (xs: readonly number[]) => number;
+/**
+ * Several streams over one span as one: `combine` of their values at each moment any of them changes (a sum of semitones,
+ * a product of levels), ramped where one ramps there; just `combine` of nothing at `from` where there is none. A step one
+ * takes while another is on its way stays a step: there up to it, and from it on. In one pass over the points (a drone's
+ * note is long: a search at each would be quadratic).
+ */
+export declare function joined(parts: readonly (readonly Point[])[], combine: (values: readonly number[], at: number) => number, from: number): Point[];

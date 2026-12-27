@@ -15,7 +15,7 @@
 import type { CellDecl, Diagnostic, Expr, ParamCells, ParseResult, Ref, StylePoint, Token } from './ast';
 import { parse } from './parser';
 import { AXES, CENTRE, STYLE } from './style';
-import { valueSumOf } from './valuesum';
+import { valueCell, valueSumOf } from './valuesum';
 import { unitsOf } from './compiler/tables';
 
 /** The span a glide runs over: the piece's meter and its steps over the piece, or seconds where it has no meter. */
@@ -142,36 +142,9 @@ export function readStyles(parsed: ParseResult, scope: Scope | null): { parsed: 
       return null;
     }
     /** A sum cell of laid terms by weight and a constant, made under `name` (decision 079): its cell's name. */
-    const sumCell = (name: string, terms: readonly { cell: string; weight: number; shift: number }[], constant: number): string => {
-      const at = r.span;
-      const item = (cell: string, weight: number, shift: number) => ({
-        e: {
-          k: 'prod' as const,
-          factors: [
-            { k: 'ref' as const, ref: { name: cell, pick: null, shift, span: at } },
-            { k: 'num' as const, value: weight, span: at },
-          ],
-          span: at,
-        },
-        sign: 1 as const,
-      });
-      const items = [...terms.map((t) => item(t.cell, t.weight, t.shift)), ...(constant !== 0 ? [{ e: { k: 'num' as const, value: constant, span: at }, sign: 1 as const }] : [])];
-      const exprs = [{ k: 'sum' as const, items, span: at }];
-      made.set(name, {
-        ...(made.get(terms[0]!.cell) ?? decls.get(terms[0]!.cell))!,
-        name,
-        span: at,
-        params: {},
-        paramSpans: {},
-        paramCells: undefined,
-        paramClocks: undefined,
-        map: null,
-        step: null,
-        label: null,
-        about: undefined,
-        style: undefined,
-        braid: { kind: 'list', tokens: [{ atom: { kind: 'mix', exprs }, repeat: 1, subdivide: 1, elongate: 1, span: at }] },
-      } as CellDecl);
+    const sumCell = (name: string, terms: readonly { cell: string; weight: number }[], constant: number): string => {
+      const refs = terms.map((t) => ({ ref: { name: t.cell, pick: null, shift: 0, span: r.span }, weight: t.weight }));
+      made.set(name, valueCell(name, r.span, refs, constant));
       return name;
     };
     /** A moving cell laid within a..b, made under `name`: a line's numbers mapped, or a sum's terms each laid. */
@@ -179,32 +152,8 @@ export function readStyles(parsed: ParseResult, scope: Scope | null): { parsed: 
       if (made.has(name)) return name;
       const sum = valueSumOf(cell, decls);
       // (a sum of numbers alone, a cell that is one number among them: one number, laid, decision 096)
-      if (sum && !sum.terms.length) {
-        const at = decls.get(cell)!.span;
-        made.set(name, {
-          ...decls.get(cell)!,
-          name,
-          span: at,
-          params: {},
-          paramSpans: {},
-          paramCells: undefined,
-          paramClocks: undefined,
-          map: null,
-          step: null,
-          label: null,
-          about: undefined,
-          style: undefined,
-          braid: { kind: 'list', tokens: [{ atom: { kind: 'note', value: a + (b - a) * share(sum.constant), alter: 0 }, repeat: 1, subdivide: 1, elongate: 1, span: at }] },
-        } as CellDecl);
-        return name;
-      }
-      if (sum) {
-        const w = sum.terms.reduce((s, t) => s + t.weight, 0);
-        const terms = sum.terms.map((t, k) => ({ cell: laid(t.cell, a, b, `${name}_${k}`, span), weight: t.weight, shift: t.shift }));
-        if (terms.some((t) => t.cell === null)) return null;
-        // (a + (b − a)·(Σ wₖvₖ + c) = Σ wₖ(a + (b − a)vₖ) + a(1 − Σ wₖ) + (b − a)c)
-        return sumCell(name, terms as { cell: string; weight: number; shift: number }[], a * (1 - w) + (b - a) * sum.constant);
-      }
+      if (sum && !sum.terms.length) return sumCell(name, [], a + (b - a) * share(sum.constant));
+      if (sum) return sumCell(name, [{ cell, weight: b - a }], a);
       const written = decls.get(cell);
       if (!written) return null; // (an unknown cell: compile says so)
       // (a generated table, a noise or a wave, read as the numbers it plays, as its cell plays them: decision 109, #929)
@@ -250,14 +199,14 @@ export function readStyles(parsed: ParseResult, scope: Scope | null): { parsed: 
       // (a mix of styles where one moves: Σ wⱼ·axisⱼ, a moving style's laid cell a term, a still one's value a constant)
       const name = `λ${r.name}_${i}`;
       if (made.has(name)) return name;
-      const terms: { cell: string; weight: number; shift: number }[] = [];
+      const terms: { cell: string; weight: number }[] = [];
       let constant = 0;
       for (const t of written.from.terms) {
         const m = movingOf(t.ref.name);
         if (m) {
           const c = movingCell(m, `λ${t.ref.name}_${i}`);
           if (c === null) return null;
-          terms.push({ cell: c, weight: t.weight, shift: 0 });
+          terms.push({ cell: c, weight: t.weight });
         } else constant += t.weight * (valuesOf(decls.get(t.ref.name))?.[i] ?? 0);
       }
       return sumCell(name, terms, constant);

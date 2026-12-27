@@ -12,7 +12,7 @@ import type { Atom, BuiltHole, BuiltLine, CellDecl, ParseResult, Ref, Span, Toke
 import { rereadLine } from '../parser';
 import { LineError } from '../parser/scanner';
 import { NUMBER_PLACES, type NumberPlace } from '../parser/numbers';
-import { constantOf } from '../valuesum';
+import { constantOf, valueSumOf } from '../valuesum';
 import { innerSteps, lapsOf } from '../subseq';
 
 /** What a read says of a cell: its number, or why not, and where it is said (a name read that no cell declares, a fill not answered yet). */
@@ -66,8 +66,7 @@ export function placeProblem(place: NumberPlace, value: number): string | null {
  * or a line's (`chance=&p`), each read at the step, and a scale lock's choice (`snap=&m`, #1246), read where each note starts; `x!n`, `x@n` and `x/n` shape the braid, so stay read as it is built.
  */
 function movesHere(h: BuiltHole, text: string): boolean {
-  if (h.form === NUMBER_PLACES.drop.form || h.form === NUMBER_PLACES.chance.form || h.form === NUMBER_PLACES.snap.form) return true;
-  return h.form === NUMBER_PLACES.modifier.form && text[h.from - 1] === '*';
+  return !!FILLING.get(h.form)?.plays && (h.form !== NUMBER_PLACES.modifier.form || text[h.from - 1] === '*');
 }
 
 /** A step whose moving ratchet holds steps that alternate or choose (decision 143: their laps are not yet read through one), or null. */
@@ -185,13 +184,15 @@ export function fillBuilt(parsed: ParseResult): ParseResult {
         continue;
       }
       // (a stepped cell where a step's modifier or chance= reads it: a moving amount, read at the step, decision 143)
-      if (movesHere(h, b.text) && c?.step && !(c.fill && c.braid.kind === 'blank') && constantOf(decls, c.name) === null) {
+      const moves = !!c && (c.step ? !(c.fill && c.braid.kind === 'blank') : !!valueSumOf(c.name, decls)?.terms.length);
+      if (movesHere(h, b.text) && moves && constantOf(decls, c.name) === null) {
         moving.add(c.name);
         texts.push({ hole: h, text: `&${c.name}` });
         continue;
       }
       const got = readBuilt(decls, h.ref, place.fills!.read);
-      if ('problem' in got) diagnostics.push({ severity: 'error', message: got.problem, span: got.at });
+      const played = movesHere(h, b.text) ? `; or one that steps, or a sum or a product of levels (map=amp), read ${place.plays}` : '';
+      if ('problem' in got) diagnostics.push({ severity: 'error', message: got.problem + played, span: got.at });
       if (!('value' in got)) {
         ok = false;
         continue;

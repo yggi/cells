@@ -58,7 +58,7 @@ describe('what a cell is: one table of kinds (#782)', () => {
         "note": 230,
         "number": 102,
         "phrase": 5,
-        "ramp": 74,
+        "ramp": 68,
         "resonator": 15,
         "role": 21,
         "scope": 10,

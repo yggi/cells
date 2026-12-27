@@ -1,7 +1,7 @@
 import { compileSource } from "./compile.js";
 import { codeShifts, DEFAULT_ENV } from "./program.js";
 import { plan } from "./realize.js";
-import { levelSeries, valueThen } from "./series.js";
+import { paramAt } from "./series.js";
 import { AXES, STYLE } from "./style.js";
 const probe = (i) => `styleAtAxis${i}`;
 const KEPT = 4;
@@ -28,7 +28,7 @@ export function styleAt(source, seconds, options = {}) {
         return null;
     const at = Math.max(0, seconds);
     return AXES.map((_, i) => {
-        const factor = p.result.cells.get(probe(i))?.paramCells.lpf?.factors[0];
-        return factor === undefined ? NaN : valueThen(levelSeries(p, p.seriesOf(factor), at, at + 1), at, (x) => x.level);
+        const read = p.result.cells.get(probe(i))?.paramCells.lpf;
+        return read ? paramAt(p, p.movingOf(read), at) : NaN;
     });
 }

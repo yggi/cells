@@ -4,16 +4,19 @@
  * moving parameter, a style's axis or a pick reads a cell (`series.ts`, `styles.ts`). A mix with a voice is a sound,
  * as it was (decision 006): the two are told apart by whether a sound is in it.
  */
-import type { CellDecl, Comparison, Expr } from './ast';
-/** One term of a sum: a cell, its weight, and how far it is turned (`&x[>>n]`, 0 where it isn't: #1257). */
-export interface SumTerm {
+import type { CellDecl, Comparison, Expr, Pick, Ref, Span } from './ast';
+/** A cell read for its value: how far it is turned (`&x[>>n]`, 0 where it isn't: #1257), and which of it is taken (`&x[2]`). */
+export interface ValueRead {
     readonly cell: string;
-    readonly weight: number;
     readonly shift: number;
+    readonly pick?: Pick;
+}
+/** One term of a sum: the cells it multiplies (levels, where there are several: decision 151), and its weight. */
+export interface SumTerm {
+    readonly factors: readonly ValueRead[];
+    readonly weight: number;
     /** Comparisons it is multiplied by, each 1 where it holds and 0 where it doesn't (`&x * (&x >= .25)`, #1258). */
     readonly gates?: readonly SumGate[];
-    /** The term is its gates alone, `(&x >= .25)`: 1 times its weight where they hold, not the cell's value. */
-    readonly one?: true;
 }
 /** A comparison in a sum (#1258): a cell, turned as its reference turns it, against a number. */
 export interface SumGate {
@@ -40,12 +43,19 @@ export declare function isValueLine(name: string, decls: ReadonlyMap<string, Cel
  * while it lasts, a level or a moving value; as a note it has no pitch to play, and a pitch reading says so.
  */
 export declare function splicesSum(name: string, decls: ReadonlyMap<string, CellDecl>, seen?: ReadonlySet<string>): boolean;
+/** Is there an envelope in a sum of values, in a term of it or of a sum it reads: a value of a note's own (decision 151)? */
+export declare const shapesNotes: (name: string, decls: ReadonlyMap<string, CellDecl>) => boolean;
 /**
  * A declaration as a sum of values, or null: one chord, a sum (or one weighted term) of cells and numbers, each cell a
- * line of values (`isValueLine`), and not a bare cell alone (`[&a]`, which names what it mixes). Anything else is a mix
+ * line of values (`isValueLine`), an envelope or a product of levels, and not a bare cell alone (`[&a]`, which names what it mixes). Anything else is a mix
  * of sounds, as it was (decision 006).
  */
 export declare function valueSumOf(name: string, decls: ReadonlyMap<string, CellDecl>, seen?: ReadonlySet<string>): ValueSum | null;
+/** A cell compile makes that is a sum of values: each term cells (levels, where several) by a weight, and a constant. */
+export declare function valueCell(name: string, span: Span, terms: readonly {
+    readonly ref: Ref | readonly Ref[];
+    readonly weight: number;
+}[], constant: number): CellDecl;
 /**
  * Notes with their levels (decision 087, #740): a cell whose one chord is a product with no sound in it and a pitch, a
  * melody and its levels named (`&cycle [&notes * &level]`). It is no instrument and no value: in a product with a sound
