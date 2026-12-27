@@ -4,19 +4,23 @@
  * moving parameter, a style's axis or a pick reads a cell (`series.ts`, `styles.ts`). A mix with a voice is a sound,
  * as it was (decision 006): the two are told apart by whether a sound is in it.
  */
-import type { CellDecl, Comparison, Expr, Token } from './ast';
+import type { Atom, CellDecl, Comparison, Expr, Pick, Ref, Span, Token } from './ast';
 import { VOICE_MAKERS } from './attributes';
 import { MAX_SPLICE_DEPTH } from './program';
 
-/** One term of a sum: a cell, its weight, and how far it is turned (`&x[>>n]`, 0 where it isn't: #1257). */
-export interface SumTerm {
+/** A cell read for its value: how far it is turned (`&x[>>n]`, 0 where it isn't: #1257), and which of it is taken (`&x[2]`). */
+export interface ValueRead {
   readonly cell: string;
-  readonly weight: number;
   readonly shift: number;
+  readonly pick?: Pick;
+}
+
+/** One term of a sum: the cells it multiplies (levels, where there are several: decision 151), and its weight. */
+export interface SumTerm {
+  readonly factors: readonly ValueRead[];
+  readonly weight: number;
   /** Comparisons it is multiplied by, each 1 where it holds and 0 where it doesn't (`&x * (&x >= .25)`, #1258). */
   readonly gates?: readonly SumGate[];
-  /** The term is its gates alone, `(&x >= .25)`: 1 times its weight where they hold, not the cell's value. */
-  readonly one?: true;
 }
 
 /** A comparison in a sum (#1258): a cell, turned as its reference turns it, against a number. */
@@ -58,29 +62,27 @@ function gateOf(e: Extract<Expr, { k: 'cmp' }>, constant: (name: string) => numb
   return null;
 }
 
-/** An item of the sum as a term (a cell, alone or times numbers, or gated by comparisons) or a number; null where it is neither. */
-function itemOf(e: Expr, sign: 1 | -1, constant: (name: string) => number | null = () => null): { term: SumTerm } | { constant: number } | null {
-  if (e.k === 'num') return { constant: sign * e.value };
-  if (e.k === 'cmp') {
-    const g = gateOf(e, constant);
-    return g ? { term: { cell: g.cell, weight: sign, shift: 0, gates: [g], one: true } } : null;
+const readOf = (r: Ref): ValueRead => ({ cell: r.name, shift: r.shift, ...(r.pick ? { pick: r.pick } : {}) });
+
+/**
+ * An item of the sum as a term (cells times numbers, gated by comparisons) or a number; null where it is neither. `picks`:
+ * a reference may take a part of a cell (`&x[2]`), which only a sum written out does: a product of one names notes.
+ */
+function itemOf(e: Expr, sign: 1 | -1, constant: (name: string) => number | null, picks: boolean): { term: SumTerm } | { constant: number } | null {
+  const factors: ValueRead[] = [];
+  const gates: SumGate[] = [];
+  let weight: number = sign;
+  for (const f of e.k === 'prod' ? e.factors : [e]) {
+    if (f.k === 'num') weight *= f.value;
+    else if (f.k === 'ref' && f.level === undefined && (picks || !f.ref.pick)) factors.push(readOf(f.ref));
+    else {
+      const g = f.k === 'cmp' ? gateOf(f, constant) : null;
+      if (!g) return null;
+      gates.push(g);
+    }
   }
-  if (e.k === 'ref') return e.ref.pick || e.level !== undefined ? null : { term: { cell: e.ref.name, weight: sign, shift: e.ref.shift } };
-  if (e.k === 'prod') {
-    // (numbers alone, a cell that is one number times its weight among them: a constant, decision 096)
-    if (e.factors.every((f) => f.k === 'num')) return { constant: e.factors.reduce<number>((w, f) => (f.k === 'num' ? w * f.value : w), sign) };
-    const refs = e.factors.filter((f) => f.k === 'ref');
-    const cmps = e.factors.flatMap((f) => (f.k === 'cmp' ? [f] : []));
-    const gates = cmps.map((c) => gateOf(c, constant));
-    if (gates.some((g) => g === null)) return null;
-    const weight = e.factors.reduce<number>((w, f) => (f.k === 'num' ? w * f.value : w), sign);
-    const gated = gates.length ? { gates: gates as SumGate[] } : {};
-    // (numbers and comparisons alone: the comparisons' 1 or 0, times the numbers)
-    if (!refs.length && gates.length) return { term: { cell: gates[0]!.cell, weight, shift: 0, ...gated, one: true } };
-    if (refs.length !== 1 || refs[0]!.k !== 'ref' || refs[0]!.ref.pick || !e.factors.every((f) => f.k === 'ref' || f.k === 'num' || f.k === 'cmp')) return null;
-    return { term: { cell: refs[0]!.ref.name, weight, shift: refs[0]!.ref.shift, ...gated } };
-  }
-  return null;
+  // (numbers alone, a cell that is one number times its weight among them: a constant, decision 096)
+  return factors.length || gates.length ? { term: { factors, weight, ...(gates.length ? { gates } : {}) } } : { constant: weight };
 }
 
 /** Does an expression name a cell (a bare reference, alone or in a sum or a product)? */
@@ -151,9 +153,15 @@ export function splicesSum(name: string, decls: ReadonlyMap<string, CellDecl>, s
   return d.braid.tokens.some((t) => atomSplices(t.atom));
 }
 
+const isEnvelope = (d: CellDecl | undefined): boolean => d?.map?.kind === 'adsr';
+
+/** Is there an envelope in a sum of values, in a term of it or of a sum it reads: a value of a note's own (decision 151)? */
+export const shapesNotes = (name: string, decls: ReadonlyMap<string, CellDecl>): boolean =>
+  !!valueSumOf(name, decls)?.terms.some((t) => t.factors.some((f) => isEnvelope(decls.get(f.cell)) || shapesNotes(f.cell, decls)));
+
 /**
  * A declaration as a sum of values, or null: one chord, a sum (or one weighted term) of cells and numbers, each cell a
- * line of values (`isValueLine`), and not a bare cell alone (`[&a]`, which names what it mixes). Anything else is a mix
+ * line of values (`isValueLine`), an envelope or a product of levels, and not a bare cell alone (`[&a]`, which names what it mixes). Anything else is a mix
  * of sounds, as it was (decision 006).
  */
 export function valueSumOf(name: string, decls: ReadonlyMap<string, CellDecl>, seen: ReadonlySet<string> = new Set()): ValueSum | null {
@@ -167,7 +175,7 @@ export function valueSumOf(name: string, decls: ReadonlyMap<string, CellDecl>, s
   let constant = 0;
   const fixed = (n: string) => constantOf(decls, n, new Set([...seen, name]));
   for (const it of items) {
-    const x = itemOf(it.e, it.sign, fixed);
+    const x = itemOf(it.e, it.sign, fixed, e.k === 'sum');
     if (!x) return null;
     if ('term' in x) terms.push(x.term);
     else constant += x.constant;
@@ -177,9 +185,40 @@ export function valueSumOf(name: string, decls: ReadonlyMap<string, CellDecl>, s
   // (a bare cell alone, `[&a]`, names what it mixes; a sum written out, `[&song + 0]`, is a sum; and so is a term a
   // comparison gates, `[&w * (&w >= .3)]`, which is a value, #1258)
   const t0 = terms[0]!;
-  if (written.k !== 'sum' && terms.length === 1 && t0.weight === 1 && constant === 0 && !t0.gates?.length && !t0.one) return null;
+  if (written.k !== 'sum' && terms.length === 1 && t0.factors.length === 1 && t0.weight === 1 && constant === 0 && !t0.gates) return null;
   const inner = new Set([...seen, name]);
-  return terms.every((t) => isValueLine(t.cell, decls, inner) && (t.gates ?? []).every((g) => isValueLine(g.cell, decls, inner))) ? { terms, constant } : null;
+  // (several cells multiplied are a value in a sum written out, and alone where each is a level, decision 151; plain lines
+  // multiplied alone are notes with their levels, 087)
+  const factor = (f: ValueRead, alone: boolean) =>
+    isEnvelope(decls.get(f.cell)) ? !f.shift && !f.pick : alone ? isValueLine(f.cell, decls, inner) : carriesValue(f.cell, decls, inner);
+  return terms.every((t) => t.factors.every((f) => factor(f, e.k === 'sum' || t.factors.length === 1)) && (t.gates ?? []).every((g) => isValueLine(g.cell, decls, inner)))
+    ? { terms, constant }
+    : null;
+}
+
+/** A cell compile makes that is a sum of values: each term cells (levels, where several) by a weight, and a constant. */
+export function valueCell(name: string, span: Span, terms: readonly { readonly ref: Ref | readonly Ref[]; readonly weight: number }[], constant: number): CellDecl {
+  const num = (value: number): Expr => ({ k: 'num', value, span });
+  const items = [
+    ...terms.map(({ ref, weight }): Expr => ({ k: 'prod', factors: [...[ref].flat().map((r): Expr => ({ k: 'ref', ref: r })), num(weight)], span })),
+    num(constant),
+  ].map((e) => ({ e, sign: 1 as const }));
+  // (no cell in it: the number it is)
+  const atom: Atom = terms.length ? { kind: 'mix', exprs: [{ k: 'sum', items, span }] } : { kind: 'note', value: constant, alter: 0 };
+  return {
+    name,
+    span,
+    over: null,
+    shift: null,
+    off: false,
+    step: null,
+    map: null,
+    stride: null,
+    bound: null,
+    params: {},
+    paramSpans: {},
+    braid: { kind: 'list', tokens: [{ atom, repeat: 1, subdivide: 1, elongate: 1, span }] },
+  };
 }
 
 /**
@@ -254,9 +293,10 @@ export function constantOf(decls: ReadonlyMap<string, CellDecl>, name: string, s
   let total = sum.constant;
   for (const t of sum.terms) {
     if (t.gates) return null;
-    const v = constantOf(decls, t.cell, inner);
-    if (v === null) return null;
-    total += t.weight * v;
+    let v = t.weight;
+    for (const f of t.factors) v *= (f.pick ? null : constantOf(decls, f.cell, inner)) ?? NaN;
+    if (Number.isNaN(v)) return null;
+    total += v;
   }
   return Math.round(total * 1e9) / 1e9;
 }

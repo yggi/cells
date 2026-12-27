@@ -40,8 +40,10 @@ export interface Attribute {
   readonly form?: string;
   /** It makes the cell a voice (a sound parameter). */
   readonly voice?: true;
-  /** It can move: lpf=&sweep, lpf=200..3000 * &fenv. */
+  /** It can move: lpf=&sweep, lpf=200..3000 * &fenv. A numeric one that doesn't says why (`stillBecause`). */
   readonly moves?: true;
+  /** It takes values below 0 (a threshold in dB, a gain that inverts): any other that moves is held at 0. */
+  readonly signed?: true;
   /** It is a time: seconds, or a clock (delaytime=&bar*2). */
   readonly clock?: true;
   /** It is a frequency or a rate, in Hz (lpf=1200, wanderhz=.5): its slider over a wide range runs on a log scale. */
@@ -101,8 +103,8 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
     },
   ),
   // a recording's (s=sound(…), decision 115)
-  begin: sound('where a recording starts playing, a share of its length (0 its start, .5 halfway; Strudel’s begin)'),
-  end: sound('where a recording stops playing, a share of its length (1 its end; Strudel’s end)'),
+  begin: sound('where a recording starts playing, a share of its length (0 its start, .5 halfway; Strudel’s begin); it can move, read at each note’s start', { moves: true }),
+  end: sound('where a recording stops playing, a share of its length (1 its end; Strudel’s end); it can move, read at each note’s start', { moves: true }),
   root: sound('the pitch a recording was made at, a note name (C3) in concert pitch or Hz: a note at that pitch plays it as recorded (the voice’s own pitch where none)', {
     value: 'word',
   }),
@@ -120,13 +122,17 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
   ),
   room: sound('reverb send 0–1', { moves: true }),
   delay: sound('delay send 0–1', { moves: true }),
-  delaytime: sound('echo time, seconds — or a clock: &bar*2 (an eighth at the tempo) — or a tap: 8n, 4n.', { clock: true }),
-  delayfeedback: sound('echo feedback 0–1'),
+  delaytime: sound(
+    'echo time, seconds — or a clock: &bar*2 (an eighth at the tempo) — or a tap: 8n, 4n. A range moved by cells glides as a tape’s head does (delaytime=.1...3 * &k)',
+    { clock: true, moves: true },
+  ),
+  delayfeedback: sound('echo feedback 0–1', { moves: true }),
   glide: {
-    help: 'tied notes (each starting as the one before ends) play as one: its envelope once, each next a slide there over this many seconds (dough’s glide; 0 or none: each note its own)',
+    help: 'tied notes (each starting as the one before ends) play as one: its envelope once, each next a slide there over this many seconds (dough’s glide; 0 or none: each note its own); it can move, each slide as long as it says where it starts',
     doc: 'sound.md',
     value: 'number',
     on: ['voice'],
+    moves: true,
   },
   oneshot: {
     help: 'on a voice: 1 plays each note’s envelope through (its attack and decay), whatever its step, a drum hit on any grid; 0, the default, as long as its step (decision 068: the bare word oneshot, the old way)',
@@ -153,20 +159,21 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
     'where it sits in stereo: 0 left, .5 centre (as without it), 1 right — the far side fades; it can move, read at each note’s start (pan=&space, pan=0..1 * &lfo); on a line, as legato= is: the place of the notes it plays, after its voice’s own (#739)',
     { moves: true, on: ['voice', 'clock', 'driven'] },
   ),
-  distort: sound('distortion: 0 clean, .3 gritty, 1 and more harsh'),
+  distort: sound('distortion: 0 clean, .3 gritty, 1 and more harsh', { moves: true }),
   // dynamics (#1055): superdough's compressor, Web Audio's DynamicsCompressorNode's settings and defaults
   compressor: sound(
     'a compressor: its threshold, dB below full scale at the voice’s level into the mix, or of the sum of the mix that writes it (-24 gentle, -40 hard); it turns the compressor on, after the filters. Or Strudel’s one value, threshold:ratio:knee:attack:release, any left off at their defaults: compressor=-30:6:6:.003:.25',
+    { moves: true, signed: true },
   ),
-  compressorRatio: sound('the compressor’s ratio: 4 lets a quarter of what passes the threshold through (1 to 20, 12)'),
-  compressorKnee: sound('the compressor’s soft knee around the threshold, dB (0 hard to 40, 30)'),
-  compressorAttack: sound('how fast the compressor clamps down, seconds (0 to 1, .003)'),
-  compressorRelease: sound('how fast the compressor lets go, seconds (0 to 1, .25)'),
+  compressorRatio: sound('the compressor’s ratio: 4 lets a quarter of what passes the threshold through (1 to 20, 12)', { moves: true }),
+  compressorKnee: sound('the compressor’s soft knee around the threshold, dB (0 hard to 40, 30)', { moves: true }),
+  compressorAttack: sound('how fast the compressor clamps down, seconds (0 to 1, .003)', { moves: true }),
+  compressorRelease: sound('how fast the compressor lets go, seconds (0 to 1, .25)', { moves: true }),
   compressorkey: sound(
     'the mix a mix’s or a read head’s compressor listens to instead of its own sound (compressorkey=&kicks): what plays in &kicks pushes this one down, a sidechain; with compressor= (decision 149)',
     { value: 'cell' },
   ),
-  crush: sound('bit depth: 16 clean, 8 grainy, 3 and fewer: rubble'),
+  crush: sound('bit depth: 16 clean, 8 grainy, 3 and fewer: rubble', { moves: true }),
   // FM
   fm: sound('frequency modulation: the voice that modulates this one (fm=&op); it may have its own fm=', { doc: 'physics.md', value: 'cell' }),
   ratio: sound('as a modulator: its frequency against its carrier’s (1 the same, 3.5 a bell)', { doc: 'physics.md', on: ['modulator'] }),
@@ -225,8 +232,9 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
   erase: physics('a tape: how much of what was there each pass under the write head wipes (1 all, .3 leaves ghosts)', ['tape']),
   tone: physics('a sound tape: its loss — each pass through the loop darker (Hz: 7000 bright, 1500 worn)', ['tape'], { hz: true }),
   drive: physics(
-    "how hard it saturates: a sound tape, each pass (0 clean, .5 warm, 1 crushed); a ladder (ftype=ladder, decision 074), its input pushed by e^drive into its stages, .69 unless given (superdough's)",
+    "how hard it saturates: a sound tape, each pass (0 clean, .5 warm, 1 crushed); a ladder (ftype=ladder, decision 074), its input pushed by e^drive into its stages, .69 unless given (superdough's); a ladder's can move",
     ['tape', 'voice'],
+    { moves: true },
   ),
   hiss: physics('a sound tape: its noise floor (0 none, .02 a cassette)', ['tape']),
   print: physics('a sound tape: print-through — a faint pre-echo before each head (.03 a whisper)', ['tape']),
@@ -282,10 +290,12 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
     form: 'role=kick (kick, backbeat, ghost, hat, pedal, euclid, ostinato, clave or fill)',
   },
   gain: {
-    help: 'on a voice: its own gain, dough’s, times every gain it is played at (1 by default, a negative one inverts the phase; a kit member’s balance); not on a gate, whose level is level= (#782)',
+    help: 'on a voice: its own gain, dough’s, times every gain it is played at (1 by default, a negative one inverts the phase; a kit member’s balance); not on a gate, whose level is level= (#782); it can move as the note sounds (gain=0..1 * &k)',
     doc: 'sound.md',
     value: 'number',
     on: ['voice'],
+    moves: true,
+    signed: true,
   },
   // scopes
   scope: {
@@ -436,11 +446,24 @@ export const TIME_PARAMS: ReadonlySet<string> = new Set(Object.keys(PARAMS).filt
 
 /** Attributes that can move (given by cells): lpf=&sweep, lpf=200..3000 * &fenv, pitch=0..30 * &drop. */
 export const MOVING_PARAMS: ReadonlySet<string> = new Set(Object.keys(ATTRIBUTES).filter((k) => ATTRIBUTES[k].moves));
+/** Why a number stays as written (decision 151): what is made of it once, by what it acts on; null for one that moves, or isn't a number. */
+export function stillBecause(key: string): string | null {
+  const a = PARAMS[key];
+  if (!a || a.moves || a.value !== 'number') return null;
+  const on = (r: Role) => !!a.on?.includes(r);
+  if (key === 'ratio') return 'a modulator plays no notes of its own to read it at; move its depth, index= on the voice it modulates';
+  if (on('card')) return "it is the card's one level; move a mix's gain, [&band * &k]";
+  if (on('tape') || on('head')) return 'the tape and its heads are threaded with it; what plays into the tape, or its head’s sound, moves';
+  if (on('scope')) return 'it shapes a picture';
+  if (on('resonator')) return 'the resonator is built with it; its ring= and hard= move';
+  if (on('clock') || on('driven')) return 'the clock’s motion is worked out ahead with it; its rate moves, step=80..120bpm * &k';
+  return 'it is a choice made once for the voice';
+}
 /**
  * The moving parameters a renderer turns live (decision 123): a knob that multiplies one of these is turned without a
- * load. A voice's or an instrument's filters and sends; a resonator's ring and mallet (#1185).
+ * load. A voice's or an instrument's processors, its place aside; a resonator's ring and mallet (#1185).
  */
-export const LIVE_KNOBS: ReadonlySet<string> = new Set(['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'delay', 'room', 'ring', 'hard']);
+export const LIVE_KNOBS: ReadonlySet<string> = new Set([...[...PROCESSORS].filter((k) => k !== 'pan' && MOVING_PARAMS.has(k)), 'ring', 'hard']);
 
 /** Parameters that make a cell a voice; the rest are a physical cell's (motor=, write=, scope= …) and make none. */
 export const VOICE_PARAMS: ReadonlySet<string> = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].voice));

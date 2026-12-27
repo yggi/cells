@@ -1,7 +1,7 @@
 import { rereadLine } from "../parser/index.js";
 import { LineError } from "../parser/scanner.js";
 import { NUMBER_PLACES } from "../parser/numbers.js";
-import { constantOf } from "../valuesum.js";
+import { constantOf, valueSumOf } from "../valuesum.js";
 import { innerSteps, lapsOf } from "../subseq.js";
 export function builtProblem(read, c) {
     return c.step
@@ -35,9 +35,7 @@ export function placeProblem(place, value) {
     return null;
 }
 function movesHere(h, text) {
-    if (h.form === NUMBER_PLACES.drop.form || h.form === NUMBER_PLACES.chance.form || h.form === NUMBER_PLACES.snap.form)
-        return true;
-    return h.form === NUMBER_PLACES.modifier.form && text[h.from - 1] === '*';
+    return !!FILLING.get(h.form)?.plays && (h.form !== NUMBER_PLACES.modifier.form || text[h.from - 1] === '*');
 }
 function movingOverLaps(d) {
     if (d.braid.kind !== 'list')
@@ -138,14 +136,16 @@ export function fillBuilt(parsed) {
                 texts.push({ hole: h, text: `&${c.name}` });
                 continue;
             }
-            if (movesHere(h, b.text) && c?.step && !(c.fill && c.braid.kind === 'blank') && constantOf(decls, c.name) === null) {
+            const moves = !!c && (c.step ? !(c.fill && c.braid.kind === 'blank') : !!valueSumOf(c.name, decls)?.terms.length);
+            if (movesHere(h, b.text) && moves && constantOf(decls, c.name) === null) {
                 moving.add(c.name);
                 texts.push({ hole: h, text: `&${c.name}` });
                 continue;
             }
             const got = readBuilt(decls, h.ref, place.fills.read);
+            const played = movesHere(h, b.text) ? `; or one that steps, or a sum or a product of levels (map=amp), read ${place.plays}` : '';
             if ('problem' in got)
-                diagnostics.push({ severity: 'error', message: got.problem, span: got.at });
+                diagnostics.push({ severity: 'error', message: got.problem + played, span: got.at });
             if (!('value' in got)) {
                 ok = false;
                 continue;

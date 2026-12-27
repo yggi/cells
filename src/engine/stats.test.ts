@@ -61,7 +61,7 @@ describe('the cells counted by kind, over every example (#782)', () => {
     expect(sum).toMatchInlineSnapshot(`
       {
         "card": 110,
-        "envelope": 621,
+        "envelope": 615,
         "gate": 25,
         "line": 1126,
         "meter": 111,

@@ -5,8 +5,10 @@ import { COUPLING, isBody } from "./resonator.js";
 const num = (c, k) => (typeof c.params[k] === 'number' ? c.params[k] : null);
 export function isPlace(c) {
     const crush = num(c, 'crush');
-    const ladder = filterModel(c.params.ftype) === 'ladder' && (num(c, 'lpf') !== null || !!c.paramCells.lpf);
-    return !!c.mix && ((num(c, 'distort') ?? 0) > 0 || (crush !== null && crush >= 1 && crush < 16) || num(c, 'compressor') !== null || ladder);
+    const moves = (k) => !!c.paramCells[k];
+    const ladder = filterModel(c.params.ftype) === 'ladder' && (num(c, 'lpf') !== null || moves('lpf'));
+    return (!!c.mix &&
+        ((num(c, 'distort') ?? 0) > 0 || (crush !== null && crush >= 1 && crush < 16) || num(c, 'compressor') !== null || ladder || ['distort', 'crush', 'compressor'].some(moves)));
 }
 export function readersOf(result, muted) {
     const on = (...names) => names.every((n) => !muted.has(cellId(n)));

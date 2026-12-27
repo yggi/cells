@@ -58,7 +58,7 @@ The law is about pitches, so it doesn't apply to `12` in `12 * &lead`, which is 
 ## A sum of values: a mix with no voice
 
 A mix of cells with no voice in it, no sound to sum, is the sum of their values ([decision 079](https://github.com/yggi/cells/blob/main/docs/decisions/079-a-sum-of-cells-and-a-window.md)): each cell's value at each moment, times its gain, its weight, and any number added. A term may be a generated table that steps, a noise or a wave (`&w seed=3 step=1m/8 brown(4096, .03, 0..1)`, then `[&w + -.2]`); one that turns at audio rate, `loop=`, is an oscillator, a sound (#929).
-It is a line like any other, read where a moving parameter, a style's axis or a pick reads a cell, held to 0…1 as a factor's share is.
+It is a line like any other, read wherever a number moves, a style's axis or a pick reads a cell, and is its sum: a range reads it as a share, 0 to 1, and an axis holds it to the axis ([decision 151](https://github.com/yggi/cells/blob/main/docs/decisions/151-a-value-is-a-value.md)). A term may be an envelope (`map=adsr`) or a turned line (`&k[>>1]`).
 Lines at several rates, summed, drift as music's slow fluctuations do, the weights how much they move at each:
 
 ```cells
@@ -73,7 +73,7 @@ Lines at several rates, summed, drift as music's slow fluctuations do, the weigh
 
 A mix with a voice is a sound, as it was: which a mix sums, sounds or values, is told by whether a voice is in it.
 
-In a product with a voice, a sum of values is a level (decision 088): its weighted sum at each moment, held to 0…1. So two level lines crossfade, which a product alone can't write (volumes don't add):
+In a product with a voice, a sum of values is a level (decision 088): its weighted sum at each moment, held at 0 below. So two level lines crossfade, which a product alone can't write (volumes don't add):
 
 ```cells
 &bar meter("4/4") step=120bpm

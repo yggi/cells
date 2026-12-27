@@ -81,7 +81,7 @@ export const SORT_RULES = [
     },
     {
         sort: 'plain',
-        is: 'A sum of values (decision 079): in a product a level, its weighted sum held to 0…1 (decision 088).',
+        is: 'A sum of values (decision 079): in a product a level, its weighted sum held at 0 below (decisions 088, 151).',
         example: ['&a map=amp step=1 1 .2', '&b map=amp step=2 1 0', '&fade [&a * .7 + &b * .3]'],
         holds: (d, { decls }) => isMixDecl(d) && valueSumOf(d.name, decls) !== null,
     },

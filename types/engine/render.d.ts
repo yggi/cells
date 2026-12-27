@@ -256,17 +256,20 @@ export declare const COMPRESSOR_DEFAULTS: Omit<CompressorSettings, 'threshold'>;
  * in chunks is the render whole. Web Audio's make-up gain after it (`makeup`).
  */
 export declare class Compressor {
-    private readonly s;
+    private s;
+    private readonly rate;
     private held;
     private level;
-    private readonly attack;
-    private readonly release;
+    private attack;
+    private release;
     /**
      * Its make-up gain, dB: Web Audio's (the DynamicsCompressorNode's, superdough's), the curve's cut at full scale
      * given back to the power .6, `(1 / curve(1))^0.6`; 0 where full scale is under the knee, and the voice is as it was.
      */
-    readonly makeup: number;
+    makeup: number;
     constructor(s: CompressorSettings, rate: number);
+    /** Its settings from here on; a threshold that is not set (NaN) lets the sound through. */
+    set(s: CompressorSettings): void;
     /** The gain the static curve gives a level (dB, ≤ 0). */
     curve(db: number): number;
     /** The linear gain for a frame whose louder channel is `peak` (linear, full scale 1). */
