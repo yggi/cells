@@ -2,7 +2,7 @@ import { soundOf } from "../sounds.js";
 import { context } from "./context.js";
 import { declare } from "./declare.js";
 import { builtinCard } from "./builtin.js";
-import { sortOfCells, sorts } from "./sorts.js";
+import { sortOfCells, sorts, soundsIn } from "./sorts.js";
 import { resolveCells } from "./resolve.js";
 import { bindVoices } from "./bindings.js";
 import { clockCells } from "./clocks.js";
@@ -17,11 +17,14 @@ import { readSlots } from "./slots.js";
 import { readDigits } from "./digits.js";
 import { readBounds } from "./bounds.js";
 import { readTurns } from "./turns.js";
+import { finestOf, readSumLines } from "./sumlines.js";
 import { restingParts, unplayed } from "./parts.js";
 import { checkInstruments, instrumentsOf } from "./instruments.js";
 const pluginsOf = (parsed) => new Map((parsed.plugins ?? []).map((p) => [p.name, p]));
-export function compile(written, env, used = new Set()) {
-    const { parsed, rested } = restingParts(readTurns(readBounds(readDigits(readSlots(written)))));
+export function compile(written, env, used = new Set(), starts) {
+    const read = readBounds(readDigits(readSlots(written)));
+    const summed = readSumLines(read, (decls) => soundsIn(decls, context(read, env).rateOf), starts ?? new Map());
+    const { parsed, rested } = restingParts(readTurns(summed));
     const ctx = context(parsed, env);
     for (const [name, span] of rested)
         ctx.unknown.set(name, [span]);
@@ -34,6 +37,11 @@ export function compile(written, env, used = new Set()) {
     const bound = bindVoices(ctx, decls, resolved, typed);
     const timed = clockCells(ctx, decls, bound.cells);
     const { clocks } = timed;
+    const sums = finestOf(decls, timed.cells, clocks);
+    if (!starts && sums.starts.size)
+        return compile(written, env, used, sums.starts);
+    for (const [d, a, b] of sums.even)
+        ctx.error(`&${d.name} adds &${a} and &${b}, which would both start its notes, at the same rate: make one coarser (it then holds under the other)`, d.span);
     checkCells(ctx, decls, timed.cells, declared.sections, bands);
     checkSplices(ctx, decls, timed.cells, clocks);
     checkStrikes(ctx, decls, timed.cells, clocks);

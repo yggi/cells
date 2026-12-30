@@ -5,7 +5,7 @@
  * on the language pages (docs/language/overview.md).
  */
 import { pickLabel } from './ast';
-import type { Atom, Binding, Braid, Diagnostic, FreeSpec, Pick, RateOp, Span, GateSpec, Move, CellDecl } from './ast';
+import type { Atom, Binding, Braid, Diagnostic, FreeSpec, Pick, PlusTerms, RateOp, Span, GateSpec, Move, CellDecl } from './ast';
 import type { ShowPlugin } from './plugins';
 import type { Meter } from './meter';
 import type { Sort } from './algebra';
@@ -135,6 +135,8 @@ export interface ResolvedCell {
   /** A voice's own volume (env=) and pitch (pitch=): acting on every note it plays. */
   readonly env: string | null;
   readonly pitch: string | null;
+  /** A sum of notes (decision 153): what it adds to each note of the line it is. */
+  readonly plus?: PlusTerms;
   /** `on=&in` (#1221): its degrees count from the table's degree nearest the lowest note `&in` holds in force. */
   readonly on?: string;
   /** `snap=n` (#1246): what its mix plays moved onto the table it reads (`over`): 0 nearest (a tie down), 1 down, 2 up, 3 off. */
@@ -832,13 +834,17 @@ export function pickedUnits(n: number, pick: Pick | null, shift: number): number
 /** Steps taken by a pick from a cell (the whole cell when there's no pick), turned as the code has it. */
 export function pickSteps(c: ResolvedCell, pick: Pick | null): number | null {
   if (!pick) return c.steps;
+  // (a sum of notes has its lines' steps, not its own, decision 153)
+  if (c.plus) return null;
   const idx = pickedUnits(c.units.length, pick, c.shift);
   return idx ? idx.reduce((a, i) => a + c.unitSteps[i], 0) : null;
 }
 
 /** Why a pick takes nothing, in words: an index past the end, a slice that starts past it, a slice that ends before it starts. */
-export function pickProblem(name: string, pick: Pick | null, steps: number): string {
+export function pickProblem({ name, plus, units }: ResolvedCell, pick: Pick | null): string {
   const at = `&${name}${pickLabel(pick)}`;
+  if (plus) return `${at}: &${name} is a sum of notes, with no steps of its own to pick: pick from a line it adds`;
+  const steps = units.length;
   const has = `&${name} has ${steps} step${steps === 1 ? '' : 's'}`;
   if (!pick || pick.kind === 'at') return `${at} picks nothing: ${pick && pick.i < 0 ? 'before the start' : 'past the end'}, ${has}`;
   const step = pick.step ?? 1;

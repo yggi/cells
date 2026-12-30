@@ -12,7 +12,10 @@ export function period(result, name, ctx) {
     return result.cells.get(c.over ?? ctx ?? c.context)?.cycle ?? 12;
 }
 export function shiftedUnits(result, name, shift, ctx, climbs = true) {
-    return rotated(result.cells.get(name).units, shift, () => (climbs ? period(result, name, ctx) : 0));
+    const c = result.cells.get(name);
+    if (c.plus && shift)
+        return c.units.map((u) => (u.atom.kind === 'ref' ? { ...u, atom: { ...u.atom, shift: u.atom.shift + shift } } : u));
+    return rotated(c.units, shift, () => (climbs ? period(result, name, ctx) : 0));
 }
 function rotated(units, shift, lap, n = units.length) {
     const k = units.length;
@@ -62,7 +65,8 @@ export const isStacks = (result, name) => {
     cache.set(name, false);
     const us = tableUnits(result, name);
     const chord = ({ atom: a }) => a.kind === 'chord' || (a.kind === 'ref' && isStacks(result, a.name));
-    const stacks = us.some(chord) && us.every((u) => chord(u) || u.atom.kind === 'rest');
+    const added = !!us.length && !!result.cells.get(name).plus?.terms.some((t) => isStacks(result, t.cell));
+    const stacks = added || (us.some(chord) && us.every((u) => chord(u) || u.atom.kind === 'rest'));
     cache.set(name, stacks);
     return stacks;
 };

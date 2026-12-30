@@ -1,7 +1,8 @@
 import { clocking, EPS } from "./clocking.js";
+import { voicedTones } from "./flatten.js";
 import { semitones } from "./helix.js";
 import { leadTones } from "./lead.js";
-import { chordsOn, placeOf } from "./series.js";
+import { chordsOn, ownNote, pitchOf, placeOf } from "./series.js";
 const KEPT = 4096;
 function restSteps(p, line, m) {
     const rests = [];
@@ -57,7 +58,7 @@ function turnAt(p, { m, steps, lasts }, at) {
     const since = g < 0 ? local + m.period - steps.at(-1) : local - steps[g];
     return { turn: lap * steps.length + g, rests: since >= lasts[g < 0 ? lasts.length - 1 : g] - EPS };
 }
-function written(p, { m, steps }, turn, each) {
+function written(p, { m, steps }, turn) {
     const lap = Math.floor(turn / steps.length);
     const step = steps[turn - lap * steps.length];
     const at = m.clock
@@ -72,16 +73,26 @@ function written(p, { m, steps }, turn, each) {
         const e = m.drawn ? m.drawn(x, lap) : x;
         if (!e || !Number.isFinite(at))
             continue;
-        const k = each ? chordsOn(p, e, at) : 1;
+        const k = chordsOn(p, e, at);
         for (let nth = 0; nth < k; nth++) {
-            const r = placeOf(p, e, at, nth);
-            const semis = r ? semitones(p.result, r.root, r.position) : NaN;
-            if (!Number.isFinite(semis) || (each && tones.some((t) => Math.abs(t.semis - semis) < 0.01)))
+            const semis = pitchOf(p, e, at, nth);
+            if (!Number.isFinite(semis) || (e.words?.each && tones.some((t) => Math.abs(t.semis - semis) < 0.01)))
                 continue;
-            tones.push({ e, nth, semis, led: 0 });
+            tones.push({ e, nth, semis });
         }
     }
+    const { at: of, to } = placedLate(tones);
+    of.forEach((i, j) => (tones[i] = { ...tones[i], semis: to[j] }));
     return { turn, at, tones };
+}
+export function placedLate(tones) {
+    const at = tones.flatMap((t, i) => (t.e.voiced ? [i] : []));
+    return {
+        at,
+        to: at.length
+            ? voicedTones(at.map((i) => tones[i].semis), tones[at[0]].e.voiced)
+            : [],
+    };
 }
 function struckAt(p, line, s, turn) {
     const c = p.result.cells.get(line);
@@ -99,7 +110,7 @@ function struckAt(p, line, s, turn) {
         if (before?.tones.length || (before && t === turn))
             break;
         before = undefined;
-        const one = written(p, s, t, !!(c.each ?? s.m.events[0]?.words?.each));
+        const one = written(p, s, t);
         chain.push(one);
         if (one.tones.length && !wordsOf(one).lead)
             break;
@@ -110,7 +121,7 @@ function struckAt(p, line, s, turn) {
         if (wordsOf(one).lead && before?.tones.length && one.tones.length) {
             const as = one.tones.map((t) => t.semis);
             const to = leadTones(as, before.tones.map((t) => t.semis), range ?? [Math.min(...as) - 12, Math.max(...as) + 12]);
-            led = { ...one, tones: one.tones.map((t, i) => ({ ...t, semis: to[i], led: to[i] - as[i] })) };
+            led = { ...one, tones: one.tones.map((t, i) => ({ ...t, semis: to[i] })) };
         }
         keep(led);
         if (led.tones.length || led.turn === turn)
@@ -153,9 +164,13 @@ export function chordEntry(p, line, at, x, turns, alter) {
     const walked = Math.floor(i / tones.length);
     const lap = (c.bound === null ? walked : c.bound === 0 ? 0 : walked - Math.floor(walked / c.bound) * c.bound) +
         (now - first + turns >= 0 ? Math.max(0, Math.floor((turn - first) / n)) : Math.floor((turn - first) / n));
-    const { e, nth, led } = tones[c.bound === 0 ? 0 : i - walked * tones.length];
+    const { e, nth, semis } = tones[c.bound === 0 ? 0 : i - walked * tones.length];
     const up = lap * (p.result.cells.get(e.table)?.cycle ?? 12) + alter;
-    const r = placeOf(p, up ? { ...e, value: e.value + up, ...(e.via ? { via: { ...e.via, add: e.via.add + up } } : {}) } : e, struck, nth);
-    const step = r ? semitones(p.result, r.root, 1) - semitones(p.result, r.root, 0) : 1;
-    return r ? { root: r.root, position: r.position + led / step } : { root: line, position: NaN };
+    const own = ownNote(p, e, struck, nth);
+    const plain = placeOf(p, e, struck, own);
+    const r = placeOf(p, up ? { ...e, value: e.value + up, ...(e.via ? { via: { ...e.via, add: e.via.add + up } } : {}) } : e, struck, own);
+    if (!plain || !r)
+        return { root: line, position: NaN };
+    const step = semitones(p.result, r.root, 1) - semitones(p.result, r.root, 0);
+    return { root: r.root, position: r.position + (semis - semitones(p.result, plain.root, plain.position)) / step };
 }

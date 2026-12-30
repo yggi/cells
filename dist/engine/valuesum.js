@@ -234,6 +234,9 @@ export function inlineNotes(e, decls, sounds, found = { named: [], moved: [] }, 
         return { ...e, factors: e.factors.map((f) => inlineNotes(f, decls, sounds, found, seen)) };
     if (e.k === 'cmp')
         return e;
+    const sum = bare(e) && !seen.has(e.ref.name) ? decls.get(e.ref.name)?.plus?.expr : undefined;
+    if (sum)
+        return inlineNotes(sum, decls, sounds, found, new Set([...seen, e.ref.name]));
     const product = notesProductOf(e.ref.name, decls, sounds, seen);
     if (!product)
         return e;

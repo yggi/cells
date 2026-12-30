@@ -18,6 +18,7 @@ import { cellId } from './ids';
 import { refsOf, stepsPerSecond } from './readers';
 import { LIVE_KNOBS, PARAMS, VOICE_PARAMS } from './attributes';
 import { drawSeedOf } from './drawkey';
+import { placedLate } from './chordline';
 import { leadTones } from './lead';
 import {
   chordsOn,
@@ -650,7 +651,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
   const deep = (m: Series, depth: number | undefined): Series => (depth ? { ...m, depth } : m);
   // (a pitch term whose words place its chords, held under the term that starts notes, #1308; a part picked out of it is notes)
   const worded = (m: Series, t: { readonly cell: string; readonly pick: Pick | null; readonly shift: number }): Series =>
-    !t.pick && !m.lin && m.events.some((e) => e.words?.lead || e.words?.each) ? { ...m, words: { line: t.cell, shift: t.shift } } : m;
+    !t.pick && !m.lin && m.events.some((e) => e.words?.lead || e.words?.each || e.plus) ? { ...m, words: { line: t.cell, shift: t.shift } } : m;
   // a moving amount (decision 143): a stepped cell's value at a second, null where it rests; each cell's series once
   const amountSeries = new Map<string, VoiceParam>();
   const amountAt = (name: string, at: number): number | null => {
@@ -1341,7 +1342,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     const ties = !t.output.kit && !t.output.gate && (line?.tie ?? (lasting || (t.events.length > 0 && t.events.every((e) => e.words?.tie))));
     // (its own words, else those of the line a step is spliced from, #1308)
     const leads = !!line?.lead || t.events.some((e) => e.words?.lead);
-    const eachOn = !!line?.each || t.events.some((e) => e.words?.each);
+    const eachOn = !!line?.each || t.events.some((e) => e.words?.each || e.plus);
     const glides = !t.output.kit && !t.output.gate && canGlide(p, t.output.voice);
     if ((ties || leads || eachOn) && !glides) {
       // (its steps: the events that start together, in order)
@@ -1355,23 +1356,27 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       // note held, a tone two chords share once)
       const written = (lap: number, g: number, base: number, bound: number): Played[] => {
         const notes: Played[] = [];
+        const struck: { e: StepEvent; semis: number }[] = [];
         const seen = new Set<string>();
         for (const i of groups[g]!)
           for (const { s, e } of copies(base + lap * t.period + t.events[i]!.step, t.events[i]!)) {
             const r = thrown(result, t, e, lap, readFor(s, e));
             if (!r) continue;
             const at = tm.q(s / t.rate, divisionOf(s, e.duration) / t.rate);
-            const k = (line?.each || r.words?.each) && Number.isFinite(at) ? chordsOn(p, r, at) : 1;
+            const k = eachOn && Number.isFinite(at) ? chordsOn(p, r, at) : 1;
             for (const picks of voicings(s, r))
               for (let nth = 0; nth < k; nth++) {
                 const one = make(s, r, s + e.duration, bound, picks, nth);
                 if (!one) continue;
                 const key = `${one.voice}|${Math.round(100 * semitoneOf(one.freq))}`;
-                if (eachOn && seen.has(key)) continue;
+                if ((line?.each || r.words?.each) && seen.has(key)) continue;
                 seen.add(key);
                 notes.push(one);
+                struck.push({ e: r, semis: semitoneOf(one.freq) });
               }
           }
+        const late = placedLate(struck);
+        late.at.forEach((i, j) => (notes[i] = { ...notes[i]!, freq: notes[i]!.freq * 2 ** ((late.to[j]! - struck[i]!.semis) / 12) }));
         return notes;
       };
       // lead (#1243): each tone at the octave nearest a tone of the chord before, within the line's range (an octave either

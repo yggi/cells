@@ -4,6 +4,8 @@
 
 *Amends [006](006-mix-algebra.md) (the mix algebra: a factor's sort comes from the cell). Read with [075](075-a-name-is-only-a-name.md) (a name is only a name), [079](079-a-sum-of-cells-and-a-window.md) (a mix with no voice is a sum of values) and [085](085-plugin-fragments.md) (plugin-fragments, whose head this spells).*
 
+*Amended by [153](153-a-named-sum-of-notes-is-a-line.md): a sum named plays as its parentheses too, and is a line elsewhere.*
+
 ## Context
 
 Decision 006 types a mix over sorts: pitch, volume, signal (sound), wave and plain. Each cell's sort is inferred from its own line, never from where it is read. But for a cell whose braid is a mix, the inference read the line's *shape*: any such cell was a signal (an instrument), unless 079 read it as a sum of values. So a group of factors could be parenthesised and not named:

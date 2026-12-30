@@ -30,6 +30,7 @@ const soundNotMix = (seen) => (n) => {
     return !!d && (!!d.gate || makesVoice(d) || isKitDecl(over(d, seen), seen) || isSoundHead(d, seen) || (turns(d, seen) ?? 0) >= CV_LAPS);
 };
 const isNotesDecl = (d, seen) => notesProductOf(d.name, seen.decls, soundNotMix(seen)) !== null;
+export const soundsIn = (decls, rateOf) => soundNotMix({ decls, rateOf });
 export const SORT_RULES = [
     {
         sort: 'signal',

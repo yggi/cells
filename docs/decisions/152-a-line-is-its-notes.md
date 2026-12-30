@@ -31,5 +31,5 @@ Law L34 holds it over the 150 cases: each plays as the chords written out in one
 
 ## Left out
 
-- **A named sum of notes** (`&c [&b + 12]`) is no line yet: that amends [079](079-a-sum-of-cells-and-a-window.md) and [087](087-a-named-product-is-its-parentheses.md), and waits for its own ruling (#1308, step 4).
+- **A named sum of notes** (`&c [&b + 12]`) is no line yet: that amends [079](079-a-sum-of-cells-and-a-window.md) and [087](087-a-named-product-is-its-parentheses.md), and got its own ruling: [153](153-a-named-sum-of-notes-is-a-line.md).
 - The core writes these lines as they are, with no new word, so a native interpreter needs this reading itself before it plays one.

@@ -1,4 +1,4 @@
-import type { Atom, Binding, Braid, Diagnostic, FreeSpec, Pick, RateOp, Span, GateSpec, Move, CellDecl } from './ast';
+import type { Atom, Binding, Braid, Diagnostic, FreeSpec, Pick, PlusTerms, RateOp, Span, GateSpec, Move, CellDecl } from './ast';
 import type { ShowPlugin } from './plugins';
 import type { Meter } from './meter';
 import type { Sort } from './algebra';
@@ -128,6 +128,8 @@ export interface ResolvedCell {
     /** A voice's own volume (env=) and pitch (pitch=): acting on every note it plays. */
     readonly env: string | null;
     readonly pitch: string | null;
+    /** A sum of notes (decision 153): what it adds to each note of the line it is. */
+    readonly plus?: PlusTerms;
     /** `on=&in` (#1221): its degrees count from the table's degree nearest the lowest note `&in` holds in force. */
     readonly on?: string;
     /** `snap=n` (#1246): what its mix plays moved onto the table it reads (`over`): 0 nearest (a tie down), 1 down, 2 up, 3 off. */
@@ -781,7 +783,7 @@ export declare function pickedUnits(n: number, pick: Pick | null, shift: number)
 /** Steps taken by a pick from a cell (the whole cell when there's no pick), turned as the code has it. */
 export declare function pickSteps(c: ResolvedCell, pick: Pick | null): number | null;
 /** Why a pick takes nothing, in words: an index past the end, a slice that starts past it, a slice that ends before it starts. */
-export declare function pickProblem(name: string, pick: Pick | null, steps: number): string;
+export declare function pickProblem({ name, plus, units }: ResolvedCell, pick: Pick | null): string;
 /** The envelope a map=adsr cell writes (its four values), or null if it isn't one. */
 export declare function adsrOf(c: ResolvedCell): {
     attack: number;

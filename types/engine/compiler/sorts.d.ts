@@ -19,6 +19,8 @@ export interface SortRule {
     readonly example: readonly string[];
     readonly holds: (d: CellDecl, seen: Seen) => boolean;
 }
+/** Is a cell a sound in a mix, a mix of sounds aside (`soundNotMix`), read from the lines alone. */
+export declare const soundsIn: (decls: ReadonlyMap<string, CellDecl>, rateOf: Ctx["rateOf"]) => (n: string) => boolean;
 /** What a cell is in a mix, from its own line — never from where it's written. The first rule that holds decides. */
 export declare const SORT_RULES: readonly SortRule[];
 /** The rules as reference entries (docs/language/reference.md). */

@@ -9,7 +9,7 @@ import { clocking, EPS, playing, shiftsAt } from './clocking';
 import { tapped, type StepEvent } from './flatten';
 import type { Plan } from './realize';
 import type { CompileResult, Output } from './program';
-import type { Comparison } from './ast';
+import type { Comparison, PlusTerms } from './ast';
 import { holdsGate } from './valuesum';
 import { SENT_PARAMS } from './attributes';
 
@@ -188,8 +188,40 @@ export function paramTracks(p: Plan, voice: string, at: number, dur: number, sen
  * built on the nth lowest note its `on=` holds, not the lowest.
  */
 export function pitchOf(p: Plan, e: StepEvent, at: number, nth = 0): number {
-  const r = placeOf(p, e, at, nth);
-  return r ? semitones(p.result, r.root, r.position) : NaN;
+  // (a sum of notes, decision 153: a note for each note of its own chord, and of each chord it adds; `nth` counts through them)
+  const r = placeOf(p, e, at, ownNote(p, e, at, nth));
+  if (!r) return NaN;
+  const semis = semitones(p.result, r.root, r.position);
+  return e.plus ? semis + addedTo(p, e, at, e.words?.each ? Math.floor(nth / eachOf(p, e, at)) : nth) : semis;
+}
+
+/** Which of its own chords the `nth` note of a step is on (`each`), the rest of `nth` counting what a sum adds (decision 153). */
+export const ownNote = (p: Plan, e: StepEvent, at: number, nth: number): number => (!e.plus ? nth : e.words?.each ? nth % eachOf(p, e, at) : 0);
+
+/** The notes a term of a sum holds at `at`, in semitones: a line's chord as it plays, a ramp's or a sum of values' value there. */
+function heldBy(p: Plan, t: PlusTerms['terms'][number], at: number): number[] {
+  const m = p.seriesOf(t.cell, null, t.shift);
+  const held =
+    m.lin || m.sum || p.result.cells.get(t.cell)?.loops
+      ? modulation(p, m, at, at)
+          .slice(0, 1)
+          .map((x) => x.value)
+      : chordAt(p, t.cell, at, 0, t.shift).tones.map((x) => x.semis);
+  return held.length ? held.map((x) => t.sign * x) : [0];
+}
+
+/** What the sums a note is in add to it (decision 153), taking the `nth` choice of a note from each chord added. */
+function addedTo(p: Plan, e: StepEvent, at: number, nth: number): number {
+  let semis = 0;
+  for (const { terms, constant } of e.plus ?? []) {
+    semis += constant;
+    for (const t of terms) {
+      const held = heldBy(p, t, at);
+      semis += held[nth % held.length]!;
+      nth = Math.floor(nth / held.length);
+    }
+  }
+  return semis;
 }
 
 /** Where a step event is on its grid at `at` (`pitchOf`, in the grid's own steps); null where it plays nothing. */
@@ -292,6 +324,12 @@ const onOf = (p: Plan, e: StepEvent): string | undefined => p.result.cells.get(e
  * one. The caller asks it of a line under `each` alone.
  */
 export function chordsOn(p: Plan, e: StepEvent, at: number): number {
+  const added = (e.plus ?? []).flatMap((x) => x.terms).reduce((n, t) => n * heldBy(p, t, at).length, 1);
+  return added * (e.words?.each ? eachOf(p, e, at) : 1);
+}
+
+/** The notes `on=` holds under a line with `each`, at least one. */
+function eachOf(p: Plan, e: StepEvent, at: number): number {
   const on = onOf(p, e);
   if (!on) return 1;
   const now = shiftsAt(p.result, p.statics, at + EPS);

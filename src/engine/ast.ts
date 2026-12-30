@@ -200,6 +200,12 @@ export interface Token {
   readonly span: Span;
 }
 
+/** What a sum adds to each note of the line it is (decision 153): the other terms, held, and a constant, in semitones. */
+export interface PlusTerms {
+  readonly terms: readonly { readonly cell: string; readonly shift: number; readonly sign: 1 | -1 }[];
+  readonly constant: number;
+}
+
 /** A move as a braid writes it (decision 015): `^$n` n grid steps after the tables (`transpose`), `^n` n degrees of them. */
 export interface Move {
   /** Turned (`play=&tune[>>1]`): the line as it plays from that step on (#1308). */
@@ -573,6 +579,8 @@ export interface CellDecl {
   /** The numbers this line reads from cells as the piece is built (`seed=&s`, `0!&n`), filled by compile (decisions 105 and 107). */
   readonly built?: BuiltLine;
   readonly readsSlot?: { readonly cell: string; readonly slot: number; readonly named?: string };
+  /** A named sum of notes, the line of its finest term (decision 153, `compiler/sumlines.ts`): the sum as written, and what is added to each note. */
+  readonly plus?: PlusTerms & { readonly expr: Expr; readonly start: string; readonly lines: readonly string[] };
   /** `off`: switched off — silences it and everything that reads through it or plays it. */
   readonly off: boolean;
   /** `edge`: a ramp's last value holds to the end of its lap, the next lap starting as a step; without it a ramp comes round (#1030). */

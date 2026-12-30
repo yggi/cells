@@ -250,7 +250,7 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
         const { t, c: cell } = lead[0];
         const badPick = terms.find((x) => pickSteps(x.c, x.t.ref.pick) === null);
         if (badPick) {
-            error(pickProblem(badPick.c.name, badPick.t.ref.pick, badPick.c.units.length), badPick.t.ref.span);
+            error(pickProblem(badPick.c, badPick.t.ref.pick), badPick.t.ref.span);
             continue;
         }
         if (pickSteps(cell, t.ref.pick) === 0) {

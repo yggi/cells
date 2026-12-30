@@ -102,7 +102,7 @@ function namedByValue(d: CellDecl, decls: ReadonlyMap<string, CellDecl>, isNotes
     if (e.k === 'ref') {
       const n = e.ref.name;
       if (!decls.has(n) || valueSumOf(n, decls) !== null) return;
-      if (own || numberCellOf(decls.get(n)) !== null || isNotes(n)) names.push(n);
+      if (own || numberCellOf(decls.get(n)) !== null || isNotes(n) || decls.get(n)!.plus) names.push(n);
     } else if (e.k === 'sum') for (const it of e.items) walk(it.e, own);
     else if (e.k === 'prod') for (const f of e.factors) walk(f, own);
     else if (e.k === 'cmp') for (const x of [e.a, e.b]) walk(x, own);
@@ -165,7 +165,7 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
       const child = resolve(ref, span);
       const picked = pickSteps(child, a.pick);
       if (picked === null) {
-        error(pickProblem(ref, a.pick, child.units.length), span);
+        error(pickProblem(child, a.pick), span);
         throw new Abort();
       }
       children.set(ref, (children.get(ref) ?? 0) + times);
@@ -235,7 +235,7 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
       ...(d.readsSlot ? { readsSlot: d.readsSlot } : {}),
       ...(d.swingFrom ? { swingFrom: d.swingFrom.name } : {}),
       ...(() => {
-        const reads = [...new Set([...(d.valueReads ?? []), ...namedByValue(d, decls, isNotes)])];
+        const reads = [...new Set([...(d.valueReads ?? []), ...namedByValue(d, decls, isNotes), ...(d.plus?.terms.map((t) => t.cell) ?? [])])];
         return reads.length ? { valueReads: reads } : {};
       })(),
       ...(d.style ? { styleReads: [...new Set(styleRefs(d.style).map((r) => r.name))] } : {}),
@@ -245,6 +245,7 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
       off: d.off,
       ...(d.edge ? { rampEdge: true } : {}),
       ...(d.gaps ? { gaps: true } : {}),
+      ...(d.plus ? { plus: { terms: d.plus.terms, constant: d.plus.constant } } : {}),
       ...(d.on ? { on: d.on.name } : {}),
       ...(d.snap !== undefined ? { snap: d.snap } : {}),
       ...(d.snapFrom ? { snapFrom: d.snapFrom } : {}),
