@@ -7,18 +7,17 @@
  * A braid of plain stacks with none of that is read by `helix.ts`, by its numbers: the same notes, for less.
  */
 import { clocking, EPS } from './clocking';
-import type { StepEvent } from './flatten';
+import { voicedTones, type StepEvent } from './flatten';
 import { semitones, type Resolved } from './helix';
 import { leadTones } from './lead';
 import type { Plan } from './realize';
-import { chordsOn, placeOf, type Series } from './series';
+import { chordsOn, ownNote, pitchOf, placeOf, type Series } from './series';
 
-/** A note of a chord: the step that plays it, on which of the notes `on=` holds, and how far the leading moved it (semitones). */
+/** A note of a chord: the step that plays it, on which of the notes `on=` holds or a sum adds, and where it sounds (semitones). */
 interface Tone {
   readonly e: StepEvent;
   readonly nth: number;
   readonly semis: number;
-  readonly led: number;
 }
 
 /** A line's step struck: which it is, counted from the line's start, when, and its notes in the order written. */
@@ -92,7 +91,7 @@ function turnAt(p: Plan, { m, steps, lasts }: Strikes, at: number): { turn: numb
 }
 
 /** The notes of a line's step at `turn`, before any leading: none where chance or its lap leaves it out. */
-function written(p: Plan, { m, steps }: Strikes, turn: number, each: boolean): Struck {
+function written(p: Plan, { m, steps }: Strikes, turn: number): Struck {
   const lap = Math.floor(turn / steps.length);
   const step = steps[turn - lap * steps.length]!;
   const at = m.clock
@@ -105,15 +104,30 @@ function written(p: Plan, { m, steps }: Strikes, turn: number, each: boolean): S
     if (Math.abs(x.step - step) >= EPS) continue;
     const e = m.drawn ? m.drawn(x, lap) : x;
     if (!e || !Number.isFinite(at)) continue;
-    const k = each ? chordsOn(p, e, at) : 1;
+    const k = chordsOn(p, e, at);
     for (let nth = 0; nth < k; nth++) {
-      const r = placeOf(p, e, at, nth);
-      const semis = r ? semitones(p.result, r.root, r.position) : NaN;
-      if (!Number.isFinite(semis) || (each && tones.some((t) => Math.abs(t.semis - semis) < 0.01))) continue;
-      tones.push({ e, nth, semis, led: 0 });
+      const semis = pitchOf(p, e, at, nth);
+      if (!Number.isFinite(semis) || (e.words?.each && tones.some((t) => Math.abs(t.semis - semis) < 0.01))) continue;
+      tones.push({ e, nth, semis });
     }
   }
+  const { at: of, to } = placedLate(tones);
+  of.forEach((i, j) => (tones[i] = { ...tones[i]!, semis: to[j]! }));
   return { turn, at, tones };
+}
+
+/** The tones of a strike whose chord a voicing places as it is struck (`StepEvent.voiced`): which they are, and where they go. */
+export function placedLate(tones: readonly { readonly e: StepEvent; readonly semis: number }[]): { at: number[]; to: number[] } {
+  const at = tones.flatMap((t, i) => (t.e.voiced ? [i] : []));
+  return {
+    at,
+    to: at.length
+      ? voicedTones(
+          at.map((i) => tones[i]!.semis),
+          tones[at[0]!]!.e.voiced!,
+        )
+      : [],
+  };
 }
 
 /** A line's step at `turn` as it plays: led, where its words say so, from each step before it in turn. */
@@ -132,7 +146,7 @@ function struckAt(p: Plan, line: string, s: Strikes, turn: number): Struck {
     before = s.struck.get(t);
     if (before?.tones.length || (before && t === turn)) break;
     before = undefined;
-    const one = written(p, s, t, !!(c.each ?? s.m.events[0]?.words?.each));
+    const one = written(p, s, t);
     chain.push(one);
     if (one.tones.length && !wordsOf(one).lead) break;
   }
@@ -147,7 +161,7 @@ function struckAt(p: Plan, line: string, s: Strikes, turn: number): Struck {
         before.tones.map((t) => t.semis),
         range ?? [Math.min(...as) - 12, Math.max(...as) + 12],
       );
-      led = { ...one, tones: one.tones.map((t, i) => ({ ...t, semis: to[i]!, led: to[i]! - as[i]! })) };
+      led = { ...one, tones: one.tones.map((t, i) => ({ ...t, semis: to[i]! })) };
     }
     keep(led);
     if (led.tones.length || led.turn === turn) before = led;
@@ -193,10 +207,13 @@ export function chordEntry(p: Plan, line: string, at: number, x: number, turns: 
   const lap =
     (c.bound === null ? walked : c.bound === 0 ? 0 : walked - Math.floor(walked / c.bound) * c.bound) +
     (now - first + turns >= 0 ? Math.max(0, Math.floor((turn - first) / n)) : Math.floor((turn - first) / n));
-  const { e, nth, led } = tones[c.bound === 0 ? 0 : i - walked * tones.length]!;
+  const { e, nth, semis } = tones[c.bound === 0 ? 0 : i - walked * tones.length]!;
   const up = lap * (p.result.cells.get(e.table)?.cycle ?? 12) + alter;
-  const r = placeOf(p, up ? { ...e, value: e.value + up, ...(e.via ? { via: { ...e.via, add: e.via.add + up } } : {}) } : e, struck, nth);
-  // (led by octaves: as many semitones, in the grid's own steps)
-  const step = r ? semitones(p.result, r.root, 1) - semitones(p.result, r.root, 0) : 1;
-  return r ? { root: r.root, position: r.position + led / step } : { root: line, position: NaN };
+  const own = ownNote(p, e, struck, nth);
+  const plain = placeOf(p, e, struck, own);
+  const r = placeOf(p, up ? { ...e, value: e.value + up, ...(e.via ? { via: { ...e.via, add: e.via.add + up } } : {}) } : e, struck, own);
+  if (!plain || !r) return { root: line, position: NaN };
+  // (led by octaves, or added to by a sum: as many semitones, in the grid's own steps)
+  const step = semitones(p.result, r.root, 1) - semitones(p.result, r.root, 0);
+  return { root: r.root, position: r.position + (semis - semitones(p.result, plain.root, plain.position)) / step };
 }

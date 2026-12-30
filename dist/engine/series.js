@@ -54,8 +54,33 @@ export function paramTracks(p, voice, at, dur, sent = false) {
     return Object.keys(out).length ? out : undefined;
 }
 export function pitchOf(p, e, at, nth = 0) {
-    const r = placeOf(p, e, at, nth);
-    return r ? semitones(p.result, r.root, r.position) : NaN;
+    const r = placeOf(p, e, at, ownNote(p, e, at, nth));
+    if (!r)
+        return NaN;
+    const semis = semitones(p.result, r.root, r.position);
+    return e.plus ? semis + addedTo(p, e, at, e.words?.each ? Math.floor(nth / eachOf(p, e, at)) : nth) : semis;
+}
+export const ownNote = (p, e, at, nth) => (!e.plus ? nth : e.words?.each ? nth % eachOf(p, e, at) : 0);
+function heldBy(p, t, at) {
+    const m = p.seriesOf(t.cell, null, t.shift);
+    const held = m.lin || m.sum || p.result.cells.get(t.cell)?.loops
+        ? modulation(p, m, at, at)
+            .slice(0, 1)
+            .map((x) => x.value)
+        : chordAt(p, t.cell, at, 0, t.shift).tones.map((x) => x.semis);
+    return held.length ? held.map((x) => t.sign * x) : [0];
+}
+function addedTo(p, e, at, nth) {
+    let semis = 0;
+    for (const { terms, constant } of e.plus ?? []) {
+        semis += constant;
+        for (const t of terms) {
+            const held = heldBy(p, t, at);
+            semis += held[nth % held.length];
+            nth = Math.floor(nth / held.length);
+        }
+    }
+    return semis;
 }
 export function placeOf(p, e, at, nth = 0) {
     const now = shiftsAt(p.result, p.statics, at + EPS);
@@ -136,6 +161,10 @@ function heldOn(p, on, own, at) {
 }
 const onOf = (p, e) => p.result.cells.get(e.cell)?.on ?? e.on;
 export function chordsOn(p, e, at) {
+    const added = (e.plus ?? []).flatMap((x) => x.terms).reduce((n, t) => n * heldBy(p, t, at).length, 1);
+    return added * (e.words?.each ? eachOf(p, e, at) : 1);
+}
+function eachOf(p, e, at) {
     const on = onOf(p, e);
     if (!on)
         return 1;

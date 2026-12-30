@@ -2,6 +2,8 @@
 
 **Date:** 2026-11-08 · **Status:** accepted (the owner on #576, 2026-11-08: "sum like mix, as suggested"; "A as core form, B as sugar") · Issues: #576 (a radio station as one cells piece), #571 (style across timescales), #536 (the style epic) · Read with [006](006-mix-algebra.md) (the mix's `+` and `*`), [066](066-a-wave-and-an-envelope-move.md) (a range moved by cells), [076](076-the-style-axes.md) (entropy is the reach) and 078 (every number may be a `free()`, #598)
 
+*Amended by [153](153-a-named-sum-of-notes-is-a-line.md): a sum with a line of notes in it is a line of notes, not a value.*
+
 ## Context
 
 A radio's style drifts by itself, and a hand may still lean it (#576).

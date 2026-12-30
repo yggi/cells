@@ -102,10 +102,8 @@ const WAYS: Record<string, { readonly text: string; readonly named?: string; rea
   'from voice_leading': { text: VOICE_LEADING, as: () => writtenOut(VOICE_LEADING) },
 };
 
-/** What is an error, and what it says. A named sum is no line of notes (decision 087): its own question (#1308, step 4). */
+/** What is an error, and what it says. */
 const ERRORS: readonly { readonly way: string; readonly reader?: string; readonly says: RegExp }[] = [
-  { way: 'a sum with a number', says: /./ },
-  { way: 'a shape and its roots', says: /./ },
   { way: 'turned', reader: 'step', says: /takes a whole cell/ },
   { way: 'turned', reader: 'on', says: /turn it on a line of its own/ },
 ];
@@ -171,5 +169,75 @@ describe("a line's words and its turn go with it", () => {
     const from = notes(`${source}\n&c from ${first} &r\n&a from arpeggiator &c\n&out map=sample [&a * &v]`);
     expect(from.length).toBeGreaterThan(8);
     expect(from).toEqual(notes(`${source}\n&w s=saw loop=C4 through ${first} through arpeggiator\n&out map=sample [&r * &w]`));
+  });
+});
+
+describe('a named sum of notes is a line (decision 153)', () => {
+  const LINES = `&h step=1m [0,4,7] ~ [5,9,12] [7,11,14]
+&m over=&key step=4n 0 ~ 4 7
+&d over=&key step=2n 0 2 4 5
+&s [0,4,7]
+&led over=&key lead step=1m [0,2,4] [3,5,7]
+&vib loop=5 0 .3
+&n 5`;
+  const says = (text: string) => compileSource(`${HEAD}${LINES}\n${text}`).diagnostics.map((d) => d.message);
+  const SUMS = [
+    '&h + &m',
+    '&m + &h',
+    '&h + 12',
+    '&s + &d',
+    '&s + &led',
+    '&led + 12',
+    '&led + &m',
+    '&d - 12',
+    '&d - &s',
+    '&d + &vib',
+    '&d + &n',
+    '&h[>>1] + &m',
+    '&m + &h + &d + 1',
+  ];
+  it.each(SUMS)('%s plays as in its parentheses, and says nothing', (sum) => {
+    const named = `&c [${sum}]\n&out map=sample [&c * &v]`;
+    expect(says(named)).toEqual([]);
+    const want = notes(`${LINES}\n&out map=sample [(${sum}) * &v]`);
+    expect(want.length).toBeGreaterThan(3);
+    expect(notes(`${LINES}\n${named}`)).toEqual(want);
+  });
+  it.each(SUMS.filter((s) => !s.includes('vib')))('%s spliced in a line is the same notes', (sum) => {
+    // (what is spliced is the line it is, not its parentheses)
+    const pitches = (text: string) => notes(text).map((n) => [n.at, n.pitch]);
+    expect(pitches(`${LINES}\n&c [${sum}]\n&l step=${/&m/.test(sum) ? '4n' : /&d/.test(sum) ? '2n' : '1m'} &c\n&out map=sample [&l * &v]`)).toEqual(
+      pitches(`${LINES}\n&out map=sample [(${sum}) * &v]`),
+    );
+  });
+  it('the finest line starts the notes, whichever is written first', () => {
+    for (const sum of ['&h + &m', '&m + &h'])
+      expect(new Set(notes(`${LINES}\n&c [${sum}]\n&g play=&c &v\n&out map=sample [&g]`).map((n) => n.at % 2))).toEqual(new Set([0, 1, 1.5]));
+  });
+  it('turned, it starts from the next step of that line', () => {
+    const at0 = (c: string) =>
+      notes(`${LINES}\n&c [&s + &d]\n&out map=sample [${c} * &v]`)
+        .filter((n) => n.at < 1)
+        .map((n) => n.pitch);
+    expect(at0('&c')).toEqual([0, 4, 7]);
+    expect(at0('&c[>>1]')).toEqual([4, 8, 11]);
+  });
+  it('a sum of a sum is one', () => {
+    const line = '&l over=&c step=2n 0 1 2 3';
+    expect(heardOf(`${LINES}\n&b [&s + &d]\n&c [&b + 12]\n${line}`, '&l')).toEqual(heardOf(`${LINES}\n&c [&s + &d + 12]\n${line}`, '&l'));
+  });
+  it('a sum of values stays a value, and one with a sound or a level in it an error, as it was', () => {
+    expect(says('&a step=1 0 1\n&c [&a + .5]\n&w s=saw loop=C4 lpf=100..900 * &c\n&out map=sample [&d * &w]')).toEqual([]);
+    expect(says('&c [&v + &d]\n&out map=sample [&c]').join()).toMatch(/can't be added to a sound/);
+    expect(says('&lev map=amp step=4n 1 .5\n&c [&s + &lev]\n&out map=sample [&c * &v]').join()).toMatch(/&lev is a volume/);
+  });
+  it('two lines at one rate, a pick, and a sum of itself are errors that say what to do', () => {
+    expect(says('&d2 over=&key step=2n 0 1\n&c [&d + &d2]\n&out map=sample [&d * &v]').join()).toMatch(/&c adds &d2? and &d2?, .* make one coarser/);
+    expect(says('&c [&s + &d]\n&out map=sample [&c[0] * &v]').join()).toMatch(/sum of notes, .* pick from a line it adds/);
+    expect(says('&c [&c + &d]\n&out map=sample [&c * &v]').length).toBeGreaterThan(0);
+  });
+  it.each(['invert(&c, 1)', 'invert(&c, -1)', 'drop(&c, 2)', 'spread(&c, 1)'])('%s voices the chord it makes', (voicing) => {
+    const line = `&l step=1m ${voicing}`;
+    expect(heardOf(`&s [0,4,7]\n&r step=1m 0 5 7 0\n&c [&s + &r]\n${line}`, '&l')).toEqual(heardOf(`${PLAIN}\n${line}`, '&l'));
   });
 });

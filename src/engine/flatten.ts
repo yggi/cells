@@ -3,7 +3,7 @@
  * shifts applied (`flatten`). What every reading of a braid starts from — the
  * plan, the live view, labels, Shorten.
  */
-import { pickLabel, type Atom, type Pick, type Voicing } from './ast';
+import { pickLabel, type Atom, type Pick, type PlusTerms, type Voicing } from './ast';
 import { ROOT, MAX_EVENTS, pickIndices, pickSteps, type CompileResult, type ResolvedCell, type Shifts } from './program';
 import { entries, isRelativePick, positionOf, resolveIn, rootOf, shiftedUnits } from './helix';
 import { placed, whole, type Chosen, type Hit, type Laps, type Leaf, type Ratchet } from './subseq';
@@ -61,6 +61,10 @@ export interface StepEvent {
   readonly on?: string;
   /** The words of the nearest line it is spliced from that writes any (`lead`, `each`, `tie`): a line spliced plays as it does alone (#1308). */
   readonly words?: LineWords;
+  /** What the sums of notes it is in add to it (decision 153), the innermost first. */
+  readonly plus?: readonly PlusTerms[];
+  /** The voicings around such a sum (`invert(&c, 1)`), innermost first: its chord's, placed as it is struck. */
+  readonly voiced?: readonly Voicing[];
   /** Grid steps it's transposed by (the ^$n of every reference it was spliced through). */
   readonly transpose?: number;
   /**
@@ -178,6 +182,22 @@ function voiced(result: CompileResult, events: readonly StepEvent[], voicing: re
   });
 }
 
+/** The tones of a chord known only as it is struck (semitones), voiced as `voiced` voices a written one, an octave 12. */
+export function voicedTones(tones: readonly number[], voicing: readonly Voicing[]): number[] {
+  const out = [...tones];
+  for (const v of voicing) {
+    const order = () => out.map((_, i) => i).sort((a, b) => v.mul * (out[a]! - out[b]!) || a - b);
+    const by = (i: number, octaves: number) => (out[i] = out[i]! + v.mul * octaves * 12);
+    if (!out.length) return out;
+    if (v.kind === 'invert') for (let k = 0; k < Math.abs(v.n); k++) v.n > 0 ? by(order()[0]!, 1) : by(order().at(-1)!, -1);
+    else if (v.kind === 'drop') {
+      const top = order().reverse()[v.n - 1];
+      if (v.n > 0 && top !== undefined) by(top, -1);
+    } else order().forEach((i, j) => j % 2 === 1 && by(i, v.n));
+  }
+  return out;
+}
+
 /**
  * All numbers a cell plays, in its own steps, with &refs spliced in.
  * `&x+n` splices x shifted by n. A spliced cell without over= reads its
@@ -214,8 +234,11 @@ export function flatten(
         if (x.kind !== 'ref') return whole<Held>(x, at, dur);
         const k = dur / unit(x);
         // (invert(…), drop(…), spread(…): each onset's stack voiced, before what holds it places its notes)
+        // (a chord a sum of notes adds is there only as it is struck: voiced then, decision 153)
         const inner = walk(x.name, x.pick, x.shift, table, tShift);
-        return (x.voicing ? voiced(result, inner, x.voicing, shifts) : inner).map((e) => ({
+        const late = inner.some((e) => e.plus?.some((s) => s.terms.length));
+        const stacks = !x.voicing ? inner : late ? inner.map((e) => ({ ...e, voiced: [...(e.voiced ?? []), ...x.voicing!] })) : voiced(result, inner, x.voicing, shifts);
+        return stacks.map((e) => ({
           atom: { kind: 'spliced', e, ref: x },
           at: at + e.step * k,
           dur: e.duration * k,
@@ -313,6 +336,8 @@ export function flatten(
       const words: LineWords = { ...(cell.lead ? { lead: cell.lead } : {}), ...(cell.each ? { each: true } : {}), ...(cell.tie ? { tie: true } : {}) };
       out.forEach((e, i) => (out[i] = { ...e, words: { ...e.words, ...words } }));
     }
+    const plus = cell.plus;
+    if (plus) out.forEach((e, i) => (out[i] = { ...e, plus: [...(e.plus ?? []), plus] }));
     memo.set(key, out);
     return out;
   };

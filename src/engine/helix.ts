@@ -29,7 +29,10 @@ export function period(result: CompileResult, name: string, ctx?: string): numbe
  * values, `[&x[>>1] * .5]`, #1257), `climbs` is false: values have no lap to climb, and wrap as they are.
  */
 export function shiftedUnits(result: CompileResult, name: string, shift: number, ctx?: string, climbs = true): Unit[] {
-  return rotated(result.cells.get(name)!.units, shift, () => (climbs ? period(result, name, ctx) : 0));
+  const c = result.cells.get(name)!;
+  // (a sum of notes is its first line's steps: it turns as that line does, decision 153)
+  if (c.plus && shift) return c.units.map((u) => (u.atom.kind === 'ref' ? { ...u, atom: { ...u.atom, shift: u.atom.shift + shift } } : u));
+  return rotated(c.units, shift, () => (climbs ? period(result, name, ctx) : 0));
 }
 
 /** `units` rotated by `shift`, the ones that wrap climbing `lap()` per lap (a subsequence with every number in it): the first `n` of them. */
@@ -86,7 +89,9 @@ export const isStacks = (result: CompileResult, name: string): boolean => {
   cache.set(name, false); // (a cell that splices itself is none)
   const us = tableUnits(result, name);
   const chord = ({ atom: a }: Unit) => a.kind === 'chord' || (a.kind === 'ref' && isStacks(result, a.name));
-  const stacks = us.some(chord) && us.every((u) => chord(u) || u.atom.kind === 'rest');
+  // (a sum of notes with a chord among its terms is a chord on each of its notes, decision 153)
+  const added = !!us.length && !!result.cells.get(name)!.plus?.terms.some((t) => isStacks(result, t.cell));
+  const stacks = added || (us.some(chord) && us.every((u) => chord(u) || u.atom.kind === 'rest'));
   cache.set(name, stacks);
   return stacks;
 };

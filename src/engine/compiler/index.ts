@@ -11,7 +11,7 @@ import type { ShowPlugin } from '../plugins';
 import { context } from './context';
 import { declare } from './declare';
 import { builtinCard } from './builtin';
-import { sortOfCells, sorts } from './sorts';
+import { sortOfCells, sorts, soundsIn } from './sorts';
 import { resolveCells } from './resolve';
 import { bindVoices } from './bindings';
 import { clockCells } from './clocks';
@@ -26,6 +26,7 @@ import { readSlots } from './slots';
 import { readDigits } from './digits';
 import { readBounds } from './bounds';
 import { readTurns } from './turns';
+import { finestOf, readSumLines } from './sumlines';
 import { restingParts, unplayed } from './parts';
 import { checkInstruments, instrumentsOf } from './instruments';
 
@@ -33,12 +34,15 @@ import { checkInstruments, instrumentsOf } from './instruments';
 const pluginsOf = (parsed: ParseResult): ReadonlyMap<string, ShowPlugin> => new Map((parsed.plugins ?? []).map((p) => [p.name, p]));
 
 /** A parsed piece, compiled; `used` names the cells a `from` line gave it (decision 054), which the built-in card doesn't hear. */
-export function compile(written: ParseResult, env: Env, used: ReadonlySet<string> = new Set()): CompileResult {
+export function compile(written: ParseResult, env: Env, used: ReadonlySet<string> = new Set(), starts?: ReadonlyMap<string, string>): CompileResult {
   // (a pick by name, &env[sustain], read as its slot's position first: decision 063; a digit by name, &bar.beat, as the
   // unnamed cell that counts it: decision 111)
   // (and a part of a cell a number is moved by, as a cell of its own: decision 151)
   // (and a part a gate plays that no line writes rests: decision 063 §4)
-  const { parsed, rested } = restingParts(readTurns(readBounds(readDigits(readSlots(written)))));
+  // (and a named sum of notes the line it is: decision 153)
+  const read = readBounds(readDigits(readSlots(written)));
+  const summed = readSumLines(read, (decls) => soundsIn(decls, context(read, env).rateOf), starts ?? new Map());
+  const { parsed, rested } = restingParts(readTurns(summed));
   const ctx = context(parsed, env);
   // (a part that rests is declared nowhere all the same: a hole, as an unknown name is, but no error)
   for (const [name, span] of rested) ctx.unknown.set(name, [span]);
@@ -53,6 +57,11 @@ export function compile(written: ParseResult, env: Env, used: ReadonlySet<string
   const bound = bindVoices(ctx, decls, resolved, typed);
   const timed = clockCells(ctx, decls, bound.cells);
   const { clocks } = timed;
+  // (a sum of notes is the line of its finest term, which only the clocks say: where another was taken, compiled again)
+  const sums = finestOf(decls, timed.cells, clocks);
+  if (!starts && sums.starts.size) return compile(written, env, used, sums.starts);
+  for (const [d, a, b] of sums.even)
+    ctx.error(`&${d.name} adds &${a} and &${b}, which would both start its notes, at the same rate: make one coarser (it then holds under the other)`, d.span);
   checkCells(ctx, decls, timed.cells, declared.sections, bands);
   checkSplices(ctx, decls, timed.cells, clocks);
   checkStrikes(ctx, decls, timed.cells, clocks);

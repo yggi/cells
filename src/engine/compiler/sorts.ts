@@ -59,6 +59,9 @@ const soundNotMix = (seen: Seen) => (n: string) => {
 /** Notes with their levels (decision 087): a cell's one chord a product with no sound in it and a pitch. */
 const isNotesDecl = (d: CellDecl, seen: Seen) => notesProductOf(d.name, seen.decls, soundNotMix(seen)) !== null;
 
+/** Is a cell a sound in a mix, a mix of sounds aside (`soundNotMix`), read from the lines alone. */
+export const soundsIn = (decls: ReadonlyMap<string, CellDecl>, rateOf: Ctx['rateOf']) => soundNotMix({ decls, rateOf });
+
 /** What a cell is in a mix, from its own line — never from where it's written. The first rule that holds decides. */
 export const SORT_RULES: readonly SortRule[] = [
   {

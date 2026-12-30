@@ -117,6 +117,8 @@ export declare function paramTracks(p: Plan, voice: string, at: number, dur: num
  * built on the nth lowest note its `on=` holds, not the lowest.
  */
 export declare function pitchOf(p: Plan, e: StepEvent, at: number, nth?: number): number;
+/** Which of its own chords the `nth` note of a step is on (`each`), the rest of `nth` counting what a sum adds (decision 153). */
+export declare const ownNote: (p: Plan, e: StepEvent, at: number, nth: number) => number;
 /** Where a step event is on its grid at `at` (`pitchOf`, in the grid's own steps); null where it plays nothing. */
 export declare function placeOf(p: Plan, e: StepEvent, at: number, nth?: number): Resolved | null;
 /**

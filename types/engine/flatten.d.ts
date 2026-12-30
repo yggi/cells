@@ -3,7 +3,7 @@
  * shifts applied (`flatten`). What every reading of a braid starts from — the
  * plan, the live view, labels, Shorten.
  */
-import { type Pick } from './ast';
+import { type Pick, type PlusTerms, type Voicing } from './ast';
 import { type CompileResult, type ResolvedCell, type Shifts } from './program';
 import { type Chosen, type Laps, type Ratchet } from './subseq';
 /**
@@ -45,6 +45,10 @@ export interface StepEvent {
     readonly on?: string;
     /** The words of the nearest line it is spliced from that writes any (`lead`, `each`, `tie`): a line spliced plays as it does alone (#1308). */
     readonly words?: LineWords;
+    /** What the sums of notes it is in add to it (decision 153), the innermost first. */
+    readonly plus?: readonly PlusTerms[];
+    /** The voicings around such a sum (`invert(&c, 1)`), innermost first: its chord's, placed as it is struck. */
+    readonly voiced?: readonly Voicing[];
     /** Grid steps it's transposed by (the ^$n of every reference it was spliced through). */
     readonly transpose?: number;
     /**
@@ -100,6 +104,8 @@ export declare function degreeOf(result: CompileResult, table: string, tableShif
 } | null;
 export declare class ExpansionLimit extends Error {
 }
+/** The tones of a chord known only as it is struck (semitones), voiced as `voiced` voices a written one, an octave 12. */
+export declare function voicedTones(tones: readonly number[], voicing: readonly Voicing[]): number[];
 /**
  * All numbers a cell plays, in its own steps, with &refs spliced in.
  * `&x+n` splices x shifted by n. A spliced cell without over= reads its

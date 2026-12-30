@@ -100,11 +100,16 @@ export function pickedUnits(n, pick, shift) {
 export function pickSteps(c, pick) {
     if (!pick)
         return c.steps;
+    if (c.plus)
+        return null;
     const idx = pickedUnits(c.units.length, pick, c.shift);
     return idx ? idx.reduce((a, i) => a + c.unitSteps[i], 0) : null;
 }
-export function pickProblem(name, pick, steps) {
+export function pickProblem({ name, plus, units }, pick) {
     const at = `&${name}${pickLabel(pick)}`;
+    if (plus)
+        return `${at}: &${name} is a sum of notes, with no steps of its own to pick: pick from a line it adds`;
+    const steps = units.length;
     const has = `&${name} has ${steps} step${steps === 1 ? '' : 's'}`;
     if (!pick || pick.kind === 'at')
         return `${at} picks nothing: ${pick && pick.i < 0 ? 'before the start' : 'past the end'}, ${has}`;

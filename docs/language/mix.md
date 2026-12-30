@@ -141,7 +141,7 @@ A plain line of numbers carries no sort of its own: what reads it decides, degre
 
 ## Notes with their levels: a product with no voice, named
 
-A product with no voice in it and a pitch, given a cell of its own, is **notes with their levels** ([decision 087](https://github.com/yggi/cells/blob/main/docs/decisions/087-a-named-product-is-its-parentheses.md)): what a voice plays, named. In a product with a voice it is its own product, as written in parentheses, so naming a group of factors plays what the group plays in place (law L17):
+A product with no voice in it and a pitch, given a cell of its own, is **notes with their levels** ([decision 087](https://github.com/yggi/cells/blob/main/docs/decisions/087-a-named-product-is-its-parentheses.md)): what a voice plays, named. In a product with a voice it plays as its parentheses (law L17):
 
 ```cells
 &notes step=4 0 2 4 7
@@ -151,15 +151,17 @@ A product with no voice in it and a pitch, given a cell of its own, is **notes w
 &out map=sample [&phrase * &glass * .3]   # plays [(&notes * &accent) * &glass * .3]
 ```
 
-A level may be a cell that is one number or a sum of values (`&level [&base + .1]`, [decision 088](https://github.com/yggi/cells/blob/main/docs/decisions/088-naming-a-number-plays-as-the-number.md)): `&phrase [&notes * &level]` is notes with their levels all the same, and plays as the parentheses do.
+A level may be a cell that is one number or a sum of values (`&level [&base + .1]`, decision 088).
 
-It is named whole (`&phrase[<<]` or `&phrase^2` is an error, for now), and it is no value: read as a parameter's factor, or played with no voice, it says what it is. One line of plain numbers times numbers stays a weighted value, as above (079).
+**A sum with a line of notes in it, named, is a line of notes** ([decision 153](https://github.com/yggi/cells/blob/main/docs/decisions/153-a-named-sum-of-notes-is-a-line.md)): `&c [&shape + &roots]` plays in a mix as its parentheses, and `over=&c`, `on=&c` or a processor reads it as a line, on its finest term's steps. A sum of plain numbers stays a value.
+
+A named product is named whole (`&phrase[<<]` or `&phrase^2` is an error, for now), and it is no value: read as a parameter's factor, or played with no voice, it says what it is. One line of plain numbers times numbers stays a weighted value, as above (079).
 
 ## A gate: a product with a name
 
 A product that plays a voice can be written as a cell of its own, a **gate** ([decision 023](https://github.com/yggi/cells/blob/main/docs/decisions/023-gate-spelling.md)):
 `play=` names the notes it plays, its braid what it plays them on, and `level=` how loud: a product of level cells and
-a gain, each as in a product (per note, over time, fixed: how fast a factor moves is in its cell, not its name). It is
+a gain, each as in a product. It is
 read as the product it stands for, one for each voice it plays, so it sounds as the product does:
 
 ```cells

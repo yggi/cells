@@ -92,6 +92,26 @@ function voiced(result, events, voicing, shifts) {
         };
     });
 }
+export function voicedTones(tones, voicing) {
+    const out = [...tones];
+    for (const v of voicing) {
+        const order = () => out.map((_, i) => i).sort((a, b) => v.mul * (out[a] - out[b]) || a - b);
+        const by = (i, octaves) => (out[i] = out[i] + v.mul * octaves * 12);
+        if (!out.length)
+            return out;
+        if (v.kind === 'invert')
+            for (let k = 0; k < Math.abs(v.n); k++)
+                v.n > 0 ? by(order()[0], 1) : by(order().at(-1), -1);
+        else if (v.kind === 'drop') {
+            const top = order().reverse()[v.n - 1];
+            if (v.n > 0 && top !== undefined)
+                by(top, -1);
+        }
+        else
+            order().forEach((i, j) => j % 2 === 1 && by(i, v.n));
+    }
+    return out;
+}
 export function flatten(result, root, shifts, rootPick = null, silent = () => false, rootShift = 0, rootCtx = ROOT, climbs = true) {
     const memo = new Map();
     const walk = (name, pick, extra, ctx, ctxShift) => {
@@ -114,7 +134,9 @@ export function flatten(result, root, shifts, rootPick = null, silent = () => fa
                     return whole(x, at, dur);
                 const k = dur / unit(x);
                 const inner = walk(x.name, x.pick, x.shift, table, tShift);
-                return (x.voicing ? voiced(result, inner, x.voicing, shifts) : inner).map((e) => ({
+                const late = inner.some((e) => e.plus?.some((s) => s.terms.length));
+                const stacks = !x.voicing ? inner : late ? inner.map((e) => ({ ...e, voiced: [...(e.voiced ?? []), ...x.voicing] })) : voiced(result, inner, x.voicing, shifts);
+                return stacks.map((e) => ({
                     atom: { kind: 'spliced', e, ref: x },
                     at: at + e.step * k,
                     dur: e.duration * k,
@@ -198,6 +220,9 @@ export function flatten(result, root, shifts, rootPick = null, silent = () => fa
             const words = { ...(cell.lead ? { lead: cell.lead } : {}), ...(cell.each ? { each: true } : {}), ...(cell.tie ? { tie: true } : {}) };
             out.forEach((e, i) => (out[i] = { ...e, words: { ...e.words, ...words } }));
         }
+        const plus = cell.plus;
+        if (plus)
+            out.forEach((e, i) => (out[i] = { ...e, plus: [...(e.plus ?? []), plus] }));
         memo.set(key, out);
         return out;
     };
