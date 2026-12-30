@@ -141,6 +141,8 @@ export const KEYS = {
             b.on = s.cellRef('a cell after on=, the line whose note in force the degrees count from: on=&in', 'after on=');
             if (b.on.pick)
                 s.fail('on= reads a whole line, the note it holds in force', b.on.span.col - 1, b.on.span.len);
+            if (b.on.shift)
+                s.fail(`on= reads a line as it plays, not turned: turn it on a line of its own, &turned step=&${b.on.name} &${b.on.name}[>>1], then on=&turned`, b.on.span.col - 1, b.on.span.len);
         },
     },
     snap: {
@@ -454,9 +456,16 @@ function readPlay(s, b) {
     s.rejectTap(at);
     b.params.play = r.name;
     b.paramSpans.play = r.span;
-    if (r.transpose || r.degree) {
-        const caret = s.text.lastIndexOf('^', s.i - 1);
-        b.playMove = { ...(r.transpose ? { transpose: r.transpose } : {}), ...(r.degree ? { degree: r.degree } : {}), at: caret, len: s.i - caret, as: s.text.slice(at, s.i) };
+    if (r.transpose || r.degree || r.shift) {
+        const caret = r.shift ? s.text.indexOf('[', at) : s.text.lastIndexOf('^', s.i - 1);
+        b.playMove = {
+            ...(r.shift ? { shift: r.shift } : {}),
+            ...(r.transpose ? { transpose: r.transpose } : {}),
+            ...(r.degree ? { degree: r.degree } : {}),
+            at: caret,
+            len: s.i - caret,
+            as: s.text.slice(at, s.i),
+        };
     }
 }
 function readRead(s, b, at) {
@@ -1342,9 +1351,13 @@ export function parseBody(s, head) {
         s.warn(`play= on a read head is read= now (#782): read=&${b.params.play} (Migrate rewrites it); play= is a gate's alone`, b.playAt ?? 0, 'play='.length);
     }
     if (b.playMove && braid.kind === 'blank')
-        s.warn(`${b.playMove.as} after play=: ^ and ^$ move what a gate plays (one with a braid: &out play=${b.playMove.as} &lead); a read head reads the tape itself, so the move is ignored`, b.playMove.at, b.playMove.len);
+        s.warn(`${b.playMove.as} after play=: [>>n], ^ and ^$ move what a gate plays (one with a braid: &out play=${b.playMove.as} &lead); a read head reads the tape itself, so the move is ignored`, b.playMove.at, b.playMove.len);
     const playMove = b.playMove && braid.kind !== 'blank'
-        ? { ...(b.playMove.transpose ? { transpose: b.playMove.transpose } : {}), ...(b.playMove.degree ? { degree: b.playMove.degree } : {}) }
+        ? {
+            ...(b.playMove.shift ? { shift: b.playMove.shift } : {}),
+            ...(b.playMove.transpose ? { transpose: b.playMove.transpose } : {}),
+            ...(b.playMove.degree ? { degree: b.playMove.degree } : {}),
+        }
         : null;
     const { over, base, shift, step, map, stride, env, pitch, show, label, tags, about, style, laps, chance, seed, size, swing, bend, swingMoves, legato, params, paramSpans, paramCells, paramClocks, } = b;
     return {

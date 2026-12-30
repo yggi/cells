@@ -1,3 +1,4 @@
+import { type Resolved } from './helix';
 import { type StepEvent } from './flatten';
 import type { Plan } from './realize';
 import type { CompileResult, Output } from './program';
@@ -21,6 +22,11 @@ export interface Series {
     /** The cell's length in its own steps. */
     readonly period: number;
     readonly events: readonly StepEvent[];
+    /** The line it is, where its words place its chords (`lead`, `each`): held under another it plays as it does alone (#1308). */
+    readonly words?: {
+        readonly line: string;
+        readonly shift: number;
+    };
     /**
      * A step as it is drawn on a lap (`<a b>`, `x?`, `[a|b]`: decision 031, keyed on the seed, the cell, the lap and the step,
      * as a melody's are), or null where it doesn't play; absent, each step as written.
@@ -111,6 +117,8 @@ export declare function paramTracks(p: Plan, voice: string, at: number, dur: num
  * built on the nth lowest note its `on=` holds, not the lowest.
  */
 export declare function pitchOf(p: Plan, e: StepEvent, at: number, nth?: number): number;
+/** Where a step event is on its grid at `at` (`pitchOf`, in the grid's own steps); null where it plays nothing. */
+export declare function placeOf(p: Plan, e: StepEvent, at: number, nth?: number): Resolved | null;
 /**
  * A note's pitch through its output's scale locks (`snap=`, #1246): each lock, the innermost first, moves the pitch of
  * what is inside it onto its table as the table stands at `at`, and what is outside a lock is added after it. `parts` are

@@ -202,6 +202,8 @@ export interface Token {
 
 /** A move as a braid writes it (decision 015): `^$n` n grid steps after the tables (`transpose`), `^n` n degrees of them. */
 export interface Move {
+  /** Turned (`play=&tune[>>1]`): the line as it plays from that step on (#1308). */
+  readonly shift?: number;
   readonly transpose?: number;
   readonly degree?: number;
 }

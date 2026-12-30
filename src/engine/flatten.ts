@@ -4,7 +4,7 @@
  * plan, the live view, labels, Shorten.
  */
 import { pickLabel, type Atom, type Pick, type Voicing } from './ast';
-import { ROOT, MAX_EVENTS, pickIndices, pickSteps, type CompileResult, type Shifts } from './program';
+import { ROOT, MAX_EVENTS, pickIndices, pickSteps, type CompileResult, type ResolvedCell, type Shifts } from './program';
 import { entries, isRelativePick, positionOf, resolveIn, rootOf, shiftedUnits } from './helix';
 import { placed, whole, type Chosen, type Hit, type Laps, type Leaf, type Ratchet } from './subseq';
 
@@ -16,6 +16,13 @@ import { placed, whole, type Chosen, type Hit, type Laps, type Leaf, type Ratche
 export interface MovingChance {
   readonly from: readonly string[];
   readonly otherwise: number;
+}
+
+/** How a line's chords go from one to the next (decision 143): what a splice of it keeps. */
+export interface LineWords {
+  readonly lead?: ResolvedCell['lead'];
+  readonly each?: boolean;
+  readonly tie?: boolean;
 }
 
 /** What a slot holds as flatten reads it: a leaf, or a note of a cell spliced in (by the reference that splices it). */
@@ -52,6 +59,8 @@ export interface StepEvent {
    * splices it and writes one (#1272: a shape read by reference, or a voicing of one, counts from the note held too).
    */
   readonly on?: string;
+  /** The words of the nearest line it is spliced from that writes any (`lead`, `each`, `tie`): a line spliced plays as it does alone (#1308). */
+  readonly words?: LineWords;
   /** Grid steps it's transposed by (the ^$n of every reference it was spliced through). */
   readonly transpose?: number;
   /**
@@ -299,6 +308,10 @@ export function flatten(
         }
         if (out.length > MAX_EVENTS) throw new ExpansionLimit(name);
       }
+    }
+    if (cell.lead || cell.each || cell.tie) {
+      const words: LineWords = { ...(cell.lead ? { lead: cell.lead } : {}), ...(cell.each ? { each: true } : {}), ...(cell.tie ? { tie: true } : {}) };
+      out.forEach((e, i) => (out[i] = { ...e, words: { ...e.words, ...words } }));
     }
     memo.set(key, out);
     return out;

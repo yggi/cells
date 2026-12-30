@@ -1,4 +1,5 @@
-import { entries, isStacks, resolveIn, resolvePitch, restsAt, semitones, struckTurn } from "./helix.js";
+import { chordAt, chordEntry, strikesIn } from "./chordline.js";
+import { entries, isPlayed, isStacks, resolveIn, resolvePitch, restsAt, semitones, struckTurn } from "./helix.js";
 import { clocking, EPS, playing, shiftsAt } from "./clocking.js";
 import { tapped } from "./flatten.js";
 import { holdsGate } from "./valuesum.js";
@@ -53,22 +54,25 @@ export function paramTracks(p, voice, at, dur, sent = false) {
     return Object.keys(out).length ? out : undefined;
 }
 export function pitchOf(p, e, at, nth = 0) {
+    const r = placeOf(p, e, at, nth);
+    return r ? semitones(p.result, r.root, r.position) : NaN;
+}
+export function placeOf(p, e, at, nth = 0) {
     const now = shiftsAt(p.result, p.statics, at + EPS);
     const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
     const reader = p.result.cells.get(e.cell);
-    if (reader?.gaps && restsAt(p.result, e.table, own(e.table) + e.tableShift))
-        return NaN;
+    if (reader?.gaps && (isPlayed(p.result, e.table) ? !e.tableShift && chordAt(p, e.table, at).rests : restsAt(p.result, e.table, own(e.table) + e.tableShift)))
+        return null;
     const read = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
     if (!Number.isFinite(read.value))
-        return NaN;
+        return null;
     const on = onOf(p, e);
-    const from = on ? degreeOn(p, e, on, own, nth) : 0;
+    const from = on ? degreeOn(p, e, on, own, nth, at) : 0;
     if (!Number.isFinite(from))
-        return NaN;
+        return null;
     const t = from ? { ...read, value: read.value + from } : read;
-    const found = resolveIn(p.result, e.table, e.tableShift, t.value, t.alter, own);
-    const r = e.transpose ? { ...found, position: found.position + e.transpose } : found;
-    return semitones(p.result, r.root, r.position);
+    const found = resolveIn(p.result, e.table, e.tableShift, t.value, t.alter, own, (line, x, turns, alter) => chordEntry(p, line, at, x, turns, alter));
+    return e.transpose ? { ...found, position: found.position + e.transpose } : found;
 }
 export function lockedPitch(p, o, parts, at) {
     const locks = o.locks ?? [];
@@ -116,7 +120,12 @@ export function snapTo(p, lock, x, at) {
     return snap === 1 ? lo : snap === 2 ? hi : x - lo <= hi - x + EPS ? lo : hi;
 }
 const ON_REACH = 70;
-function heldOn(p, on, own) {
+function heldOn(p, on, own, at) {
+    const c = p.result.cells.get(on);
+    if (isPlayed(p.result, on) || (c?.clock && c.step && !isStacks(p.result, on))) {
+        const now = chordAt(p, on, at);
+        return now.rests ? [] : [...new Set(now.tones.map((t) => t.semis))].sort((a, b) => a - b);
+    }
     if (restsAt(p.result, on, own(on)))
         return [];
     const pitch = (r) => semitones(p.result, r.root, r.position);
@@ -132,10 +141,10 @@ export function chordsOn(p, e, at) {
         return 1;
     const now = shiftsAt(p.result, p.statics, at + EPS);
     const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
-    return Math.max(1, heldOn(p, on, own).length);
+    return Math.max(1, heldOn(p, on, own, at).length);
 }
-function degreeOn(p, e, on, own, nth) {
-    const held = heldOn(p, on, own);
+function degreeOn(p, e, on, own, nth, at) {
+    const held = heldOn(p, on, own, at);
     if (!held.length)
         return NaN;
     const pitch = (r) => semitones(p.result, r.root, r.position);
@@ -181,11 +190,14 @@ function figureIndex(p, e, reader, own, at) {
     const fig = reader.figure;
     const table = e.table;
     const shift = own(table) + e.tableShift;
-    const es = entries(p.result, table, shift, true);
+    const played = isPlayed(p.result, table);
+    const chord = played ? chordAt(p, table, at, e.tableShift) : null;
+    const es = chord ? chord.tones.map((t) => t.semis) : entries(p.result, table, shift, true).map((x) => x.value + x.alter);
     const k = es.length;
     if (k === 0)
         return NaN;
-    const turn = struckTurn(p.result, table, shift);
+    const turnThen = (then) => played ? chordAt(p, table, then, e.tableShift).turn : struckTurn(p.result, table, shiftsAt(p.result, p.statics, then + EPS)(table) + e.tableShift);
+    const turn = chord ? chord.turn : struckTurn(p.result, table, shift);
     let count = 0;
     let step = 0;
     if (reader.clock) {
@@ -199,7 +211,7 @@ function figureIndex(p, e, reader, own, at) {
             const then = tm.q((step - back) / rate);
             if (!Number.isFinite(then) || then < 0 || then < since - EPS)
                 return false;
-            return struckTurn(p.result, table, shiftsAt(p.result, p.statics, then + EPS)(table) + e.tableShift) === turn;
+            return turnThen(then) === turn;
         };
         const stacks = isStacks(p.result, table);
         const walk = stacks ? FIGURE_WALK : FIGURE_REACH;
@@ -238,7 +250,7 @@ function figureIndex(p, e, reader, own, at) {
     const order = fig.kind === 'played'
         ? es.map((_, j) => j)
         : es
-            .map((x, j) => ({ v: x.value + x.alter, j }))
+            .map((v, j) => ({ v, j }))
             .sort((a, b) => a.v - b.v || a.j - b.j)
             .map((x) => x.j);
     return order[i] + lap * k;
@@ -254,6 +266,13 @@ export function modulation(p, m, from, to, pick) {
         return levelSeries(p, m, from, to, undefined, true).map((x) => ({ ...x, value: m.sign * x.value }));
     if (m.events.length === 0)
         return [{ at: from, value: 0 }];
+    if (m.words) {
+        const { line, shift } = m.words;
+        return [from, ...strikesIn(p, line, from, to, shift)].map((at) => {
+            const { tones } = chordAt(p, line, at, 0, shift);
+            return { at, value: tones.length ? m.sign * tones[(pick ?? 0) % tones.length].semis : 0 };
+        });
+    }
     if (!m.clock)
         return [{ at: from, value: m.sign * pitchOf(p, entryOf(m, m.events[0], pick), from) }];
     if (m.lin)
@@ -315,6 +334,8 @@ export function chordSizeAt(p, m, at) {
         return 1;
     if (m.events.length === 0)
         return 1;
+    if (m.words)
+        return Math.max(1, chordAt(p, m.words.line, at, 0, m.words.shift).tones.length);
     if (!m.clock)
         return chordOf(m, m.events[0]).length;
     const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate;

@@ -187,8 +187,9 @@ export function sorts(ctx, decls) {
                     continue;
                 }
                 const found = { named: [], moved: [] };
+                const oddGain = (n) => n === 0 || (n !== null && Number.isInteger(n) && Math.abs(n) > 2);
                 const zero = (x, factor) => x.k === 'ref'
-                    ? factor && !x.ref.pick && !x.ref.shift && numberCellOf(decls.get(x.ref.name)) === 0 && !decls.get(x.ref.name)?.frees?.length
+                    ? factor && !x.ref.pick && !x.ref.shift && oddGain(numberCellOf(decls.get(x.ref.name))) && !decls.get(x.ref.name)?.frees?.length
                         ? x.ref
                         : null
                     : x.k === 'prod'
@@ -197,8 +198,11 @@ export function sorts(ctx, decls) {
                             ? (x.items.map((it) => zero(it.e, x.items.length === 1 && factor)).find((r) => r) ?? null)
                             : null;
                 const silent = zero(written, true);
+                const gain = silent && numberCellOf(decls.get(silent.name));
                 if (silent)
-                    ctx.warn(`&${silent.name} is the number 0: as a factor it is a gain of 0, silence (decision 088) — a note is a step of a line with a clock (&${silent.name} step=4n 0)`, silent.span);
+                    ctx.warn(gain
+                        ? `&${silent.name} is the number ${gain}: as a factor it is a gain of ${gain}, not a pitch (decision 088) — to move a line by it, add it: (&line + &${silent.name})`
+                        : `&${silent.name} is the number 0: as a factor it is a gain of 0, silence (decision 088) — a note is a step of a line with a clock (&${silent.name} step=4n 0)`, silent.span);
                 const e = inlineNumbers(inlineNotes(written, decls, soundNotMix(seen), found), decls);
                 if (found.moved.length) {
                     for (const m of found.moved)

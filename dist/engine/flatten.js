@@ -194,6 +194,10 @@ export function flatten(result, root, shifts, rootPick = null, silent = () => fa
                     throw new ExpansionLimit(name);
             }
         }
+        if (cell.lead || cell.each || cell.tie) {
+            const words = { ...(cell.lead ? { lead: cell.lead } : {}), ...(cell.each ? { each: true } : {}), ...(cell.tie ? { tie: true } : {}) };
+            out.forEach((e, i) => (out[i] = { ...e, words: { ...e.words, ...words } }));
+        }
         memo.set(key, out);
         return out;
     };

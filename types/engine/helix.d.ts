@@ -24,9 +24,14 @@ export declare function shiftedUnits(result: CompileResult, name: string, shift:
 export declare function tableUnits(result: CompileResult, name: string): readonly Unit[];
 /**
  * A braid every step of which is a stack (`[0,2,4] [5,7,9]`), or a rest between stacks (`[0,2,4] ~ [5,7,9]`, #1052):
- * read through, it is the chord in force (#95).
+ * read through, it is the chord in force (#95). A cell spliced that is such a braid is stacks as well (#1308).
  */
 export declare const isStacks: (result: CompileResult, name: string) => boolean;
+/**
+ * Is a line of chords more than the numbers written in it (#1308): its stacks spliced (`&I &IV`, `invert(&b, 1)`), or
+ * placed by a word (`lead`, `each`, `on=`)? What reads it reads what it plays (`chordline.ts`); any other table is read here.
+ */
+export declare const isPlayed: (result: CompileResult, name: string) => boolean;
 /**
  * The turn whose chord is in force at `shift` (decision 120): through a braid of stacks, the last struck at or before it
  * (#1052); any other table, `shift` itself. Two shifts in the same chord's time give the same turn; a chord struck again
@@ -55,12 +60,17 @@ export interface Resolved {
         index: number;
     }[];
 }
+/** Entry x of the chord a line plays, `turns` chords on from the one in force, moved by `alter` degrees of the table below (#1308). */
+export type ChordEntry = (line: string, x: number, turns: number, alter: number) => {
+    readonly root: string;
+    readonly position: number;
+};
 /**
  * Resolve a number that indexes `table` (used with `tableShift`), down to a
  * root. An accidental moves one step on the grid below the table indexed
  * (so `6#` over a scale is the 7th degree raised a semitone).
  */
-export declare function resolveIn(result: CompileResult, table: string, tableShift: number, value: number, alter: number, shifts: Shifts): Resolved;
+export declare function resolveIn(result: CompileResult, table: string, tableShift: number, value: number, alter: number, shifts: Shifts, chord?: ChordEntry): Resolved;
 /** Resolve a number written in `cell`, shown on its own (through its over= or display context). */
 export declare function resolvePitch(result: CompileResult, cell: string, value: number, alter: number, shifts: Shifts): Resolved;
 /** Semitones above the root's zero for a resolved position (12 per root cycle). */

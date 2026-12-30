@@ -648,6 +648,9 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
   };
   // (a pitch term inside its output's scale locks says how deep, #1246)
   const deep = (m: Series, depth: number | undefined): Series => (depth ? { ...m, depth } : m);
+  // (a pitch term whose words place its chords, held under the term that starts notes, #1308; a part picked out of it is notes)
+  const worded = (m: Series, t: { readonly cell: string; readonly pick: Pick | null; readonly shift: number }): Series =>
+    !t.pick && !m.lin && m.events.some((e) => e.words?.lead || e.words?.each) ? { ...m, words: { line: t.cell, shift: t.shift } } : m;
   // a moving amount (decision 143): a stepped cell's value at a second, null where it rests; each cell's series once
   const amountSeries = new Map<string, VoiceParam>();
   const amountAt = (name: string, at: number): number | null => {
@@ -723,7 +726,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       const main = series(o.cell, o.pick, o.shift, o.sign);
       const mods = o.mods
         .filter((t) => !t.picks)
-        .map((t) => deep(series(t.cell, t.pick, t.shift, t.sign), t.depth))
+        .map((t) => worded(deep(series(t.cell, t.pick, t.shift, t.sign), t.depth), t))
         .filter((m) => m.events.length > 0 || m.sum);
       const picks = o.mods.find((t) => t.picks);
       const picker = picks ? series(picks.cell, picks.pick, picks.shift, 1) : undefined;
@@ -1335,11 +1338,12 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     // held, the stepless line of a live host's load, #1235)
     // (the line the track plays, whether its notes are written there or spliced by reference, #1272)
     const line = result.cells.get(t.output.cell);
-    const ties = !t.output.kit && !t.output.gate && (line?.tie ?? lasting);
-    const leads = line?.lead;
-    const eachOn = !!line?.each;
+    const ties = !t.output.kit && !t.output.gate && (line?.tie ?? (lasting || (t.events.length > 0 && t.events.every((e) => e.words?.tie))));
+    // (its own words, else those of the line a step is spliced from, #1308)
+    const leads = !!line?.lead || t.events.some((e) => e.words?.lead);
+    const eachOn = !!line?.each || t.events.some((e) => e.words?.each);
     const glides = !t.output.kit && !t.output.gate && canGlide(p, t.output.voice);
-    if ((ties || !!leads || eachOn) && !glides) {
+    if ((ties || leads || eachOn) && !glides) {
       // (its steps: the events that start together, in order)
       const steps = [...new Set(t.events.map((e) => e.step))].sort((a, b) => a - b).filter((x, i, all) => i === 0 || x - all[i - 1]! >= EPS);
       const groups = steps.map((x) => [...t.events.keys()].filter((i) => Math.abs(t.events[i]!.step - x) < EPS));
@@ -1357,7 +1361,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
             const r = thrown(result, t, e, lap, readFor(s, e));
             if (!r) continue;
             const at = tm.q(s / t.rate, divisionOf(s, e.duration) / t.rate);
-            const k = eachOn && Number.isFinite(at) ? chordsOn(p, r, at) : 1;
+            const k = (line?.each || r.words?.each) && Number.isFinite(at) ? chordsOn(p, r, at) : 1;
             for (const picks of voicings(s, r))
               for (let nth = 0; nth < k; nth++) {
                 const one = make(s, r, s + e.duration, bound, picks, nth);
@@ -1374,7 +1378,8 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       // side of the chord as written, unless it says one), a tie going down; the first chord as written
       const led = leads ? p.led?.get(t.output.id) : undefined;
       const memo = leadMemo(t, p);
-      const voiced = (notes: readonly Played[], prev: readonly number[] | null): Played[] => {
+      const voiced = (notes: readonly Played[], prev: readonly number[] | null, g: number): Played[] => {
+        const leads = line?.lead ?? t.events[groups[g]![0]!]!.words?.lead;
         if (!leads || !prev?.length || !notes.length) return [...notes];
         const as = notes.map((n) => semitoneOf(n.freq));
         const range: [number, number] = leads.range ? [leads.range[0] + 60, leads.range[1] + 60] : [Math.min(...as) - 12, Math.max(...as) + 12];
@@ -1404,14 +1409,14 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
           [l, h] = before(l, h);
         }
         for (const [cl, ch] of chain.reverse()) {
-          const notes = voiced(written(cl, ch, base, Infinity), prev);
+          const notes = voiced(written(cl, ch, base, Infinity), prev, ch);
           if (notes.length) prev = notes.map((n) => semitoneOf(n.freq));
           memo.set(`${base}|${cl}|${ch}`, prev ?? []);
         }
         return prev?.length ? prev : null;
       };
       const notesAt = (lap: number, g: number, base: number, bound: number, minLap: number): Played[] =>
-        voiced(written(lap, g, base, bound), leads ? ledBefore(lap, g, base, minLap) : null);
+        voiced(written(lap, g, base, bound), leads ? ledBefore(lap, g, base, minLap) : null, g);
       const same = (a: Played, b: Played) => a.voice === b.voice && Math.abs(semitoneOf(a.freq) - semitoneOf(b.freq)) < 0.01;
       // (a tie starts again every RUN steps along the track, the same wherever a window cuts it: an endless tie ends)
       const tiedFrom = (n: Played, lap: number, g: number, base: number, bound: number, minLap: number, notBefore: number): boolean => {

@@ -23,11 +23,11 @@ A processor plays over what it is given and plays it out changed (#1219): writte
 
 - **It hears the voice's notes** as the piece plays them, its swing and its sections in them, over the piece's lap: a processor over `&in` as a harmony, one over `&inNotes` each note with its own length and level. The stand-ins and the processor's own voice are bound by it, so they take no argument.
 - **It is heard where the voice was,** at its level, through its instruments, with its envelope.
-- **Its controls** are the piece's, `lead_arpeggiator_gate/param:value`, and Keep writes a moved one in its parentheses. The live player hears one moved by loading the text with its value written (`withHeld`): the notes are worked out again.
+- **Its controls** are the piece's, `lead_arpeggiator_gate/param:value`, and Keep writes a moved one in its parentheses. The live player hears one moved by loading the text with its value written (`withHeld`).
 - **A processor of sound** comes after those of notes ([decision 149](https://github.com/yggi/cells/blob/main/docs/decisions/149-a-mix-is-a-place.md), #1214): a template that takes what sounds (`tape_echo`, `lowpass`), or a page whose stand-in is a live input, `&in s=input(in)`, hears the voice's sound where the input's was, and what it plays is heard where the voice was: `&lead s=saw loop=C4 through harmonizer through tape_echo`.
 - **An id** is the library's (the host's `resolve`), a word or in double quotes: one of [the pieces](#the-pieces) below, or a page a host keeps. A template with a main argument, `&arp from (&clock) &in`, is given what comes through as that argument; a page over the contract's stand-ins is given them by keyword, and one with no signature is read by the contract's names (`&in`, `&inLevel`, `&inNotes`, `&bar`, and its `map=midi` cell).
 - **What a main argument stands for** is read from how the template reads it ([decision 150](https://github.com/yggi/cells/blob/main/docs/decisions/150-processors-from-small-pieces.md)): in `over=`, `step=` or an operation it is a harmony; as a term of a mix, what sounds, and the template is one of notes where it moves their pitch, else one of sound.
-- **What each gives out** is there for a view to draw (#1291): `stageNotes(plan, from, to)`, each note with its voice, its place among the `through`s, its id, key, start and end, the last one's being the voice's own; or as it plays, beside the voices' notes in a live player's `onsets()`, asked for by `probe('stages')`. A processor of sound gives no notes: tap its mix.
+- **What each gives out** is there for a view to draw (#1291): `stageNotes(plan, from, to)`, the last one's being the voice's own; or as it plays, in a live player's `onsets()`, asked for by `probe('stages')`. A processor of sound gives no notes: tap its mix.
 - **It is an error** on a voice nothing plays, a kit's drum, a mix with notes of its own, a voice that plays one line in one place and another in another, and in a piece with no meter.
 - A part drawn by chance is read over at least 16 bars, then comes round; past 30 minutes it is cut, with a warning.
 
@@ -60,7 +60,7 @@ The modules `lowpass`, `highpass`, `bandpass`, `lowpass24` and `amp` go on a `th
 &out map=sample [&line * &lead * .3]
 ```
 
-In a piece each is a template like any other: `&arp from arpeggiator &chords`, then `&arp * &lead`. [Pipes](../../examples/pipes.md) is a piece of three chains.
+In a piece each is a template like any other: `&arp from arpeggiator &chords`, then `&arp * &lead`. [Pipes](../../examples/pipes.md) is a piece of three chains. They chain by name too: `&c from harmonizer &roots`, then `&arp from arpeggiator &c`.
 The pages below put the contract's stand-ins, a voice and a card around these pieces, for a host that plays the keys, a score or a device through one.
 
 ## Arpeggiator

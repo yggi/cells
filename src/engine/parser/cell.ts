@@ -56,7 +56,7 @@ interface Body {
   readonly paramCells: Record<string, ParamCells>;
   readonly paramClocks: Record<string, StepSpec>;
   /** play=&x^$n or ^n: a gate's move (decision 058), where its caret is (a read head's move is ignored, and warns). */
-  playMove: { transpose?: number; degree?: number; at: number; len: number; as: string } | null;
+  playMove: { transpose?: number; degree?: number; shift?: number; at: number; len: number; as: string } | null;
   /** read=&tape (#782): a read head, spelled as a tape's twin of write=; held as play= is, the head's tape. */
   read: { at: number; len: number } | null;
   /** Where play= is written, for what says it (a read head's is read= now). */
@@ -208,6 +208,12 @@ export const KEYS: Readonly<Record<keyof typeof CORE, Key>> = {
       if (b.on) s.fail('on= is given twice', s.i, 1);
       b.on = s.cellRef('a cell after on=, the line whose note in force the degrees count from: on=&in', 'after on=');
       if (b.on.pick) s.fail('on= reads a whole line, the note it holds in force', b.on.span.col - 1, b.on.span.len);
+      if (b.on.shift)
+        s.fail(
+          `on= reads a line as it plays, not turned: turn it on a line of its own, &turned step=&${b.on.name} &${b.on.name}[>>1], then on=&turned`,
+          b.on.span.col - 1,
+          b.on.span.len,
+        );
     },
   },
   snap: {
@@ -534,9 +540,16 @@ function readPlay(s: LineScanner, b: Body): void {
   s.rejectTap(at);
   b.params.play = r.name;
   b.paramSpans.play = r.span;
-  if (r.transpose || r.degree) {
-    const caret = s.text.lastIndexOf('^', s.i - 1);
-    b.playMove = { ...(r.transpose ? { transpose: r.transpose } : {}), ...(r.degree ? { degree: r.degree } : {}), at: caret, len: s.i - caret, as: s.text.slice(at, s.i) };
+  if (r.transpose || r.degree || r.shift) {
+    const caret = r.shift ? s.text.indexOf('[', at) : s.text.lastIndexOf('^', s.i - 1);
+    b.playMove = {
+      ...(r.shift ? { shift: r.shift } : {}),
+      ...(r.transpose ? { transpose: r.transpose } : {}),
+      ...(r.degree ? { degree: r.degree } : {}),
+      at: caret,
+      len: s.i - caret,
+      as: s.text.slice(at, s.i),
+    };
   }
 }
 
@@ -1582,13 +1595,17 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
   // (play= with no braid is a read head: it reads the tape itself, so a move is dropped)
   if (b.playMove && braid.kind === 'blank')
     s.warn(
-      `${b.playMove.as} after play=: ^ and ^$ move what a gate plays (one with a braid: &out play=${b.playMove.as} &lead); a read head reads the tape itself, so the move is ignored`,
+      `${b.playMove.as} after play=: [>>n], ^ and ^$ move what a gate plays (one with a braid: &out play=${b.playMove.as} &lead); a read head reads the tape itself, so the move is ignored`,
       b.playMove.at,
       b.playMove.len,
     );
   const playMove =
     b.playMove && braid.kind !== 'blank'
-      ? { ...(b.playMove.transpose ? { transpose: b.playMove.transpose } : {}), ...(b.playMove.degree ? { degree: b.playMove.degree } : {}) }
+      ? {
+          ...(b.playMove.shift ? { shift: b.playMove.shift } : {}),
+          ...(b.playMove.transpose ? { transpose: b.playMove.transpose } : {}),
+          ...(b.playMove.degree ? { degree: b.playMove.degree } : {}),
+        }
       : null;
   const {
     over,

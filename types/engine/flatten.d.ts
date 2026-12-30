@@ -4,7 +4,7 @@
  * plan, the live view, labels, Shorten.
  */
 import { type Pick } from './ast';
-import { type CompileResult, type Shifts } from './program';
+import { type CompileResult, type ResolvedCell, type Shifts } from './program';
 import { type Chosen, type Laps, type Ratchet } from './subseq';
 /**
  * A step's chance read from stepped cells where it begins (decision 143, point 3): the first of `from` that sounds there
@@ -14,6 +14,12 @@ import { type Chosen, type Laps, type Ratchet } from './subseq';
 export interface MovingChance {
     readonly from: readonly string[];
     readonly otherwise: number;
+}
+/** How a line's chords go from one to the next (decision 143): what a splice of it keeps. */
+export interface LineWords {
+    readonly lead?: ResolvedCell['lead'];
+    readonly each?: boolean;
+    readonly tie?: boolean;
 }
 /**
  * A cell's units as played: rotated by its shift (plus a [<<]/[>>] shift); a pick takes from them as they are turned
@@ -37,6 +43,8 @@ export interface StepEvent {
      * splices it and writes one (#1272: a shape read by reference, or a voicing of one, counts from the note held too).
      */
     readonly on?: string;
+    /** The words of the nearest line it is spliced from that writes any (`lead`, `each`, `tie`): a line spliced plays as it does alone (#1308). */
+    readonly words?: LineWords;
     /** Grid steps it's transposed by (the ^$n of every reference it was spliced through). */
     readonly transpose?: number;
     /**

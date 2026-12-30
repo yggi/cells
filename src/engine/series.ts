@@ -3,7 +3,8 @@
  * volume stream, a voice's moving parameter), and how a stream is sampled over
  * one note. Tables are looked up as they stand at each moment (`pitchOf`).
  */
-import { entries, isStacks, resolveIn, resolvePitch, restsAt, semitones, struckTurn } from './helix';
+import { chordAt, chordEntry, strikesIn } from './chordline';
+import { entries, isPlayed, isStacks, resolveIn, resolvePitch, restsAt, semitones, struckTurn, type Resolved } from './helix';
 import { clocking, EPS, playing, shiftsAt } from './clocking';
 import { tapped, type StepEvent } from './flatten';
 import type { Plan } from './realize';
@@ -31,6 +32,8 @@ export interface Series {
   /** The cell's length in its own steps. */
   readonly period: number;
   readonly events: readonly StepEvent[];
+  /** The line it is, where its words place its chords (`lead`, `each`): held under another it plays as it does alone (#1308). */
+  readonly words?: { readonly line: string; readonly shift: number };
   /**
    * A step as it is drawn on a lap (`<a b>`, `x?`, `[a|b]`: decision 031, keyed on the seed, the cell, the lap and the step,
    * as a melody's are), or null where it doesn't play; absent, each step as written.
@@ -185,22 +188,27 @@ export function paramTracks(p: Plan, voice: string, at: number, dur: number, sen
  * built on the nth lowest note its `on=` holds, not the lowest.
  */
 export function pitchOf(p: Plan, e: StepEvent, at: number, nth = 0): number {
+  const r = placeOf(p, e, at, nth);
+  return r ? semitones(p.result, r.root, r.position) : NaN;
+}
+
+/** Where a step event is on its grid at `at` (`pitchOf`, in the grid's own steps); null where it plays nothing. */
+export function placeOf(p: Plan, e: StepEvent, at: number, nth = 0): Resolved | null {
   // (the tables it reads through as they stand, turning whether they also play or not: #167; its own cell, if played, as written)
   const now = shiftsAt(p.result, p.statics, at + EPS);
   const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
   const reader = p.result.cells.get(e.cell);
   // (a reader of a harmony that rests where it rests, or plays a figure over the chord in force: decision 120)
-  if (reader?.gaps && restsAt(p.result, e.table, own(e.table) + e.tableShift)) return NaN;
+  if (reader?.gaps && (isPlayed(p.result, e.table) ? !e.tableShift && chordAt(p, e.table, at).rests : restsAt(p.result, e.table, own(e.table) + e.tableShift))) return null;
   const read = reader?.figure ? { value: figureIndex(p, e, reader, own, at), alter: 0 } : tapped(p.result, e, own);
-  if (!Number.isFinite(read.value)) return NaN;
+  if (!Number.isFinite(read.value)) return null;
   // (on=&in: its degrees count from the table's degree nearest the lowest note &in holds in force, #1221; none held, a rest)
   const on = onOf(p, e);
-  const from = on ? degreeOn(p, e, on, own, nth) : 0;
-  if (!Number.isFinite(from)) return NaN;
+  const from = on ? degreeOn(p, e, on, own, nth, at) : 0;
+  if (!Number.isFinite(from)) return null;
   const t = from ? { ...read, value: read.value + from } : read;
-  const found = resolveIn(p.result, e.table, e.tableShift, t.value, t.alter, own);
-  const r = e.transpose ? { ...found, position: found.position + e.transpose } : found; // ^$n: grid steps up
-  return semitones(p.result, r.root, r.position);
+  const found = resolveIn(p.result, e.table, e.tableShift, t.value, t.alter, own, (line, x, turns, alter) => chordEntry(p, line, at, x, turns, alter));
+  return e.transpose ? { ...found, position: found.position + e.transpose } : found; // ^$n: grid steps up
 }
 
 /**
@@ -260,7 +268,13 @@ export function snapTo(p: Plan, lock: NonNullable<Output['locks']>[number], x: n
 const ON_REACH = 70;
 
 /** The notes `on` holds in force at `at`, in semitones, low to high, each once (#1221, #1245); none where it rests. */
-function heldOn(p: Plan, on: string, own: (name: string) => number): number[] {
+function heldOn(p: Plan, on: string, own: (name: string) => number, at: number): number[] {
+  // (a line that steps holds the notes it plays, a melody's one at a time, #1308; a plain stack, or keys held, the numbers written)
+  const c = p.result.cells.get(on);
+  if (isPlayed(p.result, on) || (c?.clock && c.step && !isStacks(p.result, on))) {
+    const now = chordAt(p, on, at);
+    return now.rests ? [] : [...new Set(now.tones.map((t) => t.semis))].sort((a, b) => a - b);
+  }
   // (where the line rests, none is held: a rest, unlatched, as gaps= is)
   if (restsAt(p.result, on, own(on))) return [];
   const pitch = (r: { root: string; position: number }) => semitones(p.result, r.root, r.position);
@@ -282,15 +296,15 @@ export function chordsOn(p: Plan, e: StepEvent, at: number): number {
   if (!on) return 1;
   const now = shiftsAt(p.result, p.statics, at + EPS);
   const own = p.played.has(e.cell) ? playing(now, p.statics, e.cell) : now;
-  return Math.max(1, heldOn(p, on, own).length);
+  return Math.max(1, heldOn(p, on, own, at).length);
 }
 
 /**
  * The degree of the table `e` reads nearest the nth lowest note `on` holds in force (#1221; the lowest but under `each`,
  * #1245), the nearer below on a tie: the degree a chord on the key held is built from. NaN where `on` holds none.
  */
-function degreeOn(p: Plan, e: StepEvent, on: string, own: (name: string) => number, nth: number): number {
-  const held = heldOn(p, on, own);
+function degreeOn(p: Plan, e: StepEvent, on: string, own: (name: string) => number, nth: number, at: number): number {
+  const held = heldOn(p, on, own, at);
   if (!held.length) return NaN;
   const pitch = (r: { root: string; position: number }) => semitones(p.result, r.root, r.position);
   const lowest = held[Math.min(nth, held.length - 1)]!;
@@ -349,10 +363,15 @@ function figureIndex(p: Plan, e: StepEvent, reader: NonNullable<ReturnType<Plan[
   const fig = reader.figure!;
   const table = e.table;
   const shift = own(table) + e.tableShift;
-  const es = entries(p.result, table, shift, true);
+  // (the chord's tones, low to high by `v`, and which strike it is: as the line plays them, or by its numbers, #1308)
+  const played = isPlayed(p.result, table);
+  const chord = played ? chordAt(p, table, at, e.tableShift) : null;
+  const es = chord ? chord.tones.map((t) => t.semis) : entries(p.result, table, shift, true).map((x) => x.value + x.alter);
   const k = es.length;
   if (k === 0) return NaN;
-  const turn = struckTurn(p.result, table, shift);
+  const turnThen = (then: number) =>
+    played ? chordAt(p, table, then, e.tableShift).turn : struckTurn(p.result, table, shiftsAt(p.result, p.statics, then + EPS)(table) + e.tableShift);
+  const turn = chord ? chord.turn : struckTurn(p.result, table, shift);
   // (the steps since the chord was struck, on the reader's clock: how far back the same chord is in force. Through a braid
   // of stacks a turn is the absolute step it was struck on, and the braid only turns forward in time, so once a step back
   // is out of the chord, every step before it is too: the first FIGURE_WALK steps one at a time, then doubling and halving,
@@ -370,7 +389,7 @@ function figureIndex(p: Plan, e: StepEvent, reader: NonNullable<ReturnType<Plan[
       if (step - back < 0) return false;
       const then = tm.q((step - back) / rate);
       if (!Number.isFinite(then) || then < 0 || then < since - EPS) return false;
-      return struckTurn(p.result, table, shiftsAt(p.result, p.statics, then + EPS)(table) + e.tableShift) === turn;
+      return turnThen(then) === turn;
     };
     const stacks = isStacks(p.result, table);
     const walk = stacks ? FIGURE_WALK : FIGURE_REACH;
@@ -405,7 +424,7 @@ function figureIndex(p: Plan, e: StepEvent, reader: NonNullable<ReturnType<Plan[
     fig.kind === 'played'
       ? es.map((_, j) => j)
       : es
-          .map((x, j) => ({ v: x.value + x.alter, j }))
+          .map((v, j) => ({ v, j }))
           .sort((a, b) => a.v - b.v || a.j - b.j)
           .map((x) => x.j);
   return order[i]! + lap * k;
@@ -428,6 +447,14 @@ export function modulation(p: Plan, m: Series, from: number, to: number, pick?: 
   // (a sum of values: semitones, as it says, decision 151)
   if (m.sum) return levelSeries(p, m, from, to, undefined, true).map((x) => ({ ...x, value: m.sign * x.value }));
   if (m.events.length === 0) return [{ at: from, value: 0 }];
+  // (a line whose words place its chords, held under another: each as it plays them, #1308)
+  if (m.words) {
+    const { line, shift } = m.words;
+    return [from, ...strikesIn(p, line, from, to, shift)].map((at) => {
+      const { tones } = chordAt(p, line, at, 0, shift);
+      return { at, value: tones.length ? m.sign * tones[(pick ?? 0) % tones.length]!.semis : 0 };
+    });
+  }
   if (!m.clock) return [{ at: from, value: m.sign * pitchOf(p, entryOf(m, m.events[0], pick), from) }];
   if (m.lin) return rampedSeries(p, m, from, to, (e, at) => m.sign * pitchOf(p, e, at));
   if (pick !== undefined) {
@@ -503,6 +530,7 @@ const entryOf = (m: Series, e: StepEvent, pick?: number): StepEvent => {
 export function chordSizeAt(p: Plan, m: Series, at: number): number {
   if (m.lin) return 1;
   if (m.events.length === 0) return 1;
+  if (m.words) return Math.max(1, chordAt(p, m.words.line, at, 0, m.words.shift).tones.length);
   if (!m.clock) return chordOf(m, m.events[0]!).length;
   const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate;
   const lap = lapOf(Number.isFinite(c) ? c : 0, m.period);

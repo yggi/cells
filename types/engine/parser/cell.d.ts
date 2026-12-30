@@ -56,6 +56,7 @@ interface Body {
     playMove: {
         transpose?: number;
         degree?: number;
+        shift?: number;
         at: number;
         len: number;
         as: string;
