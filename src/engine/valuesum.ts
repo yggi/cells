@@ -50,14 +50,17 @@ const chordOf = (d: CellDecl | undefined): readonly Expr[] | null =>
     ? d.braid.tokens[0]!.atom.exprs
     : null;
 
+/** A number, or a cell that is one (`constant`), as it stands: null for anything else. */
+const edgeOf = (x: Expr, constant: (name: string) => number | null): number | null =>
+  x.k === 'num' ? x.value : x.k === 'ref' && !x.ref.pick && !x.ref.shift ? constant(x.ref.name) : null;
+
 /** A comparison as a gate: a cell against a number (or a cell that is one, `constant`), either way round; null where it is neither. */
 function gateOf(e: Extract<Expr, { k: 'cmp' }>, constant: (name: string) => number | null): SumGate | null {
-  const edgeOf = (x: Expr): number | null => (x.k === 'num' ? x.value : x.k === 'ref' && !x.ref.pick && !x.ref.shift ? constant(x.ref.name) : null);
   const cellOf = (x: Expr) => (x.k === 'ref' && !x.ref.pick && !x.ref.slot && x.level === undefined ? x.ref : null);
   const [a, b] = [cellOf(e.a), cellOf(e.b)];
-  const right = a ? edgeOf(e.b) : null;
+  const right = a ? edgeOf(e.b, constant) : null;
   if (a && right !== null && constant(a.name) === null) return { cell: a.name, shift: a.shift, op: e.op, edge: right };
-  const left = b ? edgeOf(e.a) : null;
+  const left = b ? edgeOf(e.a, constant) : null;
   if (b && left !== null && constant(b.name) === null) return { cell: b.name, shift: b.shift, op: FLIPPED[e.op], edge: left };
   return null;
 }
@@ -75,11 +78,14 @@ function itemOf(e: Expr, sign: 1 | -1, constant: (name: string) => number | null
   for (const f of e.k === 'prod' ? e.factors : [e]) {
     if (f.k === 'num') weight *= f.value;
     else if (f.k === 'ref' && f.level === undefined && (picks || !f.ref.pick)) factors.push(readOf(f.ref));
-    else {
-      const g = f.k === 'cmp' ? gateOf(f, constant) : null;
-      if (!g) return null;
-      gates.push(g);
-    }
+    else if (f.k === 'cmp') {
+      // (two numbers compared are a number, 1 or 0: a cell that is one number is that number, law L18)
+      const [a, b] = [edgeOf(f.a, constant), edgeOf(f.b, constant)];
+      const g = a === null || b === null ? gateOf(f, constant) : null;
+      if (g) gates.push(g);
+      else if (a !== null && b !== null) weight *= holdsGate(a, f.op, b) ? 1 : 0;
+      else return null;
+    } else return null;
   }
   // (numbers alone, a cell that is one number times its weight among them: a constant, decision 096)
   return factors.length || gates.length ? { term: { factors, weight, ...(gates.length ? { gates } : {}) } } : { constant: weight };

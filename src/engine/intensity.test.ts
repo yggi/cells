@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { compileSource as compileAlone } from './compile';
 import { codeShifts } from './program';
 import { eventsBetween, plan } from './realize';
-import { resolveSeed } from '../repository/library';
+import { resolveSeed, SECTION_KINDS } from '../repository/library';
 
 const compileSource: typeof compileAlone = (text, env, options) => compileAlone(text, env, { resolve: resolveSeed, ...options });
 
@@ -60,5 +60,28 @@ describe('a section’s intensity: its song’s plus its kind’s offset, a sum 
   it('a line below 0 is a signed offset in a sum (#884): the sum is held where it lands, not read as a wave', () => {
     expect(levels(['&song step=1m .5', '&breakdown step=1m -.45', '&i [&song + &breakdown]'])).toEqual(Array<number>(8).fill(0.05));
     expect(levels(['&song step=1m .5', '&breakdown step=1m -.7', '&i [&song + &breakdown]'])).toEqual([]); // (held at 0: silent)
+  });
+});
+
+describe('the default band plays an intensity past 0 or 1 at 0 or 1 (#1306)', () => {
+  const plays = (text: string) => {
+    const r = compileSource(text);
+    expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    return eventsBetween(plan(r, codeShifts(r)), 0, 16).map((e) => e.levels[0]!.level);
+  };
+  it('has the 12 kinds', () => expect(SECTION_KINDS).toHaveLength(12));
+  it.each(SECTION_KINDS)('%s, at five intensities of the song', (kind) => {
+    for (const song of [0, 0.2, 0.5, 0.8, 1]) {
+      const head = `&bar meter("4/4") step=120bpm\n&song ${song}\n&${kind}, &${kind}Plays from ${kind} &song`;
+      // (what the kind says, read one above so that nothing of it is held at 0)
+      const said = plays(`${head}\n&up [&${kind} + 1]\n&line step=1m 0!8\n&v s=saw loop=C4\n&out map=sample [&line * &v * &up]`).map((x) => x - 1);
+      const kick = plays(`${head}\n&kick role=kick step=1m &bd\n&drumlines [&kick]\n* from band(drumlines=&drumlines, intensity=&${kind})`);
+      expect(kick).toHaveLength(8);
+      kick.forEach((level, bar) => expect(level, `&song ${song}, bar ${bar + 1}`).toBeCloseTo((0.65 + 0.35 * Math.min(1, Math.max(0, said[bar]!))) ** 2, 9));
+    }
+  });
+  it('two numbers compared are a number, as a cell that is one number is that number (law L18)', () => {
+    expect(levels(['&song .7', '&i [&song * (&song >= .5) + (&song < .5)]'])).toEqual(Array<number>(8).fill(0.7));
+    expect(levels(['&song .3', '&i [&song * (&song >= .5) + (&song < .5)]'])).toEqual(Array<number>(8).fill(1));
   });
 });
