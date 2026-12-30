@@ -2,6 +2,8 @@
 
 **Date:** 2026-11-15 · **Status:** accepted, rung 1 built with it (the owner on yggi/jambot#547, 2026-11-15: "go ahead with rung 5, as suggested", the proposal on #571 after E46: intensity an offset on one scalar that the band's levels read, the arrangement written apart; on #806, 2026-11-15: "discuss and resolve the choices", its three choices resolved as below) · Issues: #571 (step 2), #536 (the style epic), yggi/jambot#645 (its Jambot half), yggi/jambot#547 rung 5
 
+*Amended by [151](151-a-value-is-a-value.md): a sum is no longer held to 0 to 1 at its own cell. The band holds the intensity it is given instead, `&energy` (#1306), and its drives read that.*
+
 *Settles what [076](076-the-style-axes.md) §3 left to #571 (how intensity is written, at which scales, and what it drives). Read with [079](079-a-sum-of-cells-and-a-window.md) (a mix of cells with no voice is the sum of their values), [063](063-the-score-and-the-band.md) §3 (the section's style, the note `&style`), [061](061-the-band.md) (who plays when, a selector over the band) and [088](088-naming-a-number-plays-as-the-number.md) (a cell that is one number).*
 
 ## Context

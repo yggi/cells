@@ -21,9 +21,10 @@ source: seed
 &stabLevel map=amp .8
 &leadLevel map=amp .8
 &clickLevel map=amp .8
-&drumsDrive [&intensity * .35 + .65]
-&bassDrive [&intensity * .25 + .75]
-&stabDrive [&intensity * .2222 + .7778]
+&energy [&intensity * (&intensity > 0) * (&intensity < 1) + (&intensity >= 1)]
+&drumsDrive [&energy * .35 + .65]
+&bassDrive [&energy * .25 + .75]
+&stabDrive [&energy * .2222 + .7778]
 &sound map=sample [&drumsOut, &bassOut * .8, &padOut * .35, &stabOut * .4, &leadOut * .45]
 &midi map=midi &leadOut &bassOut [&padOut, &stabOut] ~!6 &drumsOut ~!5 &clickOut
 &drumlines step=1m ~
@@ -46,7 +47,7 @@ The default band (decision 063 §1, #391): who plays a score, on what, and where
 
 **The click** (decision 110, #964): a member outside the table, `&clickOut [&clickline * &clickLevel]`, the line a score passes (`clickline=&clickline`, the count it takes, `&clickline=count from click &bar`) at its level, .8 where the score passes none, as every level. A score that passes no line has its tacet, as every part, so the click rests unless a score asks for it. It stands outside `&band` because a form arranges the band by that table (an intro plays `[0,1,2,3]`), and a click sounds through every section, whoever plays: its own line places it. It plays as written, no performer's feel on it (a metronome isn't felt), and goes out on the MIDI card alone, on channel 16, which no other part uses: a click is the players', routed apart, to their headphones, not the room's mix, so the sound card doesn't hear it.
 
-**Its intensity** (decision 096): `&intensity`, an optional parameter, the section's from 0 to 1 (the song's plus its kind's offset, a sum the score writes: `&intensity [&song + -.45]` for a breakdown), its own 1. The band drives three of its performers by it, each a sum on the velocity's scale, Jambot's dynamics lifted (yggi/jambot `packages/engine/src/dynamics.ts` @ 602cb26, `baseVelocityOf`): the drums `[&intensity * .35 + .65]`, the bass `[&intensity * .25 + .75]`, the stab `[&intensity * .2222 + .7778]` (its 70 + 20e over 90). The pad's velocity reads the bite beside the energy, and the lead's no energy, so neither is driven. At its own 1 every drive is 1: a score that writes no intensity plays its levels as written.
+**Its intensity** (decision 096): `&intensity`, an optional parameter, the section's from 0 to 1 (the song's plus its kind's offset, a sum the score writes: `&intensity [&song + -.45]` for a breakdown), its own 1. The band holds it to 0 to 1, `&energy`, with two comparisons (#1306): at 0 below 0 and at 1 above 1, since a sum isn't held where it is written (decision 151) and a drop in a loud song says more than 1. It drives three of its performers by that, each a sum on the velocity's scale, Jambot's dynamics lifted (yggi/jambot `packages/engine/src/dynamics.ts` @ 602cb26, `baseVelocityOf`): the drums `[&energy * .35 + .65]`, the bass `[&energy * .25 + .75]`, the stab `[&energy * .2222 + .7778]` (its 70 + 20e over 90). The pad's velocity reads the bite beside the energy, and the lead's no energy, so neither is driven. At its own 1 every drive is 1: a score that writes no intensity plays its levels as written.
 
 **The instruments** are the performers' own (`bass`, `keys`, `pad`, `lead`, and 13 of `gm_kit`'s voices), each with a sound. The band takes each pitched one itself, `&bassV from bass(style=&style)`, and passes it to its performer (`bassV=&bassV`), so a score's own `&bassV` is the one played, and `bandAt` replaces the band's line for it. They read the score's style, `&style` (decision 063 §3), passed by the band, which declares it (#560), where Jambot's `timbreOf` reads it (yggi/jambot `packages/engine/src/sound.ts` @ 227aa74): the bass's cutoff opens with bite; the lead blends from a triangle to a square as bite rises, its cutoff opening with it; the chords' attack and release shorten as bite rises (decision 066, #411). The section's style is the composer's: the score writes it and passes it; the band's own `&style` is only its default, the centre.
 

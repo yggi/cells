@@ -66,7 +66,7 @@ describe('what a cell is: one table of kinds (#782)', () => {
         "selector": 18,
         "steps": 215,
         "style": 4,
-        "sum": 31,
+        "sum": 33,
         "table": 58,
         "tape": 7,
         "tempo": 91,

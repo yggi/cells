@@ -5,14 +5,14 @@ const FLIPPED = { '>=': '<=', '>': '<', '<=': '>=', '<': '>' };
 const chordOf = (d) => d && !d.gate && d.map?.kind !== 'sample' && d.map?.kind !== 'midi' && d.braid.kind === 'list' && d.braid.tokens.length === 1 && d.braid.tokens[0].atom.kind === 'mix'
     ? d.braid.tokens[0].atom.exprs
     : null;
+const edgeOf = (x, constant) => x.k === 'num' ? x.value : x.k === 'ref' && !x.ref.pick && !x.ref.shift ? constant(x.ref.name) : null;
 function gateOf(e, constant) {
-    const edgeOf = (x) => (x.k === 'num' ? x.value : x.k === 'ref' && !x.ref.pick && !x.ref.shift ? constant(x.ref.name) : null);
     const cellOf = (x) => (x.k === 'ref' && !x.ref.pick && !x.ref.slot && x.level === undefined ? x.ref : null);
     const [a, b] = [cellOf(e.a), cellOf(e.b)];
-    const right = a ? edgeOf(e.b) : null;
+    const right = a ? edgeOf(e.b, constant) : null;
     if (a && right !== null && constant(a.name) === null)
         return { cell: a.name, shift: a.shift, op: e.op, edge: right };
-    const left = b ? edgeOf(e.a) : null;
+    const left = b ? edgeOf(e.a, constant) : null;
     if (b && left !== null && constant(b.name) === null)
         return { cell: b.name, shift: b.shift, op: FLIPPED[e.op], edge: left };
     return null;
@@ -27,12 +27,18 @@ function itemOf(e, sign, constant, picks) {
             weight *= f.value;
         else if (f.k === 'ref' && f.level === undefined && (picks || !f.ref.pick))
             factors.push(readOf(f.ref));
-        else {
-            const g = f.k === 'cmp' ? gateOf(f, constant) : null;
-            if (!g)
+        else if (f.k === 'cmp') {
+            const [a, b] = [edgeOf(f.a, constant), edgeOf(f.b, constant)];
+            const g = a === null || b === null ? gateOf(f, constant) : null;
+            if (g)
+                gates.push(g);
+            else if (a !== null && b !== null)
+                weight *= holdsGate(a, f.op, b) ? 1 : 0;
+            else
                 return null;
-            gates.push(g);
         }
+        else
+            return null;
     }
     return factors.length || gates.length ? { term: { factors, weight, ...(gates.length ? { gates } : {}) } } : { constant: weight };
 }

@@ -100,7 +100,7 @@ In a pitch sum it is an error that says what it is.
 &out map=sample [&hats * &lean * .3]
 ```
 
-**A comparison is 1 where it holds and 0 where it doesn't** (#1258): `(&w >= .25)`, with `>`, `>=`, `<` and `<=`, one side a cell and the other a number or a cell that is one. As a factor of a term it keeps the term where it holds, so a step plays only where its weight passes a threshold (`metric_accent`'s density):
+**A comparison is 1 where it holds and 0 where it doesn't** (#1258): `(&w >= .25)`, with `>`, `>=`, `<` and `<=`, one side a cell and the other a number or a cell that is one; between two numbers, or cells that are one, it is the number 1 or 0. As a factor of a term it keeps the term where it holds, so a step plays only where its weight passes a threshold (`metric_accent`'s density):
 
 ```cells
 &bar meter("4/4") step=120bpm
