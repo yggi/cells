@@ -76,18 +76,38 @@ export function tableUnits(result: CompileResult, name: string): readonly Unit[]
 
 /**
  * A braid every step of which is a stack (`[0,2,4] [5,7,9]`), or a rest between stacks (`[0,2,4] ~ [5,7,9]`, #1052):
- * read through, it is the chord in force (#95).
+ * read through, it is the chord in force (#95). A cell spliced that is such a braid is stacks as well (#1308).
  */
 export const isStacks = (result: CompileResult, name: string): boolean => {
   let cache = stacksCache.get(result);
   if (!cache) stacksCache.set(result, (cache = new Map()));
   const kept = cache.get(name);
   if (kept !== undefined) return kept;
+  cache.set(name, false); // (a cell that splices itself is none)
   const us = tableUnits(result, name);
-  const stacks = us.some((u) => u.atom.kind === 'chord') && us.every((u) => u.atom.kind === 'chord' || u.atom.kind === 'rest');
+  const chord = ({ atom: a }: Unit) => a.kind === 'chord' || (a.kind === 'ref' && isStacks(result, a.name));
+  const stacks = us.some(chord) && us.every((u) => chord(u) || u.atom.kind === 'rest');
   cache.set(name, stacks);
   return stacks;
 };
+
+/**
+ * Is a line of chords more than the numbers written in it (#1308): its stacks spliced (`&I &IV`, `invert(&b, 1)`), or
+ * placed by a word (`lead`, `each`, `on=`)? What reads it reads what it plays (`chordline.ts`); any other table is read here.
+ */
+export const isPlayed = (result: CompileResult, name: string): boolean => {
+  let cache = playedCache.get(result);
+  if (!cache) playedCache.set(result, (cache = new Map()));
+  let played = cache.get(name);
+  if (played === undefined) {
+    const c = result.cells.get(name);
+    played = !!c && isStacks(result, name) && (!!c.lead || !!c.each || !!c.on || tableUnits(result, name).some((u) => u.atom.kind === 'ref'));
+    cache.set(name, played);
+  }
+  return played;
+};
+const playedCache = new WeakMap<CompileResult, Map<string, boolean>>();
+
 /** Which cells are such braids, asked at every note read through one: kept as `turnCache` is. */
 const stacksCache = new WeakMap<CompileResult, Map<string, boolean>>();
 
@@ -181,12 +201,15 @@ export interface Resolved {
   readonly path: { cell: string; index: number }[];
 }
 
+/** Entry x of the chord a line plays, `turns` chords on from the one in force, moved by `alter` degrees of the table below (#1308). */
+export type ChordEntry = (line: string, x: number, turns: number, alter: number) => { readonly root: string; readonly position: number };
+
 /**
  * Resolve a number that indexes `table` (used with `tableShift`), down to a
  * root. An accidental moves one step on the grid below the table indexed
  * (so `6#` over a scale is the 7th degree raised a semitone).
  */
-export function resolveIn(result: CompileResult, table: string, tableShift: number, value: number, alter: number, shifts: Shifts): Resolved {
+export function resolveIn(result: CompileResult, table: string, tableShift: number, value: number, alter: number, shifts: Shifts, chord?: ChordEntry): Resolved {
   const path: { cell: string; index: number }[] = [];
   let at = table;
   let atShift = tableShift;
@@ -202,6 +225,8 @@ export function resolveIn(result: CompileResult, table: string, tableShift: numb
       return { root: at, position, path };
     }
     path.push({ cell: at, index: Math.floor(x + atShift) });
+    // (a line of chords read as it plays: its note is placed already, #1308)
+    if (chord && isPlayed(result, at)) return { ...chord(at, x, atShift, pending), path };
     const e = lookup(result, at, x, shifts, atShift);
     x = e.value + pending;
     pending = e.alter;

@@ -415,6 +415,9 @@ const ALONE = new Set(['step', 'loop', 'swing']);
 function asCell(body, parameter, lines) {
     if (topTokens(body).some((t) => isAttribute(t.text)))
         return body;
+    const turned = /^&([A-Za-z_][A-Za-z0-9_]*)\[(?:<<|>>)\d*\]$/.exec(body);
+    if (turned && lines.some((l) => new RegExp(`\\bstep=&${parameter}(?![A-Za-z0-9_])|\\bfigure\\(`).test(l.code)))
+        return `step=&${turned[1]} ${body}`;
     const keys = new Set();
     let other = false;
     const ref = new RegExp(`&${parameter}(?![A-Za-z0-9_])`);

@@ -7,6 +7,7 @@ import { DOUGH_SOURCES } from "../dough-params.js";
 import { ownRate, refsOf } from "../readers.js";
 import { leaves } from "../subseq.js";
 import { strikeRatio } from "../clocking.js";
+import { isStacks } from "../helix.js";
 import { shapesNotes } from "../valuesum.js";
 import { holdsAt, movesOf, valuesOf } from "./moves.js";
 export function checkStrikes(ctx, decls, cells, clocks) {
@@ -325,7 +326,7 @@ export function checkCells(ctx, decls, cells, sections = new Map(), bands = new 
     }
     for (const d of decls.values()) {
         const t = d.over ? cells.get(d.over.name) : undefined;
-        if (!t || t.kit || bands.has(t.name))
+        if (!t || t.kit || bands.has(t.name) || isStacks({ cells }, t.name))
             continue;
         const refs = refsOf(t);
         if (!refs.length || refs.every((r) => sections.get(r) === t.name) || ctx.broken.has(d.name))

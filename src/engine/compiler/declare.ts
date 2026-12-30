@@ -735,7 +735,7 @@ function gates(decls: Map<string, CellDecl>, implicit: Set<string>, error: Ctx['
       const of = decls.get(line);
       if (!move || !of) return line;
       // (named as written, so an output's id reads its part: lead:tune^$-12:…; two gates moving it alike share it)
-      const plays = `${line}${refLabel({ pick: null, shift: 0, ...move })}`;
+      const plays = `${line}${refLabel({ pick: null, ...move, shift: move.shift ?? 0 })}`;
       const stub: CellDecl = {
         name: plays,
         span: d.span,
@@ -754,7 +754,7 @@ function gates(decls: Map<string, CellDecl>, implicit: Set<string>, error: Ctx['
         kind: 'ref',
         name: line,
         pick: null,
-        shift: 0,
+        shift: move.shift ?? 0,
         ...(move.transpose ? { transpose: move.transpose } : {}),
         ...(move.degree ? { values: { mul: 1, add: move.degree } } : {}),
       };

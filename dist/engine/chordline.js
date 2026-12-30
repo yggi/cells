@@ -1,0 +1,161 @@
+import { clocking, EPS } from "./clocking.js";
+import { semitones } from "./helix.js";
+import { leadTones } from "./lead.js";
+import { chordsOn, placeOf } from "./series.js";
+const KEPT = 4096;
+function restSteps(p, line, m) {
+    const rests = [];
+    const read = (name, seen) => {
+        for (const { atom: a, elongate, repeat } of p.result.cells.get(name)?.units ?? [])
+            for (let i = 0; i < repeat; i++)
+                if (a.kind === 'rest')
+                    rests.push(elongate);
+                else if (a.kind === 'ref' && !seen.includes(a.name))
+                    read(a.name, [...seen, a.name]);
+    };
+    read(line, [line]);
+    if (!rests.length)
+        return [];
+    const out = [];
+    let end = 0;
+    for (const next of [...m.events.map((e) => ({ at: e.step, to: e.step + e.duration })), { at: m.period, to: m.period }].sort((a, b) => a.at - b.at)) {
+        for (let t = end; t < next.at - EPS; t += rests.shift() ?? Infinity)
+            out.push(t);
+        end = Math.max(end, next.to);
+    }
+    return out;
+}
+const linesOf = new WeakMap();
+function strikesOf(p, line, shift = 0) {
+    let lines = linesOf.get(p);
+    if (!lines)
+        linesOf.set(p, (lines = new Map()));
+    const key = `${line}|${shift}`;
+    let s = lines.get(key);
+    if (!s) {
+        const m = p.seriesOf(line, null, shift);
+        const starts = m.events.length ? [...m.events.map((e) => e.step), ...restSteps(p, line, m)] : [];
+        const steps = starts.sort((a, b) => a - b).filter((x, i, all) => i === 0 || x - all[i - 1] >= EPS);
+        const lasts = steps.map((x) => Math.max(0, ...m.events.filter((e) => Math.abs(e.step - x) < EPS).map((e) => e.duration)));
+        lines.set(key, (s = { m, steps, lasts, struck: new Map() }));
+    }
+    return s;
+}
+function turnAt(p, { m, steps, lasts }, at) {
+    if (!steps.length)
+        return { turn: 0, rests: true };
+    if (!m.clock)
+        return { turn: 0, rests: false };
+    const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate;
+    if (!Number.isFinite(c))
+        return { turn: 0, rests: false };
+    const lap = Math.floor((c + EPS) / m.period);
+    const local = c - lap * m.period;
+    let g = steps.length - 1;
+    while (g >= 0 && steps[g] > local + EPS)
+        g--;
+    const since = g < 0 ? local + m.period - steps.at(-1) : local - steps[g];
+    return { turn: lap * steps.length + g, rests: since >= lasts[g < 0 ? lasts.length - 1 : g] - EPS };
+}
+function written(p, { m, steps }, turn, each) {
+    const lap = Math.floor(turn / steps.length);
+    const step = steps[turn - lap * steps.length];
+    const at = m.clock
+        ? clocking(p.result, p.statics)
+            .map(m.clock)
+            .q(Math.max(0, lap * m.period + step) / (m.rate || 1))
+        : 0;
+    const tones = [];
+    for (const x of m.events) {
+        if (Math.abs(x.step - step) >= EPS)
+            continue;
+        const e = m.drawn ? m.drawn(x, lap) : x;
+        if (!e || !Number.isFinite(at))
+            continue;
+        const k = each ? chordsOn(p, e, at) : 1;
+        for (let nth = 0; nth < k; nth++) {
+            const r = placeOf(p, e, at, nth);
+            const semis = r ? semitones(p.result, r.root, r.position) : NaN;
+            if (!Number.isFinite(semis) || (each && tones.some((t) => Math.abs(t.semis - semis) < 0.01)))
+                continue;
+            tones.push({ e, nth, semis, led: 0 });
+        }
+    }
+    return { turn, at, tones };
+}
+function struckAt(p, line, s, turn) {
+    const c = p.result.cells.get(line);
+    const keep = (x) => {
+        if (s.struck.size >= KEPT)
+            s.struck.delete(s.struck.keys().next().value);
+        s.struck.set(x.turn, x);
+        return x;
+    };
+    const wordsOf = (x) => ({ lead: c.lead ?? x.tones[0]?.e.words?.lead });
+    const chain = [];
+    let before;
+    for (let t = turn; t >= Math.min(turn, 0); t--) {
+        before = s.struck.get(t);
+        if (before?.tones.length || (before && t === turn))
+            break;
+        before = undefined;
+        const one = written(p, s, t, !!(c.each ?? s.m.events[0]?.words?.each));
+        chain.push(one);
+        if (one.tones.length && !wordsOf(one).lead)
+            break;
+    }
+    for (const one of chain.reverse()) {
+        const range = wordsOf(one).lead?.range;
+        let led = one;
+        if (wordsOf(one).lead && before?.tones.length && one.tones.length) {
+            const as = one.tones.map((t) => t.semis);
+            const to = leadTones(as, before.tones.map((t) => t.semis), range ?? [Math.min(...as) - 12, Math.max(...as) + 12]);
+            led = { ...one, tones: one.tones.map((t, i) => ({ ...t, semis: to[i], led: to[i] - as[i] })) };
+        }
+        keep(led);
+        if (led.tones.length || led.turn === turn)
+            before = led;
+    }
+    return before ?? { turn, at: 0, tones: [] };
+}
+export function chordAt(p, line, at, turns = 0, shift = 0) {
+    const s = strikesOf(p, line, shift);
+    const now = turnAt(p, s, at);
+    let struck = { turn: now.turn, at: 0, tones: [] };
+    for (let back = 0; s.steps.length && back <= s.steps.length && !struck.tones.length; back++)
+        struck = struckAt(p, line, s, now.turn + turns - back);
+    return { ...struck, rests: now.rests };
+}
+export function strikesIn(p, line, from, to, shift = 0) {
+    const s = strikesOf(p, line, shift);
+    const out = [];
+    if (!s.m.clock || !s.steps.length)
+        return out;
+    const tm = clocking(p.result, p.statics).map(s.m.clock);
+    for (let turn = turnAt(p, s, from).turn + 1;; turn++) {
+        const lap = Math.floor(turn / s.steps.length);
+        const at = tm.q((lap * s.m.period + s.steps[turn - lap * s.steps.length]) / s.m.rate);
+        if (!(at < to - EPS))
+            return out;
+        if (at > from + EPS)
+            out.push(at);
+    }
+}
+export function chordEntry(p, line, at, x, turns, alter) {
+    const { tones, at: struck, turn } = chordAt(p, line, at, turns);
+    if (!tones.length)
+        return { root: line, position: NaN };
+    const i = Math.floor(x);
+    const n = strikesOf(p, line).steps.length;
+    const now = turnAt(p, strikesOf(p, line), at).turn;
+    const first = Math.floor(now / n) * n;
+    const c = p.result.cells.get(line);
+    const walked = Math.floor(i / tones.length);
+    const lap = (c.bound === null ? walked : c.bound === 0 ? 0 : walked - Math.floor(walked / c.bound) * c.bound) +
+        (now - first + turns >= 0 ? Math.max(0, Math.floor((turn - first) / n)) : Math.floor((turn - first) / n));
+    const { e, nth, led } = tones[c.bound === 0 ? 0 : i - walked * tones.length];
+    const up = lap * (p.result.cells.get(e.table)?.cycle ?? 12) + alter;
+    const r = placeOf(p, up ? { ...e, value: e.value + up, ...(e.via ? { via: { ...e.via, add: e.via.add + up } } : {}) } : e, struck, nth);
+    const step = r ? semitones(p.result, r.root, 1) - semitones(p.result, r.root, 0) : 1;
+    return r ? { root: r.root, position: r.position + led / step } : { root: line, position: NaN };
+}

@@ -383,6 +383,7 @@ export function plan(result, statics, muted = new Set()) {
         };
     };
     const deep = (m, depth) => (depth ? { ...m, depth } : m);
+    const worded = (m, t) => !t.pick && !m.lin && m.events.some((e) => e.words?.lead || e.words?.each) ? { ...m, words: { line: t.cell, shift: t.shift } } : m;
     const amountSeries = new Map();
     const amountAt = (name, at) => {
         if (!result.cells.has(name))
@@ -460,7 +461,7 @@ export function plan(result, statics, muted = new Set()) {
             const main = series(o.cell, o.pick, o.shift, o.sign);
             const mods = o.mods
                 .filter((t) => !t.picks)
-                .map((t) => deep(series(t.cell, t.pick, t.shift, t.sign), t.depth))
+                .map((t) => worded(deep(series(t.cell, t.pick, t.shift, t.sign), t.depth), t))
                 .filter((m) => m.events.length > 0 || m.sum);
             const picks = o.mods.find((t) => t.picks);
             const picker = picks ? series(picks.cell, picks.pick, picks.shift, 1) : undefined;
@@ -949,11 +950,11 @@ function plainEvents(p, from, to, outputs) {
         };
         const copies = (s, e) => (e.ratchets ? ratcheted(e, s, secondOf, amount) : [{ s, e }]);
         const line = result.cells.get(t.output.cell);
-        const ties = !t.output.kit && !t.output.gate && (line?.tie ?? lasting);
-        const leads = line?.lead;
-        const eachOn = !!line?.each;
+        const ties = !t.output.kit && !t.output.gate && (line?.tie ?? (lasting || (t.events.length > 0 && t.events.every((e) => e.words?.tie))));
+        const leads = !!line?.lead || t.events.some((e) => e.words?.lead);
+        const eachOn = !!line?.each || t.events.some((e) => e.words?.each);
         const glides = !t.output.kit && !t.output.gate && canGlide(p, t.output.voice);
-        if ((ties || !!leads || eachOn) && !glides) {
+        if ((ties || leads || eachOn) && !glides) {
             const steps = [...new Set(t.events.map((e) => e.step))].sort((a, b) => a - b).filter((x, i, all) => i === 0 || x - all[i - 1] >= EPS);
             const groups = steps.map((x) => [...t.events.keys()].filter((i) => Math.abs(t.events[i].step - x) < EPS));
             const G = groups.length;
@@ -969,7 +970,7 @@ function plainEvents(p, from, to, outputs) {
                         if (!r)
                             continue;
                         const at = tm.q(s / t.rate, divisionOf(s, e.duration) / t.rate);
-                        const k = eachOn && Number.isFinite(at) ? chordsOn(p, r, at) : 1;
+                        const k = (line?.each || r.words?.each) && Number.isFinite(at) ? chordsOn(p, r, at) : 1;
                         for (const picks of voicings(s, r))
                             for (let nth = 0; nth < k; nth++) {
                                 const one = make(s, r, s + e.duration, bound, picks, nth);
@@ -986,7 +987,8 @@ function plainEvents(p, from, to, outputs) {
             };
             const led = leads ? p.led?.get(t.output.id) : undefined;
             const memo = leadMemo(t, p);
-            const voiced = (notes, prev) => {
+            const voiced = (notes, prev, g) => {
+                const leads = line?.lead ?? t.events[groups[g][0]].words?.lead;
                 if (!leads || !prev?.length || !notes.length)
                     return [...notes];
                 const as = notes.map((n) => semitoneOf(n.freq));
@@ -1017,14 +1019,14 @@ function plainEvents(p, from, to, outputs) {
                     [l, h] = before(l, h);
                 }
                 for (const [cl, ch] of chain.reverse()) {
-                    const notes = voiced(written(cl, ch, base, Infinity), prev);
+                    const notes = voiced(written(cl, ch, base, Infinity), prev, ch);
                     if (notes.length)
                         prev = notes.map((n) => semitoneOf(n.freq));
                     memo.set(`${base}|${cl}|${ch}`, prev ?? []);
                 }
                 return prev?.length ? prev : null;
             };
-            const notesAt = (lap, g, base, bound, minLap) => voiced(written(lap, g, base, bound), leads ? ledBefore(lap, g, base, minLap) : null);
+            const notesAt = (lap, g, base, bound, minLap) => voiced(written(lap, g, base, bound), leads ? ledBefore(lap, g, base, minLap) : null, g);
             const same = (a, b) => a.voice === b.voice && Math.abs(semitoneOf(a.freq) - semitoneOf(b.freq)) < 0.01;
             const tiedFrom = (n, lap, g, base, bound, minLap, notBefore) => {
                 if (!ties || mod(lap * G + g, runs) === 0)

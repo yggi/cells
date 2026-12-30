@@ -59,11 +59,26 @@ export const isStacks = (result, name) => {
     const kept = cache.get(name);
     if (kept !== undefined)
         return kept;
+    cache.set(name, false);
     const us = tableUnits(result, name);
-    const stacks = us.some((u) => u.atom.kind === 'chord') && us.every((u) => u.atom.kind === 'chord' || u.atom.kind === 'rest');
+    const chord = ({ atom: a }) => a.kind === 'chord' || (a.kind === 'ref' && isStacks(result, a.name));
+    const stacks = us.some(chord) && us.every((u) => chord(u) || u.atom.kind === 'rest');
     cache.set(name, stacks);
     return stacks;
 };
+export const isPlayed = (result, name) => {
+    let cache = playedCache.get(result);
+    if (!cache)
+        playedCache.set(result, (cache = new Map()));
+    let played = cache.get(name);
+    if (played === undefined) {
+        const c = result.cells.get(name);
+        played = !!c && isStacks(result, name) && (!!c.lead || !!c.each || !!c.on || tableUnits(result, name).some((u) => u.atom.kind === 'ref'));
+        cache.set(name, played);
+    }
+    return played;
+};
+const playedCache = new WeakMap();
 const stacksCache = new WeakMap();
 function struck(result, name, shift) {
     const us = tableUnits(result, name);
@@ -127,7 +142,7 @@ export function lookup(result, name, x, shifts, extra = 0) {
     const e = es[xi - walked * es.length];
     return { value: e.value + lap * period(result, name), alter: e.alter };
 }
-export function resolveIn(result, table, tableShift, value, alter, shifts) {
+export function resolveIn(result, table, tableShift, value, alter, shifts, chord) {
     const path = [];
     let at = table;
     let atShift = tableShift;
@@ -143,6 +158,8 @@ export function resolveIn(result, table, tableShift, value, alter, shifts) {
             return { root: at, position, path };
         }
         path.push({ cell: at, index: Math.floor(x + atShift) });
+        if (chord && isPlayed(result, at))
+            return { ...chord(at, x, atShift, pending), path };
         const e = lookup(result, at, x, shifts, atShift);
         x = e.value + pending;
         pending = e.alter;

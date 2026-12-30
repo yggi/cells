@@ -6,11 +6,12 @@ import { notesCells, sortOfCells } from './sorts';
 import { FILTER_MODELS, filterModel, PROCESSORS, isHeadDecl, MOVING_PARAMS, NOTE_TAPE_IGNORES, paramNames, PARAMS, stillBecause } from '../attributes';
 import { DOUGH_SOURCES } from '../dough-params';
 import { ownRate, refsOf } from '../readers';
-import type { Clock, ResolvedCell } from '../program';
+import type { Clock, CompileResult, ResolvedCell } from '../program';
 import { leaves } from '../subseq';
 import type { CellDecl, StepSpec } from '../ast';
 import type { Cells, Ctx } from './context';
 import { strikeRatio } from '../clocking';
+import { isStacks } from '../helix';
 import { shapesNotes } from '../valuesum';
 import { holdsAt, movesOf, valuesOf } from './moves';
 
@@ -356,7 +357,8 @@ export function checkCells(
   // band (its entries performers, a selector switches their sound: decision 061)
   for (const d of decls.values()) {
     const t = d.over ? cells.get(d.over.name) : undefined;
-    if (!t || t.kit || bands.has(t.name)) continue;
+    // (a line of chords spliced is read as it plays, #1308)
+    if (!t || t.kit || bands.has(t.name) || isStacks({ cells } as unknown as CompileResult, t.name)) continue;
     const refs = refsOf(t);
     // (a selector of mixes, the form before decision 016, has said so already: declare.ts)
     if (!refs.length || refs.every((r) => sections.get(r) === t.name) || ctx.broken.has(d.name)) continue;

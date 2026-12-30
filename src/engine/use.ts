@@ -663,6 +663,9 @@ const ALONE = new Set(['step', 'loop', 'swing']);
  */
 function asCell(body: string, parameter: string, lines: readonly Line[]): string {
   if (topTokens(body).some((t) => isAttribute(t.text))) return body;
+  // (a line turned, `&chords[>>1]`: on its own steps, as it plays turned, #1308)
+  const turned = /^&([A-Za-z_][A-Za-z0-9_]*)\[(?:<<|>>)\d*\]$/.exec(body);
+  if (turned && lines.some((l) => new RegExp(`\\bstep=&${parameter}(?![A-Za-z0-9_])|\\bfigure\\(`).test(l.code))) return `step=&${turned[1]} ${body}`;
   const keys = new Set<string>();
   let other = false;
   const ref = new RegExp(`&${parameter}(?![A-Za-z0-9_])`);

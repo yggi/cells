@@ -609,7 +609,7 @@ function gates(decls, implicit, error) {
             const of = decls.get(line);
             if (!move || !of)
                 return line;
-            const plays = `${line}${refLabel({ pick: null, shift: 0, ...move })}`;
+            const plays = `${line}${refLabel({ pick: null, ...move, shift: move.shift ?? 0 })}`;
             const stub = {
                 name: plays,
                 span: d.span,
@@ -628,7 +628,7 @@ function gates(decls, implicit, error) {
                 kind: 'ref',
                 name: line,
                 pick: null,
-                shift: 0,
+                shift: move.shift ?? 0,
                 ...(move.transpose ? { transpose: move.transpose } : {}),
                 ...(move.degree ? { values: { mul: 1, add: move.degree } } : {}),
             };

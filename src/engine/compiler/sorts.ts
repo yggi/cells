@@ -234,10 +234,12 @@ export function sorts(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>): Typed {
         }
         // notes with their levels, named, are their product as in parentheses (decision 087): written so before typing
         const found: { named: string[]; moved: Extract<Expr, { k: 'ref' }>[] } = { named: [], moved: [] };
-        // (a cell that is the number 0, as a factor: a gain of 0, said, since a note with no clock may have been meant)
+        // (a cell that is the number 0, as a factor: a gain of 0, said, since a note with no clock may have been meant; and
+        // a whole number past 2 either way, no level anyone means, since a transposition may have been, #1301)
+        const oddGain = (n: number | null) => n === 0 || (n !== null && Number.isInteger(n) && Math.abs(n) > 2);
         const zero = (x: Expr, factor: boolean): Ref | null =>
           x.k === 'ref'
-            ? factor && !x.ref.pick && !x.ref.shift && numberCellOf(decls.get(x.ref.name)) === 0 && !decls.get(x.ref.name)?.frees?.length
+            ? factor && !x.ref.pick && !x.ref.shift && oddGain(numberCellOf(decls.get(x.ref.name))) && !decls.get(x.ref.name)?.frees?.length
               ? x.ref
               : null
             : x.k === 'prod'
@@ -246,9 +248,12 @@ export function sorts(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>): Typed {
                 ? (x.items.map((it) => zero(it.e, x.items.length === 1 && factor)).find((r) => r) ?? null)
                 : null;
         const silent = zero(written, true);
+        const gain = silent && numberCellOf(decls.get(silent.name));
         if (silent)
           ctx.warn(
-            `&${silent.name} is the number 0: as a factor it is a gain of 0, silence (decision 088) — a note is a step of a line with a clock (&${silent.name} step=4n 0)`,
+            gain
+              ? `&${silent.name} is the number ${gain}: as a factor it is a gain of ${gain}, not a pitch (decision 088) — to move a line by it, add it: (&line + &${silent.name})`
+              : `&${silent.name} is the number 0: as a factor it is a gain of 0, silence (decision 088) — a note is a step of a line with a clock (&${silent.name} step=4n 0)`,
             silent.span,
           );
         const e = inlineNumbers(inlineNotes(written, decls, soundNotMix(seen), found), decls);
