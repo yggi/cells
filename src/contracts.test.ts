@@ -2,6 +2,7 @@
  * The family's contracts (yggi/music-commons `contracts/`), run against the parts of them cells implements: `euclid`
  * (Bjorklund's set, the turn, and the canonical set behind `scale(tonic, phase)`), `notes` (C4 = 60, A4 = 440 Hz),
  * `meter` (what each signature names, and the levels of its steps) and `swing` (where a swung meter's steps play).
+ * `song` (clips, scenes and their order), each song written as sections and a selector over them, decisions 016 and 032.
  * And `pitch-colour` (a pitch's colour, version 2), which cells writes and its frontends read.
  * The vectors are copied into `fixtures/contracts/`, each with a `lifted` line naming the hub and the commit it came
  * from; the hub's README for each contract is the rule. A vector that disagrees with cells is recorded here as what
@@ -339,5 +340,94 @@ describe('the pitch-colour contract (music-commons contracts/pitch-colour, versi
       expect(Math.abs(s.C - v.smoothC), `${v.midi} smooth C`).toBeLessThan(0.002);
       expect(near(s.hex, v.smoothHex), `${v.midi} smooth ${s.hex} ${v.smoothHex}`).toBe(true);
     }
+  });
+});
+
+interface SongVector {
+  readonly kind: string;
+  readonly name: string;
+  readonly song: {
+    readonly beats?: number;
+    readonly laps?: number;
+    readonly clips: Readonly<Record<string, { readonly restart?: string }>>;
+    readonly scenes: Readonly<Record<string, { readonly bars: number; readonly play?: Readonly<Record<string, string>> }>>;
+    readonly order: readonly (string | readonly [string, number])[];
+  };
+  readonly ticks: number;
+  readonly events: readonly unknown[];
+  /** [tick, entry, time, what each track plays: its clip and the ticks since its top], entry null where the song ends */
+  readonly heard: readonly (readonly [number, number | null, number?, Readonly<Record<string, readonly [string, number]>>?])[];
+}
+
+describe('song (yggi/music-commons contracts/song): a song of scenes is a selector over sections', () => {
+  const { vectors } = contract<SongVector>('song');
+  const arranged = vectors.filter((v) => v.kind === 'heard' && /\((restart|resume|free)\)$/.test(v.name)); // (the others are what a player does meanwhile, which no text says)
+
+  /** The song as cells writes it: a section for each clip on a track, its line a note a beat, each its own pitch, so what sounds says where in the clip it is. */
+  const written = ({ song }: SongVector) => {
+    const parts = [...new Set(Object.values(song.scenes).flatMap((s) => Object.entries(s.play ?? {}).map(([track, clip]) => `${track} ${clip}`)))].map((p) => p.split(' '));
+    const steps = song.order.flatMap((e) => {
+      const [scene, times] = typeof e === 'string' ? [e, 1] : e;
+      const { bars, play = {} } = song.scenes[scene];
+      const on = parts.flatMap(([track, clip], i) => (play[track] === clip ? [i] : []));
+      return Array.from({ length: times }, () => `${on.length ? `[${on.join(',')}]` : '~'}@${bars}`);
+    });
+    const id = ([track, clip]: string[]) => `${track}${clip}`;
+    const lines = Array.from({ length: 64 }, (_, i) => i).join(' ');
+    return [
+      `&bar meter("${song.beats ?? 4}/4") step=120bpm`,
+      '&major scale(major)',
+      `&sections step=4n ${parts.map((p) => `&${id(p)}Bar`).join(' ')}`,
+      ...parts.map((p) => `&${id(p)}Bar restart=${song.clips[p[1]].restart ?? 'restart'}`),
+      `&song over=&sections step=1m${song.laps ? ` laps=${song.laps}` : ''} ${steps.join(' ')}`,
+      ...parts.flatMap((p) => [`&${id(p)} step=&${id(p)}Bar over=&major ${lines}`, `&${id(p)}v s=sine loop=C0`]),
+      `&out map=sample [${parts.map((p) => `&${id(p)} * &${id(p)}v * .1`).join(', ')}]`,
+    ].join('\n');
+  };
+  const MAJOR = [0, 2, 4, 5, 7, 9, 11];
+
+  it.each(arranged.map((v) => [v.name, v] as const))('%s', (_, v) => {
+    const r = compileSource(written(v));
+    expect(r.diagnostics.map((d) => d.message)).toEqual([]);
+    const beat = 0.5; // (120 bpm: a beat of 24 ticks is half a second)
+    const events = eventsBetween(plan(r, codeShifts(r), r.off), 0, (v.ticks / 24) * beat - 0.01);
+    const played = events.map((e) => {
+      const semis = Math.round(12 * Math.log2(e.freq / noteFrequency('C0')!));
+      return `${Math.round((e.at / beat) * 24)} ${e.voice} ${(Math.floor(semis / 12) * 7 + MAJOR.indexOf(semis % 12)) * 24}`;
+    });
+    const bar = (v.song.beats ?? 4) * 24;
+    const expected = v.heard.flatMap(([tick, , , plays]) =>
+      Object.entries(plays ?? {}).flatMap(([track, [clip, at]]) => Array.from({ length: bar / 24 }, (_, b) => `${tick + b * 24} ${track}${clip}v ${at + b * 24}`)),
+    );
+    expect(played.sort()).toEqual(expected.sort());
+  });
+
+  it('is the version cells passes, five songs under each restart, lifted with its source named', () => {
+    const song = contract<SongVector>('song');
+    expect([song.contract, song.version, arranged.length]).toEqual(['song', 1, 15]);
+    expect(song.lifted).toMatch(/^Lifted from yggi\/music-commons contracts\/song\/vectors\.json @ [0-9a-f]{7,40}$/);
+  });
+
+  it('a note is let go where its scene ends or comes round, and sounds on into a scene that goes on with it', () => {
+    const held = (restart: string) => {
+      const r = compileSource(`&bar meter("4/4") step=120bpm
+&major scale(major)
+&sections step=4n &aBar
+&aBar restart=${restart}
+&song over=&sections step=1m laps=1 0 0 ~
+&a step=&aBar over=&major 0@6 1 1
+&v s=sine loop=C4
+&out map=sample [&a * &v * .1]`);
+      return eventsBetween(plan(r, codeShifts(r), r.off), 0, 6).map((e) => [e.at * 2, e.dur * 2]); // in beats
+    };
+    expect(held('restart')).toEqual([
+      [0, 4],
+      [4, 4],
+    ]);
+    expect(held('resume')).toEqual([
+      [0, 6],
+      [6, 1],
+      [7, 1],
+    ]);
   });
 });
