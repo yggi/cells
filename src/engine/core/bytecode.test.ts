@@ -155,6 +155,7 @@ describe('the header is the interface: every control and every stand-in (decisio
   const STANDINS: Record<string, readonly { name: string; kind: string }[]> = {
     Arpeggiator: KEYS,
     Sequencer: KEYS,
+    Lanes: KEYS,
     Euclid: KEYS,
     Transpose: NOTES,
     Chords: KEYS,

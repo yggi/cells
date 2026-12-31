@@ -705,6 +705,10 @@
    "kind": "processor"
   },
   {
+   "id": "processor-lanes",
+   "kind": "processor"
+  },
+  {
    "id": "processor-euclid",
    "kind": "processor"
   },
