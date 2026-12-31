@@ -28,7 +28,7 @@ for (const part of readFileSync('docs/language/processors.md', 'utf8').split(/^#
   PAGES.set(id, code);
   PAGES.set(`bare_${id}`, code.replace(/^&keys from.*\n/m, ''));
 }
-const SIX = ['arpeggiator', 'chords', 'euclid', 'scale_lock', 'sequencer', 'transpose'];
+const SIX = ['arpeggiator', 'chords', 'euclid', 'lanes', 'scale_lock', 'sequencer', 'transpose'];
 const O = { resolve: (id: string, hash?: string) => PAGES.get(id) ?? resolveSeed(id, hash) };
 
 /** A piece of a tune, a bass and a hat; `lead` is what follows on the tune's voice's line. */
@@ -80,7 +80,7 @@ function heard(r: CompileResult, voice: string, seconds = 8): Heard[] {
 const others = (r: CompileResult) => ['bass', 'tick'].map((v) => heard(r, v));
 
 describe('a processor on one voice of a piece (decision 148)', () => {
-  it('has the six of the page', () => expect([...PAGES.keys()].filter((k) => !k.startsWith('bare_') && k !== 'tape_echo').sort()).toEqual(SIX));
+  it('has the seven of the page', () => expect([...PAGES.keys()].filter((k) => !k.startsWith('bare_') && k !== 'tape_echo').sort()).toEqual(SIX));
 
   it.each(SIX.flatMap((p) => [p, `bare_${p}`]))('%s: the voice plays it, no other voice moves', (id) => {
     const before = compiled(piece());

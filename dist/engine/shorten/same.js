@@ -27,6 +27,8 @@ export function sameCells(source, result, options = {}) {
             .trim();
         if (!body)
             continue;
+        if (/\bfree\(/.test(body))
+            continue;
         byText.set(body, [...(byText.get(body) ?? []), c.name]);
     }
     for (const [body, names] of byText) {

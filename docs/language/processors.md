@@ -98,6 +98,56 @@ A copy of the seed's `lane` over the root of the chord in force (decision 143: a
 
 Each step's note, velocity, gate, chance and ratchet is a braid left free on the lane's clock, the copy's own controls (`track_notes/braid`, decision 143, point 7): the line passes the notes and velocities it plays as keywords, and keeps the gate, chance and ratchet the lane's own. A hit is written `x*&track_ratchet?`, its ratchet's count and its chance read at the step (decision 143's point 3), the copy's own ratchet line read by its name; `x@n` or `_` is a step tied over the next. The cutoff, resonance and send locks are lines of the piece's, on the same clock, read by the voice it passes (`voice=&lead`). A drum machine is a lane a sound, `&kick from lane(clock=&clock, voice=&bd)`.
 
+## Lanes
+
+Seventeen copies of the seed's `lane`, each on a clock of its own (decision 143: a lane is the unit), played side by side: a device's whole track, its steps and a kit's sixteen Euclidean lanes beside them, each of its own length and rate.
+
+```cells
+&keys from (&in, &inLevel, &bar)
+&bar meter("4/4") step=120bpm swing=16n:free(.5, .5..1)
+&in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
+&inLevel map=amp step=1m 1 .6 .8 .6
+&kit loop=C4
+&c1 step=4n*free(4, .5..8) 0
+&c2 step=4n*free(4, .5..8) 0
+&c3 step=4n*free(4, .5..8) 0
+&c4 step=4n*free(4, .5..8) 0
+&c5 step=4n*free(4, .5..8) 0
+&c6 step=4n*free(4, .5..8) 0
+&c7 step=4n*free(4, .5..8) 0
+&c8 step=4n*free(4, .5..8) 0
+&c9 step=4n*free(4, .5..8) 0
+&c10 step=4n*free(4, .5..8) 0
+&c11 step=4n*free(4, .5..8) 0
+&c12 step=4n*free(4, .5..8) 0
+&c13 step=4n*free(4, .5..8) 0
+&c14 step=4n*free(4, .5..8) 0
+&c15 step=4n*free(4, .5..8) 0
+&c16 step=4n*free(4, .5..8) 0
+&c17 step=4n*free(4, .5..8) 0
+&l1 from lane(clock=&c1, voice=&kit, notes=free(-24*&l1_ratchet? ~ ~ ~ -24*&l1_ratchet? ~ ~ ~ -24*&l1_ratchet? ~ ~ ~ -24*&l1_ratchet? ~ ~ ~))
+&l2 from lane(clock=&c2, voice=&kit, notes=free(~ ~ ~ ~ -22*&l2_ratchet? ~ ~ ~ ~ ~ ~ ~ -22*&l2_ratchet? ~ ~ ~))
+&l3 from lane(clock=&c3, voice=&kit, notes=free(-18*&l3_ratchet? ~ -18*&l3_ratchet? ~ -18*&l3_ratchet? ~ -18*&l3_ratchet? ~ -18*&l3_ratchet? ~ -18*&l3_ratchet? ~ -18*&l3_ratchet? ~ -18*&l3_ratchet? ~))
+&l4 from lane(clock=&c4, voice=&kit, notes=free(~!16))
+&l5 from lane(clock=&c5, voice=&kit, notes=free(~!16))
+&l6 from lane(clock=&c6, voice=&kit, notes=free(~!16))
+&l7 from lane(clock=&c7, voice=&kit, notes=free(~!16))
+&l8 from lane(clock=&c8, voice=&kit, notes=free(~!16))
+&l9 from lane(clock=&c9, voice=&kit, notes=free(~!16))
+&l10 from lane(clock=&c10, voice=&kit, notes=free(~!16))
+&l11 from lane(clock=&c11, voice=&kit, notes=free(~!16))
+&l12 from lane(clock=&c12, voice=&kit, notes=free(~!16))
+&l13 from lane(clock=&c13, voice=&kit, notes=free(~!16))
+&l14 from lane(clock=&c14, voice=&kit, notes=free(~!16))
+&l15 from lane(clock=&c15, voice=&kit, notes=free(~!16))
+&l16 from lane(clock=&c16, voice=&kit, notes=free(~!16))
+&l17 from lane(clock=&c17, voice=&kit, notes=free(~!16))
+&lanes [&l1, &l2, &l3, &l4, &l5, &l6, &l7, &l8, &l9, &l10, &l11, &l12, &l13, &l14, &l15, &l16, &l17]
+&keys map=midi [&lanes * &inLevel]
+```
+
+Each lane's steps are its copy's braids (`l1_notes/braid`, `_velocity`, `_gate`, `_chance`, `_ratchet`), each of a length of its own, its rate its clock's (`c1`, steps a beat, a half to eight). Alike, they are still seventeen: a slider left free is never merged with one written like it (#1322). It stands on no key: a lane's notes are pitches from C4, a drum's the note it plays in a kit (`-24` the GM kick, C1). A device writes its lanes in as it has them: fifth (yggi/microcell `brain/track_cells.h`) its track's steps the first, each Euclidean lane after it as its hits over its length, a hit's velocity, accent, gate, chance and ratchets, its notes (a chord, or the next of an arpeggio). Their drift at the lap is not here: that is the Euclid's `lap_walk`.
+
 ## Euclid
 
 A lane on a generator: k hits spread over n steps, turned by a rotation that drifts at each lap.
@@ -140,7 +190,7 @@ Each of fifth's sequencer features (yggi/microcell `seq/sequencer.h`, `seq/eucli
 | First-hit accent | a table of levels read by `.hit` (#1261) | Euclid |
 | Manual flips | two braids left free, a mask of levels and the hits added | Euclid |
 | Melodic lane as chord, up, down, up-down, random | `figure(…)` over the keys (the Arpeggiator) | |
-| 16 drum lanes, 8 melodic | a copy of the seed's `lane` per part, `&kick from lane(clock=&clock, voice=&bd)`, its sliders the copy's controls (decision 143, point 7) | lane |
+| 16 drum lanes, 8 melodic | a copy of the seed's `lane` per part, `&kick from lane(clock=&clock, voice=&bd)`, its sliders the copy's controls (decision 143, point 7) | lane; a track's all at once, its steps among them: Lanes |
 | Mute, solo, roll, kill, recording | the device's, outside the processor | |
 
 ## Transpose

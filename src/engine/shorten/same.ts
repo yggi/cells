@@ -38,6 +38,8 @@ export function sameCells(source: string, result: Result, options: CompileOption
       .trim();
     // (a cell that draws merges as any other: alike cells draw alike, their draws keyed on what they are, #481)
     if (!body) continue;
+    // (a slider left free is a control of its own: two written alike are still two, a lane's copies each its own, #1322)
+    if (/\bfree\(/.test(body)) continue;
     byText.set(body, [...(byText.get(body) ?? []), c.name]);
   }
   for (const [body, names] of byText) {
