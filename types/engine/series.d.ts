@@ -1,7 +1,7 @@
 import { type Resolved } from './helix';
 import { type StepEvent } from './flatten';
 import type { Plan } from './realize';
-import type { CompileResult, Output } from './program';
+import type { CompileResult, Output, Pace } from './program';
 import type { Comparison } from './ast';
 export interface Series {
     readonly sign: 1 | -1;
@@ -75,6 +75,8 @@ export interface VoiceParam {
     /** Which of `series` are knobs written 0 that a renderer turns (decision 123, #1096): a note's track has a `unit` beside it. */
     readonly zero?: readonly number[];
     readonly env: Envelope | null;
+    /** A length that follows a tempo (decision 154), and no series. */
+    readonly length?: Pace;
 }
 /**
  * A parameter over one note: points (held, or ramp: glide there), or an

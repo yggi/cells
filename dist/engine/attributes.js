@@ -44,7 +44,7 @@ const WRITTEN_PARAMS = {
     }),
     room: sound('reverb send 0–1', { moves: true }),
     delay: sound('delay send 0–1', { moves: true }),
-    delaytime: sound('echo time, seconds — or a clock: &bar*2 (an eighth at the tempo) — or a tap: 8n, 4n. A range moved by cells glides as a tape’s head does (delaytime=.1...3 * &k)', { clock: true, moves: true }),
+    delaytime: sound('echo time, seconds — or a clock: &bar*2 (an eighth at the tempo) — or a tap: 8n, 4n. A range moved by cells glides as a tape’s head does (delaytime=.1...3 * &k)', { clock: 'alone', moves: true }),
     delayfeedback: sound('echo feedback 0–1', { moves: true }),
     glide: {
         help: 'tied notes (each starting as the one before ends) play as one: its envelope once, each next a slide there over this many seconds (dough’s glide; 0 or none: each note its own); it can move, each slide as long as it says where it starts',
@@ -52,6 +52,7 @@ const WRITTEN_PARAMS = {
         value: 'number',
         on: ['voice'],
         moves: true,
+        clock: 'counted',
     },
     oneshot: {
         help: 'on a voice: 1 plays each note’s envelope through (its attack and decay), whatever its step, a drum hit on any grid; 0, the default, as long as its step (decision 068: the bare word oneshot, the old way)',
@@ -79,15 +80,15 @@ const WRITTEN_PARAMS = {
     compressor: sound('a compressor: its threshold, dB below full scale at the voice’s level into the mix, or of the sum of the mix that writes it (-24 gentle, -40 hard); it turns the compressor on, after the filters. Or Strudel’s one value, threshold:ratio:knee:attack:release, any left off at their defaults: compressor=-30:6:6:.003:.25', { moves: true, signed: true }),
     compressorRatio: sound('the compressor’s ratio: 4 lets a quarter of what passes the threshold through (1 to 20, 12)', { moves: true }),
     compressorKnee: sound('the compressor’s soft knee around the threshold, dB (0 hard to 40, 30)', { moves: true }),
-    compressorAttack: sound('how fast the compressor clamps down, seconds (0 to 1, .003)', { moves: true }),
-    compressorRelease: sound('how fast the compressor lets go, seconds (0 to 1, .25)', { moves: true }),
+    compressorAttack: sound('how fast the compressor clamps down, seconds (0 to 1, .003)', { moves: true, clock: 'counted' }),
+    compressorRelease: sound('how fast the compressor lets go, seconds (0 to 1, .25)', { moves: true, clock: 'counted' }),
     compressorkey: sound('the mix a mix’s or a read head’s compressor listens to instead of its own sound (compressorkey=&kicks): what plays in &kicks pushes this one down, a sidechain; with compressor= (decision 149)', { value: 'cell' }),
     crush: sound('bit depth: 16 clean, 8 grainy, 3 and fewer: rubble', { moves: true }),
     fm: sound('frequency modulation: the voice that modulates this one (fm=&op); it may have its own fm=', { doc: 'physics.md', value: 'cell' }),
     ratio: sound('as a modulator: its frequency against its carrier’s (1 the same, 3.5 a bell)', { doc: 'physics.md', on: ['modulator'] }),
     index: sound('FM depth: how far the modulator swings the frequency (0 none … 10 bright); it can move', { doc: 'physics.md', on: ['carrier'], moves: true }),
     body: sound('a resonator: what its exciters are — fork, bell, bar, plate, box, tine, pipe, wire, spring; its braid lists them (semitones; the twelve by default), a note plucks the nearest', { doc: 'physics.md', value: 'word' }),
-    ring: sound('a resonator: how long it rings, in seconds; it can move (ring=1..6 * &k), set at a block as it rings', { doc: 'physics.md', moves: true }),
+    ring: sound('a resonator: how long it rings, in seconds; it can move (ring=1..6 * &k), set at a block as it rings', { doc: 'physics.md', moves: true, clock: 'counted' }),
     hard: sound('a resonator: the mallet — 0 felt (dark), 1 steel (bright); it can move, each strike struck as it stands', { doc: 'physics.md', moves: true }),
     board: physics('a resonator: the body its exciters share (box by default, an octave below; none: no board)', ['resonator'], { value: 'word' }),
     couple: physics('a resonator: another it shares a table with (couple=&other) — each sets the other ringing', ['resonator'], { value: 'cell' }),
@@ -129,7 +130,7 @@ const WRITTEN_PARAMS = {
     damping: physics('a belt’s damping: how soon its swinging dies (0 rings on, high creeps)', ['driven']),
     slip: physics('a belt’s grip: past this pull it slips, and the cell falls behind for good', ['driven']),
     write: physics('a tape: what its write head records (write=&melody); it moves with its step=', ['tape'], { value: 'cell' }),
-    length: physics('a tape: how long its loop is, in seconds of tape (or a clock: length=&bar/4, or a tap: length=1m); none, an open reel', ['tape'], { clock: true }),
+    length: physics('a tape: how long its loop is, in seconds of tape (or a clock: length=&bar/4, or a tap: length=1m); none, an open reel', ['tape'], { clock: 'alone' }),
     erase: physics('a tape: how much of what was there each pass under the write head wipes (1 all, .3 leaves ghosts)', ['tape']),
     tone: physics('a sound tape: its loss — each pass through the loop darker (Hz: 7000 bright, 1500 worn)', ['tape'], { hz: true }),
     drive: physics("how hard it saturates: a sound tape, each pass (0 clean, .5 warm, 1 crushed); a ladder (ftype=ladder, decision 074), its input pushed by e^drive into its stages, .69 unless given (superdough's); a ladder's can move", ['tape', 'voice'], { moves: true }),
@@ -139,7 +140,7 @@ const WRITTEN_PARAMS = {
     dropout: physics('a sound tape: brief gaps in the playback, about this many a second', ['tape'], { hz: true }),
     play: physics('a gate: the notes it plays on the voices in its braid (play=&tune); on a read head, the old spelling of read= (it warns, and Migrate rewrites it: #782)', ['gate', 'head'], { value: 'cell' }),
     read: physics('a read head: the tape it reads (read=&tape), at= tape-seconds after the write head; the twin of a tape’s write=', ['head'], { value: 'cell' }),
-    at: physics('a read head: how far after the write head it sits, in seconds of tape (or a clock: at=&bar, or a tap: at=4n)', ['head'], { clock: true }),
+    at: physics('a read head: how far after the write head it sits, in seconds of tape (or a clock: at=&bar, or a tap: at=4n)', ['head'], { clock: 'alone' }),
     wander: physics('a read head: how far it wanders either way (tape-seconds) — a flying head', ['head']),
     wanderhz: physics('a read head: how fast it wanders (times a second)', ['head'], { hz: true }),
     level: {
@@ -287,6 +288,8 @@ export const paramNames = () => [...new Set(Object.entries(PARAMS).map(([k, a]) 
 export const ATTRIBUTES = { ...CORE, ...PARAMS };
 export const CELL_PARAMS = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].value === 'cell'));
 export const TIME_PARAMS = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].clock));
+export const CLOCKED_PARAMS = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].clock === 'alone'));
+export const TIME_SLOTS = new Set(['attack', 'decay', 'release']);
 export const MOVING_PARAMS = new Set(Object.keys(ATTRIBUTES).filter((k) => ATTRIBUTES[k].moves));
 export function stillBecause(key) {
     const a = PARAMS[key];

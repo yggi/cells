@@ -73,7 +73,7 @@ export function readDigits(parsed) {
         }
         if (!cell?.step)
             return fail(`&${name}.${digit}: its counting cell didn't parse (a bug: say so)`);
-        made.set(key, { ...cell, name: key, span, step: { ...cell.step, whole: true }, hold: true });
+        made.set(key, { ...cell, name: key, span, hold: true });
         return key;
     };
     const visit = (x) => {

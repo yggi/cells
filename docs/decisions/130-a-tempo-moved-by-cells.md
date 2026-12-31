@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-09 · **Status:** accepted (the owner, 2026-12-09, on #1102: "sets wait for 64n"), built; amended 2026-12-12 (#1145: a line's own rate, a body's tuning) · Issues: #1102, #1074, #1113, #1118, #1119, #1120, #1145
 
+*Amended by [154](154-a-time-is-a-time.md): a length in note values follows the tempo.*
+
 *Read with [126](126-a-take-written.md) (a take is a hold line on the piece's 64n), [127](127-a-set-read-as-notes-start.md) (a set read as notes start, heard at a window or the bar line) and [081](081-swing-moved-at-the-bar-line.md) (a swing moved by cells, read at the bar line).*
 
 ## Context

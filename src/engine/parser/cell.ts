@@ -1,7 +1,7 @@
 /** A cell's line: its name, then attributes and its braid, in any order. */
 import { leaves } from '../subseq';
 import type { Braid, CellDecl, FreeSpec, MapSpec, ParamCells, Ref, Restart, Span, StepSpec, StylePoint, StyleSpec, StyleSum, Token } from '../ast';
-import { TIME_PARAMS } from '../attributes';
+import { CLOCKED_PARAMS, TIME_PARAMS, TIME_SLOTS } from '../attributes';
 import { RETIRED_PARAMS } from '../dough-params';
 import { LABEL_FIELDS, MAX_EVENTS } from '../program';
 import { CELL_PARAMS, CORE, filterModel, PARAMS, PARAM_ALIASES, nearestAttribute, paramNames } from '../attributes';
@@ -16,6 +16,7 @@ import { NUMBER_PLACES } from './numbers';
 import { inputOf, readSoundRef } from '../sounds';
 import { isGenerator, parseFifths, parseGeneratorCall, parseScale } from './generators';
 import { MODE_WORDS } from '../../theory/modes';
+import { perSecond } from './units';
 import { atTap, parseMap, parseStep } from './values';
 import { syntax, type Syntax } from './syntax';
 import { AXES, AXIS_NAMES, breadthOf, SLOTS } from '../style';
@@ -706,6 +707,27 @@ function readSound(s: LineScanner, what: string): string {
   return `sound(${inner})`;
 }
 
+/** The time a length is given as (decision 154), or its seconds where it is a number with a unit; null for a plain number, or what moves it. */
+function readLength(s: LineScanner, key: string): StepSpec | number | null {
+  const rest = s.text.slice(s.i);
+  const n = /^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)(s|hz|bpm)(?![A-Za-z0-9_.])/.exec(rest);
+  if (n) {
+    s.i += n[0].length;
+    const v = parseFloat(n[1]!);
+    if (n[2] === 's') return v;
+    if (!(v > 0)) s.fail(`${key}=${n[0]}: a rate is above 0`, s.i - n[0].length, n[0].length);
+    return 1 / perSecond(v, n[2]);
+  }
+  const word = /^[0-9.]+[a-z]+(?![A-Za-z0-9_.])/.exec(rest)?.[0];
+  if (word && !atTap(s)) {
+    const seconds = word.endsWith('ms') ? parseFloat(word) / 1000 : 0.5;
+    s.fail(`${key}=${word} is no length: seconds (${key}=${seconds}), a note value (${key}=8n) or a rate's turn (${key}=120bpm)`, s.i, word.length);
+  }
+  // (a cell alone is its values but where it can only be the clock: the compiler reads one that holds none as its rate)
+  const clock = CLOCKED_PARAMS.has(key) ? /^&/ : /^&[A-Za-z_]\w*(?::|\s*[*/]\s*(?:[0-9.]|free\())/;
+  return atTap(s) || rest.startsWith('cycle(') || clock.test(rest) ? parseStep(s, false) : null;
+}
+
 function readParam(s: LineScanner, b: Body, key: string): void {
   const vs = s.i;
   // a gate's level: a product of level cells and numbers, level=&accent*&duck*.4 (a number alone, level=.4, is read below)
@@ -733,13 +755,15 @@ function readParam(s: LineScanner, b: Body, key: string): void {
     b.paramSpans[key] = s.span(vs);
     return;
   }
-  // a time as a clock, or a tap's length: delaytime=&bar*2, delaytime=8n
-  if ((s.peek() === '&' || atTap(s)) && TIME_PARAMS.has(key)) {
-    const st = parseStep(s, false);
-    if (st.kind !== 'driven' && st.kind !== 'tap') s.fail(`${key}= takes seconds, a clock or a tap: ${key}=&bar*2, ${key}=8n`, vs, s.i - vs);
-    b.paramClocks[key] = st;
-    b.paramSpans[key] = s.span(vs);
-    return;
+  // a length given as any time (decision 154): a tap (8n), a clock's step (&bar*2) or lap (cycle(&bar)), a rate (120bpm)
+  if (TIME_PARAMS.has(key) || (b.map?.kind === 'adsr' && TIME_SLOTS.has(key))) {
+    const length = readLength(s, key);
+    if (length !== null) {
+      if (typeof length === 'number') b.params[key] = length;
+      else b.paramClocks[key] = length;
+      b.paramSpans[key] = s.span(vs);
+      return;
+    }
   }
   // a recording the host hands in (decision 115): s=sound(sha256:…), s=sound(breakbeat), s=sound(https://…); a read head
   // at the start of one laid on its tape (decision 117): at=sound(breakbeat)
@@ -1131,6 +1155,16 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
   let sum: StyleSum | null = null;
   while (!s.done()) {
     const at = s.i;
+    // an envelope's lengths in order, given as times: map=adsr .01 8n 0 4n (decision 154)
+    const slot = b.map?.kind === 'adsr' && !adsr.size && !generator ? ADSR_SLOTS[tokens.length] : undefined;
+    if (slot !== undefined && TIME_SLOTS.has(slot) && /^(?:pulse|beat|cycle\(|&\w+(?::|[*/])|[0-9.]+[a-z])/.test(s.text.slice(s.i))) {
+      readParam(s, b, slot);
+      const inner = s.within(String(b.params[slot] ?? 0), at);
+      delete b.params[slot];
+      if (!s.atBoundary()) s.fail(`Unexpected '${s.peek()}'`);
+      pushStep(inner, tokens, parseToken(inner));
+      continue;
+    }
     if (s.peek() === '[' && b.map?.kind === 'style' && !tokens.length && !generator && !sum) {
       sum = readStyleSum(s);
       continue;
@@ -1482,7 +1516,7 @@ export function parseBody(s: LineScanner, head: Ref): CellDecl {
     for (const name of ADSR_SLOTS) {
       const where = adsr.get(name)!;
       const moving = b.paramCells[name];
-      const value = moving ? String(moving.range?.[0] ?? 0) : b.params[name];
+      const value = moving ? String(moving.range?.[0] ?? 0) : b.paramClocks[name] ? 0 : b.params[name];
       if (typeof value !== 'number' && typeof value !== 'string') s.fail(`${name}= takes a number, a range scaled by cells, or a cell`, where, name.length);
       delete b.params[name];
       const inner = s.within(String(value), where + name.length + 1);

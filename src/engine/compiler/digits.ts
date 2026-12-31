@@ -108,9 +108,9 @@ export function readDigits(parsed: ParseResult): ParseResult {
       cell = parse(`&digit ${body}`).cells[0];
     }
     if (!cell?.step) return fail(`&${name}.${digit}: its counting cell didn't parse (a bug: say so)`);
-    // (held, a step each beat, so it starts no notes: loop= is a rate and hold the reading, #1027's (a). No body is
+    // (held, so it starts no notes, #1027's (a); a line's digits turn as the line does, by its own step= or loop=. No body is
     // kept (`lambda`): written out, its name is `&bar.beat` again, which reads the same)
-    made.set(key, { ...cell, name: key, span, step: { ...cell.step, whole: true }, hold: true });
+    made.set(key, { ...cell, name: key, span, hold: true });
     return key;
   };
   // (every reference, wherever it is: a braid's step, an attribute's cell, a mix's term; untouched where it has no digit)

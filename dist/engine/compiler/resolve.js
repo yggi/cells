@@ -196,7 +196,7 @@ export function resolveCells(ctx, { decls, implicit, implicitRoot, overOk, stack
             beat: stepsPerBeat(meterOf(d)),
             meter: meterOf(d),
             ...(d.swingMoves ? { swingMoves: { level: d.swingMoves.level, range: d.swingMoves.range, factors: d.swingMoves.factors.map((f) => f.name) } } : {}),
-            ...tempoMovesOf(d),
+            ...tempoMovesOf(d, steps, stepsPerBeat(meterOf(d))),
             label: d.label ?? null,
             note: isNote(d),
             env: d.env?.name ?? null,
@@ -307,11 +307,12 @@ export function resolveCells(ctx, { decls, implicit, implicitRoot, overOk, stack
     }
     return cells;
 }
-function tempoMovesOf(d) {
+function tempoMovesOf(d, steps, beat) {
     const mv = d.step?.kind === 'rate' ? d.step.moves : undefined;
     if (!mv?.range)
         return {};
-    if (d.step.whole)
+    if (d.step.whole && typeof d.params.body === 'string')
         return { tuneMoves: { range: [perSecond(mv.range[0], mv.unit), perSecond(mv.range[1], mv.unit)], factors: mv.factors.map((f) => f.name) } };
-    return { tempoMoves: { range: [perSecond(mv.range[0], mv.unit), perSecond(mv.range[1], mv.unit)], factors: mv.factors.map((f) => f.name) } };
+    const by = d.step.whole ? Math.max(1, steps) / beat : 1;
+    return { tempoMoves: { range: [perSecond(mv.range[0], mv.unit) * by, perSecond(mv.range[1], mv.unit) * by], factors: mv.factors.map((f) => f.name) } };
 }

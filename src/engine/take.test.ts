@@ -123,14 +123,11 @@ describe('a take written (decision 126)', () => {
     expect(worst).toBeLessThan(0.01);
   });
 
-  it("says what it can't write: a lap's rate on a line, a knob the piece doesn't hold", () => {
+  it("writes a lap's rate on a line (decision 154), and says what it can't: a knob the piece doesn't hold", () => {
     const text = '&bar meter("4/4") step=120bpm\n&v s=saw loop=A2\n&n loop=free(1, .5..2) 0 3\n&out [&n * &v]';
     const w = withTake(text, compiled(text), { frees: new Map([[0, [{ at: 0.5, value: 1.5 }]]]), knobs: new Map([['nothing', []]]) }, { compile: options });
-    expect(w.text).toBe(text);
-    expect(w.problems).toEqual([
-      "free() #0 (line 3): its take isn't written: a cell can't move it there (loop= is a lap's rate here, which cells don't move yet; a line's steps (step=4..30 * &k) and a body's tuning (loop=434..446hz * &k) do) (decisions 078, 127)",
-      'nothing: no knob of the piece is held there',
-    ]);
+    expect(w.text).toContain('&n loop=0.5..2 * &nStepTake 0 3\n&nStepTake hold step=64n 0.3333333333333333 0.6666666666666666@63\n');
+    expect(w.problems).toEqual(['nothing: no knob of the piece is held there']);
   });
 });
 

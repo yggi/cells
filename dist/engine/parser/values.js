@@ -81,7 +81,7 @@ function movedRate(s, start, whole = false) {
 export function parseStep(s, whole) {
     const start = s.i;
     const what = whole ? 'loop' : 'step';
-    const tap = whole ? null : tapWord(s);
+    const tap = tapWord(s);
     if (tap)
         return { whole, kind: 'tap', meter: null, tap, ...rateChain(s), span: s.span(start) };
     const moved = movedRate(s, start, whole);
@@ -101,8 +101,8 @@ export function parseStep(s, whole) {
             s.fail('A rate must be positive', start, s.i - start);
         if (/[A-Za-z.]/.test(s.peek())) {
             const token = /^[^\s,\])]+/.exec(s.text.slice(start))[0];
-            s.fail(whole
-                ? `${what}=${token} is no rate: a number with its unit (loop=100bpm, loop=2hz)`
+            s.fail(/^[0-9.]+m?s$/.test(token)
+                ? `${what}=${token} is a length, and ${what}= is how often: ${what}=${+(1 / (parseFloat(token) / (token.endsWith('ms') ? 1000 : 1))).toFixed(6)}, times a second`
                 : `${what}=${token} is no rate or tap: a tap reads a note value (1n 2n 4n 8n 16n 32n), a triplet (4t 8t 16t), a dotted one (2n. 4n. 8n.), 1m, pulse, beat, or another meter's (&bar2:16n)`, start, token.length);
         }
         return { whole, kind: 'rate', perSecond: r, span: s.span(start) };
@@ -118,7 +118,7 @@ export function parseStep(s, whole) {
         s.fail(`${what}= takes a whole cell`, driver.span.col - 1, driver.span.len);
     if (cycle)
         s.expect(')', `')' to close cycle(&${driver.name})`);
-    if (!cycle && !whole && s.peek() === ':') {
+    if (!cycle && s.peek() === ':') {
         s.i++;
         const named = tapWord(s);
         if (!named)

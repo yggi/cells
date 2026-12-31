@@ -410,12 +410,15 @@ export function clocking(result, statics, seconds = 0) {
             while (S.length <= n && S.length < MAX_NODES && !readingAmount) {
                 const j = S.length;
                 readingAmount = true;
+                const placing = holding;
+                holding = null;
                 let read;
                 try {
                     read = reader(meter, 'tempo', T[j] + 1e-9);
                 }
                 finally {
                     readingAmount = false;
+                    holding = placing;
                 }
                 const rate = Number.isFinite(read) && read > 0 ? read * c.beat : r0;
                 S.push(r0 / rate);
@@ -470,6 +473,14 @@ export function clocking(result, statics, seconds = 0) {
                 const n = nodeAt(t + 1e-9);
                 const k = slope(n) === S[n] ? R[n] : n;
                 return (nominalAt(bnd(k)) + (t - lineOf(k)) / slope(n)) * slope(n);
+            },
+            pace: (t) => (ideal ? slope(nodeAt(Math.max(0, t) + 1e-9)) : 1),
+            turns: (from, to) => {
+                const out = [];
+                for (let n = nodeAt(from + 1e-9) + 1; n < MAX_NODES && lineOf(n) < to - EPS; n++)
+                    if (slope(n) !== slope(n - 1))
+                        out.push(lineOf(n));
+                return out;
             },
             over: (plain) => {
                 ideal = plain;
@@ -616,7 +627,19 @@ export function clocking(result, statics, seconds = 0) {
         const tempo = tempos.get(meter) ?? ledBy(meter);
         return tempo ? tempo.code(t) : t - (behind?.get(meter) ?? 0);
     };
-    return { map, written, played, swingOf, code, stepOf: (clock) => map(clock).stepAt(Math.max(0, seconds)) };
+    const leading = (clock) => {
+        if (!reader)
+            return null;
+        const meter = result.clocks.get(clock)?.tap?.meter ?? clock;
+        map(clock);
+        const by = [...result.cells.values()].find((m) => m.meter && m.tempoMoves && m.step?.driver === meter && !m.step.cycle);
+        if (by)
+            base(by.name);
+        return tempos.get(meter) ?? (by && tempos.get(by.name)) ?? ledBy(meter);
+    };
+    const pace = (clock, t) => leading(clock)?.pace(t) ?? 1;
+    const turns = (clock, from, to) => leading(clock)?.turns(from, to) ?? [];
+    return { map, written, played, swingOf, code, pace, turns, stepOf: (clock) => map(clock).stepAt(Math.max(0, seconds)) };
 }
 export function shiftsAt(result, statics, seconds) {
     const clk = clocking(result, statics, seconds);

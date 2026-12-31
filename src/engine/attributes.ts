@@ -44,8 +44,12 @@ export interface Attribute {
   readonly moves?: true;
   /** It takes values below 0 (a threshold in dB, a gain that inverts): any other that moves is held at 0. */
   readonly signed?: true;
-  /** It is a time: seconds, or a clock (delaytime=&bar*2). */
-  readonly clock?: true;
+  /**
+   * It is a length, in seconds, and takes any time as one (decision 154): a tap (8n), a clock's step (&bar*2), its lap
+   * (cycle(&bar)), a rate (120bpm). `alone`: so is a cell alone, whatever it holds (delaytime=&bar); `counted`: a cell alone
+   * is its values, but for one that has none, a rate or a meter.
+   */
+  readonly clock?: 'alone' | 'counted';
   /** It is a frequency or a rate, in Hz (lpf=1200, wanderhz=.5): its slider over a wide range runs on a log scale. */
   readonly hz?: true;
   /** Not in the reference: one only a built-in plugin-fragment's block writes (`law=`): what says it now. */
@@ -124,7 +128,7 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
   delay: sound('delay send 0–1', { moves: true }),
   delaytime: sound(
     'echo time, seconds — or a clock: &bar*2 (an eighth at the tempo) — or a tap: 8n, 4n. A range moved by cells glides as a tape’s head does (delaytime=.1...3 * &k)',
-    { clock: true, moves: true },
+    { clock: 'alone', moves: true },
   ),
   delayfeedback: sound('echo feedback 0–1', { moves: true }),
   glide: {
@@ -133,6 +137,7 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
     value: 'number',
     on: ['voice'],
     moves: true,
+    clock: 'counted',
   },
   oneshot: {
     help: 'on a voice: 1 plays each note’s envelope through (its attack and decay), whatever its step, a drum hit on any grid; 0, the default, as long as its step (decision 068: the bare word oneshot, the old way)',
@@ -167,8 +172,8 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
   ),
   compressorRatio: sound('the compressor’s ratio: 4 lets a quarter of what passes the threshold through (1 to 20, 12)', { moves: true }),
   compressorKnee: sound('the compressor’s soft knee around the threshold, dB (0 hard to 40, 30)', { moves: true }),
-  compressorAttack: sound('how fast the compressor clamps down, seconds (0 to 1, .003)', { moves: true }),
-  compressorRelease: sound('how fast the compressor lets go, seconds (0 to 1, .25)', { moves: true }),
+  compressorAttack: sound('how fast the compressor clamps down, seconds (0 to 1, .003)', { moves: true, clock: 'counted' }),
+  compressorRelease: sound('how fast the compressor lets go, seconds (0 to 1, .25)', { moves: true, clock: 'counted' }),
   compressorkey: sound(
     'the mix a mix’s or a read head’s compressor listens to instead of its own sound (compressorkey=&kicks): what plays in &kicks pushes this one down, a sidechain; with compressor= (decision 149)',
     { value: 'cell' },
@@ -183,7 +188,7 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
     'a resonator: what its exciters are — fork, bell, bar, plate, box, tine, pipe, wire, spring; its braid lists them (semitones; the twelve by default), a note plucks the nearest',
     { doc: 'physics.md', value: 'word' },
   ),
-  ring: sound('a resonator: how long it rings, in seconds; it can move (ring=1..6 * &k), set at a block as it rings', { doc: 'physics.md', moves: true }),
+  ring: sound('a resonator: how long it rings, in seconds; it can move (ring=1..6 * &k), set at a block as it rings', { doc: 'physics.md', moves: true, clock: 'counted' }),
   hard: sound('a resonator: the mallet — 0 felt (dark), 1 steel (bright); it can move, each strike struck as it stands', { doc: 'physics.md', moves: true }),
   board: physics('a resonator: the body its exciters share (box by default, an octave below; none: no board)', ['resonator'], { value: 'word' }),
   couple: physics('a resonator: another it shares a table with (couple=&other) — each sets the other ringing', ['resonator'], { value: 'cell' }),
@@ -228,7 +233,7 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
   slip: physics('a belt’s grip: past this pull it slips, and the cell falls behind for good', ['driven']),
   // tapes and their heads
   write: physics('a tape: what its write head records (write=&melody); it moves with its step=', ['tape'], { value: 'cell' }),
-  length: physics('a tape: how long its loop is, in seconds of tape (or a clock: length=&bar/4, or a tap: length=1m); none, an open reel', ['tape'], { clock: true }),
+  length: physics('a tape: how long its loop is, in seconds of tape (or a clock: length=&bar/4, or a tap: length=1m); none, an open reel', ['tape'], { clock: 'alone' }),
   erase: physics('a tape: how much of what was there each pass under the write head wipes (1 all, .3 leaves ghosts)', ['tape']),
   tone: physics('a sound tape: its loss — each pass through the loop darker (Hz: 7000 bright, 1500 worn)', ['tape'], { hz: true }),
   drive: physics(
@@ -246,7 +251,7 @@ const WRITTEN_PARAMS: Readonly<Record<string, Attribute>> = {
     { value: 'cell' },
   ),
   read: physics('a read head: the tape it reads (read=&tape), at= tape-seconds after the write head; the twin of a tape’s write=', ['head'], { value: 'cell' }),
-  at: physics('a read head: how far after the write head it sits, in seconds of tape (or a clock: at=&bar, or a tap: at=4n)', ['head'], { clock: true }),
+  at: physics('a read head: how far after the write head it sits, in seconds of tape (or a clock: at=&bar, or a tap: at=4n)', ['head'], { clock: 'alone' }),
   wander: physics('a read head: how far it wanders either way (tape-seconds) — a flying head', ['head']),
   wanderhz: physics('a read head: how fast it wanders (times a second)', ['head'], { hz: true }),
   // a gate: a named junction (docs/language/mix.md: a gate)
@@ -441,8 +446,12 @@ export const ATTRIBUTES: Readonly<Record<string, Attribute>> = { ...CORE, ...PAR
 /** Parameters that name a cell (fm=&op, write=&melody …): the parser reads a reference. */
 export const CELL_PARAMS: ReadonlySet<string> = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].value === 'cell'));
 
-/** Parameters that are times: they take a clock as well as seconds (delaytime=&bar*2). */
+/** Parameters that are lengths: they take any time as well as seconds (delaytime=&bar*2, glide=8n). */
 export const TIME_PARAMS: ReadonlySet<string> = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].clock));
+/** The lengths a cell alone is the clock of, whatever it holds: delaytime=&bar. On any other length it is its values. */
+export const CLOCKED_PARAMS: ReadonlySet<string> = new Set(Object.keys(PARAMS).filter((k) => PARAMS[k].clock === 'alone'));
+/** An envelope's slots that are lengths. */
+export const TIME_SLOTS: ReadonlySet<string> = new Set(['attack', 'decay', 'release']);
 
 /** Attributes that can move (given by cells): lpf=&sweep, lpf=200..3000 * &fenv, pitch=0..30 * &drop. */
 export const MOVING_PARAMS: ReadonlySet<string> = new Set(Object.keys(ATTRIBUTES).filter((k) => ATTRIBUTES[k].moves));

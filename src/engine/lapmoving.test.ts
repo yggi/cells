@@ -76,6 +76,10 @@ describe('a lane’s digits by name: .hit counts its hits in the lap, as .step i
   it('every euclid(k, 8): the hits count 0 … k − 1, each lap again', () => {
     for (let k = 1; k <= 8; k++) expect(counted('hit', `&hit step=8n euclid(${k}, 8)`)).toEqual([0, 1, 2].flatMap(() => Array.from({ length: k }, (_, i) => i)));
   });
+  it('at a rate and at a line’s, by step= and by loop=, as on a tap', () => {
+    for (const step of ['step=8n', 'step=4', 'step=&clk', 'loop=1', 'loop=2n'])
+      expect(counted('hit', '&clk step=4 0', `&hit ${step} 0 ~ 0 0`), step).toEqual([0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2]);
+  });
   it('rests count nothing: the first hit is 0 wherever it falls', () => {
     expect(counted('hit', '&hit step=8n ~ ~ 0 ~ 0 0 ~ 0')).toEqual([0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3]);
     expect(counted('step', '&hit step=8n ~ ~ 0 ~ 0 0 ~ 0')).toEqual([2, 4, 5, 7, 2, 4, 5, 7, 2, 4, 5, 7]);
