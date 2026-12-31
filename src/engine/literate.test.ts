@@ -186,6 +186,12 @@ const LITERATE_EXAMPLES = new Set([
   'twinkle',
   'chords',
   'figures',
+  'rhythm',
+  'drums',
+  'advanced-meter',
+  'digits',
+  'strudel',
+  'breve',
 ]);
 
 describe('every example and fragment reads as before', () => {

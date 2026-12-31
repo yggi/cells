@@ -225,7 +225,7 @@ export const TIERS: readonly { readonly name: string; readonly concept: string; 
       // swing, its share a slider (#646: the swing showcase leans from straight to hard)
       'parameter swing',
       'free free(v, lo..hi)',
-      // a bar bent by a table: its eighths take the table's lengths, the beats never move (decision 080)
+      // a bar bent by a table: its eighths take the table's lengths, the bar as long as before (decision 080)
       'parameter bend',
       // Strudel's spelling (decision 027): an alternation, a slow group, a euclid on a step, a note's length as a share
       'step <a b c>',
