@@ -25,8 +25,12 @@ export interface Attribute {
     readonly moves?: true;
     /** It takes values below 0 (a threshold in dB, a gain that inverts): any other that moves is held at 0. */
     readonly signed?: true;
-    /** It is a time: seconds, or a clock (delaytime=&bar*2). */
-    readonly clock?: true;
+    /**
+     * It is a length, in seconds, and takes any time as one (decision 154): a tap (8n), a clock's step (&bar*2), its lap
+     * (cycle(&bar)), a rate (120bpm). `alone`: so is a cell alone, whatever it holds (delaytime=&bar); `counted`: a cell alone
+     * is its values, but for one that has none, a rate or a meter.
+     */
+    readonly clock?: 'alone' | 'counted';
     /** It is a frequency or a rate, in Hz (lpf=1200, wanderhz=.5): its slider over a wide range runs on a log scale. */
     readonly hz?: true;
     /** Not in the reference: one only a built-in plugin-fragment's block writes (`law=`): what says it now. */
@@ -71,8 +75,12 @@ export declare const paramNames: () => string[];
 export declare const ATTRIBUTES: Readonly<Record<string, Attribute>>;
 /** Parameters that name a cell (fm=&op, write=&melody …): the parser reads a reference. */
 export declare const CELL_PARAMS: ReadonlySet<string>;
-/** Parameters that are times: they take a clock as well as seconds (delaytime=&bar*2). */
+/** Parameters that are lengths: they take any time as well as seconds (delaytime=&bar*2, glide=8n). */
 export declare const TIME_PARAMS: ReadonlySet<string>;
+/** The lengths a cell alone is the clock of, whatever it holds: delaytime=&bar. On any other length it is its values. */
+export declare const CLOCKED_PARAMS: ReadonlySet<string>;
+/** An envelope's slots that are lengths. */
+export declare const TIME_SLOTS: ReadonlySet<string>;
 /** Attributes that can move (given by cells): lpf=&sweep, lpf=200..3000 * &fenv, pitch=0..30 * &drop. */
 export declare const MOVING_PARAMS: ReadonlySet<string>;
 /** Why a number stays as written (decision 151): what is made of it once, by what it acts on; null for one that moves, or isn't a number. */

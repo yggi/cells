@@ -415,10 +415,10 @@ function gainOver(p: Plan, voice: string, at: number, dur: number): Point[][] {
   return moved ? [pointsOver(p, moved, at, at + dur).map((x) => (Number.isNaN(x.value) ? { ...x, value: 1 } : x))] : [];
 }
 
-/** How long a voice slides into a tied note starting at `at` (`glide=`), seconds; and whether it ever does. */
-function glideAt(p: Plan, voice: string, at: number): number {
+/** How long a voice slides into a tied note starting at `at` (`glide=`), seconds; and whether it ever does. One given as a time is read where the run starts (`run`), which places it. */
+function glideAt(p: Plan, voice: string, at: number, run = at): number {
   const moved = p.voiceParams.get(voice)?.glide;
-  return moved ? paramAt(p, moved, at, true) || 0 : (p.result.cells.get(voice)?.glide ?? 0);
+  return moved ? paramAt(p, moved, moved.length ? run : at, true) || 0 : (p.result.cells.get(voice)?.glide ?? 0);
 }
 const canGlide = (p: Plan, voice: string): boolean => !!p.voiceParams.get(voice)?.glide || (p.result.cells.get(voice)?.glide ?? 0) > 0;
 
@@ -667,7 +667,8 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
     return laps > CV_LAPS ? { ...m, rate: (m.rate * CV_LAPS) / laps } : m;
   };
   // (every number moved by cells is read by this, whoever reads it, decision 151; under a range a sum is a share, 0 to 1)
-  const movingOf = ({ range, factors }: MovedBy, signed = false): VoiceParam => {
+  const movingOf = ({ range, factors, length }: MovedBy, signed = false): VoiceParam => {
+    if (length) return { range, series: [], env: null, length };
     const env = factors.map((f) => result.cells.get(f)).find((c) => c?.map?.kind === 'adsr');
     return {
       range,
@@ -1530,7 +1531,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
         const cents = 1200 * Math.log2(next.freq / run.freq);
         // (from where it was, held to the next note, then a slide there, at most the note's length)
         const was = run.bends.length ? run.bends[run.bends.length - 1].cents : 0;
-        const glide = glideAt(p, t.output.voice, next.at);
+        const glide = glideAt(p, t.output.voice, next.at, first.at);
         const slide = Math.min(glide, next.dur);
         run = {
           ...run,

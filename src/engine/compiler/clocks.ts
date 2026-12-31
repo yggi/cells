@@ -1,6 +1,8 @@
 /** Phase 4: time — clocks (cells moved at a rate), every cell's steps per step of its clock, times given as clocks. */
-import type { CellDecl, Tap } from '../ast';
-import { isPositional, type Clock } from '../program';
+import type { CellDecl, RateOp, Tap } from '../ast';
+import { CLOCKED_PARAMS, MOVING_PARAMS, stillBecause } from '../attributes';
+import { isPositional, type Clock, type ResolvedCell } from '../program';
+import { SLOTS } from '../style';
 import { bareSwingLevel, noteValue, stepsPerPulse, swingAt, swingLevelProblem, swungSteps, tapPositions, type Meter } from '../meter';
 import type { Cells, Ctx } from './context';
 import { perSecond as rateIn } from '../parser/units';
@@ -76,6 +78,10 @@ function fraction(x: number): [number, number] | null {
   return null;
 }
 
+/** A tap's chain as its line's steps take it: `loop=1m` on k steps is `step=1m*k`. */
+const lapped = (st: { readonly whole: boolean; readonly chain: readonly RateOp[] }, k: number): readonly RateOp[] =>
+  st.whole && k > 1 ? [...st.chain, { op: '×', n: k }] : st.chain;
+
 /** The clocks; each cell's clock, rate and times given as clocks, set on a copy of the cells it is given. */
 export function clockCells(
   ctx: Ctx,
@@ -96,8 +102,6 @@ export function clockCells(
     const r = rateOf(t.step);
     return r === null ? null : r * st.ratio;
   };
-  // (a tempo cell a meter reads may be moved by cells, #1102: its range read on the meter's 64ths, as if written there)
-  const tempoCells = new Set([...decls.values()].flatMap((d) => (tempoOf(d) !== null && d.step?.kind === 'driven' ? [d.step.driver.name] : [])));
   // ---- clocks: non-voice cells moved at a rate
   for (const [name, d] of decls) {
     const c = cells.get(name);
@@ -120,12 +124,10 @@ export function clockCells(
     // the bpm counts beats (decision 040): a meter's steps a beat, from its pulses and beats (beat= on it, or meter(…)) —
     // so a meter can step in eighths and still read 96 for its quarter notes, and 7/8 at 90 is a bar of 2 s
     // a rate moved by cells (#1102) is a meter's, read at each 64n of its bar, or a line's own, read at each of its steps
-    // (#1145); a motor places its time otherwise, and a lap's rate (loop=) isn't moved yet
-    if (d.step.kind === 'rate' && d.step.moves && ((!c.meter && !tempoCells.has(name) && d.step.whole) || typeof d.params.motor === 'number'))
+    // (#1145), its laps' rate its steps' by its length; a motor places its time otherwise
+    if (d.step.kind === 'rate' && d.step.moves && typeof d.params.motor === 'number')
       error(
-        typeof d.params.motor !== 'number'
-          ? `loop=${d.step.moves.range!.join('..')}${d.step.moves.unit} * &…: a lap's rate isn't moved by cells yet; a line's steps are (step=4..30 * &k, read at each of its steps), and a meter's (step=60..140bpm * &k, at each 64n of its bar)`
-          : `step= moved by cells and motor= on &${name}: a motor places the ${c.meter ? "meter's" : "line's"} time itself — one or the other`,
+        `${d.step.whole ? 'loop' : 'step'}= moved by cells and motor= on &${name}: a motor places the ${c.meter ? "meter's" : "line's"} time itself — one or the other`,
         d.step.moves.span,
       );
     // (a meter that reads a tempo cell moved by cells moves with it, its range times the chain: #1102)
@@ -260,15 +262,22 @@ export function clockCells(
     return meter;
   };
   const tapOf = (name: string, st: Extract<NonNullable<CellDecl['step']>, { kind: 'tap' }>): { clock: string; rate: number } | null => {
-    const spelled = `step=${st.meter ? `&${st.meter.name}:` : ''}${st.tap.written}`;
+    const spelled = `${st.whole ? 'loop' : 'step'}=${st.meter ? `&${st.meter.name}:` : ''}${st.tap.written}`;
     const meter = meterOfTap(st, spelled, () => broken.add(name)); // (said once: what plays it isn't told again that nothing starts notes)
     if (!meter) return null;
     const m = cells.get(meter)!.meter!;
+    // (a whole braid a tap is its k steps in one, `loop=1m` as `step=1m*k`: decision 154)
+    const own = st.whole ? (cells.get(name)?.steps ?? 0) : 1;
+    if (own === 0) {
+      error(`&${name} has no steps to loop`, st.span);
+      return null;
+    }
+    const by = st.ratio * own;
     tapped.set(name, meter);
     const bars = st.restart?.bars ? Math.max(1, st.restart.n) : 1;
     // (a swung meter, #18: a chain of k on the tap is k steps between each two of its own, each placed through the swing,
     //  so step=pulse*2 swings as step=8n does)
-    const split = m.swing && Number.isInteger(st.ratio) && st.ratio > 1 ? st.ratio : 1;
+    const split = m.swing && Number.isInteger(by) && by > 1 ? by : 1;
     const key = tapClockName(meter, st.tap, bars) + (split > 1 ? `*${split}` : '');
     if (!clocks.has(key)) {
       const per = stepsPerPulse(m);
@@ -293,7 +302,7 @@ export function clockCells(
         },
       });
     }
-    const ratio = st.ratio / split;
+    const ratio = by / split;
     // (a scan tapped that drives others, scan(2 1) step=8n: a meter of its own, as one stepped by &bar is)
     const c = cells.get(name);
     if ((c?.scan || c?.bend) && drivers.has(name)) {
@@ -303,7 +312,7 @@ export function clockCells(
     // (a meter(…) tapped that others tap, &waltz meter("3/4") step=beat/2: a meter derived from the one it taps, a step
     // of the tap a beat of it, as its bpm would count them (#778 rung 1); read by pulse, beat or note value as any meter)
     if (c?.meter && !c.scan && !c.bend && drivers.has(name)) {
-      clocks.set(name, { cell: name, perSecond: clocks.get(key)!.perSecond * ratio * c.beat, positional: isPositional(c) });
+      clocks.set(name, { cell: name, perSecond: clocks.get(key)!.perSecond * ratio * (st.whole ? 1 : c.beat), positional: isPositional(c) });
       return { clock: name, rate: 1 };
     }
     // (a belt on a tap: the cell follows the tap through a spring, as it follows a meter's steps)
@@ -378,40 +387,77 @@ export function clockCells(
     const st = decls.get(c.name)?.step;
     // (a tap's step names its meter: the graph draws it as a step of the meter)
     const meter = tapped.get(c.name);
-    const step = st?.kind === 'tap' ? (t && meter ? { driver: meter, cycle: false, whole: false, chain: st.chain, tap: st.tap.written } : null) : c.step;
+    const step = st?.kind === 'tap' ? (t && meter ? { driver: meter, cycle: false, whole: false, chain: lapped(st, c.steps), tap: st.tap.written } : null) : c.step;
     if (t) cells.set(c.name, { ...c, clock: t.clock, rate: t.rate, step });
     else if (step !== c.step) cells.set(c.name, { ...c, step });
   }
-  // times given as a clock (delaytime=&bar*2): one step of it, in seconds, at the clock's tempo
+  // lengths given as times (decision 154: delaytime=&bar*2, glide=8n, decay=cycle(&bar)): one turn of it, in seconds, at the
+  // clock's tempo; where cells move that tempo, read at the tempo in force (`length`), as a note's end is
   for (const d of decls.values())
     for (const [key, st] of Object.entries(d.paramClocks ?? {})) {
-      // a tap as a length (#87): a note value is its own length at the meter's tempo; a pulse, a beat or the bar the mean of its
-      // steps over the bar (an unequal beat, 7/8's, has no one length); fixed as a clock's is, and a swing moves steps, not lengths
-      if (st.kind === 'tap') {
-        const c = cells.get(d.name);
-        const meter = meterOfTap(st, `${key}=${st.meter ? `&${st.meter.name}:` : ''}${st.tap.written}`, () => {});
-        if (!meter || !c) continue;
-        const m = cells.get(meter)!.meter!;
-        const barSeconds = m.levels.length / clocks.get(meter)!.perSecond;
-        // (a note value is its own length, whole notes of the bar's m.pulses / m.unit: 4n. is 3/8 even where the bar line cuts it)
-        const step = st.tap.kind === 'note' ? (st.tap.whole * m.unit * barSeconds) / m.pulses : barSeconds / tapPositions(m, st.tap, 1).length;
-        const perSecond = st.ratio / step;
-        cells.set(d.name, {
-          ...c,
-          params: { ...c.params, [key]: +(1 / perSecond).toFixed(6) },
-          paramClocks: { ...c.paramClocks, [key]: { driver: meter, cycle: false, whole: false, chain: st.chain, tap: st.tap.written } },
-        });
-        continue;
-      }
-      if (st.kind !== 'driven') continue;
-      const drv = timeOf(st.driver.name);
       const c = cells.get(d.name);
-      if (!drv || !c) {
-        error(`${key}=&${st.driver.name}: that cell keeps no time, and a cell alone here is its clock (for what it holds, a range: ${key}=0..1 * &${st.driver.name})`, st.span);
-        continue;
-      }
-      const perSecond = clocks.get(drv.clock)!.perSecond * drv.rate * st.ratio;
-      cells.set(d.name, { ...c, params: { ...c.params, [key]: +(1 / perSecond).toFixed(6) } });
+      const time = st.kind === 'tap' ? tapLength(key, st) : st.kind === 'driven' ? turnLength(key, st) : null;
+      if (!c || !time) continue;
+      const seconds = +time.seconds.toFixed(6);
+      const slot = d.map?.kind === 'adsr' ? SLOTS.adsr!.indexOf(key) : -1;
+      const { [key]: _, ...moving } = c.paramCells;
+      const moves = movesTempo(time.clock);
+      if (moves && !MOVING_PARAMS.has(key) && slot < 0)
+        warn(`${key}= is a time of a tempo that cells move, and stays as long as it is at the start: ${stillBecause(key)}`, st.span);
+      cells.set(d.name, {
+        ...c,
+        ...(slot < 0
+          ? { params: { ...c.params, [key]: seconds }, ...(key === 'glide' ? { glide: seconds } : {}) }
+          : { units: c.units.map((u, i) => (i === slot && u.atom.kind === 'note' ? { ...u, atom: { ...u.atom, value: seconds } } : u)) }),
+        paramClocks: { ...c.paramClocks, [key]: time.step },
+        paramCells:
+          moves && (MOVING_PARAMS.has(key) || slot >= 0) ? { ...moving, [key]: { range: null, factors: [], length: { clock: time.clock, seconds: time.seconds } } } : moving,
+      });
     }
+  /** Whether cells move the tempo a clock keeps: its own, its meter's, or one it is driven by. */
+  function movesTempo(clock: string): boolean {
+    let c = cells.get(clocks.get(clock)?.tap?.meter ?? clock);
+    for (let depth = 0; depth < 16 && c; depth++) {
+      if (c.tempoMoves) return true;
+      if (!c.step || c.step.cycle) return false;
+      c = cells.get(c.step.driver);
+    }
+    return false;
+  }
+  type Length = { readonly seconds: number; readonly clock: string; readonly step: NonNullable<ResolvedCell['step']> } | null;
+  // a tap as a length (#87): a note value is its own length at the meter's tempo; a pulse, a beat or the bar the mean of its
+  // steps over the bar (an unequal beat, 7/8's, has no one length); a swing moves steps, not lengths
+  function tapLength(key: string, st: Extract<NonNullable<CellDecl['step']>, { kind: 'tap' }>): Length {
+    const meter = meterOfTap(st, `${key}=${st.meter ? `&${st.meter.name}:` : ''}${st.tap.written}`, () => {});
+    if (!meter) return null;
+    const m = cells.get(meter)!.meter!;
+    const barSeconds = m.levels.length / clocks.get(meter)!.perSecond;
+    // (a note value is its own length, whole notes of the bar's m.pulses / m.unit: 4n. is 3/8 even where the bar line cuts it)
+    const step = st.tap.kind === 'note' ? (st.tap.whole * m.unit * barSeconds) / m.pulses : barSeconds / tapPositions(m, st.tap, 1).length;
+    return { seconds: 1 / (st.ratio / step), clock: meter, step: { driver: meter, cycle: false, whole: false, chain: st.chain, tap: st.tap.written } };
+  }
+  /** A cell's step, or its lap (`cycle(&x)`), as a length. */
+  function turnLength(key: string, st: Extract<NonNullable<CellDecl['step']>, { kind: 'driven' }>): Length {
+    const name = st.driver.name;
+    const drv = timeOf(name);
+    if (!drv) {
+      if (cells.has(name))
+        error(
+          CLOCKED_PARAMS.has(key)
+            ? `${key}=&${name}: that cell keeps no time, and a cell alone here is its clock (for what it holds, a range: ${key}=0..1 * &${name})`
+            : `${key}=&${name}: that cell keeps no time: give it a rate (step=2), or write the seconds`,
+          st.span,
+        );
+      else unknownCell(name, st.driver.span);
+      return null;
+    }
+    const lap = st.cycle ? cells.get(name)!.steps : 1;
+    if (lap === 0) {
+      error(`&${name} has no cycle to count`, st.driver.span);
+      return null;
+    }
+    const perSecond = (clocks.get(drv.clock)!.perSecond * drv.rate * st.ratio) / lap;
+    return { seconds: 1 / perSecond, clock: drv.clock, step: { driver: name, cycle: st.cycle, whole: false, chain: st.chain } };
+  }
   return { cells, clocks, mainMeter: mainMeter(), meters };
 }

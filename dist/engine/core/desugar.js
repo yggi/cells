@@ -358,7 +358,7 @@ function taps(text, options) {
             continue;
         const i = d.span.line - 1;
         const [code, comment] = splitComment(lines[i] ?? '');
-        const pattern = new RegExp(`(\\bstep=(?:&[A-Za-z_][A-Za-z0-9_]*:)?)${word.replace('.', '\\.')}(?=[*/\\s]|$|%([0-9]+)(m?)(?![A-Za-z0-9_.]))`);
+        const pattern = new RegExp(`(\\b(?:step|loop)=(?:&[A-Za-z_][A-Za-z0-9_]*:)?)${word.replace('.', '\\.')}(?=[*/\\s]|$|%([0-9]+)(m?)(?![A-Za-z0-9_.]))`);
         const m = pattern.exec(code);
         if (!m || (m[2] !== undefined && !m[3] && word !== '1m'))
             continue;

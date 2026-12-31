@@ -111,14 +111,13 @@ The examples whose second clock is what they teach keep it (`breve`, `daytime`: 
 ## A turn in bars: `loop=cycle(&bar)`
 
 A line whose lap is a bar or longer, or a number of another cell's laps, writes it per lap: `loop=cycle(&bar)/2` turns once every two bars, `loop=cycle(&bar)` once a bar, in any meter (the owner on #27's F2, #1123).
-`loop=&bar/8` is a lap per eight of the bar's steps, its beats: two bars in 4/4, 2⅔ in 3/4.
+`loop=&bar/8` is a lap per eight of its beats: 2⅔ bars in 3/4.
 `loop=&x` stays where a step of x is the unit: a lap faster than the bar counts beats (`&vibrato hold loop=&bar*3`, three a beat), and `&pluck ramp loop=&tune 1 .4 0` is a shape per note.
-The library is written so; Normalise doesn't rewrite it yet (#1123).
+The library is written so; Normalise doesn't rewrite it yet (#1123), nor `loop=1m`, the same in a straight bar.
 
 | written | canonical |
 |---|---|
 | `&swell ramp loop=&bar/16 .2 1 .2` (a 4/4 bar) | `&swell ramp loop=cycle(&bar)/4 .2 1 .2` |
-| `&swell ramp loop=&bar/4 .2 1 .2` (a 4/4 bar) | `&swell ramp loop=cycle(&bar) .2 1 .2` |
 | `&wobble ramp loop=&bar*2 0 1` | itself: a lap per half beat counts beats |
 
 ## A template's line: a `from` line with its arguments

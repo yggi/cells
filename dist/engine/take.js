@@ -1,5 +1,6 @@
 import { compileSource } from "./compile.js";
 import { clocking, readAmountsBy } from "./clocking.js";
+import { MAX_REPS } from "./parser/scanner.js";
 import { perSecond } from "./parser/units.js";
 import { freeList } from "./held.js";
 import { knobsOf, withFromArgs } from "./instrument.js";
@@ -24,7 +25,7 @@ function braidOf(values, write = num) {
     const out = [];
     for (let i = 0; i < values.length;) {
         let j = i;
-        while (j + 1 < values.length && values[j + 1] === values[i])
+        while (j + 1 < values.length && j - i + 1 < MAX_REPS && values[j + 1] === values[i])
             j++;
         const k = j - i + 1;
         out.push(k === 1 ? write(values[i]) : `${write(values[i])}@${k}`);
@@ -48,6 +49,13 @@ export function withTake(source, result, takes, options = {}) {
     const owners = new Map(frees.map((f) => [f, [...result.cells.values()].find((c) => c.frees.includes(f))]));
     const refused = new Map();
     const own = source.split('\n').length;
+    const follows = (path) => {
+        const [root, name, at, key] = path.split('\0');
+        if (root === 'outputs')
+            return at === 'envelope';
+        const c = result.cells.get(name);
+        return at === 'units' ? Object.keys(c?.paramClocks ?? {}).length > 0 && c.map?.kind === 'adsr' : (key ?? at) === 'glide' && !!c?.paramClocks.glide;
+    };
     const startsOf = (i) => {
         const f = frees[i];
         if (f && f.span.line > own) {
@@ -60,18 +68,18 @@ export function withTake(source, result, takes, options = {}) {
         const swings = owner && meters.some((c) => c.swingFrom === owner.name);
         if (!f || live.has(i) || !owner)
             return null;
-        const ownRate = f.key === 'step' && !owner.meter && !reads && !owner.step?.whole;
-        const clock = owner.meter || (reads && f.key === 'step') || (swings && f.param === 'swing') || ownRate;
-        if (clock && f.key === 'step' && f.unit !== undefined && (f.unit === '' || f.unit in { bpm: 1, hz: 1, min: 1 })) {
+        const ownRate = (f.key === 'step' || (f.key === 'loop' && typeof owner.params.body !== 'string')) && !owner.meter && !reads;
+        const clock = owner.meter || (reads && !ownRate && f.key === 'step') || (swings && f.param === 'swing') || ownRate;
+        if (clock && (f.key === 'step' || f.key === 'loop') && f.unit !== undefined && (f.unit === '' || f.unit in { bpm: 1, hz: 1, min: 1 })) {
             const m = movesOf(source, result, i, f, { ...(options.compile ? { compile: options.compile } : {}) });
-            const more = 'paths' in m ? m.paths.filter((x) => !/^clocks\0[^\0]+\0perSecond$/.test(x) && !/^cells\0[^\0]+\0freq$/.test(x)) : [];
+            const more = 'paths' in m ? m.paths.filter((x) => !/^clocks\0[^\0]+\0perSecond$/.test(x) && !/^cells\0[^\0]+\0freq$/.test(x) && !follows(x)) : [];
             if (more.length) {
                 const said = more.map((x) => x
                     .split('\0')
                     .slice(1)
                     .join(' ')
                     .replace(/^(\S+) params (\S+)$/, '$2= on &$1'));
-                refused.set(i, `a set on it moves ${said.join(', ')} too, which a take holds as written (decision 130)`);
+                refused.set(i, `a set on it moves ${said.join(', ')} too: a set moves it at once, a text as the tempo moves (decision 154)`);
                 return null;
             }
             return { kind: 'tempo', f, owner, patch: null, own: ownRate };
@@ -153,16 +161,12 @@ export function withTake(source, result, takes, options = {}) {
                 const body = f.key === 'loop' && typeof start.owner.params.body === 'string';
                 const onsets = body ? [] : movedOnsets(result, start.patch, f, until);
                 const heard = moves.map((m) => ({ ...m, at: onsets.find((t) => t >= m.at - 1e-9) ?? m.at }));
-                const forms = (f.key === 'gain' ? ['values'] : (f.key === 'step' || f.key === 'loop') && !body ? [] : ['range']).map((form) => {
+                const forms = (f.key === 'gain' ? ['values'] : f.key === 'step' ? [] : ['range']).map((form) => {
                     const values = valuesOf(heard, f.value).map((v) => Math.min(f.hi, Math.max(f.lo, v)));
                     return form === 'range' ? { values: values.map((v) => exactShare(v, f.lo, f.hi)), text: `${num(f.lo)}..${num(f.hi)}${f.unit} * &${name}` } : { values, text: `&${name}` };
                 });
                 const head = (form) => `&${name}${form.text.startsWith('&') ? ' map=amp' : ''} hold step=${step}`;
-                let why = forms.length
-                    ? ''
-                    : f.key === 'loop'
-                        ? "loop= is a lap's rate here, which cells don't move yet; a line's steps (step=4..30 * &k) and a body's tuning (loop=434..446hz * &k) do"
-                        : `${f.key}= is a rate here, and a cell there is a clock, another meaning`;
+                let why = forms.length ? '' : `${f.key}= is a rate here, and a cell there is a clock, another meaning`;
                 const form = forms.find((x) => {
                     const edit = { span: f.span, text: x.text };
                     const tried = compileSource(rewritten(source, [edit], [`${head(x)} ${braidOf(x.values, fine)}`]), undefined, options.compile);

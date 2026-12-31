@@ -83,6 +83,10 @@ export interface Clocking {
      * tempo read at its node from its start, what its noise is keyed on, as a live set's piece keys it; else `seconds`.
      */
     code(clock: string, seconds: number): number;
+    /** How long a second at the tempo written lasts on `clock` at `seconds`, where cells move its tempo (decision 154); 1 where none do. */
+    pace(clock: string, seconds: number): number;
+    /** Where that changes in (from, to). */
+    turns(clock: string, from: number, to: number): number[];
     /** A meter's swing in a bar (decision 081): its levels, each bar's share where a cell moves it; null where it doesn't swing. */
     swingOf(meter: string, bar: number): readonly SwingLevel[] | null;
 }

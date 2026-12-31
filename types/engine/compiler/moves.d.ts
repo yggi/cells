@@ -1,8 +1,3 @@
-/**
- * The numbers of a declaration that cells move (decision 151): a parameter, a swing's share, a bend's depth, a rate. Each is
- * one thing, a range or none and the cells that move it, so one walk finds them, one check says what may move them
- * (`checkMoves`), and one reading gives the value held where there is no time, each cell's first (decision 130).
- */
 import type { CellDecl, ParamCells } from '../ast';
 type Decls = ReadonlyMap<string, CellDecl>;
 /** A number cells move, and the place it is written at, as a message names it (`lpf=`, `swing=8n:`). */
@@ -19,6 +14,11 @@ export declare function movesOf(d: CellDecl): Moved[];
  * none where the text doesn't say (a wave, a noise, an envelope).
  */
 export declare function valuesOf(decls: Decls, name: string, seen?: ReadonlySet<string>): number[];
+/**
+ * A length given by a cell alone that holds no values (decision 154), a rate (`decay=&tempo`) or a meter (`glide=&bar`), is
+ * that cell's step: its time, as `delaytime=&bar` is. A cell that holds values is those (decision 151).
+ */
+export declare function timesOf(decls: Map<string, CellDecl>): void;
 /** The value a moved number holds where there is no time: its range at the product of its cells' first values, or that product; null where a cell has none. */
 export declare function startOf(decls: Decls, { range, factors }: ParamCells): number | null;
 /** What a place can hold, and how a message says it; none where any number stands. */

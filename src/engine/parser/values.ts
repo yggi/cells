@@ -142,7 +142,7 @@ function movedRate(s: LineScanner, start: number, whole = false): StepSpec | nul
 export function parseStep(s: LineScanner, whole: boolean): StepSpec {
   const start = s.i;
   const what = whole ? 'loop' : 'step';
-  const tap = whole ? null : tapWord(s);
+  const tap = tapWord(s);
   if (tap) return { whole, kind: 'tap', meter: null, tap, ...rateChain(s), span: s.span(start) };
   // (and a body's tuning, `loop=434..446hz * &k`, #1145: the compiler says where else a lap's rate can't move)
   const moved = movedRate(s, start, whole);
@@ -161,8 +161,8 @@ export function parseStep(s: LineScanner, whole: boolean): StepSpec {
     if (/[A-Za-z.]/.test(s.peek())) {
       const token = /^[^\s,\])]+/.exec(s.text.slice(start))![0];
       s.fail(
-        whole
-          ? `${what}=${token} is no rate: a number with its unit (loop=100bpm, loop=2hz)`
+        /^[0-9.]+m?s$/.test(token)
+          ? `${what}=${token} is a length, and ${what}= is how often: ${what}=${+(1 / (parseFloat(token) / (token.endsWith('ms') ? 1000 : 1))).toFixed(6)}, times a second`
           : `${what}=${token} is no rate or tap: a tap reads a note value (1n 2n 4n 8n 16n 32n), a triplet (4t 8t 16t), a dotted one (2n. 4n. 8n.), 1m, pulse, beat, or another meter's (&bar2:16n)`,
         start,
         token.length,
@@ -178,7 +178,7 @@ export function parseStep(s: LineScanner, whole: boolean): StepSpec {
   if (driver.pick || driver.shift) s.fail(`${what}= takes a whole cell`, driver.span.col - 1, driver.span.len);
   if (cycle) s.expect(')', `')' to close cycle(&${driver.name})`);
   // a tap of a named meter: step=&bar2:16n
-  if (!cycle && !whole && s.peek() === ':') {
+  if (!cycle && s.peek() === ':') {
     s.i++;
     const named = tapWord(s);
     if (!named) s.fail(`&${driver.name}: taps a meter by pulse, beat or a note value (&${driver.name}:pulse, &${driver.name}:beat, &${driver.name}:16n, &${driver.name}:1m)`);

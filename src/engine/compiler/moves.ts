@@ -3,6 +3,7 @@
  * one thing, a range or none and the cells that move it, so one walk finds them, one check says what may move them
  * (`checkMoves`), and one reading gives the value held where there is no time, each cell's first (decision 130).
  */
+import { TIME_PARAMS, TIME_SLOTS } from '../attributes';
 import type { CellDecl, ParamCells } from '../ast';
 import { perSecond } from '../parser/units';
 import { SLOTS } from '../style';
@@ -70,6 +71,30 @@ export function valuesOf(decls: Decls, name: string, seen: ReadonlySet<string> =
   const table = d.over ? valuesOf(decls, d.over.name, inner) : null;
   const read = table ? written.flatMap((v) => table[v] ?? []) : written;
   return d.map?.kind === 'db' ? read.map((v) => 10 ** (v / 20)) : read;
+}
+
+/**
+ * A length given by a cell alone that holds no values (decision 154), a rate (`decay=&tempo`) or a meter (`glide=&bar`), is
+ * that cell's step: its time, as `delaytime=&bar` is. A cell that holds values is those (decision 151).
+ */
+export function timesOf(decls: Map<string, CellDecl>): void {
+  const timed = (name: string) => {
+    const b = decls.get(name)?.braid;
+    return !!b && !!decls.get(name)!.step && (b.kind === 'blank' || b.kind === 'scan' || (b.kind === 'list' && b.perBeat !== undefined));
+  };
+  for (const [name, d] of decls) {
+    const lengths = Object.entries(d.paramCells ?? {}).filter(([k, pc]) => {
+      const f = pc.factors[0];
+      return (TIME_PARAMS.has(k) || (d.map?.kind === 'adsr' && TIME_SLOTS.has(k))) && !pc.range && f && !f.shift && !f.pick && timed(f.name);
+    });
+    if (!lengths.length) continue;
+    const times = lengths.map(([k, pc]) => [k, { kind: 'driven' as const, driver: pc.factors[0]!, cycle: false, whole: false, ratio: 1, chain: [], span: pc.span }] as const);
+    decls.set(name, {
+      ...d,
+      paramCells: Object.fromEntries(Object.entries(d.paramCells!).filter(([k]) => !lengths.some(([l]) => l === k))),
+      paramClocks: { ...d.paramClocks, ...Object.fromEntries(times) },
+    });
+  }
 }
 
 /** The value a moved number holds where there is no time: its range at the product of its cells' first values, or that product; null where a cell has none. */

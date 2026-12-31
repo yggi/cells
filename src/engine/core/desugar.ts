@@ -439,7 +439,7 @@ function taps(text: string, options: CompileOptions): string {
     const [code, comment] = splitComment(lines[i] ?? '');
     // (where it comes round stays, in bars: `%4m` reads the same after a pulse; the bar's own count, `1m%4`, is four
     // bars, `%4m`; a count of any other tap's own steps, or a cell, isn't the pulse's: the line stays)
-    const pattern = new RegExp(`(\\bstep=(?:&[A-Za-z_][A-Za-z0-9_]*:)?)${word.replace('.', '\\.')}(?=[*/\\s]|$|%([0-9]+)(m?)(?![A-Za-z0-9_.]))`);
+    const pattern = new RegExp(`(\\b(?:step|loop)=(?:&[A-Za-z_][A-Za-z0-9_]*:)?)${word.replace('.', '\\.')}(?=[*/\\s]|$|%([0-9]+)(m?)(?![A-Za-z0-9_.]))`);
     const m = pattern.exec(code);
     if (!m || (m[2] !== undefined && !m[3] && word !== '1m')) continue;
     const round = m[2] !== undefined && !m[3] ? { from: `%${m[2]}`, to: `%${m[2]}m` } : null;

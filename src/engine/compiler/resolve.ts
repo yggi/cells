@@ -223,7 +223,7 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
       beat: stepsPerBeat(meterOf(d)),
       meter: meterOf(d),
       ...(d.swingMoves ? { swingMoves: { level: d.swingMoves.level, range: d.swingMoves.range, factors: d.swingMoves.factors.map((f) => f.name) } } : {}),
-      ...tempoMovesOf(d),
+      ...tempoMovesOf(d, steps, stepsPerBeat(meterOf(d))),
       label: d.label ?? null,
       note: isNote(d),
       env: d.env?.name ?? null,
@@ -347,10 +347,17 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
 }
 
 /** A meter's rate moved by cells (#1102), or a line's own (#1145): its range in beats a second, and its cells; a body's tuning, in hertz. */
-function tempoMovesOf(d: CellDecl): { tempoMoves?: { range: [number, number]; factors: string[] }; tuneMoves?: { range: [number, number]; factors: string[] } } {
+function tempoMovesOf(
+  d: CellDecl,
+  steps: number,
+  beat: number,
+): { tempoMoves?: { range: [number, number]; factors: string[] }; tuneMoves?: { range: [number, number]; factors: string[] } } {
   const mv = d.step?.kind === 'rate' ? d.step.moves : undefined;
   if (!mv?.range) return {};
   // (a body's tuning moved by cells, `loop=434..446hz * &k` (#1145): its range in hertz, for the host that rings it)
-  if (d.step!.whole) return { tuneMoves: { range: [perSecond(mv.range[0], mv.unit), perSecond(mv.range[1], mv.unit)], factors: mv.factors.map((f) => f.name) } };
-  return { tempoMoves: { range: [perSecond(mv.range[0], mv.unit), perSecond(mv.range[1], mv.unit)], factors: mv.factors.map((f) => f.name) } };
+  if (d.step!.whole && typeof d.params.body === 'string')
+    return { tuneMoves: { range: [perSecond(mv.range[0], mv.unit), perSecond(mv.range[1], mv.unit)], factors: mv.factors.map((f) => f.name) } };
+  // (a lap's rate is its steps' by how many it has, `loop=1..2 * &k`: decision 154)
+  const by = d.step!.whole ? Math.max(1, steps) / beat : 1;
+  return { tempoMoves: { range: [perSecond(mv.range[0], mv.unit) * by, perSecond(mv.range[1], mv.unit) * by], factors: mv.factors.map((f) => f.name) } };
 }

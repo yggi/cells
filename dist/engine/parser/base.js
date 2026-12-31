@@ -69,8 +69,10 @@ export function overdub(c, base, ref, fail) {
             inherited[k] = base[k];
     const params = { ...base.params, ...c.params };
     const paramSpans = { ...base.paramSpans, ...c.paramSpans };
-    const paramCells = base.paramCells || c.paramCells ? { ...base.paramCells, ...c.paramCells } : undefined;
-    const paramClocks = base.paramClocks || c.paramClocks ? { ...base.paramClocks, ...c.paramClocks } : undefined;
+    const own = new Set([...Object.keys(c.params), ...Object.keys(c.paramCells ?? {}), ...Object.keys(c.paramClocks ?? {})]);
+    const under = (of) => Object.fromEntries(Object.entries(of ?? {}).filter(([k]) => !own.has(k)));
+    const paramCells = base.paramCells || c.paramCells ? { ...under(base.paramCells), ...c.paramCells } : undefined;
+    const paramClocks = base.paramClocks || c.paramClocks ? { ...under(base.paramClocks), ...c.paramClocks } : undefined;
     if (ref.transpose && (c.over ?? base.over))
         fail(`base=&${ref.name}^$${ref.transpose}: a cell that reads a table moves by its degrees (^n), not yet by grid steps`);
     let braid = c.braid;

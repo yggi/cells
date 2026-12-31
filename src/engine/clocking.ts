@@ -395,6 +395,10 @@ export interface Clocking {
    * tempo read at its node from its start, what its noise is keyed on, as a live set's piece keys it; else `seconds`.
    */
   code(clock: string, seconds: number): number;
+  /** How long a second at the tempo written lasts on `clock` at `seconds`, where cells move its tempo (decision 154); 1 where none do. */
+  pace(clock: string, seconds: number): number;
+  /** Where that changes in (from, to). */
+  turns(clock: string, from: number, to: number): number[];
   /** A meter's swing in a bar (decision 081): its levels, each bar's share where a cell moves it; null where it doesn't swing. */
   swingOf(meter: string, bar: number): readonly SwingLevel[] | null;
 }
@@ -551,12 +555,16 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
       while (S.length <= n && S.length < MAX_NODES && !readingAmount) {
         const j = S.length;
         readingAmount = true;
+        // (a line past the note being placed is where the tempo puts it, not where the note holds it)
+        const placing = holding;
+        holding = null;
         let read: number;
         try {
           // (a hair past the line: a step of the line that moves it, laid on the line, read as there whatever its last bits say)
           read = reader(meter, 'tempo', T[j]! + 1e-9);
         } finally {
           readingAmount = false;
+          holding = placing;
         }
         const rate = Number.isFinite(read) && read > 0 ? read * c!.beat : r0;
         S.push(r0 / rate);
@@ -613,6 +621,14 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
         const n = nodeAt(t + 1e-9);
         const k = slope(n) === S[n] ? R[n]! : n;
         return (nominalAt(bnd(k)) + (t - lineOf(k)) / slope(n)) * slope(n);
+      },
+      /** How many real seconds a second at the held rate lasts at `t`. */
+      pace: (t: number) => (ideal ? slope(nodeAt(Math.max(0, t) + 1e-9)) : 1),
+      /** Where the pace changes in (from, to). */
+      turns: (from: number, to: number) => {
+        const out: number[] = [];
+        for (let n = nodeAt(from + 1e-9) + 1; n < MAX_NODES && lineOf(n) < to - EPS; n++) if (slope(n) !== slope(n - 1)) out.push(lineOf(n));
+        return out;
       },
       over: (plain: TimeMap): TimeMap => {
         ideal = plain;
@@ -765,7 +781,18 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
     const tempo = tempos!.get(meter) ?? ledBy(meter);
     return tempo ? tempo.code(t) : t - (behind?.get(meter) ?? 0);
   };
-  return { map, written, played, swingOf, code, stepOf: (clock) => map(clock).stepAt(Math.max(0, seconds)) };
+  const leading = (clock: string) => {
+    if (!reader) return null;
+    const meter = result.clocks.get(clock)?.tap?.meter ?? clock;
+    map(clock);
+    // (a tempo cell a meter reads keeps that meter's time)
+    const by = [...result.cells.values()].find((m) => m.meter && m.tempoMoves && m.step?.driver === meter && !m.step.cycle);
+    if (by) base(by.name);
+    return tempos!.get(meter) ?? (by && tempos!.get(by.name)) ?? ledBy(meter);
+  };
+  const pace = (clock: string, t: number) => leading(clock)?.pace(t) ?? 1;
+  const turns = (clock: string, from: number, to: number) => leading(clock)?.turns(from, to) ?? [];
+  return { map, written, played, swingOf, code, pace, turns, stepOf: (clock) => map(clock).stepAt(Math.max(0, seconds)) };
 }
 
 /**

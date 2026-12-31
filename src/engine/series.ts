@@ -8,7 +8,7 @@ import { entries, isPlayed, isStacks, resolveIn, resolvePitch, restsAt, semitone
 import { clocking, EPS, playing, shiftsAt } from './clocking';
 import { tapped, type StepEvent } from './flatten';
 import type { Plan } from './realize';
-import type { CompileResult, Output } from './program';
+import type { CompileResult, Output, Pace } from './program';
 import type { Comparison, PlusTerms } from './ast';
 import { holdsGate } from './valuesum';
 import { SENT_PARAMS } from './attributes';
@@ -84,6 +84,8 @@ export interface VoiceParam {
   /** Which of `series` are knobs written 0 that a renderer turns (decision 123, #1096): a note's track has a `unit` beside it. */
   readonly zero?: readonly number[];
   readonly env: Envelope | null;
+  /** A length that follows a tempo (decision 154), and no series. */
+  readonly length?: Pace;
 }
 
 /**
@@ -134,8 +136,15 @@ function shaped({ attack, decay, sustain, release }: Envelope, from: number, to:
   ];
 }
 
+/** A length given as a time, at the tempo in force at `at` (decision 154), to the microsecond as compile writes one. */
+const lengthAt = (p: Plan, { clock, seconds }: Pace, at: number) => +(seconds * clocking(p.result, p.statics).pace(clock, at)).toFixed(6);
+/** The same over [from, to): a point wherever the tempo changes. */
+const lengthOver = (p: Plan, of: Pace, from: number, to: number): Point[] =>
+  [from, ...clocking(p.result, p.statics).turns(of.clock, from, to)].map((at) => ({ at, value: lengthAt(p, of, at) }));
+
 /** A moving value at one moment: its factors multiplied there, laid on its range (an envelope's slot at a note's start, #411). */
 export function paramAt(p: Plan, prm: VoiceParam, at: number, unset = false): number {
+  if (prm.length) return lengthAt(p, prm.length, at);
   // (read over a span past it, as a note's are: a span of EPS ends on a point that may already be the next lap's; `unset`:
   // an attribute's, a rest NaN, not set there, decision 143)
   return laidOn(
@@ -146,6 +155,7 @@ export function paramAt(p: Plan, prm: VoiceParam, at: number, unset = false): nu
 
 /** What a moving value holds over [from, to): its factors multiplied, laid on its range, an envelope among them from `from`; not set (NaN) where a factor rests. */
 export function pointsOver(p: Plan, prm: VoiceParam, from: number, to: number): Point[] {
+  if (prm.length) return lengthOver(p, prm.length, from, to);
   const series = prm.series.map((m) => levelSeries(p, m, from, to, undefined, !!prm.signed, true));
   return joined(prm.env ? [...series, shaped(prm.env, from, to)] : series, (xs) => laidOn(prm, product(xs)), from);
 }
@@ -164,6 +174,10 @@ export function paramTracks(p: Plan, voice: string, at: number, dur: number, sen
     // (what MIDI sends of a voice, its controllers, isn't the note's sound: laid by `midiControls`, decision 125, which
     // asks for those alone, `sent`)
     if (SENT_PARAMS.has(key) !== sent) continue;
+    if (prm.length) {
+      out[key] = { kind: 'points', points: lengthOver(p, prm.length, at, at + dur) };
+      continue;
+    }
     // (a rest in a factor's line sets nothing there: the point's value NaN, the voice's own, decision 143, #1252)
     const series = prm.series.map((m) => levelSeries(p, m, at, at + dur, undefined, !!prm.signed, true));
     // the factors, multiplied, at a time (those in `ones` read as 1: a knob written 0, for its `unit`)

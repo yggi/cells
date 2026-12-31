@@ -194,9 +194,9 @@ function gainOver(p, voice, at, dur) {
     const moved = p.voiceParams.get(voice)?.gain;
     return moved ? [pointsOver(p, moved, at, at + dur).map((x) => (Number.isNaN(x.value) ? { ...x, value: 1 } : x))] : [];
 }
-function glideAt(p, voice, at) {
+function glideAt(p, voice, at, run = at) {
     const moved = p.voiceParams.get(voice)?.glide;
-    return moved ? paramAt(p, moved, at, true) || 0 : (p.result.cells.get(voice)?.glide ?? 0);
+    return moved ? paramAt(p, moved, moved.length ? run : at, true) || 0 : (p.result.cells.get(voice)?.glide ?? 0);
 }
 const canGlide = (p, voice) => !!p.voiceParams.get(voice)?.glide || (p.result.cells.get(voice)?.glide ?? 0) > 0;
 function movingPan(p, voices, at) {
@@ -399,7 +399,9 @@ export function plan(result, statics, muted = new Set()) {
         const laps = (stepsPerSecond(result, cell) ?? 0) / m.period;
         return laps > CV_LAPS ? { ...m, rate: (m.rate * CV_LAPS) / laps } : m;
     };
-    const movingOf = ({ range, factors }, signed = false) => {
+    const movingOf = ({ range, factors, length }, signed = false) => {
+        if (length)
+            return { range, series: [], env: null, length };
         const env = factors.map((f) => result.cells.get(f)).find((c) => c?.map?.kind === 'adsr');
         return {
             range,
@@ -1126,7 +1128,7 @@ function plainEvents(p, from, to, outputs) {
                     break;
                 const cents = 1200 * Math.log2(next.freq / run.freq);
                 const was = run.bends.length ? run.bends[run.bends.length - 1].cents : 0;
-                const glide = glideAt(p, t.output.voice, next.at);
+                const glide = glideAt(p, t.output.voice, next.at, first.at);
                 const slide = Math.min(glide, next.dur);
                 run = {
                     ...run,

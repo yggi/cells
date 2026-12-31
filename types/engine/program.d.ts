@@ -54,6 +54,13 @@ export interface Unit {
 export interface MovedBy {
     readonly range: readonly [number, number] | null;
     readonly factors: readonly string[];
+    /** A length given as a time (decision 154): no cells of its own, its seconds at the tempo written, read at the tempo in force. */
+    readonly length?: Pace;
+}
+/** A length that follows its clock's tempo: `seconds` at the tempo written. */
+export interface Pace {
+    readonly clock: string;
+    readonly seconds: number;
 }
 export interface ResolvedCell {
     readonly name: string;
@@ -260,7 +267,7 @@ export interface ResolvedCell {
         readonly tap?: string;
     } | null;
     /**
-     * Parameters given as a clock (`delaytime=&bar*4/3`, `length=`, `at=`: attributes.ts TIME_PARAMS), by key: the clock
+     * Lengths given as a time (`delaytime=&bar*4/3`, `glide=8n`, an envelope's `decay=4n`: attributes.ts TIME_PARAMS), by key: the clock
      * tapped and its ratio as written (as step=). Compiled to seconds in `params`; kept for the graph's wire (a tap of the clock).
      */
     readonly paramClocks: Readonly<Record<string, NonNullable<ResolvedCell['step']>>>;

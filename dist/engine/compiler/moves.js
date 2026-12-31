@@ -1,3 +1,4 @@
+import { TIME_PARAMS, TIME_SLOTS } from "../attributes.js";
 import { perSecond } from "../parser/units.js";
 import { SLOTS } from "../style.js";
 import { leaves } from "../subseq.js";
@@ -48,6 +49,26 @@ export function valuesOf(decls, name, seen = new Set()) {
     const table = d.over ? valuesOf(decls, d.over.name, inner) : null;
     const read = table ? written.flatMap((v) => table[v] ?? []) : written;
     return d.map?.kind === 'db' ? read.map((v) => 10 ** (v / 20)) : read;
+}
+export function timesOf(decls) {
+    const timed = (name) => {
+        const b = decls.get(name)?.braid;
+        return !!b && !!decls.get(name).step && (b.kind === 'blank' || b.kind === 'scan' || (b.kind === 'list' && b.perBeat !== undefined));
+    };
+    for (const [name, d] of decls) {
+        const lengths = Object.entries(d.paramCells ?? {}).filter(([k, pc]) => {
+            const f = pc.factors[0];
+            return (TIME_PARAMS.has(k) || (d.map?.kind === 'adsr' && TIME_SLOTS.has(k))) && !pc.range && f && !f.shift && !f.pick && timed(f.name);
+        });
+        if (!lengths.length)
+            continue;
+        const times = lengths.map(([k, pc]) => [k, { kind: 'driven', driver: pc.factors[0], cycle: false, whole: false, ratio: 1, chain: [], span: pc.span }]);
+        decls.set(name, {
+            ...d,
+            paramCells: Object.fromEntries(Object.entries(d.paramCells).filter(([k]) => !lengths.some(([l]) => l === k))),
+            paramClocks: { ...d.paramClocks, ...Object.fromEntries(times) },
+        });
+    }
 }
 export function startOf(decls, { range, factors }) {
     const share = factors.reduce((p, f) => p * (valuesOf(decls, f.name)[0] ?? NaN), 1);

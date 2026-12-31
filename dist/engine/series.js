@@ -23,10 +23,16 @@ function shaped({ attack, decay, sustain, release }, from, to) {
         { at: held + Math.max(0.005, release), value: 0, ramp: true },
     ];
 }
+const lengthAt = (p, { clock, seconds }, at) => +(seconds * clocking(p.result, p.statics).pace(clock, at)).toFixed(6);
+const lengthOver = (p, of, from, to) => [from, ...clocking(p.result, p.statics).turns(of.clock, from, to)].map((at) => ({ at, value: lengthAt(p, of, at) }));
 export function paramAt(p, prm, at, unset = false) {
+    if (prm.length)
+        return lengthAt(p, prm.length, at);
     return laidOn(prm, prm.series.reduce((a, m) => a * valueThen(levelSeries(p, m, at, at + 1, undefined, !!prm.signed, unset), at), 1));
 }
 export function pointsOver(p, prm, from, to) {
+    if (prm.length)
+        return lengthOver(p, prm.length, from, to);
     const series = prm.series.map((m) => levelSeries(p, m, from, to, undefined, !!prm.signed, true));
     return joined(prm.env ? [...series, shaped(prm.env, from, to)] : series, (xs) => laidOn(prm, product(xs)), from);
 }
@@ -41,6 +47,10 @@ export function paramTracks(p, voice, at, dur, sent = false) {
             continue;
         if (SENT_PARAMS.has(key) !== sent)
             continue;
+        if (prm.length) {
+            out[key] = { kind: 'points', points: lengthOver(p, prm.length, at, at + dur) };
+            continue;
+        }
         const series = prm.series.map((m) => levelSeries(p, m, at, at + dur, undefined, !!prm.signed, true));
         const track = (ones) => {
             const of = (xs) => laidOn(prm, xs.reduce((a, x, i) => (ones.has(i) ? a : a * x), 1));

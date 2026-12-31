@@ -10,6 +10,7 @@
  */
 import { compileSource } from './compile';
 import { clocking, readAmountsBy } from './clocking';
+import { MAX_REPS } from './parser/scanner';
 import { perSecond } from './parser/units';
 import { freeList } from './held';
 import { knobsOf, withFromArgs } from './instrument';
@@ -70,7 +71,7 @@ function braidOf(values: readonly number[], write = num): string {
   const out: string[] = [];
   for (let i = 0; i < values.length;) {
     let j = i;
-    while (j + 1 < values.length && values[j + 1] === values[i]) j++;
+    while (j + 1 < values.length && j - i + 1 < MAX_REPS && values[j + 1] === values[i]) j++;
     const k = j - i + 1;
     out.push(k === 1 ? write(values[i]!) : `${write(values[i]!)}@${k}`);
     i = j + 1;
@@ -100,6 +101,17 @@ export function withTake(source: string, result: CompileResult, takes: Takes, op
   const owners = new Map(frees.map((f) => [f, [...result.cells.values()].find((c) => c.frees.includes(f))] as const));
   const refused = new Map<number, string>();
   const own = source.split('\n').length;
+  /**
+   * Whether a number a set moves is a length its notes read as they start, given as a time (decision 154): a slide's, an
+   * envelope's, which the take's text reads at the tempo in force too. An echo's or a compressor's is the sound's own as it
+   * goes, which a set changes at a window and a text as its tempo moves: not the same (#1120).
+   */
+  const follows = (path: string) => {
+    const [root, name, at, key] = path.split('\0');
+    if (root === 'outputs') return at === 'envelope';
+    const c = result.cells.get(name!);
+    return at === 'units' ? Object.keys(c?.paramClocks ?? {}).length > 0 && c!.map?.kind === 'adsr' : (key ?? at) === 'glide' && !!c?.paramClocks.glide;
+  };
   const startsOf = (i: number) => {
     const f = frees[i];
     // (a fragment's copy's: its line is the fragment's, not one of the piece's to write a take in)
@@ -114,13 +126,14 @@ export function withTake(source: string, result: CompileResult, takes: Takes, op
     const reads = owner && meters.some((c) => c.step?.driver === owner.name && !c.step.cycle && !c.step.whole);
     const swings = owner && meters.some((c) => c.swingFrom === owner.name);
     if (!f || live.has(i) || !owner) return null;
-    // (or a line's own rate, read at each of its steps, #1145: a line no meter reads, its steps not laps)
-    const ownRate = f.key === 'step' && !owner.meter && !reads && !owner.step?.whole;
-    const clock = owner.meter || (reads && f.key === 'step') || (swings && f.param === 'swing') || ownRate;
-    if (clock && f.key === 'step' && f.unit !== undefined && (f.unit === '' || f.unit in { bpm: 1, hz: 1, min: 1 })) {
-      // (a set that moves more than the clocks, a delay written as a note value, moves what a take holds: not written)
+    // (or a line's own rate, read at each of its steps, #1145, its laps' too, decision 154: a line no meter reads)
+    const ownRate = (f.key === 'step' || (f.key === 'loop' && typeof owner.params.body !== 'string')) && !owner.meter && !reads;
+    const clock = owner.meter || (reads && !ownRate && f.key === 'step') || (swings && f.param === 'swing') || ownRate;
+    if (clock && (f.key === 'step' || f.key === 'loop') && f.unit !== undefined && (f.unit === '' || f.unit in { bpm: 1, hz: 1, min: 1 })) {
+      // (a set that moves more than the clocks moves what a take holds: not written; a length given as a time that follows
+      // its tempo, a delay in note values, does so in the take too, decision 154)
       const m = movesOf(source, result, i, f, { ...(options.compile ? { compile: options.compile } : {}) });
-      const more = 'paths' in m ? m.paths.filter((x) => !/^clocks\0[^\0]+\0perSecond$/.test(x) && !/^cells\0[^\0]+\0freq$/.test(x)) : [];
+      const more = 'paths' in m ? m.paths.filter((x) => !/^clocks\0[^\0]+\0perSecond$/.test(x) && !/^cells\0[^\0]+\0freq$/.test(x) && !follows(x)) : [];
       if (more.length) {
         const said = more.map((x) =>
           x
@@ -129,7 +142,7 @@ export function withTake(source: string, result: CompileResult, takes: Takes, op
             .join(' ')
             .replace(/^(\S+) params (\S+)$/, '$2= on &$1'),
         );
-        refused.set(i, `a set on it moves ${said.join(', ')} too, which a take holds as written (decision 130)`);
+        refused.set(i, `a set on it moves ${said.join(', ')} too: a set moves it at once, a text as the tempo moves (decision 154)`);
         return null;
       }
       return { kind: 'tempo' as const, f, owner, patch: null, own: ownRate };
@@ -225,18 +238,13 @@ export function withTake(source: string, result: CompileResult, takes: Takes, op
         // between its strikes, and its tuning is held from the move)
         const onsets = body ? [] : movedOnsets(result, start.patch!, f, until);
         const heard = moves.map((m) => ({ ...m, at: onsets.find((t) => t >= m.at - 1e-9) ?? m.at }));
-        const forms = (f.key === 'gain' ? ['values'] : (f.key === 'step' || f.key === 'loop') && !body ? [] : ['range']).map((form) => {
+        const forms = (f.key === 'gain' ? ['values'] : f.key === 'step' ? [] : ['range']).map((form) => {
           const values = valuesOf(heard, f.value).map((v) => Math.min(f.hi, Math.max(f.lo, v)));
           return form === 'range' ? { values: values.map((v) => exactShare(v, f.lo, f.hi)), text: `${num(f.lo)}..${num(f.hi)}${f.unit} * &${name}` } : { values, text: `&${name}` };
         });
         // (a line of values read as levels, `map=amp`, as `&heldLevel` is: unmapped, its numbers would be pitches)
         const head = (form: { text: string }) => `&${name}${form.text.startsWith('&') ? ' map=amp' : ''} hold step=${step}`;
-        // (a lap's rate on a line: not moved by cells yet)
-        let why = forms.length
-          ? ''
-          : f.key === 'loop'
-            ? "loop= is a lap's rate here, which cells don't move yet; a line's steps (step=4..30 * &k) and a body's tuning (loop=434..446hz * &k) do"
-            : `${f.key}= is a rate here, and a cell there is a clock, another meaning`;
+        let why = forms.length ? '' : `${f.key}= is a rate here, and a cell there is a clock, another meaning`;
         const form = forms.find((x) => {
           const edit = { span: f.span, text: x.text };
           const tried = compileSource(rewritten(source, [edit], [`${head(x)} ${braidOf(x.values, fine)}`]), undefined, options.compile);

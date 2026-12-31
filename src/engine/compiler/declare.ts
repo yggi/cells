@@ -10,7 +10,7 @@ import { IMPLICIT, isRootDecl, tableOf, unitsOf } from './tables';
 import { countedTokens, digitCell } from './digits';
 import { leaves } from '../subseq';
 import { overdub } from '../parser/base';
-import { heldMoves } from './moves';
+import { heldMoves, timesOf } from './moves';
 import type { Ctx } from './context';
 import { diatonicSteps, mod } from '../../theory/modes';
 
@@ -52,6 +52,7 @@ export function declare(ctx: Ctx): Declared {
   modes(ctx, decls);
   evens(ctx, decls);
   swings(ctx, decls);
+  timesOf(decls);
   heldMoves(decls);
   const sections = sectionTables(decls, error);
   const stacks = gates(decls, implicit, error);
