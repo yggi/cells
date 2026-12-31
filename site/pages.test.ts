@@ -155,8 +155,8 @@ describe('the tutorial', () => {
 
   it('is linked back from each page its prose links to, under the heading it links to, each piece once', () => {
     const time = taughtBy(EXAMPLE_FILES).get('#/language/time')!;
-    expect(time.filter((t) => t.anchor === 'taps').map((t) => t.key)).toEqual(['clock']);
-    expect(time.filter((t) => t.anchor === 'step-and-loop').map((t) => t.key)).toEqual(['oscillator', 'tone', 'clock', 'effects']);
+    expect(time.filter((t) => t.anchor === 'taps').map((t) => t.key)).toEqual(['clock', 'rhythm', 'breve']);
+    expect(time.filter((t) => t.anchor === 'step-and-loop').map((t) => t.key)).toEqual(['oscillator', 'tone', 'clock', 'effects', 'rhythm']);
     const two = {
       a: '',
       oscillator: '---\ntier: 1\n---\n[x](../docs/language/mix.md) [y](../docs/language/mix.md) [z](tone.md)\n```cells\n&a loop=A4 # [n](../docs/language/cell.md)\n```\n',
