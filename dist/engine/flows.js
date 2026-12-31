@@ -1,4 +1,4 @@
-import { cellId, edgeId } from "./ids.js";
+import { cellId, clockTapId, edgeId } from "./ids.js";
 const cache = new WeakMap();
 export function flows(result) {
     const hit = cache.get(result);
@@ -30,7 +30,7 @@ export function flows(result) {
         if (typeof p.excite === 'string')
             add('excite', p.excite, c.name);
         if (typeof p.compressorkey === 'string')
-            add('key', p.compressorkey, c.name);
+            add('key', p.compressorkey, c.name, clockTapId(cellId(p.compressorkey), cellId(c.name), 'compressorkey'));
         if (typeof p.couple === 'string') {
             add('couple', c.name, p.couple);
             add('couple', p.couple, c.name, edgeId(cellId(c.name), cellId(p.couple)), { back: true });

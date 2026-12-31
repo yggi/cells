@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { compileSource } from './compile';
 import { EXAMPLES } from './examples';
 import { resolveSeed } from '../repository/library';
+import { flows } from './flows';
 import { writtenGraph } from './graph';
 import { cellId } from './ids';
 import { edgeLabel, transformLabel } from './transform';
@@ -201,5 +202,60 @@ describe("a meter's swing cell is a wire into the meter (#825)", () => {
   });
   it('a meter with a swing written on it has no such wire', () => {
     expect(wire(`&bar meter("4/4") step=100bpm swing=8n:.6\n&lean .6\n${TAIL}`, 'lean')).toEqual([]);
+  });
+});
+
+describe('a named sum inside a named sum is wired as it is written (#1319)', () => {
+  const PIECE = (d: string) =>
+    `&bar meter("4/4") step=120bpm\n&shape over=&key step=8n 0 2 4 2\n&key scale(major)\n&roots step=1m 0 5\n&c [&shape + &roots]\n&d ${d}\n&v s=sine loop=C4\n&out loop=SAMPLE_RATE map=sample [&d * &v]`;
+  const into = (text: string, name: string) => {
+    const r = compileSource(text);
+    expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    return writtenGraph(r)
+      .edges.filter((e) => e.source === cellId(name) && e.target.startsWith('cell:'))
+      .map((e) => [e.port, e.target.slice('cell:'.length)])
+      .sort();
+  };
+  it('one wire from the sum it names, and none from that sum’s own terms', () => {
+    expect(into(PIECE('[&c + 12]'), 'd')).toEqual([['braid', 'c']]);
+    expect(into(PIECE('[&e - 5]\n&e [&c + 12]'), 'd')).toEqual([['braid', 'e']]);
+    expect(into(PIECE('[&c + 12]'), 'c')).toEqual([
+      ['braid', 'roots'],
+      ['braid', 'shape'],
+      ['step', 'shape'],
+    ]);
+  });
+  it('a line it names beside the sum keeps its own wires', () => {
+    expect(into(PIECE('[&fast + &c]\n&fast over=&key step=16n 0 1'), 'd')).toEqual([
+      ['braid', 'c'],
+      ['braid', 'fast'],
+      ['step', 'fast'],
+    ]);
+  });
+});
+
+describe('every way sound flows is an edge of the graph, by the id the graph gives it (#1307)', () => {
+  it('a mix, a compressor’s key, a tape written and played, a body excited and coupled', () => {
+    const r = compileSource(
+      [
+        '&bar meter("4/4") step=120bpm',
+        '&tune step=4n 0 2 4 5',
+        '&v s=saw loop=C4',
+        '&kicks [&tune * &v]',
+        '&pad [&tune * &v * .5]',
+        '&duck compressor=-40:8 compressorkey=&kicks [&pad]',
+        '&t write=&pad length=.7 erase=.7 hiss=0',
+        '&h play=&t at=.2',
+        '&bell body=bell loop=C4 excite=&pad couple=&plate',
+        '&plate body=plate loop=C3',
+        '&out map=sample [&duck, &h, &bell, &plate]',
+      ].join('\n'),
+    );
+    expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    const all = flows(r).all;
+    expect([...new Set(all.map((f) => f.kind))].sort()).toEqual(['couple', 'excite', 'key', 'mix', 'play', 'write']);
+    const g = writtenGraph(r);
+    const drawn = new Set([...g.edges.map((e) => e.id), ...g.through]);
+    expect(all.filter((f) => !drawn.has(f.id)).map((f) => [f.kind, f.id])).toEqual([]);
   });
 });

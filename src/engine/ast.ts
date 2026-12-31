@@ -579,8 +579,17 @@ export interface CellDecl {
   /** The numbers this line reads from cells as the piece is built (`seed=&s`, `0!&n`), filled by compile (decisions 105 and 107). */
   readonly built?: BuiltLine;
   readonly readsSlot?: { readonly cell: string; readonly slot: number; readonly named?: string };
-  /** A named sum of notes, the line of its finest term (decision 153, `compiler/sumlines.ts`): the sum as written, and what is added to each note. */
-  readonly plus?: PlusTerms & { readonly expr: Expr; readonly start: string; readonly lines: readonly string[] };
+  /**
+   * A named sum of notes, the line of its finest term (decision 153, `compiler/sumlines.ts`): the sum as written, and what is added to each note.
+   * `names`: the cells its text names beside its line, a named sum among them by its own name, not its terms' (#1319); `lineOf`: that sum, where its line is one's.
+   */
+  readonly plus?: PlusTerms & {
+    readonly expr: Expr;
+    readonly start: string;
+    readonly lines: readonly string[];
+    readonly names: readonly string[];
+    readonly lineOf?: string;
+  };
   /** `off`: switched off — silences it and everything that reads through it or plays it. */
   readonly off: boolean;
   /** `edge`: a ramp's last value holds to the end of its lap, the next lap starting as a step; without it a ramp comes round (#1030). */

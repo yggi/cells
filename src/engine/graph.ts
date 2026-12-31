@@ -360,6 +360,8 @@ export function writtenGraph(result: CompileResult, { card = false }: { readonly
       for (const f of pc.factors)
         if (result.cells.has(f)) link({ id: edgeId(cellId(f), id), source: cellId(f), target: id, count: 1, transforms: AS_IS, ...wire(key, 'cv', cellId(f), id) });
     for (const [child, count] of c.children) {
+      // (a sum's line, named through another sum: the wire is that sum's, below, #1319)
+      if (c.lineOf) continue;
       // a cell named as a MIDI card's entry: its notes go out there, a note bus into the card (along the flow, as a mix's entry)
       if (isMidiCard(c)) {
         link({ id: edgeId(id, cellId(child)), source: id, target: cellId(child), count, transforms: AS_IS, ...wire('midi', 'cv', id, cellId(child), 1, true) });
@@ -488,7 +490,7 @@ export function writtenGraph(result: CompileResult, { card = false }: { readonly
         transforms: [rateOf(c)],
         ...wire('step', 'sync', cellId(table), cellId(c.step.driver), 1, true),
       });
-    } else if (c.step && !table)
+    } else if (c.step && !table && !c.lineOf)
       link({
         id: stepEdgeId(id, cellId(c.step.driver)),
         source: id,

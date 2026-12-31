@@ -235,7 +235,7 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
       ...(d.readsSlot ? { readsSlot: d.readsSlot } : {}),
       ...(d.swingFrom ? { swingFrom: d.swingFrom.name } : {}),
       ...(() => {
-        const reads = [...new Set([...(d.valueReads ?? []), ...namedByValue(d, decls, isNotes), ...(d.plus?.terms.map((t) => t.cell) ?? [])])];
+        const reads = [...new Set([...(d.valueReads ?? []), ...namedByValue(d, decls, isNotes), ...(d.plus?.names ?? [])])];
         return reads.length ? { valueReads: reads } : {};
       })(),
       ...(d.style ? { styleReads: [...new Set(styleRefs(d.style).map((r) => r.name))] } : {}),
@@ -245,7 +245,7 @@ export function resolveCells(ctx: Ctx, { decls, implicit, implicitRoot, overOk, 
       off: d.off,
       ...(d.edge ? { rampEdge: true } : {}),
       ...(d.gaps ? { gaps: true } : {}),
-      ...(d.plus ? { plus: { terms: d.plus.terms, constant: d.plus.constant } } : {}),
+      ...(d.plus ? { plus: { terms: d.plus.terms, constant: d.plus.constant }, ...(d.plus.lineOf ? { lineOf: d.plus.lineOf } : {}) } : {}),
       ...(d.on ? { on: d.on.name } : {}),
       ...(d.snap !== undefined ? { snap: d.snap } : {}),
       ...(d.snapFrom ? { snapFrom: d.snapFrom } : {}),

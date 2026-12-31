@@ -175,6 +175,8 @@ export function writtenGraph(result, { card = false } = {}) {
                 if (result.cells.has(f))
                     link({ id: edgeId(cellId(f), id), source: cellId(f), target: id, count: 1, transforms: AS_IS, ...wire(key, 'cv', cellId(f), id) });
         for (const [child, count] of c.children) {
+            if (c.lineOf)
+                continue;
             if (isMidiCard(c)) {
                 link({ id: edgeId(id, cellId(child)), source: id, target: cellId(child), count, transforms: AS_IS, ...wire('midi', 'cv', id, cellId(child), 1, true) });
                 continue;
@@ -285,7 +287,7 @@ export function writtenGraph(result, { card = false } = {}) {
                 ...wire('step', 'sync', cellId(table), cellId(c.step.driver), 1, true),
             });
         }
-        else if (c.step && !table)
+        else if (c.step && !table && !c.lineOf)
             link({
                 id: stepEdgeId(id, cellId(c.step.driver)),
                 source: id,
