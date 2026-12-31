@@ -10,6 +10,40 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.43.0 — 2026-12-31
+
+### Added
+
+- **A named sum with a line of notes in it is a line of notes** (#1308, decision 153): `&c [&shape + &roots]` or `&c [&chords + 12]` plays, in a mix, as its parentheses do, and is read, turned, spliced and voiced as any line: `over=&c`, `on=&c`, `invert(&c, 1)`, `from arpeggiator &c`. It was an error. A sum of plain numbers stays a value (decision 079). For a frontend: such a cell compiles to a line whose `plus` holds what is added to each note.
+
+- **A time is a time** (#1312, decision 154): every number that asks how long takes a note value, a clock's step or its lap, a rate or seconds, where most took seconds alone: `glide=8n`, `map=adsr .01 8n 0 4n`, `decay=&tempo`, `compressorRelease=16n`, `ring=1m`, `delaytime=120bpm`. A cell alone that holds values is still its values.
+- **`loop=` takes a tap,** `loop=1m`: the whole line in a bar, its steps where `step=1m*k` puts them. And it moves: `loop=1..2 * &k`, as `step=` does; a take of a lap's `free()` is written so.
+
+### Changed
+
+- **A line is its notes** (#1308, decision 152): what reads a line of chords reads what it plays. `over=`, `on=`, a figure and a processor's main argument hear chords spliced by name (`&I &IV`), inverted, led and voiced, where they read other notes or none before. A piece that read such a line through the warning "aren't entries" now plays its chords.
+- **`on=&line` over a melody follows it**, a note at a time, where a line with steps of its own gave its lowest number all along: `&c from harmonizer &roots` moves with the roots.
+- **`lead`, `each` and `tie` go with a line** that is spliced, and `lead` and `each` hold under a finer line in a sum or a product (#1298).
+- A whole number past 2, named, in a product (`&k 5`, `[&line * &k * &v]`) warns that it is a gain and how to transpose (#1301).
+
+- **A length in note values follows a tempo that cells move** (`delaytime=8n` under `step=60..120bpm * &k`), where it kept the first bar's. A take of a tempo is still not written in a piece with such a delay (#1120). A piece whose tempo doesn't move plays as before.
+- For a frontend: `TIME_PARAMS` holds `glide`, `compressorAttack`, `compressorRelease` and `ring` too, and an attribute's `clock` is `'alone'` or `'counted'`; a `paramCells` entry may have a `length` (its clock, its seconds at the tempo written) and no factors; `paramClocks` may name an envelope's slots.
+
+### Fixed
+
+- **The default band plays an intensity past 0 or 1 at 0 or 1 again** (#1306). Since v0.42.0 a sum isn't cut to 0…1 where it is written, so a drop in a loud song played its drums, bass and stab past full, and a breakdown in a quiet one below their floor. The band now holds the intensity it is given itself, in a line of its own, `&energy`. A frontend that wrote numbers in place of the sum to get around this can pass the sum again. The native vectors of `radio` and `song` move with it (their cores hold the line; their notes and events don't change).
+- **Two numbers compared are a number:** `(&song >= .5)` with `&song .7` is 1, where it was an error that called the sum a sound.
+
+- **Processors chain by `from`** as they do by `through` (#1301): `&c from harmonizer &r`, then `&a from arpeggiator &c`.
+- A turn is kept in `play=&tune[>>1]`, dropped before, and in a processor's main argument, `from arpeggiator &c[>>1]`; `on=&c[>>1]` is an error that says what to write.
+
+- A length that names an unknown cell (`delaytime=&nope`) or a unit that is no length (`length=500ms`) is an error; it was silently ignored, or a warning.
+- **A line's digits count on its own time** (`&hit.hit`, `&hit.step`) where the line steps at a rate or on another cell (`step=4`, `step=&clk`): the count went round once a step. No example's notes move; the value the count of *Pipes*' bass shows does.
+
+### Repository
+
+- Tier 4 of the tutorial (a bent bar and the tresillo, drums, swing, a bar of unequal beats, digits, Strudel's spelling, alla breve) explains itself in prose around its blocks, as tiers 1 to 3 do, linked to the language pages where a word is met. No piece sounds different. *Advanced meter* no longer says that its beats never move: under `&lean 3 3 3 3 4 3 3` the bar keeps its length and the long beat starts a little early, and the page says which table keeps the beats still. *Chords* says that `lead` works under a finer line (#1298).
+
 ## v0.42.0 — 2026-12-27
 
 ### Added
