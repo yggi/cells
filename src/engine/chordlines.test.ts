@@ -7,6 +7,7 @@ import { eventsBetween, plan, type Played } from './realize';
 import { createPlayer, DEFAULT_WINDOW } from './player';
 import { withHeldNotes } from './heldnotes';
 import { assign, leadTones } from './lead';
+import { pieceTime } from './duration';
 
 const RATE = 48000;
 const key = (freq: number) => Math.round(69 + 12 * Math.log2(freq / 440));
@@ -171,5 +172,32 @@ describe('spelled', () => {
     expect(errors('tie=2')[0]).toMatch(/tie=2: 1 holds/);
     expect(errors('lead=C4..E4')[0]).toMatch(/at least an octave/);
     expect(compileSource('&m each step=8n 0 2').diagnostics.map((d) => d.message)[0]).toMatch(/each builds a chord on every note .* it needs on=/);
+  });
+});
+
+describe(`a table written with hold is read as without it (#1334)`, () => {
+  const piece = (word: string, table: string, reader = '0 1 2 1', more = '') =>
+    `&bar meter("4/4") step=120bpm\n&key scale(major, C)\n${more}&h ${word}${table}\n&g over=&h step=8n ${reader}\n&v loop=C4\n&out map=sample [&g * &v]`;
+  const named = '&one over=&key [0,2,4]\n&four over=&key [3,5,7]\n';
+  const sections = '&parts step=4n &on &off\n&song over=&parts step=1m [0] [1] [0] [0]\n&other over=&key step=&off 7\n';
+  const cases: [string, string, string?, string?][] = [
+    ['stacks', 'over=&key step=1m [0,2,4] [3,5,7] [4,6,8]'],
+    ['stacks, a lap at a time', 'over=&key loop=1m/3 [0,2,4] [3,5,7] [4,6,8]'],
+    ['stacks with a rest between', 'over=&key step=2n [0,2,4] ~ [3,5,7] ~'],
+    ['stacks, two at a stride', 'over=&key stride=2 step=1m [0,2,4] [3,5,7] [4,6,8]'],
+    ['stacks led', 'over=&key lead step=1m [0,2,4] [3,5,7]'],
+    ['chords by name', 'step=1m &one &four', undefined, named],
+    ['under a figure', 'over=&key step=1m [0,2,4] [3,5,7]', 'up(2)'],
+    ['stepped by a section', 'over=&key step=&on/2 [0,2,4] [3,5,7] [4,6,8]', undefined, sections],
+    ['single notes, turning', 'step=1m 0 2 4 5 7 9 11'],
+  ];
+  it.each(cases)('%s', (_, table, reader, more) => {
+    const [bare, held] = ['', 'hold '].map((word) => piece(word, table, reader, more));
+    const want = notes(played(bare!, 0, 16));
+    expect(notes(played(held!, 0, 16))).toEqual(want);
+    // (the reader alone repeats its bar: the table moves it)
+    expect(chords(played(held!, 0, 16))[1]).not.toEqual(chords(played(held!, 0, 16))[0]);
+    const [a, b] = [bare!, held!].map((text) => pieceTime(compileSource(text)).cycle);
+    expect(b).toEqual(a);
   });
 });

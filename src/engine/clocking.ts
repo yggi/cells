@@ -849,9 +849,9 @@ export function shiftsAt(result: CompileResult, statics: Shifts, seconds: number
     }
     // a meter (a clock of its own) places time: read as a table, it doesn't turn;
     // a selector sequences its parts: it steps, it doesn't turn either
-    // … and what loops (loop=) oscillates: it doesn't turn either
+    // … and what loops (loop=) oscillates: it doesn't turn either, unless it is held (`hold`): chord changes under a melody
     // … and a played cell nothing reads through is a braid played, not a table turning (#203)
-    if (!c || !c.step || !c.clock || result.clocks.has(name) || selects(result, name) || c.loops || (played.has(name) && !read.has(name))) return base;
+    if (!c || !c.step || !c.clock || result.clocks.has(name) || selects(result, name) || (c.loops && !c.held) || (played.has(name) && !read.has(name))) return base;
     // (stepped by a section: its steps since the section was switched on, #1321)
     const section = sectionTime(result, statics, name, Math.max(0, seconds));
     let s = section ? clk.map(c.clock).stepAt(section.at) - section.base : steps.get(c.clock);

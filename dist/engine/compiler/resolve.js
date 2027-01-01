@@ -182,6 +182,7 @@ export function resolveCells(ctx, { decls, implicit, implicitRoot, overOk, stack
             ...(d.paramSpans?.show ? { showSpan: d.paramSpans.show } : {}),
             laps: d.laps ?? null,
             loops: (!!d.step?.whole && !events) || !!d.hold || sortOf(name) === 'wave',
+            ...(d.hold && !voice && sortOf(name) !== 'wave' ? { held: true } : {}),
             chance: d.chance ?? 0.5,
             ...(d.chanceFrom ? { chanceFrom: d.chanceFrom } : {}),
             seed: d.seed ?? 0,
