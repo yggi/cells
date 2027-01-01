@@ -323,10 +323,10 @@ function parseEuclidOn(s: LineScanner): Euclid {
   }
   s.expect(')', `')' to close x(k, n, r)`);
   const [k, n, r = 0] = args;
-  if (args.length < 2 || args.length > 3 || !(n >= 1 && n <= MAX_REPS) || !(k >= 0 && k <= n))
-    s.fail('x(k, n, r): k hits spread evenly over n parts of the step (0 ≤ k ≤ n), turned right by r: 0(3,8), &bd(3,8,2)', at, s.i - at);
-  const p = bjorklund(k, n);
-  return { k, n, r, hits: Array.from({ length: n }, (_, j) => j).filter((j) => p[(((j - r) % n) + n) % n]) };
+  if (args.length < 2 || args.length > 3 || !(n >= 1 && n <= MAX_REPS) || !(k >= 0))
+    s.fail('x(k, n, r): k hits spread evenly over n parts of the step (n or more: every part), turned right by r: 0(3,8), &bd(3,8,2)', at, s.i - at);
+  const p = bjorklund(Math.min(k, n), n);
+  return { k: Math.min(k, n), n, r, hits: Array.from({ length: n }, (_, j) => j).filter((j) => p[(((j - r) % n) + n) % n]) };
 }
 
 /**

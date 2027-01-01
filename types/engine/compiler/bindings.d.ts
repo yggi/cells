@@ -28,8 +28,14 @@ export declare function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl
         } & {
             readonly into?: true;
         }>;
+        /** For each mix whose filters follow the note (`lpkey=`, decision 156): what a note's interval from its voice's own pitch is multiplied by to give that of the note the mix is played at, as a ratio. */
+        keyed?: Record<string, number>;
         /** The ways it goes on from the last place it came through. */
         ways?: Set<string>;
+        /** The cells its level is read from, up to its first place, then from each on, alike on every way it goes; none where they differ. */
+        dials?: readonly (readonly string[])[];
+        /** The cells its level is read from where no renderer turns it. */
+        fixed?: Set<string>;
     }[];
     soundHead: (name: string) => boolean;
 };

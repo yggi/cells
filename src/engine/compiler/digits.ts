@@ -40,7 +40,12 @@ function meterDigit(d: CellDecl, name: string, digit: 'beat' | 'pulse'): string 
  * the hit before it, and the rests before the first counting with it, 0. A line whose laps differ, a generator moving at
  * its lap (`<[lap 0] [lap 1]>@n`, declare.ts), counts each lap's own entries.
  */
-export function countedTokens(tokens: readonly Token[], digit: 'step' | 'hit'): Token[] {
+export function countedTokens(tokens: readonly Token[], digit: 'step' | 'hit', joined?: readonly number[]): Token[] {
+  // (laps of different lengths, one after another: each its own count, decision 156)
+  if (joined) {
+    let from = 0;
+    return joined.flatMap((n) => countedTokens(tokens.slice(from, (from += n)), digit));
+  }
   const lap = lapsOf(tokens);
   if (lap) {
     const [alternation, laps] = lap;
@@ -101,7 +106,7 @@ export function readDigits(parsed: ParseResult): ParseResult {
       // (a generator whose arguments read cells is filled later, and its digits with it: declare.ts)
       const base = parse('&digit 0').cells[0];
       const { deferred: _filledLater, ...braid } = d.braid;
-      cell = base ? { ...base, step: d.step, braid: { ...braid, tokens: countedTokens(d.braid.tokens, digit) } } : undefined;
+      cell = base ? { ...base, step: d.step, braid: { ...braid, tokens: countedTokens(d.braid.tokens, digit, d.braid.laps) } } : undefined;
     } else {
       const body = meterDigit(d, name, digit as 'beat' | 'pulse');
       if (!body) return fail(`&${name}.${digit}: .${digit} is a meter's digit, and &${name} is no meter (meter(…) or scan(…))`);

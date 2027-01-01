@@ -317,7 +317,7 @@ export function inlineNumbers(e: Expr, decls: ReadonlyMap<string, CellDecl>): Ex
   if (e.k === 'prod') return { ...e, factors: e.factors.map((f) => inlineNumbers(f, decls)) };
   if (e.k === 'cmp') return { ...e, a: inlineNumbers(e.a, decls), b: inlineNumbers(e.b, decls) };
   const value = bare(e) ? numberCellOf(decls.get(e.ref.name)) : null;
-  return value === null ? e : { k: 'num', value, span: e.ref.span };
+  return value === null ? e : { k: 'num', value, of: e.ref.name, span: e.ref.span };
 }
 
 /** A bare reference: no pick, slot, shift, degree, transposition or hit's level; only such a one names notes whole. */

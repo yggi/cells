@@ -675,7 +675,13 @@ function keptClocks(before, after) {
         if (ok && b?.tap)
             ok = kept(b.tap.meter, depth + 1);
         else if (ok && b)
-            ok = !!a && a.perSecond === b.perSecond && a.positional === b.positional && (!b.belt || kept(b.belt.driver, depth + 1));
+            ok =
+                !!a &&
+                    a.perSecond === b.perSecond &&
+                    a.positional === b.positional &&
+                    (!b.belt || kept(b.belt.driver, depth + 1)) &&
+                    a.lean?.share === b.lean?.share &&
+                    (!b.lean || kept(b.lean.driver, depth + 1));
         else if (ok && a)
             ok = false;
         if (ok && c?.step)

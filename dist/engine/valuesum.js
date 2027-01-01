@@ -222,7 +222,7 @@ export function inlineNumbers(e, decls) {
     if (e.k === 'cmp')
         return { ...e, a: inlineNumbers(e.a, decls), b: inlineNumbers(e.b, decls) };
     const value = bare(e) ? numberCellOf(decls.get(e.ref.name)) : null;
-    return value === null ? e : { k: 'num', value, span: e.ref.span };
+    return value === null ? e : { k: 'num', value, of: e.ref.name, span: e.ref.span };
 }
 const bare = (e) => !e.ref.pick && !e.ref.slot && !e.ref.shift && !e.ref.degree && !e.ref.transpose && e.level === undefined;
 export function inlineNotes(e, decls, sounds, found = { named: [], moved: [] }, seen = new Set()) {

@@ -61,7 +61,7 @@ export function isMixChord(text, at, inside = false) {
     return !parts.some((p) => (p.length > 1 && !p.some(operator)) || (p.length === 1 && (p[0].startsWith('[') || STEP_ALONE.test(p[0]) || (!loose && !p[0].startsWith('&') && !p[0].startsWith('(')))));
 }
 const BARE_NAME = /^&[^\s!*@?/]+$/;
-const STEP_ALONE = /^&[^\s*]*[!@?]/;
+const STEP_ALONE = /^&[^\s*]*[!@?]|^[-\d.][^\s(]*[!@?]/;
 export function parseMixChord(s) {
     s.i++;
     const exprs = [];

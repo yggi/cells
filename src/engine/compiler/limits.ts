@@ -3,6 +3,7 @@
  * than it can schedule. Each is an error that names its cap; the player keeps the last good compile meanwhile.
  * (The third cap, how deep unnamed cells &( … ) nest, is the parser's: MAX_NESTING in parser/scanner.ts.)
  */
+import { meterUnder } from '../clocking';
 import { countOf } from '../subseq';
 import type { CellDecl, FreeSpec, Span } from '../ast';
 import { MAX_EVENTS, MAX_NOTES_PER_SECOND, pickIndices, type Clock, type Output } from '../program';
@@ -62,7 +63,7 @@ export function checkLimits(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cell
     const lap = Math.max(1, c.steps);
     const perSecond = (clock.perSecond * c.rate * expansion(c.name)) / lap;
     // (a tap, step=16n, runs as its meter does: the meter's rate is the one a slider moves)
-    const key = clock.tap?.meter ?? c.clock;
+    const key = meterUnder(clocks, c.clock);
     if (perSecond > (fastest.get(key) ?? 0)) fastest.set(key, perSecond);
     if (!(perSecond > MAX_NOTES_PER_SECOND)) continue;
     reported.add(c.name);

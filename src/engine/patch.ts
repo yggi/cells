@@ -44,7 +44,7 @@ export class PatchError extends Error {}
  * The moving sound parameters a voice offers as jacks; an instrument's are the linear ones among them (decision 067 §1),
  * all but `pan` (#743: a mix refuses it, the voices it holds are placed).
  */
-export const MOVING = ['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'room', 'delay', 'pan'] as const;
+export const MOVING = ['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'low', 'lowf', 'mid', 'midf', 'midq', 'high', 'highf', 'room', 'delay', 'pan'] as const;
 /** The moving parameters a voice offers and an instrument doesn't. */
 const VOICE_ONLY: ReadonlySet<string> = new Set(['pan']);
 /** A `pan=` not written, as a range of zero width: the centre (`pan=.5`, as without it). */

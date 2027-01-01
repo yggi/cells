@@ -58,6 +58,23 @@ function swungMap(swung: readonly number[], inner: TimeMap, ofBar?: (bar: number
   return { beats: inner.beats, q: (s) => inner.q(S(s)), stepAt: (t) => back(inner.stepAt(t)), ...(inner.speed ? { speed: inner.speed } : {}) };
 }
 
+/** Pairs of steps leaned: a pair keeps its length, its second step starting `share` of the way through; `to` where a step is played, in steps, `from` its inverse. */
+function leaning(share: number): { to: (s: number) => number; from: (x: number) => number } {
+  const sw = Math.min(0.95, Math.max(0.05, share));
+  return {
+    to: (s) => {
+      const pair = Math.floor(s / 2);
+      const f = s / 2 - pair; // 0…1 through the pair
+      return 2 * pair + 2 * (f < 0.5 ? (f / 0.5) * sw : sw + ((f - 0.5) / 0.5) * (1 - sw));
+    },
+    from: (x) => {
+      const pair = Math.floor(x / 2);
+      const f = x / 2 - pair;
+      return 2 * (pair + (f < sw ? (f / sw) * 0.5 : 0.5 + ((f - sw) / (1 - sw)) * 0.5));
+    },
+  };
+}
+
 /** A clock's time map before a meter's swing: a rate, pairs of a list's steps swung, or a scan's positions. */
 function plainMap(
   result: CompileResult,
@@ -66,21 +83,9 @@ function plainMap(
   spans?: (span: number, nominal: number) => { readonly positions: readonly number[]; readonly lap: number },
 ): TimeMap {
   if (!clock.positional && clock.swing !== undefined) {
-    // swing: a pair of steps keeps its length, its second step starts sw of the way through
-    const sw = Math.min(0.95, Math.max(0.05, clock.swing));
     const ps = clock.perSecond;
-    const q = (s: number) => {
-      const pair = Math.floor(s / 2);
-      const f = s / 2 - pair; // 0…1 through the pair
-      return (2 * pair + 2 * (f < 0.5 ? (f / 0.5) * sw : sw + ((f - 0.5) / 0.5) * (1 - sw))) / ps;
-    };
-    const stepAt = (t: number) => {
-      const x = (t * ps) / 2;
-      const pair = Math.floor(x);
-      const f = x - pair;
-      return 2 * (pair + (f < sw ? (f / sw) * 0.5 : 0.5 + ((f - sw) / (1 - sw)) * 0.5));
-    };
-    return { beats: 1, q, stepAt };
+    const pairs = leaning(clock.swing);
+    return { beats: 1, q: (s) => pairs.to(s) / ps, stepAt: (t) => pairs.from(t * ps) };
   }
   if (!clock.positional) return { beats: 1, q: (s) => s / clock.perSecond, stepAt: (t) => t * clock.perSecond };
   const name = clock.cell;
@@ -694,7 +699,13 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
     if (!m) {
       const info = result.clocks.get(clock)!;
       const moving = ofBar(info.tap?.meter ?? clock);
-      if (info.tap && moving) {
+      if (info.lean) {
+        // a line's own swing (decision 156): its driver's time before the meter's swing, its own pairs leaned on it
+        const { driver, rate, share } = info.lean;
+        const on = written(driver);
+        const pairs = leaning(share);
+        m = { beats: 1, q: (s) => on.q(pairs.to(s) / rate), stepAt: (t) => pairs.from(on.stepAt(t) * rate), ...(on.speed ? { speed: on.speed } : {}) };
+      } else if (info.tap && moving) {
         // a tap of a meter whose swing moves (decision 081): each bar's steps placed through that bar's meter
         const meter = result.cells.get(info.tap.meter)!.meter!;
         const per = stepsPerPulse(meter);
@@ -772,9 +783,17 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
     return m;
   };
   const written = (clock: string): TimeMap => {
+    const lean = result.clocks.get(clock)?.lean;
+    let m = maps.get(`${clock}\0written`);
+    if (lean) {
+      if (!m) {
+        const on = written(lean.driver);
+        maps.set(`${clock}\0written`, (m = { beats: 1, q: (s) => on.q(s / lean.rate), stepAt: (t) => on.stepAt(t) * lean.rate }));
+      }
+      return m;
+    }
     const tap = result.clocks.get(clock)?.tap;
     if (!tap?.written) return map(clock);
-    let m = maps.get(`${clock}\0written`);
     if (!m) maps.set(`${clock}\0written`, (m = tapMap({ ...tap, positions: tap.written }, base(tap.meter))));
     return m;
   };
@@ -794,15 +813,15 @@ export function clocking(result: CompileResult, statics: Shifts, seconds = 0): C
     return (moving ? moving(bar) : result.cells.get(meter)?.meter)?.swing ?? null;
   };
   const code = (clock: string, t: number): number => {
-    if (!reader) return t - (behind?.get(result.clocks.get(clock)?.tap?.meter ?? clock) ?? 0);
-    const meter = result.clocks.get(clock)?.tap?.meter ?? clock;
+    if (!reader) return t - (behind?.get(meterUnder(result.clocks, clock)) ?? 0);
+    const meter = meterUnder(result.clocks, clock);
     map(clock);
     const tempo = tempos!.get(meter) ?? ledBy(meter);
     return tempo ? tempo.code(t) : t - (behind?.get(meter) ?? 0);
   };
   const leading = (clock: string) => {
     if (!reader) return null;
-    const meter = result.clocks.get(clock)?.tap?.meter ?? clock;
+    const meter = meterUnder(result.clocks, clock);
     map(clock);
     // (a tempo cell a meter reads keeps that meter's time)
     const by = [...result.cells.values()].find((m) => m.meter && m.tempoMoves && m.step?.driver === meter && !m.step.cycle);
@@ -935,7 +954,9 @@ export const playing =
  */
 export function turnLap(result: CompileResult, c: ResolvedCell): { per: number | null; laps: number } {
   if (c.restart === null) return { per: null, laps: 1 };
-  const tap = c.step?.tap && c.clock ? result.clocks.get(c.clock)?.tap : undefined;
+  const own = c.clock ? result.clocks.get(c.clock) : undefined;
+  const tap = c.step?.tap ? (own?.lean ? result.clocks.get(own.lean.driver) : own)?.tap : undefined;
+  if (tap && own?.lean) return { per: Math.max(1, Math.round(tap.positions.length * own.lean.rate)), laps: 0 };
   if (tap) return { per: Math.max(1, Math.round(tap.positions.length * c.rate)), laps: 0 };
   return { per: c.restart, laps: 0 };
 }
@@ -948,10 +969,27 @@ export function turnLap(result: CompileResult, c: ResolvedCell): { per: number |
 export function strikeRatio(clocks: ReadonlyMap<string, Clock>, line: ResolvedCell, on: ResolvedCell): number | null {
   if (!line.clock || !on.clock || !(line.rate > 0) || !(on.rate > 0)) return null;
   if (line.clock === on.clock) return line.rate / on.rate;
-  const a = clocks.get(line.clock)?.tap;
-  const b = clocks.get(on.clock)?.tap;
-  if (!a || !b || a.meter !== b.meter || !(a.lap > 0) || !(b.lap > 0) || !b.positions.length) return null;
-  return ((a.positions.length / a.lap) * line.rate) / ((b.positions.length / b.lap) * on.rate);
+  // (a line's own swing leans its steps and keeps their count: its driver's clock, decision 156)
+  const under = (clock: string, rate: number) => {
+    let info = clocks.get(clock);
+    while (info?.lean) {
+      rate *= info.lean.rate;
+      info = clocks.get((clock = info.lean.driver));
+    }
+    return { clock, rate, tap: info?.tap };
+  };
+  const a = under(line.clock, line.rate);
+  const b = under(on.clock, on.rate);
+  if (a.clock === b.clock) return a.rate / b.rate;
+  if (!a.tap || !b.tap || a.tap.meter !== b.tap.meter || !(a.tap.lap > 0) || !(b.tap.lap > 0) || !b.tap.positions.length) return null;
+  return ((a.tap.positions.length / a.tap.lap) * a.rate) / ((b.tap.positions.length / b.tap.lap) * b.rate);
+}
+
+/** The clock that keeps a clock's time: the meter a tap reads, through any lines that lean it (decision 156); else itself. */
+export function meterUnder(clocks: ReadonlyMap<string, Clock>, clock: string): string {
+  let info = clocks.get(clock);
+  while (info?.lean) info = clocks.get((clock = info.lean.driver));
+  return info?.tap?.meter ?? clock;
 }
 
 /** Where a turning table comes round by itself: its braid's own length in steps (a key of 12 after 12, `[0,2,4]@3 [5,7,9]` after 4). */

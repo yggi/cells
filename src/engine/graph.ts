@@ -616,6 +616,11 @@ export function writtenGraph(result: CompileResult, { card = false }: { readonly
     // a gate into a mix: its sound is the voices it plays, so each of them goes in, from its own wheel (the gate sends
     // them notes, above); the written pairs are the voice into the gate and the gate into the mix
     const gate = result.cells.get(b.voice.name)!;
+    // (two voices multiplied, decision 156: the second goes in beside the first)
+    if (b.ring && result.cells.has(b.ring.name)) {
+      const second = cellId(b.ring.name);
+      link({ id: edgeId(second, into), source: second, target: into, count: 1, transforms: gain, sound: b.ring.name, ...wire(port, band, second, into, width) });
+    }
     if (!terms.length && port === 'mix' && gate.gate) {
       through.add(flow);
       for (const r of gateVoices(result, gate.name)) {

@@ -8,11 +8,14 @@
  * so the line it hands on is the line a text of the number would have been. A generator's argument (decision 101,
  * `meters`) and `even`'s (093, `evens`) read the same way, through `builtNumber`.
  */
-import type { BuiltHole, BuiltLine, CellDecl, ParseResult, Ref, Span } from '../ast';
+import type { Braid, BuiltHole, BuiltLine, CellDecl, ParseResult, Ref, Span } from '../ast';
 import { rereadLine } from '../parser';
 import { LineError } from '../parser/scanner';
 import { NUMBER_PLACES, type NumberPlace } from '../parser/numbers';
 import { constantOf, valueSumOf } from '../valuesum';
+import { pickedUnits } from '../program';
+import { unitsOf } from './tables';
+import { euclidLeast, heldValues, joined, lapValues, lcm, movesAtLap } from './laps';
 
 /** What a read says of a cell: its number, or why not, and where it is said (a name read that no cell declares, a fill not answered yet). */
 export type Read = { readonly value: number; readonly cell: CellDecl } | { readonly unknown: Ref } | { readonly blank: true } | { readonly problem: string; readonly at: Span };
@@ -66,6 +69,20 @@ export function placeProblem(place: NumberPlace, value: number): string | null {
  */
 function movesHere(h: BuiltHole, text: string): boolean {
   return !!FILLING.get(h.form)?.plays && (h.form !== NUMBER_PLACES.modifier.form || text[h.from - 1] === '*');
+}
+
+/** Whether a hole shapes its line's braid, so a cell stepped at the line's lap may move it there (decision 156): filled once a lap. */
+const SHAPES: ReadonlySet<string> = new Set(['euclidOn', 'pick', 'turn', 'move', 'voicing', 'modifier'].map((k) => NUMBER_PLACES[k as keyof typeof NUMBER_PLACES].form));
+const shapes = (h: BuiltHole, text: string): boolean => SHAPES.has(h.form) && !movesHere(h, text);
+
+/** A lap's braid without the slices that take nothing that lap: `&x[&r:] &x[:&r]`, a braid turned by r, at r = 0 is `&x[0:]`. */
+function withoutEmpty(decls: ReadonlyMap<string, CellDecl>, b: Braid): Braid {
+  if (b.kind !== 'list') return b;
+  const tokens = b.tokens.filter(({ atom: a }) => {
+    const c = a.kind === 'ref' && a.pick?.kind === 'slice' ? decls.get(a.name) : undefined;
+    return !c || a.kind !== 'ref' || pickedUnits(unitsOf(decls, c).length, a.pick, 0) !== null;
+  });
+  return tokens.length && tokens.length < b.tokens.length ? { ...b, tokens } : b;
 }
 
 /** The places that fill cells, by the form each is written as. */
@@ -153,9 +170,13 @@ export function fillBuilt(parsed: ParseResult): ParseResult {
   const out: CellDecl[] = [];
   const gone = new Set<string>();
   const made = new Map<string, CellDecl[]>();
-  for (const d of parsed.cells) {
+  // (a line whose numbers move at its lap after the lines it reads them from: a walk's own numbers are cells too)
+  const order = [...parsed.cells].sort((a, b) => Number(!!a.built?.holes.some((h) => shapes(h, a.built!.text))) - Number(!!b.built?.holes.some((h) => shapes(h, b.built!.text))));
+  for (const d of order) {
     const b = d.built;
     if (!b) continue;
+    // (each hole that moves at the line's lap: its values, one a lap)
+    const lapped: { hole: BuiltHole; values: readonly number[] }[] = [];
     const texts: { hole: BuiltHole; text: string }[] = [];
     const strikes = new Set<string>();
     const moving = new Set<string>();
@@ -181,6 +202,16 @@ export function fillBuilt(parsed: ParseResult): ParseResult {
         texts.push({ hole: h, text: `&${c.name}` });
         continue;
       }
+      if (c && shapes(h, b.text) && constantOf(decls, c.name) === null && movesAtLap(decls, c.name, d.name)) {
+        const values = lapValues((message, span) => diagnostics.push({ severity: 'error', message, span }), decls, d.name, place.fills!.read, c.name, h.ref.span);
+        if (!values) {
+          ok = false;
+          continue;
+        }
+        const least = place === NUMBER_PLACES.euclidOn ? euclidLeast(b.text, h.from) : place.min;
+        lapped.push({ hole: h, values: heldValues(values, least, place.max) });
+        continue;
+      }
       const got = readBuilt(decls, h.ref, place.fills!.read);
       const played = movesHere(h, b.text) ? `; or one that steps, or a sum or a product of levels (map=amp), read ${place.plays}` : '';
       if ('problem' in got) diagnostics.push({ severity: 'error', message: got.problem + played, span: got.at });
@@ -197,13 +228,26 @@ export function fillBuilt(parsed: ParseResult): ParseResult {
       texts.push({ hole: h, text: numberText(place.whole || place.rounds ? Math.round(got.value) : got.value) });
     }
     if (!ok) continue;
-    const again = filledLine(b, texts, strikes, moving);
-    if ('problem' in again) {
-      diagnostics.push({ severity: 'error', message: again.problem, span: d.span });
+    // (read once a lap where a number moves there, its laps joined: `laps.ts`)
+    const laps = lapped.reduce((n, m) => lcm(n, m.values.length), 1);
+    let again: ReturnType<typeof filledLine> | undefined;
+    const braids: Braid[] = [];
+    for (let lap = 0; lap < laps; lap++) {
+      const line = filledLine(b, [...texts, ...lapped.map((m) => ({ hole: m.hole, text: String(m.values[lap % m.values.length]!) }))], strikes, moving);
+      if (lap === 0 || 'problem' in line) again = line;
+      if ('problem' in line) break;
+      braids.push(laps > 1 ? withoutEmpty(decls, line.decl.braid) : line.decl.braid);
+    }
+    if (!again || 'problem' in again) {
+      if (again) diagnostics.push({ severity: 'error', message: again.problem, span: d.span });
       continue;
     }
+    const braid = joined((message, span) => diagnostics.push({ severity: 'error', message, span }), d, `&${d.name}`, braids, d.span);
+    if (!braid) continue;
     for (const l of b.lambdas) gone.add(l);
-    made.set(d.name, [{ ...again.decl, valueReads: [...(again.decl.valueReads ?? []), ...b.holes.map((h) => h.ref.name)] }, ...again.lambdas]);
+    const filled: CellDecl = { ...again.decl, braid, valueReads: [...(again.decl.valueReads ?? []), ...b.holes.map((h) => h.ref.name)] };
+    made.set(d.name, [filled, ...again.lambdas]);
+    decls.set(d.name, filled);
   }
   for (const d of parsed.cells) {
     if (gone.has(d.name)) continue;

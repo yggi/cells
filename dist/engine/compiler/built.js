@@ -2,6 +2,9 @@ import { rereadLine } from "../parser/index.js";
 import { LineError } from "../parser/scanner.js";
 import { NUMBER_PLACES } from "../parser/numbers.js";
 import { constantOf, valueSumOf } from "../valuesum.js";
+import { pickedUnits } from "../program.js";
+import { unitsOf } from "./tables.js";
+import { euclidLeast, heldValues, joined, lapValues, lcm, movesAtLap } from "./laps.js";
 export function builtProblem(read, c) {
     return c.step
         ? `&${c.name} is read as ${read}: a stepped one is not yet a form; write one number (&${c.name} 3)`
@@ -35,6 +38,17 @@ export function placeProblem(place, value) {
 }
 function movesHere(h, text) {
     return !!FILLING.get(h.form)?.plays && (h.form !== NUMBER_PLACES.modifier.form || text[h.from - 1] === '*');
+}
+const SHAPES = new Set(['euclidOn', 'pick', 'turn', 'move', 'voicing', 'modifier'].map((k) => NUMBER_PLACES[k].form));
+const shapes = (h, text) => SHAPES.has(h.form) && !movesHere(h, text);
+function withoutEmpty(decls, b) {
+    if (b.kind !== 'list')
+        return b;
+    const tokens = b.tokens.filter(({ atom: a }) => {
+        const c = a.kind === 'ref' && a.pick?.kind === 'slice' ? decls.get(a.name) : undefined;
+        return !c || a.kind !== 'ref' || pickedUnits(unitsOf(decls, c).length, a.pick, 0) !== null;
+    });
+    return tokens.length && tokens.length < b.tokens.length ? { ...b, tokens } : b;
 }
 const FILLING = new Map(Object.values(NUMBER_PLACES).flatMap((p) => (p.fills ? [[p.form, p]] : [])));
 const numberText = (v) => String(Math.round(v * 1e9) / 1e9).replace(/^(-?)0\./, '$10.');
@@ -107,10 +121,12 @@ export function fillBuilt(parsed) {
     const out = [];
     const gone = new Set();
     const made = new Map();
-    for (const d of parsed.cells) {
+    const order = [...parsed.cells].sort((a, b) => Number(!!a.built?.holes.some((h) => shapes(h, a.built.text))) - Number(!!b.built?.holes.some((h) => shapes(h, b.built.text))));
+    for (const d of order) {
         const b = d.built;
         if (!b)
             continue;
+        const lapped = [];
         const texts = [];
         const strikes = new Set();
         const moving = new Set();
@@ -134,6 +150,16 @@ export function fillBuilt(parsed) {
                 texts.push({ hole: h, text: `&${c.name}` });
                 continue;
             }
+            if (c && shapes(h, b.text) && constantOf(decls, c.name) === null && movesAtLap(decls, c.name, d.name)) {
+                const values = lapValues((message, span) => diagnostics.push({ severity: 'error', message, span }), decls, d.name, place.fills.read, c.name, h.ref.span);
+                if (!values) {
+                    ok = false;
+                    continue;
+                }
+                const least = place === NUMBER_PLACES.euclidOn ? euclidLeast(b.text, h.from) : place.min;
+                lapped.push({ hole: h, values: heldValues(values, least, place.max) });
+                continue;
+            }
             const got = readBuilt(decls, h.ref, place.fills.read);
             const played = movesHere(h, b.text) ? `; or one that steps, or a sum or a product of levels (map=amp), read ${place.plays}` : '';
             if ('problem' in got)
@@ -152,14 +178,30 @@ export function fillBuilt(parsed) {
         }
         if (!ok)
             continue;
-        const again = filledLine(b, texts, strikes, moving);
-        if ('problem' in again) {
-            diagnostics.push({ severity: 'error', message: again.problem, span: d.span });
+        const laps = lapped.reduce((n, m) => lcm(n, m.values.length), 1);
+        let again;
+        const braids = [];
+        for (let lap = 0; lap < laps; lap++) {
+            const line = filledLine(b, [...texts, ...lapped.map((m) => ({ hole: m.hole, text: String(m.values[lap % m.values.length]) }))], strikes, moving);
+            if (lap === 0 || 'problem' in line)
+                again = line;
+            if ('problem' in line)
+                break;
+            braids.push(laps > 1 ? withoutEmpty(decls, line.decl.braid) : line.decl.braid);
+        }
+        if (!again || 'problem' in again) {
+            if (again)
+                diagnostics.push({ severity: 'error', message: again.problem, span: d.span });
             continue;
         }
+        const braid = joined((message, span) => diagnostics.push({ severity: 'error', message, span }), d, `&${d.name}`, braids, d.span);
+        if (!braid)
+            continue;
         for (const l of b.lambdas)
             gone.add(l);
-        made.set(d.name, [{ ...again.decl, valueReads: [...(again.decl.valueReads ?? []), ...b.holes.map((h) => h.ref.name)] }, ...again.lambdas]);
+        const filled = { ...again.decl, braid, valueReads: [...(again.decl.valueReads ?? []), ...b.holes.map((h) => h.ref.name)] };
+        made.set(d.name, [filled, ...again.lambdas]);
+        decls.set(d.name, filled);
     }
     for (const d of parsed.cells) {
         if (gone.has(d.name))

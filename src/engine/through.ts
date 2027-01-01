@@ -197,7 +197,7 @@ function sweeps(result: CompileResult, cell: string): boolean {
 }
 
 /** What an output plays, wherever it is heard: the line that starts its notes, and what moves them. */
-const lineOf = (o: Output): string => JSON.stringify([o.voice, o.cell, o.pick, o.shift, o.sign, o.offset, o.mods, o.levels, o.locks]);
+const lineOf = (o: Output): string => JSON.stringify([o.voice, o.ring, o.cell, o.pick, o.shift, o.sign, o.offset, o.mods, o.levels, o.locks]);
 
 const brief = (n: number, digits: number) => String(+n.toFixed(digits));
 

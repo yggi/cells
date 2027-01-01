@@ -10,7 +10,7 @@ source: seed
 &seed free(1, 0..99)
 ```
 
-A whole number from 0 to 15 that takes a step each time a line comes round: a slow, drawn walk (`brown`), for an argument that moves at a pattern's lap (decision 143, point 3). `amount` is how far a step goes, a share of the range, and `seed` says which walk.
+A whole number from 0 to 15 that takes a step each time a line comes round: a slow, drawn walk (`brown`), for an argument that moves at a pattern's lap (decision 143, point 3), or any number that shapes a line (decision 156). `amount` is how far a step goes, a share of the range, and `seed` says which walk.
 
 `&rotation from lap_walk &hits` turns `&hits step=16n euclid(5, 16, &rotation)` a little each bar.
 

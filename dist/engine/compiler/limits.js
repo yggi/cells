@@ -1,3 +1,4 @@
+import { meterUnder } from "../clocking.js";
 import { countOf } from "../subseq.js";
 import { MAX_EVENTS, MAX_NOTES_PER_SECOND, pickIndices } from "../program.js";
 const many = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('en') : 'unboundedly many');
@@ -51,7 +52,7 @@ export function checkLimits(ctx, decls, cells, clocks, outputs) {
             continue;
         const lap = Math.max(1, c.steps);
         const perSecond = (clock.perSecond * c.rate * expansion(c.name)) / lap;
-        const key = clock.tap?.meter ?? c.clock;
+        const key = meterUnder(clocks, c.clock);
         if (perSecond > (fastest.get(key) ?? 0))
             fastest.set(key, perSecond);
         if (!(perSecond > MAX_NOTES_PER_SECOND))

@@ -17,6 +17,9 @@ import { leaves } from '../subseq';
  */
 const entryLabel = (b: Binding) => [...b.pitches.map((t) => t.ref.name), b.voice.name].filter((n) => !n.startsWith('λ')).join('*') || b.voice.name;
 
+/** What says that a filter follows the note (decision 156). */
+const KEYS = ['lpkey', 'hpkey', 'bpkey'] as const;
+
 /** Marks kits and voices on a copy of the cells it is given; returns it with the sound card's bindings. */
 export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given: Cells, typed: Typed) {
   const isNotes = notesCells(ctx, decls);
@@ -53,12 +56,25 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
     midi?: MidiDest[];
     /** Its level at each mix it goes through and into each place, by the way it goes there (each way once, however often the card plays that mix). */
     hops: Map<string, Hop>;
+    /** For each mix whose filters follow the note (`lpkey=`, decision 156): what a note's interval from its voice's own pitch is multiplied by to give that of the note the mix is played at, as a ratio. */
+    keyed?: Record<string, number>;
     /** The ways it goes on from the last place it came through. */
     ways?: Set<string>;
+    /** The cells its level is read from, up to its first place, then from each on, alike on every way it goes; none where they differ. */
+    dials?: readonly (readonly string[])[];
+    /** The cells its level is read from where no renderer turns it. */
+    fixed?: Set<string>;
   };
   type Hop = MixLevels[number] & { readonly into?: true };
   /** A mix on a sound's way: which of its entries the sound is, at what gain, and whether nothing outside acts on the notes it plays (a pitch, a level, a lock): then who reads the mix by its name hears the sound. */
-  type Step = { readonly mix: string; readonly index: number; readonly gain: number; readonly bare: boolean };
+  type Step = {
+    readonly mix: string;
+    readonly index: number;
+    readonly gain: number;
+    readonly bare: boolean;
+    readonly dials?: readonly string[];
+    /** What moves the note it is played at, in semitones: what a voice's offset has beyond it is its own place in the mix. */ readonly base?: number;
+  };
   /**
    * A sound's way out through `steps` (the outermost first), from the inside: its level at each mix, measured from the
    * source or from the last place it came through (`isPlace`, decision 149), where it is summed with what else plays there
@@ -92,12 +108,32 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
     }
     return { gains: [l, r], from: way(0), after };
   };
+  // a stream read through a kit (&drums over=&kit) is a signal: the kit is its voice,
+  // the stream the term that starts notes (its numbers pick the drum)
+  const throughKit = (name: string) => {
+    const t = decls.get(name)?.over?.name;
+    return t && cells.get(t)?.kit ? t : null;
+  };
   /**
    * A mix used like a voice (an instrument: `[&(map=adsr …) * &saw]`) distributes:
    * the pitches, volumes and gain acting on it act on each of its voices.
    */
   const expand = (b: Binding, steps: readonly Step[] = []): { b: Binding; steps: readonly Step[]; through: readonly string[] }[] => {
     const v = cells.get(b.voice.name);
+    // (a product of two voices is one whichever is written first: the first declared carries the note, decision 156)
+    if (b.ring) {
+      const mixed = [b.voice, b.ring].find((r) => cells.get(r.name)?.mix || cells.get(r.name)?.kit || throughKit(r.name));
+      if (mixed) {
+        error(
+          `&${b.voice.name} * &${b.ring.name} multiplies two voices, and &${mixed.name} is ${cells.get(mixed.name)?.mix ? 'a mix' : 'a kit'}: multiply the voices in it`,
+          mixed.span,
+        );
+        return [];
+      }
+      const place = (n: string) => decls.get(n)?.span ?? b.voice.span;
+      const [p, q] = [place(b.voice.name), place(b.ring.name)];
+      if (q.line < p.line || (q.line === p.line && q.col < p.col)) return [{ b: { ...b, voice: b.ring, ring: b.voice }, steps, through: steps.map((x) => x.mix) }];
+    }
     if (!v?.mix || v.sink) return [{ b, steps, through: steps.map((x) => x.mix) }];
     if (steps.some((x) => x.mix === v.name) || steps.length > 16) {
       error(`&${v.name} plays itself through its mixes`, v.span);
@@ -117,8 +153,9 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
           offset: b.offset + inner.offset + moved,
           gain: b.gain * inner.gain,
           ...(b.locks ? { locks: b.locks } : {}),
+          ...(inner.ring ? { ring: inner.ring } : {}),
         }),
-        [...steps, { mix: v.name, index: k, gain: inner.gain, bare }],
+        [...steps, { mix: v.name, index: k, gain: inner.gain, bare, base: b.offset + moved, ...(inner.dials ? { dials: inner.dials } : {}) }],
       ),
     );
   };
@@ -151,8 +188,50 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
       const m = d.params[k];
       if (typeof m === 'string' && cells.get(m)?.mix) reads.add(m);
     }
+  /**
+   * The cells of one number a sound's level is read from on its way out (decision 156): those up to the first place it is
+   * summed in, then those from each place on; what comes after a mix read by its name is left out, up to the next place
+   * (`fixed`). And the note each mix that follows it is played at (`keyed`).
+   */
+  const dialled = (g: Gathered, steps: readonly Step[], card?: readonly string[]) => {
+    // (the note a mix is played at, whatever the voice's own place in it: how far it is from the voice's own pitch)
+    for (const { mix, base = 0 } of steps) {
+      if (!KEYS.some((k) => typeof decls.get(mix)?.params[k] === 'number')) continue;
+      (g.keyed ??= {})[mix] ??= 2 ** ((base - g.b.offset) / 12);
+    }
+    const ways: string[][] = [[]];
+    /** Is it in no mix read by its name since its last place: one that reads it there hears none of what comes after? */
+    let open = true;
+    const turned = (names: readonly string[] = []) => {
+      if (open) ways[ways.length - 1]!.push(...names);
+      else for (const n of names) (g.fixed ??= new Set()).add(n);
+    };
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const { mix } = steps[i]!;
+      turned(steps[i]!.dials);
+      const c = cells.get(mix);
+      if (reads.has(mix)) open = false;
+      if (c && isPlace(c)) {
+        ways.push([]);
+        open = true;
+      }
+    }
+    turned(card);
+    for (const w of ways) w.sort();
+    // (it goes two ways, at levels of other cells: neither turns it alone)
+    if (g.dials && g.dials.map((w) => w.join()).join('|') !== ways.map((w) => w.join()).join('|')) {
+      g.fixed = new Set([...(g.fixed ?? []), ...g.dials.flat(), ...ways.flat()]);
+      g.dials = [];
+    } else if (!g.fixed?.size || !g.dials) g.dials ??= ways;
+  };
   const termKey = (b: Binding) =>
-    [b.voice.name, b.offset, ...b.pitches.map((t) => `${t.sign}${t.ref.name}${JSON.stringify(t.ref.pick)}${t.ref.shift}`), ...(b.locks ? [JSON.stringify(b.locks)] : [])].join('|');
+    [
+      b.voice.name,
+      ...(b.ring ? [`*${b.ring.name}`] : []),
+      b.offset,
+      ...b.pitches.map((t) => `${t.sign}${t.ref.name}${JSON.stringify(t.ref.pick)}${t.ref.shift}`),
+      ...(b.locks ? [JSON.stringify(b.locks)] : []),
+    ].join('|');
   // (played through an instrument with sound parameters of its own, a module after its voices, it is another output
   // from the same product played without it: decision 067)
   const isStage = (n: string) => {
@@ -198,7 +277,9 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
         const span = sink.implicit ? top.voice.span : mix.span;
         if (!g) gathered.set(key, (g = { b, span, gains: [0, 0], via: new Set(), parts: [], through: new Set(), hops: new Map() }));
         // (a channel that is a mix cell is one it goes through too, at its gain there; one written on the card is the card's)
-        const all = [{ mix: mix.name, index, gain: top.gain, bare: true }, ...steps];
+        const all = [{ mix: mix.name, index, gain: top.gain, bare: true, ...(top.dials ? { dials: top.dials } : {}) }, ...steps];
+        if (inPlace) dialled(g, steps, top.dials);
+        else dialled(g, all);
         const { gains: out, from, after } = inPlace ? reach(g, steps) : reach(g, all);
         for (const t of through) g.through.add(t);
         // mono: one channel feeds both sides
@@ -216,28 +297,24 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
       }
     });
   }
-  // a stream read through a kit (&drums over=&kit) is a signal: the kit is its voice,
-  // the stream the term that starts notes (its numbers pick the drum)
-  const throughKit = (name: string) => {
-    const t = decls.get(name)?.over?.name;
-    return t && cells.get(t)?.kit ? t : null;
-  };
   // reads: a mix a resonator is excited by (excite=), a sound tape records (write=) or a compressor listens to
   // (compressorkey=): what no sound card plays still plays (into what it feeds), but isn't heard itself
   {
     for (const name of reads) {
       const mix = cells.get(name)!;
       for (const { b, through: inside, steps, top, index } of ownBindings(mix).flatMap((x, index) => expand(x).map((e) => ({ ...e, top: x, index })))) {
-        const all = [{ mix: name, index, gain: top.gain, bare: true }, ...steps];
+        const all = [{ mix: name, index, gain: top.gain, bare: true, ...(top.dials ? { dials: top.dials } : {}) }, ...steps];
         const through = isStage(name) ? [name, ...inside] : inside;
         const key = 'send:' + termKey(b) + stageKey(through);
         // (what a card plays too is the same sound, heard by both)
         const known = gathered.get(key) ?? [...gathered.values()].find((g) => termKey(g.b) + stageKey(g.through) === termKey(b) + stageKey(through));
         if (known) {
+          dialled(known, all);
           reach(known, all);
           continue;
         }
         const g: Gathered = { b, span: mix.span, gains: [b.gain, b.gain], via: new Set([name]), parts: [], through: new Set(through), silent: true, hops: new Map() };
+        dialled(g, all);
         reach(g, all);
         gathered.set(key, g);
       }
@@ -301,6 +378,7 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
           let g = gathered.get(key) ?? [...gathered.values()].find((x) => termKey(x.b) === key);
           if (!g) gathered.set(key, (g = { b, span: card.span, gains: [0, 0], via: new Set(), parts: [], through: new Set(), hops: new Map() }));
           // (on no sound card it is heard there, through its places)
+          dialled(g, steps);
           if (!g.parts.length) reach(g, steps);
           for (const t of through) g.through.add(t);
           (g.midi ??= []).push({ card: card.name, mix, channel, port: map.port, gain: b.gain });
@@ -324,6 +402,8 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
   for (const { b } of bindings) {
     const v = cells.get(b.voice.name);
     if (v && !v.root && !v.kit && !soundHead(v.name) && !b.pitches.some((t) => t.ref.name === v.name)) cells.set(v.name, { ...v, voice: true });
+    const r = b.ring && cells.get(b.ring.name);
+    if (r && !r.voice && !r.root) cells.set(r.name, { ...r, voice: true });
   }
   for (const [name, d] of decls) {
     const c = cells.get(name);

@@ -14,6 +14,7 @@ import type { CompileResult, Output, Pace } from './program';
 import type { Comparison, PlusTerms } from './ast';
 import { holdsGate } from './valuesum';
 import { SENT_PARAMS } from './attributes';
+import { along, curveOf } from './knobs';
 
 export interface Series {
   readonly sign: 1 | -1;
@@ -41,6 +42,11 @@ export interface Series {
    * as a melody's are), or null where it doesn't play; absent, each step as written.
    */
   readonly drawn?: (e: StepEvent, lap: number, base?: number) => StepEvent | null;
+  /**
+   * Its steps on a lap with each ratchet a stepped cell counts (`[1 .5]*&r`) opened into its copies, as a melody's are
+   * (#1330); absent where it has none.
+   */
+  readonly ratcheted?: (lap: number, base?: number) => readonly StepEvent[];
   /** The cell it is, where a section steps it: read in the section's own time (`sectiontime.ts`, #1321). */
   readonly section?: string | undefined;
   /** Read in a section's time: the step of its own its laps count from; absent, 0. */
@@ -61,6 +67,10 @@ export interface Series {
   };
   /** An envelope, in a sum of values a note reads (decision 151): 0 to 1 and back over the note it is read for. */
   readonly env?: Envelope;
+  /** With `env`: its cell, whose slots may move (`attack=0..2 * &a`), each read where the note starts. */
+  readonly envCell?: string;
+  /** `map=&curve` on a value (decision 156): the table it goes through, a share from 0 to 1 across its entries. */
+  readonly curve?: string;
   /** The sums of values its steps splice, each by name (decision 097): a step that reads one is its value while it lasts. */
   readonly reads?: ReadonlyMap<string, Series>;
 }
@@ -79,6 +89,30 @@ export interface Point {
   readonly ramp?: boolean;
 }
 
+/**
+ * A series whose ratchets a stepped cell counts, laid out over the laps [from, to) touches, one before and one after: each
+ * lap's steps as they play there, copied and drawn, in one long lap (#1330). Any other series is itself.
+ */
+function unrolled(p: Pick<Plan, 'result' | 'statics'>, m: Series, from: number, to: number): Series {
+  if (!m.ratcheted || !m.clock) return m;
+  const lapAt = (at: number) => {
+    const c = stepIn(p, m, at);
+    return Number.isFinite(c) ? Math.floor(c / m.period) : 0;
+  };
+  const first = lapAt(from) - 1;
+  const laps = Math.max(first + 1, lapAt(to)) - first + 2;
+  const events: StepEvent[] = [];
+  for (let k = 0; k < laps; k++)
+    for (const e of m.ratcheted(first + k, m.base)) {
+      const d = drawnOf(m, e, first + k);
+      if (!d) continue;
+      const { laps: _laps, chosen: _chosen, chance: _chance, chanceReads: _reads, options: _options, ...rest } = d;
+      events.push({ ...rest, step: k * m.period + d.step });
+    }
+  const { ratcheted: _, drawn: _drawn, ...rest } = m;
+  return { ...rest, events: events.sort((a, b) => a.step - b.step), period: laps * m.period, base: (m.base ?? 0) + first * m.period };
+}
+
 /** A series' step on a lap, as drawn (a step that doesn't play: null). */
 const drawnOf = (m: Series, e: StepEvent, lap: number): StepEvent | null => (m.drawn ? m.drawn(e, lap, m.base) : e);
 
@@ -86,6 +120,12 @@ const drawnOf = (m: Series, e: StepEvent, lap: number): StepEvent | null => (m.d
 function inTime(p: Pick<Plan, 'result' | 'statics'>, m: Series, at: number): { m: Series; at: number } {
   const s = m.section ? sectionTime(p.result, p.statics, m.section, at) : null;
   return s ? { m: { ...m, section: undefined, base: s.base * m.rate }, at: s.at } : { m, at };
+}
+
+/** A series at a moment as it plays there: in its section's time, its moving ratchets opened. */
+function playingAt(p: Pick<Plan, 'result' | 'statics'>, of: Series, when: number): { m: Series; at: number } {
+  const { m, at } = inTime(p, of, when);
+  return { m: unrolled(p, m, at, at), at };
 }
 
 /** A series over [from, to) in its section's time: read anew in each window the section is on for, standing still between them. */
@@ -118,6 +158,8 @@ export interface VoiceParam {
   /** Which of `series` are knobs written 0 that a renderer turns (decision 123, #1096): a note's track has a `unit` beside it. */
   readonly zero?: readonly number[];
   readonly env: Envelope | null;
+  /** With `env`: its cell, as a series'. */
+  readonly envCell?: string;
   /** A length that follows a tempo (decision 154), and no series. */
   readonly length?: Pace;
 }
@@ -155,8 +197,30 @@ export function knobNumber(result: CompileResult, cell: string): number | null {
 }
 
 /** The longest attack and decay of the envelopes in a sum, or −1 where it has none. */
-const envelopeIn = (m: Series): number =>
-  m.env ? m.env.attack + m.env.decay : Math.max(-1, ...(m.sum?.terms ?? []).flatMap((t) => t.factors.map(envelopeIn)), ...[...(m.reads?.values() ?? [])].map(envelopeIn));
+const envelopeIn = (p: Plan, m: Series, at: number): number => {
+  const inner = (x: Series) => envelopeIn(p, x, at);
+  if (!m.env) return Math.max(-1, ...(m.sum?.terms ?? []).flatMap((t) => t.factors.map(inner)), ...[...(m.reads?.values() ?? [])].map(inner));
+  const { attack, decay } = envelopeAt(p, m.envCell, m.env, at);
+  return attack + decay;
+};
+
+/** An envelope as a note starting at `at` plays it: its moving slots read then (#411), the rest as written. */
+export function envelopeAt<E extends { readonly attack: number; readonly decay: number; readonly sustain: number; readonly release: number } | null>(
+  p: Plan,
+  cell: string | null | undefined,
+  env: E,
+  at: number,
+): E {
+  const slots = env && cell ? p.envParams.get(cell) : undefined;
+  if (!slots) return env;
+  const out = { ...env! } as { attack: number; decay: number; sustain: number; release: number };
+  for (const [k, prm] of Object.entries(slots)) {
+    const v = paramAt(p, prm, at);
+    if (k === 'attack' || k === 'decay' || k === 'release') out[k] = Math.max(0, v);
+    else if (k === 'sustain') out.sustain = Math.min(1, Math.max(0, v));
+  }
+  return out as E;
+}
 
 /** An envelope over a note [from, to), 0 to 1 and back: with no attack it starts at its peak; its release after the note. */
 function shaped({ attack, decay, sustain, release }: Envelope, from: number, to: number): Point[] {
@@ -191,7 +255,7 @@ export function paramAt(p: Plan, prm: VoiceParam, at: number, unset = false): nu
 export function pointsOver(p: Plan, prm: VoiceParam, from: number, to: number): Point[] {
   if (prm.length) return lengthOver(p, prm.length, from, to);
   const series = prm.series.map((m) => levelSeries(p, m, from, to, undefined, !!prm.signed, true));
-  return joined(prm.env ? [...series, shaped(prm.env, from, to)] : series, (xs) => laidOn(prm, product(xs)), from);
+  return joined(prm.env ? [...series, shaped(envelopeAt(p, prm.envCell, prm.env, from), from, to)] : series, (xs) => laidOn(prm, product(xs)), from);
 }
 
 const laidOn = ({ range }: VoiceParam, x: number) => (range ? range[0] + (range[1] - range[0]) * x : x);
@@ -222,8 +286,8 @@ export function paramTracks(p: Plan, voice: string, at: number, dur: number, sen
           xs.reduce((a, x, i) => (ones.has(i) ? a : a * x), 1),
         );
       // an envelope per note: from the bottom of the range to its top scaled by the other factors (an accent, a knob) at the start
-      if (prm.env && prm.range) return { kind: 'env', from: prm.range[0], peak: of(series.map((s) => valueThen(s, at))), ...prm.env };
-      const holds = Math.max(-1, ...prm.series.map(envelopeIn));
+      if (prm.env && prm.range) return { kind: 'env', from: prm.range[0], peak: of(series.map((s) => valueThen(s, at))), ...envelopeAt(p, prm.envCell, prm.env, at) };
+      const holds = Math.max(-1, ...prm.series.map((m) => envelopeIn(p, m, at)));
       return { kind: 'points', points: joined(series, of, at), ...(holds >= 0 ? { holds } : {}) };
     };
     out[key] = prm.zero?.length ? { ...track(new Set()), unit: track(new Set(prm.zero)) } : track(new Set());
@@ -544,6 +608,7 @@ export function modulation(p: Plan, m: Series, from: number, to: number, pick?: 
   }
   if (!m.clock) return [{ at: from, value: m.sign * pitchOf(p, entryOf(m, m.events[0], pick), from) }];
   if (m.section) return overSections(p, m, from, to, (x, a, b) => modulation(p, x, a, b, pick));
+  if (m.ratcheted) return modulation(p, unrolled(p, m, from, to), from, to, pick);
   if (m.lin) return rampedSeries(p, m, from, to, (e, at) => m.sign * pitchOf(p, e, at));
   if (pick !== undefined) {
     // (one entry of each chord, the pick-th, wrapping where a chord has fewer: #978)
@@ -619,7 +684,7 @@ const entryOf = (m: Series, e: StepEvent, pick?: number): StepEvent => {
  * A step alone, a ramped term (it reads a chord's first entry) and an empty one: 1.
  */
 export function chordSizeAt(p: Plan, of: Series, when: number): number {
-  const { m, at } = inTime(p, of, when);
+  const { m, at } = playingAt(p, of, when);
   if (m.lin) return 1;
   if (m.events.length === 0) return 1;
   if (m.words) return Math.max(1, chordAt(p, m.words.line, at, 0, m.words.shift).tones.length);
@@ -639,7 +704,7 @@ export function chordSizeAt(p: Plan, of: Series, when: number): number {
  * member, decision 029); a static one holds its first.
  */
 export function heldAt(p: Plan, of: Series, when: number): StepEvent | null {
-  const { m, at } = inTime(p, of, when);
+  const { m, at } = playingAt(p, of, when);
   if (m.events.length === 0) return null;
   if (!m.clock) return m.events[0];
   const c = stepIn(p, m, at);
@@ -651,7 +716,7 @@ export function heldAt(p: Plan, of: Series, when: number): StepEvent | null {
  * at a step, where a rest sets nothing). A static one sounds its first.
  */
 export function soundingAt(p: Pick<Plan, 'result' | 'statics'>, of: Series, when: number): StepEvent | null {
-  const { m, at } = inTime(p, of, when);
+  const { m, at } = playingAt(p, of, when);
   if (m.events.length === 0) return null;
   if (!m.clock) return m.events[0];
   const c = stepIn(p, m, at);
@@ -781,12 +846,58 @@ function throughTable(result: CompileResult, e: StepEvent): number {
 }
 
 /**
+ * A level line as one note of a chord reads it (decision 156): of each chord of levels, `[1,.5,.3]`, its own, paired as
+ * written, the last for the notes past it; a single level is every note's. Read by no chord's note (`tone` absent), a chord
+ * of levels is its loudest.
+ */
+export function levelFor(m: Series, tone: number | undefined): Series {
+  if (tone === undefined) return m;
+  const made = tonesOf.get(m) ?? new Map<number, Series>();
+  tonesOf.set(m, made);
+  const known = made.get(tone);
+  if (known) return known;
+  const mine = (es: readonly StepEvent[]) => (es.some((e) => e.tone) ? es.filter((e) => !e.tone || e.tone.at === Math.min(tone, e.tone.of - 1)) : es);
+  const { sum, ratcheted } = m;
+  const one: Series = {
+    ...m,
+    events: mine(m.events),
+    ...(ratcheted ? { ratcheted: (lap: number, base?: number) => mine(ratcheted(lap, base)) } : {}),
+    ...(sum ? { sum: { ...sum, terms: sum.terms.map((t) => ({ ...t, factors: t.factors.map((f) => levelFor(f, tone)) })) } } : {}),
+  };
+  made.set(tone, one);
+  return one;
+}
+const tonesOf = new WeakMap<Series, Map<number, Series>>();
+
+/** Values through a curve (`map=&curve`, decision 156); a ramp turns where the curve does. */
+function throughCurve(points: readonly Point[], curve: readonly number[], signed: boolean): Point[] {
+  const held = (x: number) => (Number.isNaN(x) ? x : signed ? along(curve, x) : Math.max(0, along(curve, x)));
+  const end = curve.length - 1;
+  return points.flatMap((x, i): Point[] => {
+    const was = points[i - 1];
+    const turns: Point[] = [];
+    if (x.ramp && was && end > 0 && x.at > was.at) {
+      const [a, b] = [was.value * end, x.value * end];
+      for (let k = Math.ceil(Math.max(0, Math.min(a, b))); k <= Math.min(end, Math.max(a, b)); k++)
+        if (k !== a && k !== b) turns.push({ at: was.at + ((x.at - was.at) * (k - a)) / (b - a), value: held(k / end), ramp: true });
+      turns.sort((p, q) => p.at - q.at);
+    }
+    return [...turns, { ...x, value: held(x.value) }];
+  });
+}
+
+/**
  * A volume stream over [from, to): its level at `from`, then each change.
  * Levels are the values as written (map=amp: 1 full, 0 silent); a rest is
  * silence; a stream that doesn't move holds its first value.
  */
 export function levelSeries(p: Plan, m: Series, from: number, to: number, written?: number, signed = false, unset = false): Point[] {
-  if (m.env) return shaped(m.env, from, to);
+  if (m.curve !== undefined) {
+    const { curve: table, ...read } = m;
+    const curve = curveOf(p.result, table);
+    return curve ? throughCurve(levelSeries(p, read, from, to, written, true, unset), curve, signed) : levelSeries(p, read, from, to, written, signed, unset);
+  }
+  if (m.env) return shaped(envelopeAt(p, m.envCell, m.env, from), from, to);
   // a sum of values (decision 079): its terms, each its factors multiplied by its weight, and the constant, at each change
   // of any (a comparison met or not there, #1258). Not set where none of its cells is, as a line that rests is not
   if (m.sum) {
@@ -815,6 +926,7 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
   const none = signed ? -Infinity : -1;
   if (m.events.length === 0) return [{ at: from, value: 0 }];
   if (m.section) return overSections(p, m, from, to, (x, a, b, still) => levelSeries(p, x, a, b, still ? undefined : written, signed, unset));
+  if (m.ratcheted && m.clock) return levelSeries(p, unrolled(p, m, Math.min(from, written ?? from), to), from, to, written, signed, unset);
   // (a line that splices sums of values, decision 097: each step that reads one is that sum while it lasts)
   if (m.reads?.size) return readingSeries(p, m, from, to, written, val, signed, unset);
   if (!m.clock) return [{ at: from, value: val(m.events[0]) }];

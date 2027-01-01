@@ -59,8 +59,8 @@ describe('a generator’s argument moves at its lap (L31: each lap as the call w
     const other = piece('&k step=cycle(&hit) seed=5 brown(8, .3, 1..7)', '&hit step=8n euclid(&k, 8)');
     expect([0, 1, 2, 3, 4, 5, 6, 7].map((n) => lap(other, n).length)).not.toEqual(hits);
   });
-  it('an argument that moves the length, or a cell not stepped at the line’s lap, says so', () => {
-    expect(errors(piece('&n step=cycle(&hit) 8 6', '&hit step=8n euclid(3, &n)')).join(' ')).toMatch(/moves its length \(8, 6 steps\)/);
+  it('a cell not stepped at the line’s lap says so; one that moves the length is a lap of its own length (decision 156, moving.test.ts)', () => {
+    expect(errors(piece('&n step=cycle(&hit) 8 6', '&hit step=8n euclid(3, &n)'))).toEqual([]);
     expect(errors(piece('&k step=1m 3 5', '&hit step=8n euclid(&k, 8)')).join(' ')).toMatch(/a step each time &hit comes round \(&k step=cycle\(&hit\) 3 5\)/);
     expect(errors(piece('&k step=cycle(&hit)/2 3 5', '&hit step=8n euclid(&k, 8)')).join(' ')).toMatch(/a step each time &hit comes round/);
     expect(errors(piece('&k step=cycle(&hit) 3 [5 2]', '&hit step=8n euclid(&k, 8)')).join(' ')).toMatch(/each entry one number, a lap each/);

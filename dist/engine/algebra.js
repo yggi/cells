@@ -30,7 +30,7 @@ export function distribute(e, sortOf, why) {
 }
 function typeOf(e, sortOf, mode = 'auto') {
     if (e.k === 'num')
-        return { k: 'num', value: e.value };
+        return { k: 'num', value: e.value, ...(e.of !== undefined ? { dials: [e.of] } : {}) };
     if (e.k === 'ref') {
         if (e.level !== undefined)
             throw new AlgebraError(`&${e.ref.name}:0:${+e.level.toFixed(3)} is a hit's gain, in a groove: in a mix, a gain is a number (&${e.ref.name} * ${+e.level.toFixed(3)})`, e.ref.span);
@@ -57,12 +57,20 @@ function typeOf(e, sortOf, mode = 'auto') {
 }
 function times(a, b, at) {
     if (a.k === 'num' && b.k === 'num')
-        return { k: 'num', value: a.value * b.value };
+        return { k: 'num', value: a.value * b.value, ...dialled(a, b) };
     if (a.k === 'signal' && b.k === 'signal')
-        throw new AlgebraError(`Two sounds can't multiply (&${a.bindings[0].voice.name} * &${b.bindings[0].voice.name}): mix them with + or ,`, at);
+        return {
+            k: 'signal',
+            bindings: a.bindings.flatMap((x) => b.bindings.map((y) => {
+                const third = x.ring ?? y.ring;
+                if (third)
+                    throw new AlgebraError(`Two sounds multiply, not three (&${x.voice.name} * &${third.name} * &${(x.ring ? y.voice : y.ring).name}): a product of two is a voice, mix it`, at);
+                return { voice: x.voice, ring: y.voice, pitches: [...x.pitches, ...y.pitches], offset: x.offset + y.offset, gain: x.gain * y.gain, ...dialled(x, y) };
+            })),
+        };
     if (a.k === 'signal' || b.k === 'signal') {
         const [s, x, before] = a.k === 'signal' ? [a, b, false] : [b, a, true];
-        const act = x.k === 'num' ? { ...ACT, gain: x.value } : x;
+        const act = x.k === 'num' ? { ...ACT, gain: x.value, ...dialled(x) } : x;
         const terms = [...act.terms, ...act.plain.map(volumeTerm)];
         return {
             k: 'signal',
@@ -71,19 +79,25 @@ function times(a, b, at) {
                 pitches: before ? [...terms, ...bd.pitches] : [...bd.pitches, ...terms],
                 offset: bd.offset + act.offset,
                 gain: bd.gain * act.gain,
+                ...dialled(bd, act),
             })),
         };
     }
-    const x = a.k === 'num' ? { ...ACT, gain: a.value } : a;
-    const y = b.k === 'num' ? { ...ACT, gain: b.value } : b;
+    const x = a.k === 'num' ? { ...ACT, gain: a.value, ...dialled(a) } : a;
+    const y = b.k === 'num' ? { ...ACT, gain: b.value, ...dialled(b) } : b;
     return {
         k: 'act',
         terms: [...x.terms, ...x.plain.map(volumeTerm), ...y.terms, ...y.plain.map(volumeTerm)],
         plain: [],
         offset: x.offset + y.offset,
         gain: x.gain * y.gain,
+        ...dialled(x, y),
     };
 }
+const dialled = (...xs) => {
+    const dials = xs.flatMap((x) => x.dials ?? []);
+    return dials.length ? { dials } : {};
+};
 function sum(e, sortOf, mode) {
     const m = mode === 'pitch' || (!holds(e, sortOf, ['signal']) && holds(e, sortOf, ['pitch', 'plain'])) ? 'pitch' : 'auto';
     const items = e.items.map((it) => ({ t: typeOf(it.e, sortOf, m), sign: it.sign, span: spanOf(it.e) }));

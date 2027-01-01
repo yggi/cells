@@ -6,6 +6,10 @@ import { IMPLICIT } from './tables';
 import { SENT_PARAMS, VOICE_PARAMS } from '../attributes';
 import type { Bound } from './bindings';
 import type { Cells, Ctx } from './context';
+import { inputOf, soundOf } from '../sounds';
+
+/** What a voice multiplied by another may have (decision 156): its wave, its pitch's shape and its modulation. */
+const RINGS: ReadonlySet<string> = new Set(['s', 'pitch', 'fm', 'index', 'ratio']);
 
 export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells: Cells, clocks: ReadonlyMap<string, Clock>, { sinks, cards, bindings, soundHead }: Bound) {
   const { parsed, error, warn, unknownCell } = ctx;
@@ -36,7 +40,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
     }
     return [l, r];
   };
-  for (const { b, span, gains, via, parts, through, silent, midi, hops } of bindings) {
+  for (const { b, span, gains, via, parts, through, silent, midi, hops, dials, fixed, keyed } of bindings) {
     /** Its level at each mix and into each place it goes through, summed over the ways it goes there, its own pan up to the first. */
     const atMixes = (pl: number, pr: number) => {
       const mixes = new Map<string, MixLevels[number]>();
@@ -60,9 +64,9 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
       unknownCell(r.name, r.span);
       return false;
     };
-    if (![b.voice, ...b.pitches.map((t) => t.ref)].every(known)) continue;
+    if (![b.voice, ...(b.ring ? [b.ring] : []), ...b.pitches.map((t) => t.ref)].every(known)) continue;
     // (a term whose line failed, or that uses one: its own error says why; nothing more about this product)
-    if ([b.voice, ...b.pitches.map((t) => t.ref)].some((r) => ctx.broken.has(r.name))) continue;
+    if ([b.voice, ...(b.ring ? [b.ring] : []), ...b.pitches.map((t) => t.ref)].some((r) => ctx.broken.has(r.name))) continue;
     // a moving pan= is read at each note's start (#696): a sound that rings without notes, a resonator alone or a tape's
     // read head, has none to read it at
     const unread = (name: string) => {
@@ -74,6 +78,32 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
     };
     const voice = cells.get(b.voice.name);
     if (!voice) continue;
+    // (two voices multiplied, decision 156: two waves and no more, so the product is the same whichever is written first;
+    // what acts on the sound goes on the mix it is in)
+    if (b.ring) {
+      const two = [voice, cells.get(b.ring.name)!];
+      const bad = two.flatMap((c) => {
+        const d = decls.get(c.name);
+        const own = [...Object.keys(c.params), ...Object.keys(c.paramCells)].find((k) => VOICE_PARAMS.has(k) && !RINGS.has(k));
+        const two = `&${voice.name} * &${b.ring!.name}`;
+        const why = d?.env
+          ? `an env=: multiply the two by it ([&e * ${two}])`
+          : own === 'gain'
+            ? `a gain=: multiply the two by it ([${two} * .5])`
+            : own !== undefined
+              ? `${own}=: write it on the mix they are in (&x ${own}=… [${two}])`
+              : d?.pitch
+                ? `a pitch=: add it to the notes it plays ((&notes + &${d.pitch.name}) * ${two})`
+                : soundHead(c.name) || soundOf(c.params.s) !== null || inputOf(c.params.s) !== null
+                  ? 'a recording or a live input'
+                  : null;
+        return why ? [`${two} multiplies two waves, sample by sample, and &${c.name} has ${why}`] : [];
+      })[0];
+      if (bad) {
+        error(bad, b.ring.span);
+        continue;
+      }
+    }
     // a sound tape's read head in a mix, or a resonator no note strikes there (heard ringing: from a hand, a neighbour, what
     // drives it): sound already, at these levels, times what moves them
     const head = soundHead(voice.name);
@@ -231,6 +261,10 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
     const common = {
       voice: voice.name,
       kit: voice.kit,
+      ...(b.ring ? { ring: b.ring.name } : {}),
+      ...(dials?.some((w) => w.length) ? { dials } : {}),
+      ...(fixed?.size ? { fixed: [...fixed].sort() } : {}),
+      ...(keyed ? { keyed } : {}),
       offset: b.offset,
       gains: [gains[0] * pl, gains[1] * pr] as const,
       parts: parts.map((x) => ({ ...x, gains: [x.gains[0] * pl, x.gains[1] * pr] as [number, number] })),
@@ -260,7 +294,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
     const ownTerms = new Set<unknown>(own);
     if (lead.length === 0 && !voice.kit && pitches.every((x) => ownTerms.has(x.t))) {
       outputs.push({
-        id: `${voice.name}:${voice.name}:${b.voice.span.line}:${b.voice.span.col}`,
+        id: `${voice.name}${b.ring ? `*${b.ring.name}` : ''}:${voice.name}:${b.voice.span.line}:${b.voice.span.col}`,
         ...common,
         cell: voice.name,
         pick: null,
@@ -315,7 +349,7 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
     if (!tapeOf.has(t) && !partsOfGates.has(cell.name) && onlyRests(cells, cell, t.ref.pick))
       warn(`&${cell.name}${t.ref.pick ? pickLabel(t.ref.pick) : ''} plays only rests (~): nothing sounds on &${voice.name}`, t.ref.span);
     outputs.push({
-      id: `${voice.name}:${cell.name}:${t.ref.span.line}:${t.ref.span.col}`,
+      id: `${voice.name}${b.ring ? `*${b.ring.name}` : ''}:${cell.name}:${t.ref.span.line}:${t.ref.span.col}`,
       ...common,
       cell: cell.name,
       pick: t.ref.pick,

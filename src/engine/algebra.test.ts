@@ -153,7 +153,7 @@ describe('the sorts refuse what has no meaning', () => {
     }
   };
   test.each([
-    ['two sounds multiplied', '&a * &v * &w', /Two sounds can't multiply \(&v \* &w\): mix them with \+ or ,/],
+    ['three sounds multiplied', '&a * &v * &w * &v', /Two sounds multiply, not three/],
     ['a sound subtracted', '&a * &v - &a * &w', /no subtracting a voice/],
     ['a pitch added to a sound', '&a * &v + &b', /can't be added to a sound/],
     ['a volume added', '(&a + &acc) * &v', /&acc is a volume: it multiplies, it can't be added/],

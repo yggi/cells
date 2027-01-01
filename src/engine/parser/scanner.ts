@@ -248,7 +248,9 @@ export class LineScanner {
    */
   builtHole(place: NumberPlace): FreeSpec | null {
     if (!place.fills || this.peek() !== '&') return null;
-    const m = /^&([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_[:^<>$.*/(])/.exec(this.text.slice(this.i));
+    // (a slice's `:` follows its number: &x[&a:&b]; anywhere else `&k:` is a hit or a level of a meter)
+    const follows = place === NUMBER_PLACES.pick ? /^&([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_[^<>$.*/(])/ : /^&([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_[:^<>$.*/(])/;
+    const m = follows.exec(this.text.slice(this.i));
     if (!m) return null;
     const at = this.i;
     this.i += m[0].length;

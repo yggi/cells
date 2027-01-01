@@ -381,7 +381,12 @@ describe('mix expressions: typing and articulation (rule 2)', () => {
     // … but a braid at audio rate with no sound of its own is a pitch in a pitch sum (a fast vibrato: FM)
     expect(msgs('&mix_ [&a * (&x + &vib)]')).toMatch(/has no voice/);
     expect(msgs('&mix_ [&a * &vib]')).toMatch(/&a \* &vib has no voice.*&vib loops at 5 Hz, below hearing: a pitch/);
-    expect(msgs('&mix_ [&a * &x * &y]')).toMatch(/Two sounds can't multiply \(&x \* &y\)/);
+    // two sounds multiply (ring modulation, decision 156), three don't
+    expect(msgs('&mix_ [&a * &x * &y]')).toBe('');
+    expect(r('&mix_ [&a * &x * &y]').outputs.map((o) => [o.voice, o.ring])).toEqual([['x', 'y']]);
+    expect(msgs('&mix_ [&a * &(s=sine) * &(s=tri) * &(s=saw)]')).toMatch(/Two sounds multiply, not three/);
+    // (beside a sound, a braid at audio rate with no sound of its own is a pitch, in a product as in a sum)
+    expect(r('&mix_ [&a * &x * &(s=saw loop=220)]').outputs.map((o) => o.ring)).toEqual([undefined]);
   });
 });
 

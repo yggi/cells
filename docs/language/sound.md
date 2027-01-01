@@ -22,11 +22,33 @@ Sound parameters use dough's names; any of them makes a cell a voice. Strudel's 
 | `hpf=` `hpq=` | high-pass cutoff (Hz) and resonance; both can move |
 | `bpf=` `bpq=` | band-pass centre (Hz) and Q, the centre over the bandwidth (1 unless given); both can move. A voice's filters are in series, low-pass, high-pass, band-pass, each one 12 dB biquad ([decision 074](https://github.com/yggi/cells/blob/main/docs/decisions/074-filters-are-superdoughs.md)): a steeper slope is two in a row, the `lowpass24` module |
 | `ftype=` | its filters' model ([decision 074](https://github.com/yggi/cells/blob/main/docs/decisions/074-filters-are-superdoughs.md), superdough's word): `12db`, one biquad each, the default; `24db`, two in series at the same cutoff and Q, what a filter then an instrument's filter at the same settings play; `ladder`, a low-pass of its own whose resonance sings by itself past about 31 (`lpq=` read as its resonance, not in dB; `drive=` how hard it is pushed, .69 unless given; on an instrument, on its voices' sum). On a voice or an instrument; superdough's numbers 0, 2, 1 name the same, and Normalise writes the word |
+| `lpkey=` `hpkey=` `bpkey=` | how far that filter follows the note, 0 (not at all, as without it) to 1 (an octave up, the cutoff an octave up): below |
+| `low=` `lowf=` | a low shelf: dB up or down below its turn, `lowf=` (200 Hz unless given); can move |
+| `mid=` `midf=` `midq=` | a peak: dB up or down at `midf=` (1000 Hz), `midq=` how narrow (.8); can move |
+| `high=` `highf=` | a high shelf: dB up or down above its turn, `highf=` (4000 Hz); can move |
 | `room=` | reverb send, 0–1; can move |
 | `delay=` `delaytime=` `delayfeedback=` | echo send (0–1), time (any), feedback (0–1); all can move, the time gliding as a tape's head does |
 | `pan=` | where it sits in stereo: 0 left, .5 centre (as without it), 1 right; the far side fades, the near one stays full. It can move, read at each note's start (`pan=&space`: below). On a voice or a line: a line's `pan=` places the notes it plays, after its voice's own. Past 0 or 1 it plays hard left or right, and warns; on a mix it is a balance of its sum; on the sound card it does nothing, and warns |
 | `distort=` | distortion: 0 clean, .3 gritty, 1 and more harsh; can move |
 | `crush=` | bit depth: 16 clean, 8 grainy, 3 and fewer rubble; can move |
+
+**A filter follows its note** ([decision 156](https://github.com/yggi/cells/blob/main/docs/decisions/156-every-number-moves.md)): a cutoff is a number of Hz, so a tune played high is duller than the same tune played low.
+With `lpkey=1` the cutoff moves with the note as the wave does, so each key has the same timbre; `lpkey=.5` moves it half the octaves.
+The cutoff as written belongs to the voice's own pitch, its `loop=` (C4 unless given), and what the note multiplies is whatever the cutoff is by then, its envelope, line and knob included.
+On an instrument it follows the note the instrument is played at, with each voice where it stands in the mix.
+
+```cells
+&bar meter("4/4") step=&tempo
+&tempo step=120bpm
+&tune step=8n -12 0 12 24 12 0 -12 ~
+&contour map=adsr .002 .2 .3 .1
+&reed s=saw loop=C3 lpf=300..1800 * &contour lpkey=1 env=&contour
+&out map=sample [&tune * &reed * .4]
+```
+
+**An equalizer** has three bands, `low=`, `mid=` and `high=`, each in dB, 0 as if it weren't written, and any gain up or down.
+They come after the filters and before the compressor; on an instrument, after its `distort=` too, so `distort=.4 high=-9 highf=3000` takes the fizz off.
+A gain takes a sign in a range, `low=-12..12 * &tone`.
 
 FM (`fm=` `ratio=` `index=`) and resonators (`body=` `ring=` `hard=`) are on [physics.md](physics.md). Each parameter's meaning, and what it acts on, is in one table in the code, `src/engine/attributes.ts`; on a cell where it does nothing it is a warning.
 
@@ -130,6 +152,8 @@ A sound parameter can be a range times cells, so it moves with the music: `lpf=1
 
 **A range's ends may be sliders, and centre ± reach is its sugar** ([decision 079](https://github.com/yggi/cells/blob/main/docs/decisions/079-a-sum-of-cells-and-a-window.md)): `lpf=free(400, 200..800)..free(2400, 1200..4800) * &lfo` is a window a hand sets, the cell moving the filter inside it; `lpf=free(1200, 800..2000) ± free(400, 0..800) * &lfo` is the same window by its centre and its reach, `(c − r)..(c + r)`, held at 0 below (`+-` reads as `±`). Written in numbers, `1200 ± 400`, `toCore` writes the range, `800..1600`; with a slider in it, it stays as written.
 
+**A value through a curve** ([decision 156](https://github.com/yggi/cells/blob/main/docs/decisions/156-every-number-moves.md)): `map=&curve` on a cell a parameter reads looks its value up in a table of numbers, 0 the first, 1 the last, a straight line between. A knob that turns a cutoff evenly to the ear is `lpf=20..20000 * &open` with `&open map=&curve &cutoff` and `&curve 0 .01 .1 .4 1`; with a depth and an offset, `&open map=&curve [&cutoff * .5 + .2]`. Such a knob is live, as one that multiplies the range is ([decision 123](https://github.com/yggi/cells/blob/main/docs/decisions/123-the-instrument-interface.md)).
+
 **A rest in a line a parameter reads sets nothing there** ([decision 143](https://github.com/yggi/cells/blob/main/docs/decisions/143-processors-as-templates-of-lanes.md)'s ruling, #1252): a note that starts where a factor's line rests plays as the voice with the parameter unwritten, a lock that is off. Under `lpf=200..2000 * &cut` with `&cut step=16n 1 ~ .5 ~`, the notes on the rests are unfiltered; a send (`room=`, `delay=`) sends what the voice sends without it; `pan=` leaves the note where its voice puts it; `index=` is 1, `ring=` and `hard=` a resonator's own; `legato=&gate` the line's own share (a tap's meter's, else whole); a MIDI controller sends nothing there.  A volume in a mix is not a parameter: a rest there is silence.
 
 **A CV sum is a sum cell** (decision 079, #431): two modulations mixed are a cell that sums them, named (`&cv [&env + &lfo]`, then `lpf=200..3000 * &cv`) or inline (`lpf=200..3000 * &([&env + &lfo])`), a share of the range, so a sum above 1 holds the parameter at the range's top; alone, `lpf=&cv`, it is its sum. Parentheses inside a parameter, `lpf=200..3000 * (&env + &lfo)`, are an error that writes it so: a parameter holds no expressions. A knob plus an attenuated CV is the range from the knob, `lpf=800..2800 * &lfo` (`lpf=800 + 0..2000 * &lfo` is an error that writes it), and a cable patched in opens at zero, `lpf=800..800 * &lfo` (decision 067 §4).
@@ -229,6 +253,8 @@ On a voice, each of its chains runs its own (an entry of the card a stem), so th
 ```
 
 ## Volume streams
+
+**A chord takes a level a note** ([decision 156](https://github.com/yggi/cells/blob/main/docs/decisions/156-every-number-moves.md)): a step of levels written as a chord, `&velocity map=amp step=&clock [1,.5,.3] .8`, gives the first note of the chord playing there the first, the second the second, the last any notes past it; one level is for all of them.
 
 `map=db` takes decibels: 0 full, −6 about half. A cell with **`map=amp`** in a product is a volume, not a pitch: its values multiply the level while notes sound (1 full, 0 silent; a rest is silence). A note whose level stays below silence, −100 dB, from start to end is no note at all, whatever wrote the level: a level of 0, or a sum that comes to a hair above it (`[.9 + &bar * -.3]` on a 7/8's eighths); nothing is sent, on a MIDI card either ([#943](https://github.com/yggi/cells/issues/943), decision 070's silence). A note whose level rises from 0 sounds. `&accent map=amp step=&bar*2 1 .3 .6 .3` accents eighths; `&env map=amp loop=&theme 1 .7 .5 .3 0` is an envelope — one shape per note. With no moving pitch, a volume with `step=` starts the notes itself (a gate): `&mix [&hats * &hh]` plays a hi-hat on its steps, at their levels. (Planned: `gate(&rhythm) * …` to articulate explicitly; see [../roadmap.md](https://github.com/yggi/cell-studio/blob/main/docs/roadmap.md).)
 

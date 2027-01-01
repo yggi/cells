@@ -70,6 +70,11 @@ export interface StepEvent {
     readonly ratchets?: readonly Ratchet[];
     /** &x:0:g: its gain, times every level it was spliced at. */
     readonly level?: number;
+    /** A note of a chord, [0,4,7]: which, as written, and of how many: a chord of levels gives each its own (decision 156). */
+    readonly tone?: {
+        readonly at: number;
+        readonly of: number;
+    };
     /**
      * A sum of values spliced (decision 097): the cell its value is read from while the step lasts, a sum being one step
      * that holds a value moving with its terms; `value` is 0 and says nothing.

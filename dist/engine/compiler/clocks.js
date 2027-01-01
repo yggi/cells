@@ -2,6 +2,7 @@ import { CLOCKED_PARAMS, MOVING_PARAMS, stillBecause } from "../attributes.js";
 import { isPositional } from "../program.js";
 import { SLOTS } from "../style.js";
 import { bareSwingLevel, noteValue, stepsPerPulse, swingAt, swingLevelProblem, swungSteps, tapPositions } from "../meter.js";
+import { meterUnder } from "../clocking.js";
 import { perSecond as rateIn } from "../parser/units.js";
 export const HELD_STEP = 600;
 export const tapClockName = (meter, tap, bars) => `${meter}:${tap.written}${bars > 1 ? `:${bars}` : ''}`;
@@ -240,6 +241,20 @@ export function clockCells(ctx, decls, given) {
         }
         return { clock: key, rate: ratio };
     };
+    const leaned = (name, t) => {
+        const d = decls.get(name);
+        const c = cells.get(name);
+        const share = d?.params.swing;
+        if (!t || !d || !c || clocks.has(name) || c.meter || c.voice || typeof share !== 'number')
+            return t;
+        if (d.swing) {
+            warn(`swing=${d.swing.map((l) => `${l.level}:${l.share}`).join(',')} leans levels of a meter, and &${name} is not one: write swing=${String(share).replace(/^0\./, '.')} (pairs of its steps)`, d.paramSpans?.swing ?? d.span);
+            return t;
+        }
+        const key = `${name}:swing`;
+        clocks.set(key, { cell: name, perSecond: clocks.get(t.clock).perSecond * t.rate, positional: false, lean: { driver: t.clock, rate: t.rate, share } });
+        return { clock: key, rate: 1 };
+    };
     const timeOf = (name) => {
         if (timing.has(name))
             return timing.get(name);
@@ -250,7 +265,7 @@ export function clockCells(ctx, decls, given) {
         const st = decls.get(name)?.step;
         if (st?.kind === 'tap' && !cells.get(name)?.voice) {
             stepping.push(name);
-            const t = tapOf(name, st);
+            const t = leaned(name, tapOf(name, st));
             stepping.pop();
             timing.set(name, t);
             return t;
@@ -298,6 +313,7 @@ export function clockCells(ctx, decls, given) {
                 }
             }
         }
+        result = leaned(name, result);
         timing.set(name, result);
         return result;
     };
@@ -333,7 +349,7 @@ export function clockCells(ctx, decls, given) {
             });
         }
     function movesTempo(clock) {
-        let c = cells.get(clocks.get(clock)?.tap?.meter ?? clock);
+        let c = cells.get(meterUnder(clocks, clock));
         for (let depth = 0; depth < 16 && c; depth++) {
             if (c.tempoMoves)
                 return true;

@@ -169,7 +169,8 @@ export interface Euclid {
 /** An expression in a mix chord, as written: sums and products of cells and numbers. */
 export type Expr =
   | { readonly k: 'ref'; readonly ref: Ref; readonly level?: number }
-  | { readonly k: 'num'; readonly value: number; readonly span: Span }
+  /** `of`: the cell of one number it is read from (decision 088), so a knob on it is known where it is a gain (decision 156). */
+  | { readonly k: 'num'; readonly value: number; readonly of?: string; readonly span: Span }
   | { readonly k: 'sum'; readonly items: readonly { readonly e: Expr; readonly sign: 1 | -1 }[]; readonly span: Span }
   | { readonly k: 'prod'; readonly factors: readonly Expr[]; readonly span: Span }
   /** `(&a >= .25)`: 1 where it holds, 0 where it doesn't, read as a factor of a sum of values (#1258). */
@@ -264,6 +265,11 @@ export type Braid =
       readonly signature?: Signature;
       /** A figure over the chord in force (decision 120): `up(2)`, its one step read anew at each of the line's steps. */
       readonly figure?: Figure;
+      /**
+       * Laps of different lengths one after another (decision 156): how many of its tokens each takes, where a number that
+       * shapes the line moves at its lap. Its digits count each lap's own.
+       */
+      readonly laps?: readonly number[];
       /**
        * A generator's call whose value arguments read cells (decision 101): `meter(&m)`, `euclid(&k, 8)`. Compile fills
        * each cell's value into the call and parses it again (declare.ts); until then its tokens are none.
@@ -754,6 +760,10 @@ export interface Binding {
   readonly gain: number;
   /** The scale locks it plays through (`snap=`, #1246), the outermost first: set as its mixes are expanded. */
   readonly locks?: readonly Lock[];
+  /** The voice it is multiplied by, sample by sample (`&a * &b`, ring modulation, decision 156). */
+  readonly ring?: Ref;
+  /** The cells of one number its gain multiplies, each once for each time: what a knob turns (decision 156). */
+  readonly dials?: readonly string[];
 }
 
 /**

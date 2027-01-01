@@ -32,6 +32,11 @@ export interface Series {
      * as a melody's are), or null where it doesn't play; absent, each step as written.
      */
     readonly drawn?: (e: StepEvent, lap: number, base?: number) => StepEvent | null;
+    /**
+     * Its steps on a lap with each ratchet a stepped cell counts (`[1 .5]*&r`) opened into its copies, as a melody's are
+     * (#1330); absent where it has none.
+     */
+    readonly ratcheted?: (lap: number, base?: number) => readonly StepEvent[];
     /** The cell it is, where a section steps it: read in the section's own time (`sectiontime.ts`, #1321). */
     readonly section?: string | undefined;
     /** Read in a section's time: the step of its own its laps count from; absent, 0. */
@@ -56,6 +61,10 @@ export interface Series {
     };
     /** An envelope, in a sum of values a note reads (decision 151): 0 to 1 and back over the note it is read for. */
     readonly env?: Envelope;
+    /** With `env`: its cell, whose slots may move (`attack=0..2 * &a`), each read where the note starts. */
+    readonly envCell?: string;
+    /** `map=&curve` on a value (decision 156): the table it goes through, a share from 0 to 1 across its entries. */
+    readonly curve?: string;
     /** The sums of values its steps splice, each by name (decision 097): a step that reads one is its value while it lasts. */
     readonly reads?: ReadonlyMap<string, Series>;
 }
@@ -79,6 +88,8 @@ export interface VoiceParam {
     /** Which of `series` are knobs written 0 that a renderer turns (decision 123, #1096): a note's track has a `unit` beside it. */
     readonly zero?: readonly number[];
     readonly env: Envelope | null;
+    /** With `env`: its cell, as a series'. */
+    readonly envCell?: string;
     /** A length that follows a tempo (decision 154), and no series. */
     readonly length?: Pace;
 }
@@ -112,6 +123,13 @@ export type ParamTrack = ({
 };
 /** A knob's written number (decision 123): the value of a cell of one number on no clock (`&cutoff .5`), or null. */
 export declare function knobNumber(result: CompileResult, cell: string): number | null;
+/** An envelope as a note starting at `at` plays it: its moving slots read then (#411), the rest as written. */
+export declare function envelopeAt<E extends {
+    readonly attack: number;
+    readonly decay: number;
+    readonly sustain: number;
+    readonly release: number;
+} | null>(p: Plan, cell: string | null | undefined, env: E, at: number): E;
 /** A moving value at one moment: its factors multiplied there, laid on its range (an envelope's slot at a note's start, #411). */
 export declare function paramAt(p: Plan, prm: VoiceParam, at: number, unset?: boolean): number;
 /** What a moving value holds over [from, to): its factors multiplied, laid on its range, an envelope among them from `from`; not set (NaN) where a factor rests. */
@@ -169,6 +187,12 @@ export declare function heldAt(p: Plan, of: Series, when: number): StepEvent | n
  * at a step, where a rest sets nothing). A static one sounds its first.
  */
 export declare function soundingAt(p: Pick<Plan, 'result' | 'statics'>, of: Series, when: number): StepEvent | null;
+/**
+ * A level line as one note of a chord reads it (decision 156): of each chord of levels, `[1,.5,.3]`, its own, paired as
+ * written, the last for the notes past it; a single level is every note's. Read by no chord's note (`tone` absent), a chord
+ * of levels is its loudest.
+ */
+export declare function levelFor(m: Series, tone: number | undefined): Series;
 /**
  * A volume stream over [from, to): its level at `from`, then each change.
  * Levels are the values as written (map=amp: 1 full, 0 silent); a rest is

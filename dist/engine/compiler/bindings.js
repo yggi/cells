@@ -8,6 +8,7 @@ import { noSound } from "./band.js";
 import { refsOf } from "../readers.js";
 import { leaves } from "../subseq.js";
 const entryLabel = (b) => [...b.pitches.map((t) => t.ref.name), b.voice.name].filter((n) => !n.startsWith('λ')).join('*') || b.voice.name;
+const KEYS = ['lpkey', 'hpkey', 'bpkey'];
 export function bindVoices(ctx, decls, given, typed) {
     const isNotes = notesCells(ctx, decls);
     const { error, warn, unknownCell } = ctx;
@@ -50,8 +51,23 @@ export function bindVoices(ctx, decls, given, typed) {
         }
         return { gains: [l, r], from: way(0), after };
     };
+    const throughKit = (name) => {
+        const t = decls.get(name)?.over?.name;
+        return t && cells.get(t)?.kit ? t : null;
+    };
     const expand = (b, steps = []) => {
         const v = cells.get(b.voice.name);
+        if (b.ring) {
+            const mixed = [b.voice, b.ring].find((r) => cells.get(r.name)?.mix || cells.get(r.name)?.kit || throughKit(r.name));
+            if (mixed) {
+                error(`&${b.voice.name} * &${b.ring.name} multiplies two voices, and &${mixed.name} is ${cells.get(mixed.name)?.mix ? 'a mix' : 'a kit'}: multiply the voices in it`, mixed.span);
+                return [];
+            }
+            const place = (n) => decls.get(n)?.span ?? b.voice.span;
+            const [p, q] = [place(b.voice.name), place(b.ring.name)];
+            if (q.line < p.line || (q.line === p.line && q.col < p.col))
+                return [{ b: { ...b, voice: b.ring, ring: b.voice }, steps, through: steps.map((x) => x.mix) }];
+        }
         if (!v?.mix || v.sink)
             return [{ b, steps, through: steps.map((x) => x.mix) }];
         if (steps.some((x) => x.mix === v.name) || steps.length > 16) {
@@ -68,7 +84,8 @@ export function bindVoices(ctx, decls, given, typed) {
             offset: b.offset + inner.offset + moved,
             gain: b.gain * inner.gain,
             ...(b.locks ? { locks: b.locks } : {}),
-        }), [...steps, { mix: v.name, index: k, gain: inner.gain, bare }]));
+            ...(inner.ring ? { ring: inner.ring } : {}),
+        }), [...steps, { mix: v.name, index: k, gain: inner.gain, bare, base: b.offset + moved, ...(inner.dials ? { dials: inner.dials } : {}) }]));
     };
     const lockedBy = (mix, outer, b) => mix.snap === undefined || !mix.over
         ? b
@@ -97,7 +114,49 @@ export function bindVoices(ctx, decls, given, typed) {
             if (typeof m === 'string' && cells.get(m)?.mix)
                 reads.add(m);
         }
-    const termKey = (b) => [b.voice.name, b.offset, ...b.pitches.map((t) => `${t.sign}${t.ref.name}${JSON.stringify(t.ref.pick)}${t.ref.shift}`), ...(b.locks ? [JSON.stringify(b.locks)] : [])].join('|');
+    const dialled = (g, steps, card) => {
+        for (const { mix, base = 0 } of steps) {
+            if (!KEYS.some((k) => typeof decls.get(mix)?.params[k] === 'number'))
+                continue;
+            (g.keyed ??= {})[mix] ??= 2 ** ((base - g.b.offset) / 12);
+        }
+        const ways = [[]];
+        let open = true;
+        const turned = (names = []) => {
+            if (open)
+                ways[ways.length - 1].push(...names);
+            else
+                for (const n of names)
+                    (g.fixed ??= new Set()).add(n);
+        };
+        for (let i = steps.length - 1; i >= 0; i--) {
+            const { mix } = steps[i];
+            turned(steps[i].dials);
+            const c = cells.get(mix);
+            if (reads.has(mix))
+                open = false;
+            if (c && isPlace(c)) {
+                ways.push([]);
+                open = true;
+            }
+        }
+        turned(card);
+        for (const w of ways)
+            w.sort();
+        if (g.dials && g.dials.map((w) => w.join()).join('|') !== ways.map((w) => w.join()).join('|')) {
+            g.fixed = new Set([...(g.fixed ?? []), ...g.dials.flat(), ...ways.flat()]);
+            g.dials = [];
+        }
+        else if (!g.fixed?.size || !g.dials)
+            g.dials ??= ways;
+    };
+    const termKey = (b) => [
+        b.voice.name,
+        ...(b.ring ? [`*${b.ring.name}`] : []),
+        b.offset,
+        ...b.pitches.map((t) => `${t.sign}${t.ref.name}${JSON.stringify(t.ref.pick)}${t.ref.shift}`),
+        ...(b.locks ? [JSON.stringify(b.locks)] : []),
+    ].join('|');
     const isStage = (n) => {
         const d = decls.get(n);
         return !!d && [...Object.keys(d.params), ...Object.keys(d.paramCells ?? {}), ...Object.keys(d.paramClocks ?? {})].some((k) => VOICE_PARAMS.has(k));
@@ -135,7 +194,11 @@ export function bindVoices(ctx, decls, given, typed) {
                 const span = sink.implicit ? top.voice.span : mix.span;
                 if (!g)
                     gathered.set(key, (g = { b, span, gains: [0, 0], via: new Set(), parts: [], through: new Set(), hops: new Map() }));
-                const all = [{ mix: mix.name, index, gain: top.gain, bare: true }, ...steps];
+                const all = [{ mix: mix.name, index, gain: top.gain, bare: true, ...(top.dials ? { dials: top.dials } : {}) }, ...steps];
+                if (inPlace)
+                    dialled(g, steps, top.dials);
+                else
+                    dialled(g, all);
                 const { gains: out, from, after } = inPlace ? reach(g, steps) : reach(g, all);
                 for (const t of through)
                     g.through.add(t);
@@ -152,23 +215,21 @@ export function bindVoices(ctx, decls, given, typed) {
             }
         });
     }
-    const throughKit = (name) => {
-        const t = decls.get(name)?.over?.name;
-        return t && cells.get(t)?.kit ? t : null;
-    };
     {
         for (const name of reads) {
             const mix = cells.get(name);
             for (const { b, through: inside, steps, top, index } of ownBindings(mix).flatMap((x, index) => expand(x).map((e) => ({ ...e, top: x, index })))) {
-                const all = [{ mix: name, index, gain: top.gain, bare: true }, ...steps];
+                const all = [{ mix: name, index, gain: top.gain, bare: true, ...(top.dials ? { dials: top.dials } : {}) }, ...steps];
                 const through = isStage(name) ? [name, ...inside] : inside;
                 const key = 'send:' + termKey(b) + stageKey(through);
                 const known = gathered.get(key) ?? [...gathered.values()].find((g) => termKey(g.b) + stageKey(g.through) === termKey(b) + stageKey(through));
                 if (known) {
+                    dialled(known, all);
                     reach(known, all);
                     continue;
                 }
                 const g = { b, span: mix.span, gains: [b.gain, b.gain], via: new Set([name]), parts: [], through: new Set(through), silent: true, hops: new Map() };
+                dialled(g, all);
                 reach(g, all);
                 gathered.set(key, g);
             }
@@ -234,6 +295,7 @@ export function bindVoices(ctx, decls, given, typed) {
                     let g = gathered.get(key) ?? [...gathered.values()].find((x) => termKey(x.b) === key);
                     if (!g)
                         gathered.set(key, (g = { b, span: card.span, gains: [0, 0], via: new Set(), parts: [], through: new Set(), hops: new Map() }));
+                    dialled(g, steps);
                     if (!g.parts.length)
                         reach(g, steps);
                     for (const t of through)
@@ -260,6 +322,9 @@ export function bindVoices(ctx, decls, given, typed) {
         const v = cells.get(b.voice.name);
         if (v && !v.root && !v.kit && !soundHead(v.name) && !b.pitches.some((t) => t.ref.name === v.name))
             cells.set(v.name, { ...v, voice: true });
+        const r = b.ring && cells.get(b.ring.name);
+        if (r && !r.voice && !r.root)
+            cells.set(r.name, { ...r, voice: true });
     }
     for (const [name, d] of decls) {
         const c = cells.get(name);

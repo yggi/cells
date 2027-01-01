@@ -339,9 +339,9 @@ function numbers(s, name, start) {
 function parseEuclid(s, start) {
     const { args, span } = numbers(s, 'euclid', start);
     const [k, n, shift = 0] = args;
-    if (args.length < 2 || args.length > 3 || !(n >= 1) || !(k >= 0 && k <= n))
-        s.fail('euclid(k, n): k hits spread evenly over n steps (0 ≤ k ≤ n), euclid(k, n, shift) turned', start, span.len);
-    const pattern = bjorklund(k, n);
+    if (args.length < 2 || args.length > 3 || !(n >= 1) || !(k >= 0))
+        s.fail('euclid(k, n): k hits spread evenly over n steps (n or more: every step), euclid(k, n, shift) turned', start, span.len);
+    const pattern = bjorklund(Math.min(k, n), n);
     const tokens = Array.from({ length: n }, (_, j) => {
         const i = (((j - shift) % n) + n) % n;
         const hit = pattern[i];

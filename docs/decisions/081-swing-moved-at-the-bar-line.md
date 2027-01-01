@@ -2,6 +2,8 @@
 
 **Date:** 2026-11-09 · **Status:** accepted (the owner on #597, 2026-11-08: "I lean towards also having swing as a cell"; on the proposal's four questions, "all as recommended"; on the moving bend, "they should be a coherent pair", then, on the pair as below, "yes, very good analysis. amend and go ahead") · Issues: #597, #580, #566, #612, #576
 
+*Amended by [156](156-every-number-moves.md): a line may swing by itself, `swing=r` on its own steps.*
+
 *Read with 078 (every number may be a `free()`; a cell moves only a number read while the piece plays), 079 (a sum of cells, a window), 080 (#612: a meter is a tree placed through a time map, `swing=` and `bend=` its two spellings) and [071](071-swing-leans-pairs.md) (a swing leans pairs).*
 
 ## Context

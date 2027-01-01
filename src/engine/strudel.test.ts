@@ -297,7 +297,7 @@ describe('what it says when it can’t read one', () => {
     expect(err('&t <>')).toMatch(/empty alternation/i);
     expect(err('&t <0|2>')).toMatch(/choice goes in square brackets/);
     expect(err('&t 0(3)')).toMatch(/x\(k, n, r\)/);
-    expect(err('&t 0(9,8)')).toMatch(/x\(k, n, r\)/);
+    expect(err('&t 0(9,0)')).toMatch(/x\(k, n, r\)/);
     expect(err('&t 0*2(3,8)')).toMatch(/euclid goes straight after its step/);
     expect(err('&t [0 2]/0')).toMatch(/between 1 and/);
     expect(err('&t [0 2]/2/2')).toMatch(/once per step/);

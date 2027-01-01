@@ -10,7 +10,11 @@ function meterDigit(d, name, digit) {
     const counts = digit === 'beat' ? beats.map((_, i) => i) : beats.flatMap((w) => Array.from({ length: Math.max(1, w) }, (_, i) => i));
     return `step=&${name}:${digit} ${counts.join(' ')}`;
 }
-export function countedTokens(tokens, digit) {
+export function countedTokens(tokens, digit, joined) {
+    if (joined) {
+        let from = 0;
+        return joined.flatMap((n) => countedTokens(tokens.slice(from, (from += n)), digit));
+    }
     const lap = lapsOf(tokens);
     if (lap) {
         const [alternation, laps] = lap;
@@ -63,7 +67,7 @@ export function readDigits(parsed) {
                 return fail(`&${name}.${digit}: .${digit} numbers a stepped line's ${digit === 'step' ? 'entries' : 'hits'}, and &${name} ${d.step ? 'is no list of steps (a scan, a noise)' : 'has no clock (step= or loop=)'}`);
             const base = parse('&digit 0').cells[0];
             const { deferred: _filledLater, ...braid } = d.braid;
-            cell = base ? { ...base, step: d.step, braid: { ...braid, tokens: countedTokens(d.braid.tokens, digit) } } : undefined;
+            cell = base ? { ...base, step: d.step, braid: { ...braid, tokens: countedTokens(d.braid.tokens, digit, d.braid.laps) } } : undefined;
         }
         else {
             const body = meterDigit(d, name, digit);

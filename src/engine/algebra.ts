@@ -6,7 +6,7 @@
  * number, a ramp cell — has no sort of its own and takes its operator's: semitones in a sum
  * (0 changes nothing), a volume in a product (1 changes nothing). `+` adds pitches and mixes
  * signals; `*` multiplies volumes, composes pitches (transposing twice adds) and applies both to a
- * signal. Both are commutative and associative; a pitch or volume acting on a mix acts on each of
+ * signal; two signals multiply sample by sample (ring modulation, decision 156). Both are commutative and associative; a pitch or volume acting on a mix acts on each of
  * its voices. Pure: the caller says what each cell is.
  */
 import type { Binding, Expr, Ref, Span, Term } from './ast';
@@ -52,8 +52,10 @@ interface Act {
   readonly offset: number;
   /** Gain (numbers that met a product). */
   readonly gain: number;
+  /** The cells those numbers were read from. */
+  readonly dials?: readonly string[];
 }
-type Typed = { readonly k: 'num'; readonly value: number } | Act | { readonly k: 'signal'; readonly bindings: readonly Binding[] };
+type Typed = { readonly k: 'num'; readonly value: number; readonly dials?: readonly string[] } | Act | { readonly k: 'signal'; readonly bindings: readonly Binding[] };
 
 const spanOf = (e: Expr): Span => (e.k === 'ref' ? e.ref.span : e.span);
 const ACT: Act = { k: 'act', terms: [], plain: [], offset: 0, gain: 1 };
@@ -77,7 +79,7 @@ export function distribute(e: Expr, sortOf: (name: string) => Sort, why?: (names
 }
 
 function typeOf(e: Expr, sortOf: (name: string) => Sort, mode: Mode = 'auto'): Typed {
-  if (e.k === 'num') return { k: 'num', value: e.value };
+  if (e.k === 'num') return { k: 'num', value: e.value, ...(e.of !== undefined ? { dials: [e.of] } : {}) };
   if (e.k === 'ref') {
     // (&x:0:g is a hit's gain, in a groove or its chord: in a mix a gain is a number, &x * .5)
     if (e.level !== undefined)
@@ -108,12 +110,26 @@ function typeOf(e: Expr, sortOf: (name: string) => Sort, mode: Mode = 'auto'): T
 
 /** a * b: commutative and associative — the voice is whichever is a signal. */
 function times(a: Typed, b: Typed, at: Span): Typed {
-  if (a.k === 'num' && b.k === 'num') return { k: 'num', value: a.value * b.value };
+  if (a.k === 'num' && b.k === 'num') return { k: 'num', value: a.value * b.value, ...dialled(a, b) };
+  // (two sounds multiply sample by sample, ring modulation, decision 156: what acts on either acts on the product)
   if (a.k === 'signal' && b.k === 'signal')
-    throw new AlgebraError(`Two sounds can't multiply (&${a.bindings[0].voice.name} * &${b.bindings[0].voice.name}): mix them with + or ,`, at);
+    return {
+      k: 'signal',
+      bindings: a.bindings.flatMap((x) =>
+        b.bindings.map((y) => {
+          const third = x.ring ?? y.ring;
+          if (third)
+            throw new AlgebraError(
+              `Two sounds multiply, not three (&${x.voice.name} * &${third.name} * &${(x.ring ? y.voice : y.ring!).name}): a product of two is a voice, mix it`,
+              at,
+            );
+          return { voice: x.voice, ring: y.voice, pitches: [...x.pitches, ...y.pitches], offset: x.offset + y.offset, gain: x.gain * y.gain, ...dialled(x, y) };
+        }),
+      ),
+    };
   if (a.k === 'signal' || b.k === 'signal') {
     const [s, x, before] = a.k === 'signal' ? [a, b as Exclude<Typed, { k: 'signal' }>, false] : [b as { k: 'signal'; bindings: readonly Binding[] }, a, true];
-    const act = x.k === 'num' ? { ...ACT, gain: x.value } : x;
+    const act = x.k === 'num' ? { ...ACT, gain: x.value, ...dialled(x) } : x;
     const terms = [...act.terms, ...act.plain.map(volumeTerm)];
     return {
       k: 'signal',
@@ -122,20 +138,28 @@ function times(a: Typed, b: Typed, at: Span): Typed {
         pitches: before ? [...terms, ...bd.pitches] : [...bd.pitches, ...terms],
         offset: bd.offset + act.offset,
         gain: bd.gain * act.gain,
+        ...dialled(bd, act),
       })),
     };
   }
   // pitches and volumes: in a product, a ramp cell is a volume
-  const x = a.k === 'num' ? { ...ACT, gain: a.value } : a;
-  const y = b.k === 'num' ? { ...ACT, gain: b.value } : b;
+  const x = a.k === 'num' ? { ...ACT, gain: a.value, ...dialled(a) } : a;
+  const y = b.k === 'num' ? { ...ACT, gain: b.value, ...dialled(b) } : b;
   return {
     k: 'act',
     terms: [...x.terms, ...x.plain.map(volumeTerm), ...y.terms, ...y.plain.map(volumeTerm)],
     plain: [],
     offset: x.offset + y.offset,
     gain: x.gain * y.gain,
+    ...dialled(x, y),
   };
 }
+
+/** The cells the gains of several factors were read from, together. */
+const dialled = (...xs: readonly { readonly dials?: readonly string[] }[]): { dials?: readonly string[] } => {
+  const dials = xs.flatMap((x) => x.dials ?? []);
+  return dials.length ? { dials } : {};
+};
 
 /** a + b: signals mix; pitches add (a number in a pitch sum is semitones); volumes don't add. */
 function sum(e: Extract<Expr, { k: 'sum' }>, sortOf: (name: string) => Sort, mode: Mode): Typed {

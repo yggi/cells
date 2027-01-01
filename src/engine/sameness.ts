@@ -21,8 +21,9 @@ import { eventsBetween, outputPlays, plan, returnGains } from './realize';
 import { SILENT } from './silence';
 import { flatten } from './flatten';
 import { pieceTime } from './duration';
-import { CELL_PARAMS, NOT_HEARD, PROCESSORS } from './attributes';
+import { CELL_PARAMS, NOT_HEARD, PARAMS, PROCESSORS } from './attributes';
 import { channelTable, midiNote, router, routesOf } from './midi';
+import { asWritten, laidAt } from './knobs';
 import { knobNumber, type ParamTrack } from './series';
 import { readersOf, readIn } from './places';
 import { tapeSpeeds } from './schedule';
@@ -242,10 +243,9 @@ function soundOf(r: Result): { readonly voice: (name: string) => unknown; readon
 function knobHeld(r: Result, voice: string): ReadonlyMap<string, number> {
   const out = new Map<string, number>();
   for (const [k, pc] of Object.entries(r.cells.get(voice)?.paramCells ?? {})) {
-    const held = pc.factors.map((f) => knobNumber(r, f));
+    const held = pc.factors.map((f) => asWritten(r, f, { signed: !!PARAMS[k]?.signed, share: !!pc.range }));
     if (!held.length || held.some((w) => w === null)) continue;
-    const product = held.reduce((a: number, w) => a * w!, 1);
-    out.set(k, pc.range ? pc.range[0] + (pc.range[1] - pc.range[0]) * product : product);
+    out.set(k, laidAt(pc.range, held as number[]));
   }
   return out;
 }
@@ -272,6 +272,7 @@ function eventParams(r: Result, e: Event, own: ReadonlySet<string>, memo: Map<st
     for (const [k, t] of Object.entries(params)) if (!(held.has(k) && holds(t, held.get(k)!))) left.push([at + k, t]);
   };
   take(e.voice, e.params, '');
+  if (e.ring) take(e.ring.voice, e.ring.params, '*');
   (e.through ?? []).forEach((x, i) => take(x.instrument, x.params, own.has(x.instrument) ? '' : `${i}:`));
   return left.length ? Object.fromEntries(left.sort(([a], [b]) => a.localeCompare(b))) : null;
 }
@@ -282,7 +283,7 @@ function eventParams(r: Result, e: Event, own: ReadonlySet<string>, memo: Map<st
  * while `delaytime=` alone opens one at its default send). A voice that writes one renders bit for bit as one that
  * doesn't, so S1 reads it as not written: an engine's `res` or `space` macro at its bottom is the voice without it.
  */
-const UNWRITTEN: Readonly<Record<string, number>> = { lpq: 1, hpq: 1, bpq: 1, room: 0, delay: 0 };
+const UNWRITTEN: Readonly<Record<string, number>> = { lpq: 1, hpq: 1, bpq: 1, lpkey: 0, hpkey: 0, bpkey: 0, low: 0, mid: 0, high: 0, room: 0, delay: 0 };
 /** An echo's own settings: unheard where it is sent nothing (`delay=0`). */
 const ECHO: ReadonlySet<string> = new Set(['delaytime', 'delayfeedback']);
 
@@ -325,9 +326,11 @@ function hearBoth(
     /** A voice as the notes of an output sound it, or by itself. */
     const sound = (name: string, output?: string) => {
       const o = output === undefined ? undefined : outputs.get(output);
-      if (!o?.through.length) return { sound: voice(name), own: new Set<string>() };
+      // (two voices multiplied, decision 156: what each sounds like, together)
+      const alone = o?.ring === undefined ? voice(name) : [...(voice(name) as readonly unknown[]), voice(o.ring)];
+      if (!o?.through.length) return { sound: alone, own: new Set<string>() };
       const key = `${name} ${output}`;
-      return known.get(key) ?? known.set(key, heardThrough(voice(name), o, stage)).get(key)!;
+      return known.get(key) ?? known.set(key, heardThrough(alone, o, stage)).get(key)!;
     };
     const params = events.map((e) => eventParams(r, e, sound(e.voice, e.output).own, memo));
     return { r, events, sent: events.map(sent), sound, params, heads: ringsHeard(r, p, to, stage) };
@@ -338,7 +341,8 @@ function hearBoth(
   const sounds: unknown[] = [];
   const classOf = new Map<string, number>();
   const voiceOf = (p: typeof pa, side: string) => (voice: string, output?: string) => {
-    const key = `${side}${voice}${output && p.r.outputs.find((o) => o.id === output)?.through.length ? ` ${output}` : ''}`;
+    const made = p.r.outputs.find((o) => o.id === output);
+    const key = `${side}${voice}${made && (made.through.length || made.ring !== undefined) ? ` ${output}` : ''}`;
     let k = classOf.get(key);
     if (k === undefined) {
       const s = p.sound(voice, output).sound;

@@ -3,6 +3,8 @@ import { leaves } from "../subseq.js";
 import { adsrOf, balance, pickedUnits, pickProblem, pickSteps } from "../program.js";
 import { IMPLICIT } from "./tables.js";
 import { SENT_PARAMS, VOICE_PARAMS } from "../attributes.js";
+import { inputOf, soundOf } from "../sounds.js";
+const RINGS = new Set(['s', 'pitch', 'fm', 'index', 'ratio']);
 export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, soundHead }) {
     const { parsed, error, warn, unknownCell } = ctx;
     const rampedLeads = new Set();
@@ -24,7 +26,7 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
         }
         return [l, r];
     };
-    for (const { b, span, gains, via, parts, through, silent, midi, hops } of bindings) {
+    for (const { b, span, gains, via, parts, through, silent, midi, hops, dials, fixed, keyed } of bindings) {
         const atMixes = (pl, pr) => {
             const mixes = new Map();
             const places = new Map();
@@ -49,9 +51,9 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
             unknownCell(r.name, r.span);
             return false;
         };
-        if (![b.voice, ...b.pitches.map((t) => t.ref)].every(known))
+        if (![b.voice, ...(b.ring ? [b.ring] : []), ...b.pitches.map((t) => t.ref)].every(known))
             continue;
-        if ([b.voice, ...b.pitches.map((t) => t.ref)].some((r) => ctx.broken.has(r.name)))
+        if ([b.voice, ...(b.ring ? [b.ring] : []), ...b.pitches.map((t) => t.ref)].some((r) => ctx.broken.has(r.name)))
             continue;
         const unread = (name) => {
             if (cells.get(name)?.paramCells.pan)
@@ -60,6 +62,30 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
         const voice = cells.get(b.voice.name);
         if (!voice)
             continue;
+        if (b.ring) {
+            const two = [voice, cells.get(b.ring.name)];
+            const bad = two.flatMap((c) => {
+                const d = decls.get(c.name);
+                const own = [...Object.keys(c.params), ...Object.keys(c.paramCells)].find((k) => VOICE_PARAMS.has(k) && !RINGS.has(k));
+                const two = `&${voice.name} * &${b.ring.name}`;
+                const why = d?.env
+                    ? `an env=: multiply the two by it ([&e * ${two}])`
+                    : own === 'gain'
+                        ? `a gain=: multiply the two by it ([${two} * .5])`
+                        : own !== undefined
+                            ? `${own}=: write it on the mix they are in (&x ${own}=… [${two}])`
+                            : d?.pitch
+                                ? `a pitch=: add it to the notes it plays ((&notes + &${d.pitch.name}) * ${two})`
+                                : soundHead(c.name) || soundOf(c.params.s) !== null || inputOf(c.params.s) !== null
+                                    ? 'a recording or a live input'
+                                    : null;
+                return why ? [`${two} multiplies two waves, sample by sample, and &${c.name} has ${why}`] : [];
+            })[0];
+            if (bad) {
+                error(bad, b.ring.span);
+                continue;
+            }
+        }
         const head = soundHead(voice.name);
         if (head && !swells) {
             const t = factors.find((x) => !x.c || x.c.map?.kind === 'adsr' || !['amp', 'db', 'lin'].includes(x.c.map?.kind ?? ''))?.t ?? b.pitches[0];
@@ -187,6 +213,10 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
         const common = {
             voice: voice.name,
             kit: voice.kit,
+            ...(b.ring ? { ring: b.ring.name } : {}),
+            ...(dials?.some((w) => w.length) ? { dials } : {}),
+            ...(fixed?.size ? { fixed: [...fixed].sort() } : {}),
+            ...(keyed ? { keyed } : {}),
             offset: b.offset,
             gains: [gains[0] * pl, gains[1] * pr],
             parts: parts.map((x) => ({ ...x, gains: [x.gains[0] * pl, x.gains[1] * pr] })),
@@ -214,7 +244,7 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
         const ownTerms = new Set(own);
         if (lead.length === 0 && !voice.kit && pitches.every((x) => ownTerms.has(x.t))) {
             outputs.push({
-                id: `${voice.name}:${voice.name}:${b.voice.span.line}:${b.voice.span.col}`,
+                id: `${voice.name}${b.ring ? `*${b.ring.name}` : ''}:${voice.name}:${b.voice.span.line}:${b.voice.span.col}`,
                 ...common,
                 cell: voice.name,
                 pick: null,
@@ -260,7 +290,7 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
         if (!tapeOf.has(t) && !partsOfGates.has(cell.name) && onlyRests(cells, cell, t.ref.pick))
             warn(`&${cell.name}${t.ref.pick ? pickLabel(t.ref.pick) : ''} plays only rests (~): nothing sounds on &${voice.name}`, t.ref.span);
         outputs.push({
-            id: `${voice.name}:${cell.name}:${t.ref.span.line}:${t.ref.span.col}`,
+            id: `${voice.name}${b.ring ? `*${b.ring.name}` : ''}:${cell.name}:${t.ref.span.line}:${t.ref.span.col}`,
             ...common,
             cell: cell.name,
             pick: t.ref.pick,

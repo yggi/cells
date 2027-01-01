@@ -43,6 +43,16 @@ describe('the attribute table', () => {
         'hpq',
         'bpf',
         'bpq',
+        'lpkey',
+        'hpkey',
+        'bpkey',
+        'low',
+        'lowf',
+        'mid',
+        'midf',
+        'midq',
+        'high',
+        'highf',
         'ftype',
         'room',
         'delay',
@@ -68,7 +78,7 @@ describe('the attribute table', () => {
       ].sort(),
     );
     expect([...VOICE_PARAMS].filter((k) => PARAMS[k]!.family === 'ccN')).toHaveLength(120);
-    expect(Object.keys(PARAMS).length).toBe(79 + 2 + 120);
+    expect(Object.keys(PARAMS).length).toBe(89 + 2 + 120);
   });
 
   test('a misspelling finds its nearest attribute', () => {
@@ -90,7 +100,7 @@ describe('an attribute where it does nothing is a warning', () => {
     return r.diagnostics.map((d) => d.message);
   };
   test.each([
-    ['swing= on a voice', '&t step=4 0 1' + tail.replace('s=saw', 's=saw swing=.6'), 'swing= acts on a meter (step= a rate): on &v it does nothing'],
+    ['swing= on a voice', '&t step=4 0 1' + tail.replace('s=saw', 's=saw swing=.6'), 'swing= acts on a meter (step= a rate) or a driven cell (step=&x): on &v it does nothing'],
     ['level= off a gate', '&t step=4 level=.5 0 1' + tail, 'level= acts on a gate (play= with a braid): on &t it does nothing'],
     [
       'level= on the sound card (its level is postgain=)',

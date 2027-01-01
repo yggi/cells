@@ -6,7 +6,7 @@
  * number, a ramp cell — has no sort of its own and takes its operator's: semitones in a sum
  * (0 changes nothing), a volume in a product (1 changes nothing). `+` adds pitches and mixes
  * signals; `*` multiplies volumes, composes pitches (transposing twice adds) and applies both to a
- * signal. Both are commutative and associative; a pitch or volume acting on a mix acts on each of
+ * signal; two signals multiply sample by sample (ring modulation, decision 156). Both are commutative and associative; a pitch or volume acting on a mix acts on each of
  * its voices. Pure: the caller says what each cell is.
  */
 import type { Binding, Expr, Span } from './ast';

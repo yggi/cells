@@ -80,6 +80,8 @@ export interface StepEvent {
   readonly ratchets?: readonly Ratchet[];
   /** &x:0:g: its gain, times every level it was spliced at. */
   readonly level?: number;
+  /** A note of a chord, [0,4,7]: which, as written, and of how many: a chord of levels gives each its own (decision 156). */
+  readonly tone?: { readonly at: number; readonly of: number };
   /**
    * A sum of values spliced (decision 097): the cell its value is read from while the step lasts, a sum being one step
    * that holds a value moving with its terms; `value` is 0 and says nothing.
@@ -292,7 +294,7 @@ export function flatten(
           a.notes.forEach((v, j) => {
             // (a member's own gain, [&bd, &hh:0:.4], times the step's)
             const own = a.levels?.[j];
-            const lv = own === undefined ? {} : { level: own * (level ?? 1) };
+            const lv = { ...(own === undefined ? {} : { level: own * (level ?? 1) }), ...(a.notes.length > 1 ? { tone: { at: j, of: a.notes.length } } : {}) };
             out.push(a.pitched?.[j] ? { ...pitch(v), ...odds, ...lv } : { ...ev, value: v, alter: a.alters[j], ...odds, ...lv });
           });
         else if (a.kind === 'choice') out.push({ ...ev, value: a.values[0], alter: a.alters[0], ...odds, options: a.values.map((v, j) => ({ value: v, alter: a.alters[j] })) });

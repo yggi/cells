@@ -180,7 +180,7 @@ export function flatten(result, root, shifts, rootPick = null, silent = () => fa
                 else if (a.kind === 'chord')
                     a.notes.forEach((v, j) => {
                         const own = a.levels?.[j];
-                        const lv = own === undefined ? {} : { level: own * (level ?? 1) };
+                        const lv = { ...(own === undefined ? {} : { level: own * (level ?? 1) }), ...(a.notes.length > 1 ? { tone: { at: j, of: a.notes.length } } : {}) };
                         out.push(a.pitched?.[j] ? { ...pitch(v), ...odds, ...lv } : { ...ev, value: v, alter: a.alters[j], ...odds, ...lv });
                     });
                 else if (a.kind === 'choice')

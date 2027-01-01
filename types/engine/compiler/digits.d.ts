@@ -25,7 +25,7 @@ export declare const DIGITS: readonly ["bar", "beat", "pulse", "step", "hit", "l
  * the hit before it, and the rests before the first counting with it, 0. A line whose laps differ, a generator moving at
  * its lap (`<[lap 0] [lap 1]>@n`, declare.ts), counts each lap's own entries.
  */
-export declare function countedTokens(tokens: readonly Token[], digit: 'step' | 'hit'): Token[];
+export declare function countedTokens(tokens: readonly Token[], digit: 'step' | 'hit', joined?: readonly number[]): Token[];
 /** The unnamed cell's name: never one a text can write (a dot can't be in a name). */
 export declare const digitCell: (name: string, digit: string) => string;
 /** The piece with every digit by name read as the unnamed cell that counts it, and an error for each that can't be. */
