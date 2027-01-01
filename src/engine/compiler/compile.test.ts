@@ -960,14 +960,14 @@ describe('diagnostics: nothing plays, or the wrong thing, without a word (#143)'
     expect(LAW_START).toBe(11 * 3600 + 55 * 60);
   });
 
-  it('an unknown field in a label is a warning that lists the fields ({lap} is not built yet, #29)', () => {
+  it('an unknown field in a label is a warning that lists the fields', () => {
     const fields = LABEL_FIELDS.map((f) => `{${f}}`).join(' ');
-    expect(said('&a step=2 0 1 label="lap {lap}, {tempi}"')).toEqual([
-      ['warning', 1, 26, `{lap} isn't a label field: it shows as written (the fields: ${fields})`],
-      ['warning', 1, 33, `{tempi} isn't a label field: it shows as written (the fields: ${fields})`],
+    expect(said('&a step=2 0 1 label="lap {laps}, {tempi}"')).toEqual([
+      ['warning', 1, 26, `{laps} isn't a label field: it shows as written (the fields: ${fields})`],
+      ['warning', 1, 34, `{tempi} isn't a label field: it shows as written (the fields: ${fields})`],
     ]);
-    expect(said('&k shift=2\n&a step=2 0 1 label="{tempo} {&k:tonic} {&k:lap}"').map((d) => d[3])).toEqual([
-      `{lap} isn't a label field: it shows as written (the fields: ${fields})`,
+    expect(said('&k shift=2\n&a step=2 0 1 label="{tempo} {&k:tonic} {&k:laps}"').map((d) => d[3])).toEqual([
+      `{laps} isn't a label field: it shows as written (the fields: ${fields})`,
     ]);
     for (const f of LABEL_FIELDS) expect(said(`&a step=2 0 1 label="{${f}}"`)).toEqual([]);
   });

@@ -37,7 +37,7 @@ export const MAX_SPLICE_DEPTH = 256;
  */
 export const CV_LAPS = 20;
 /** The fields a label= can hold, {tempo} or {&key:tonic} (filled in by layout/labels.ts); any other is a warning. */
-export const LABEL_FIELDS = ['name', 'notes', 'tonic', 'mode', 'steps', 'tempo', 'shift'] as const;
+export const LABEL_FIELDS = ['name', 'notes', 'tonic', 'mode', 'steps', 'tempo', 'shift', 'lap'] as const;
 /** A voice without a rate loops at middle C. */
 export const DEFAULT_FREQ = 261.63;
 

@@ -29,7 +29,7 @@ export declare const MAX_SPLICE_DEPTH = 256;
  */
 export declare const CV_LAPS = 20;
 /** The fields a label= can hold, {tempo} or {&key:tonic} (filled in by layout/labels.ts); any other is a warning. */
-export declare const LABEL_FIELDS: readonly ["name", "notes", "tonic", "mode", "steps", "tempo", "shift"];
+export declare const LABEL_FIELDS: readonly ["name", "notes", "tonic", "mode", "steps", "tempo", "shift", "lap"];
 /** A voice without a rate loops at middle C. */
 export declare const DEFAULT_FREQ = 261.63;
 /** A step of a braid as written (before shifting). */

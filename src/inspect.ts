@@ -41,6 +41,7 @@ export { formOf, readsOf, type Read } from './engine/reads';
 export { adsrOf, BODIES, DEFAULT_FREQ, isMidiCard, keepsTime, LABEL_FIELDS, pickIndices, ROOT } from './engine/program';
 export { lawAt } from './engine/fills';
 export { lapOf, ownRate, refsOf, stepsAt, stepsPerSecond } from './engine/readers';
+export { sectionTime, type SectionTime } from './engine/sectiontime';
 export { heldAt, type ParamTrack } from './engine/series';
 export { CELL_KINDS, pieceStats, type CellKind } from './engine/stats';
 export { footOf, leaves, slots, type Leaf, type Slot } from './engine/subseq';
