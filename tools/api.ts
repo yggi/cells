@@ -91,6 +91,7 @@ export const ENTRY_POINTS: readonly { readonly match: string; readonly entry: En
     'accent',
     'duration',
     'subseq',
+    'sectiontime',
     'series',
     'fm',
     'wave',

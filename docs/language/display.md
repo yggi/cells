@@ -9,7 +9,7 @@ How a cell is shown and described: names, labels, notes, the piece's file and it
 - **A note**: a cell with a `label=` and nothing else (no braid, `step=`, `over=`, `map=`, `shift=`, `off`, sound parameters). It does nothing; it explains. It is read in the graph's margin, not among the cells, numbered in the order the piece writes notes, and is never clustered ([../ui/graph.md](https://github.com/yggi/cell-studio/blob/main/docs/ui/graph.md): the margin).
 - **about=&cell** (or **about=(&a &b)**) on a note links it to the cells it explains: each wears the note's number on its rim. The links are annotation only: they don't change the layout, and a cell that is not a note can't have them. Keep a piece's description to one sentence and put the how-to-listen details in notes next to the cells they are about.
 
-Label templates fill from the cell as it is now, so a key that turns renames itself: `{notes}` (up to 16, then …), `{tonic}`, `{mode}` (bold, the common name first: **Minor** (*Aeolian*)), `{steps}`, `{tempo}` (beats a minute), `{shift}`, `{name}`, and `{&key:tonic}` for another cell's field (a note has none of its own). `**bold**`, `*italic*`, `\n` a new line; other text is escaped. Any other field (`{lap}`, a misspelt `{tempi}`) stays as written, with a warning that lists these.
+Label templates fill from the cell as it is now, so a key that turns renames itself: `{notes}` (up to 16, then …), `{tonic}`, `{mode}` (bold, the common name first: **Minor** (*Aeolian*)), `{steps}`, `{tempo}` (beats a minute), `{shift}`, `{lap}` (how many times it has come round, from 0, as the digit `&line.lap` counts), `{name}`, and `{&key:tonic}` for another cell's field (a note has none of its own). `**bold**`, `*italic*`, `\n` a new line; other text is escaped. Any other field (a misspelt `{tempi}`) stays as written, with a warning that lists these.
 
 ```cells
 &bar meter("4/4") step=&tempo
@@ -110,5 +110,4 @@ Gains belong to the mix: [mix.md](mix.md); a voice's own gain (`gain=.8` on a vo
 
 - A note cannot point at the cell it explains.
 - Tag clusters overlap in the largest pieces.
-- A restarted part's playhead shows the global clock, not its own ([braid.md](braid.md)).
 - Physical cells draw as turntables: [physics.md](physics.md). See [../limits.md](https://github.com/yggi/cell-studio/blob/main/docs/limits.md).

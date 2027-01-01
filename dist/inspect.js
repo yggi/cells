@@ -16,6 +16,7 @@ export { formOf, readsOf } from "./engine/reads.js";
 export { adsrOf, BODIES, DEFAULT_FREQ, isMidiCard, keepsTime, LABEL_FIELDS, pickIndices, ROOT } from "./engine/program.js";
 export { lawAt } from "./engine/fills.js";
 export { lapOf, ownRate, refsOf, stepsAt, stepsPerSecond } from "./engine/readers.js";
+export { sectionTime } from "./engine/sectiontime.js";
 export { heldAt } from "./engine/series.js";
 export { CELL_KINDS, pieceStats } from "./engine/stats.js";
 export { footOf, leaves, slots } from "./engine/subseq.js";

@@ -30,13 +30,13 @@ Each step of the plan moves a count in the ledger: the symbols a frontend reache
 |---|---|---|---|
 | `@yggi/cells` | language | compile, plan, window; the shared types | 15 |
 | `@yggi/cells/edit` | language | edit, patch, capture, vary, shorten, normalise, migrate a text (no rule before 1.0.0); a piece file | 47 |
-| `@yggi/cells/inspect` | language | read a compiled piece: its cells, pitches, clocks, values, written graph | 24 |
+| `@yggi/cells/inspect` | language | read a compiled piece: its cells, pitches, clocks, values, written graph | 25 |
 | `@yggi/cells/midi` | language | text to MIDI notes and hits, MIDI files, keys, the performer | 29 |
 | `@yggi/cells/time` | language | analysis of what plays: scalograms, structure, motifs | 11 |
 | `@yggi/cells/repository` | repository | query, fit and learn; a fragment read as cells means it | 28 |
 | `@yggi/cells/library` | library | the seed, styles, kit, roles, modes, the band; every vocabulary as values | 16 |
 | (leaves for Cell studio, decision 086) | | the view: drawing only | 0 |
-| (internal) | | named by no entry point | 80 |
+| (internal) | | named by no entry point | 79 |
 
 #### `@yggi/cells`
 
@@ -54,9 +54,9 @@ On the root index today (59): `Anchor`, `BYTECODE_VERSION`, `BytecodeHeader`, `C
 
 #### `@yggi/cells/inspect`
 
-Planned modules: `engine/accent`, `engine/attributes`, `engine/clocking`, `engine/duration`, `engine/fills`, `engine/flatten`, `engine/flows`, `engine/fm`, `engine/graph`, `engine/helix`, `engine/ids`, `engine/meter`, `engine/outs`, `engine/plays`, `engine/plugins`, `engine/readers`, `engine/reads`, `engine/series`, `engine/stats`, `engine/subseq`, `engine/transform`, `engine/values`, `engine/valuesum`, `engine/wave`.
+Planned modules: `engine/accent`, `engine/attributes`, `engine/clocking`, `engine/duration`, `engine/fills`, `engine/flatten`, `engine/flows`, `engine/fm`, `engine/graph`, `engine/helix`, `engine/ids`, `engine/meter`, `engine/outs`, `engine/plays`, `engine/plugins`, `engine/readers`, `engine/reads`, `engine/sectiontime`, `engine/series`, `engine/stats`, `engine/subseq`, `engine/transform`, `engine/values`, `engine/valuesum`, `engine/wave`.
 
-Exported by its entry point, `src/inspect.ts` (114): `ATTRIBUTES`, `BODIES`, `CELL_KINDS`, `CORE`, `CellKind`, `DEFAULT_FREQ`, `EPS`, `EdgeTransform`, `Flow`, `GraphEdge`, `GraphNet`, `GraphNode`, `LABEL_FIELDS`, `Leaf`, `Meter`, `NetOptions`, `PLUGIN_SYNTAX`, `ParamTrack`, `PieceTime`, `ROOT`, `Read`, `ShowPlugin`, `Slot`, `SwingLevel`, `TIME_PARAMS`, `WrittenGraph`, `adsrOf`, `anchoredAt`, `beatCount`, `canonicalParam`, `cellId`, `clockTapId`, `clockText`, `clocking`, `durationText`, `edgeId`, `edgeLabel`, `entries`, `feeds`, `filterModel`, `flatten`, `flows`, `fmLines`, `fmWave`, `footOf`, `formOf`, `freqHue`, `gridName`, `harmonics`, `heldAt`, `isAttribute`, `isCellNode`, `isJunction`, `isMidiCard`, `isPicked`, `keepsTime`, `kitOf`, `lapOf`, `lastNoteAt`, `lawAt`, `leaves`, `lookup`, `mainLength`, `mainTempo`, `meterGrades`, `meterOfFrame`, `metricWeights`, `netsOf`, `noteEdge`, `noteValue`, `notesAt`, `outs`, `ownRate`, `period`, `physicsOf`, `pickIndices`, `pieceStats`, `pieceTime`, `playedCells`, `playing`, `pluginKey`, `positionHue`, `positionOctave`, `positionOf`, `readThrough`, `readsOf`, `refsOf`, `resolveIn`, `resolvePitch`, `sections`, `selects`, `semitones`, `shiftedUnits`, `shiftsAt`, `slots`, `soundRole`, `sourceOf`, `splitPlugins`, `stepEdgeId`, `stepsAt`, `stepsOf`, `stepsPerSecond`, `swungPlace`, `tableChain`, `tapShare`, `tapeMotion`, `tapped`, `transformLabel`, `unitsFor`, `valueAt`, `valuesAt`, `waveform`, `writtenGraph`, `writtenPlace`.
+Exported by its entry point, `src/inspect.ts` (116): `ATTRIBUTES`, `BODIES`, `CELL_KINDS`, `CORE`, `CellKind`, `DEFAULT_FREQ`, `EPS`, `EdgeTransform`, `Flow`, `GraphEdge`, `GraphNet`, `GraphNode`, `LABEL_FIELDS`, `Leaf`, `Meter`, `NetOptions`, `PLUGIN_SYNTAX`, `ParamTrack`, `PieceTime`, `ROOT`, `Read`, `SectionTime`, `ShowPlugin`, `Slot`, `SwingLevel`, `TIME_PARAMS`, `WrittenGraph`, `adsrOf`, `anchoredAt`, `beatCount`, `canonicalParam`, `cellId`, `clockTapId`, `clockText`, `clocking`, `durationText`, `edgeId`, `edgeLabel`, `entries`, `feeds`, `filterModel`, `flatten`, `flows`, `fmLines`, `fmWave`, `footOf`, `formOf`, `freqHue`, `gridName`, `harmonics`, `heldAt`, `isAttribute`, `isCellNode`, `isJunction`, `isMidiCard`, `isPicked`, `keepsTime`, `kitOf`, `lapOf`, `lastNoteAt`, `lawAt`, `leaves`, `lookup`, `mainLength`, `mainTempo`, `meterGrades`, `meterOfFrame`, `metricWeights`, `netsOf`, `noteEdge`, `noteValue`, `notesAt`, `outs`, `ownRate`, `period`, `physicsOf`, `pickIndices`, `pieceStats`, `pieceTime`, `playedCells`, `playing`, `pluginKey`, `positionHue`, `positionOctave`, `positionOf`, `readThrough`, `readsOf`, `refsOf`, `resolveIn`, `resolvePitch`, `sectionTime`, `sections`, `selects`, `semitones`, `shiftedUnits`, `shiftsAt`, `slots`, `soundRole`, `sourceOf`, `splitPlugins`, `stepEdgeId`, `stepsAt`, `stepsOf`, `stepsPerSecond`, `swungPlace`, `tableChain`, `tapShare`, `tapeMotion`, `tapped`, `transformLabel`, `unitsFor`, `valueAt`, `valuesAt`, `waveform`, `writtenGraph`, `writtenPlace`.
 
 On the root index today (7): `Read`, `RefAtom`, `formOf`, `meterOfFrame`, `readsOf`, `swungPlace`, `writtenPlace`.
 
