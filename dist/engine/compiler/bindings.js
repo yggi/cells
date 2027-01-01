@@ -63,9 +63,11 @@ export function bindVoices(ctx, decls, given, typed) {
                 error(`&${b.voice.name} * &${b.ring.name} multiplies two voices, and &${mixed.name} is ${cells.get(mixed.name)?.mix ? 'a mix' : 'a kit'}: multiply the voices in it`, mixed.span);
                 return [];
             }
+            const key = (n) => `${cells.get(n)?.voice ?? ''} ${JSON.stringify(cells.get(n)?.params ?? {})}`;
             const place = (n) => decls.get(n)?.span ?? b.voice.span;
-            const [p, q] = [place(b.voice.name), place(b.ring.name)];
-            if (q.line < p.line || (q.line === p.line && q.col < p.col))
+            const [n, m] = [b.voice.name, b.ring.name];
+            const first = (cells.get(m)?.freq ?? 0) - (cells.get(n)?.freq ?? 0) || (key(m) < key(n) ? -1 : key(m) > key(n) ? 1 : 0) || place(m).line - place(n).line || place(m).col - place(n).col;
+            if (first < 0)
                 return [{ b: { ...b, voice: b.ring, ring: b.voice }, steps, through: steps.map((x) => x.mix) }];
         }
         if (!v?.mix || v.sink)

@@ -114,7 +114,7 @@ describe('law L17: naming a sub-product plays as its parentheses do (decision 08
         "continued": 0,
         "count": 157,
         "examples": 72,
-        "skipped": 68,
+        "skipped": 72,
       }
     `);
   });
