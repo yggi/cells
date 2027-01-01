@@ -10,6 +10,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.44.0 — 2027-01-01
+
+### Added
+
+- **Lanes** in `processors.md`: seventeen copies of the seed's `lane`, each on a clock of its own, played side by side, so a device's whole track (its steps and a kit's sixteen Euclidean lanes) plays as one piece; its vector is `fixtures/native/processor-lanes.json`.
+
+### Changed
+
+- **All a section steps starts again with it** (#1321): a level, a parameter's or `legato=`'s line, a pitch added and a harmony stepped by a section start from their top each time it is switched on, as its notes do and as time.md says; `restart=resume` and `restart=free` hold for them too. They ran on before, so a piece with such a line stepped by a section sounds different from the section's second time on. Write `restart=free` on the section to keep its time running, or step the line by the meter to keep that line alone as it was. No example changes. An interpreter of its own (microcell) has to follow.
+
+### Fixed
+
+- **A named sum inside a named sum has its wire** (#1319): `writtenGraph` draws `&d [&c + 12]` as one wire from `&c`, where it drew the terms `&c` adds and left `&c` beside them, read by nothing. The compiled `&d` names `&c` among its `valueReads`, and as its `lineOf` where its line is `&c`'s. What plays is unchanged.
+- **A compressor's key has one id** (#1307): `flows` names the `compressorkey=` wire as `writtenGraph` draws it, so a frontend that lights the graph by `flows` needs no case of its own for it.
+
+- **Two sliders written alike stay two** (#1322): the core no longer folds two cells that leave a value free into one, which had made the Sequencer's resonance and send one control; `processor-sequencer`'s bytecode has one control more.
+
 ## v0.43.0 — 2026-12-31
 
 ### Added
