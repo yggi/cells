@@ -3,6 +3,7 @@ import { entries, isPlayed, isStacks, resolveIn, resolvePitch, restsAt, semitone
 import { clocking, EPS, playing, shiftsAt } from "./clocking.js";
 import { sectionTime } from "./sectiontime.js";
 import { tapped } from "./flatten.js";
+import { soundsOnce } from "./subseq.js";
 import { holdsGate } from "./valuesum.js";
 import { SENT_PARAMS } from "./attributes.js";
 const drawnOf = (m, e, lap) => (m.drawn ? m.drawn(e, lap, m.base) : e);
@@ -385,7 +386,7 @@ function inForce(m, c) {
     }
     return null;
 }
-const chordOf = (m, e) => m.events.filter((x) => Math.abs(x.step - e.step) < EPS && (!x.laps || !e.laps || (x.laps.of === e.laps.of && x.laps.is === e.laps.is)));
+const chordOf = (m, e) => m.events.filter((x) => Math.abs(x.step - e.step) < EPS && (!x.laps || !e.laps || (x.laps.of === e.laps.of && x.laps.is === e.laps.is)) && JSON.stringify(x.ratchets) === JSON.stringify(e.ratchets));
 const entryOf = (m, e, pick) => {
     if (pick === undefined)
         return e;
@@ -410,7 +411,7 @@ export function chordSizeAt(p, of, when) {
     const on = [lap, lap - 1].find((l) => drawnOf(m, e, l));
     if (on === undefined)
         return chordOf(m, e).length;
-    return m.events.filter((x) => Math.abs(x.step - e.step) < EPS && (!x.laps || ((on % x.laps.of) + x.laps.of) % x.laps.of === x.laps.is)).length;
+    return m.events.filter((x) => Math.abs(x.step - e.step) < EPS && (!x.laps || ((on % x.laps.of) + x.laps.of) % x.laps.of === x.laps.is) && soundsOnce(x.ratchets, on)).length;
 }
 export function heldAt(p, of, when) {
     const { m, at } = inTime(p, of, when);

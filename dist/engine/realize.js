@@ -5,6 +5,7 @@ import { adsrOf, balance, codeShifts, CV_LAPS, DEFAULT_ENV } from "./program.js"
 import { tableChain } from "./helix.js";
 import { clocking, EPS, heldFrom, playedCells, readAmountsBy, tapeMotion, turnLap, varispeedOf } from "./clocking.js";
 import { ExpansionLimit, flatten, stepsOf } from "./flatten.js";
+import { innerLap, soundsOnce } from "./subseq.js";
 import { cellId } from "./ids.js";
 import { refsOf, stepsPerSecond } from "./readers.js";
 import { both, inSection, joinedUp, laidRound, restartOf, windowsOf } from "./sectiontime.js";
@@ -33,19 +34,33 @@ function movingChance(c, read) {
 function ratchetCount(v) {
     return v === null || !Number.isFinite(v) ? 1 : Math.min(MAX_REPS, Math.max(1, Math.round(v)));
 }
-function ratcheted(e, s, at, read) {
+function ratcheted(e, s, lap, per, at, read) {
     const [r, ...inner] = e.ratchets ?? [];
     if (!r)
         return [{ s, e }];
     const frame = e.duration / r.share;
     const start = s - r.offset * frame;
     const n = ratchetCount(read(r.cell, at(start, frame)));
+    const first = n * innerLap(r, lap);
     const out = [];
     for (let j = 0; j < n; j++) {
+        if (r.within && mod(first + j, r.within.of) !== r.within.is)
+            continue;
         const moved = start + ((j + r.offset) * frame) / n - s;
         const { ratchets: _all, ...rest } = e;
-        const copy = { ...rest, step: e.step + moved, duration: e.duration / n, ...(inner.length ? { ratchets: inner } : {}) };
-        out.push(...ratcheted(copy, s + moved, at, read));
+        const chosen = (r.within?.picks ?? []).map((c) => {
+            const from = e.step - r.offset * frame + ((mod(j + c.lap, n) + c.at) * frame) / n;
+            const on = Math.floor((from + EPS) / per);
+            return { ...c, lap: Math.floor((j + c.lap) / n) + on, at: from - on * per };
+        });
+        const copy = {
+            ...rest,
+            ...(chosen.length ? { chosen: [...(e.chosen ?? []), ...chosen] } : {}),
+            step: e.step + moved,
+            duration: e.duration / n,
+            ...(inner.length ? { ratchets: inner } : {}),
+        };
+        out.push(...ratcheted(copy, s + moved, first + j, per, at, read));
     }
     return out;
 }
@@ -108,7 +123,7 @@ function thrownIn(result, cell, e, lap, read) {
     return k ? { ...d, value: d.value + span * k } : d;
 }
 function drawnIn(result, cell, e, lap, read) {
-    if (e.laps && mod(lap, e.laps.of) !== e.laps.is)
+    if ((e.laps && mod(lap, e.laps.of) !== e.laps.is) || !soundsOnce(e.ratchets, lap))
         return null;
     if (e.chance === undefined && !e.options && !e.chosen)
         return e;
@@ -287,7 +302,7 @@ export function plan(result, statics, muted = new Set()) {
                 .q((base + lap * laid.period + e.step) / (m.rate || 1));
             return (name) => amountAt(name, at);
         };
-        const drawn = m.helix || events.some((e) => e.laps || e.chance !== undefined || e.options || e.chosen)
+        const drawn = m.helix || events.some((e) => e.laps || e.ratchets?.some((r) => r.within) || e.chance !== undefined || e.options || e.chosen)
             ? (e, lap, base = 0) => thrownIn(result, cell, e, lap, readAt(e, lap, base))
             : undefined;
         const db = m.map?.kind === 'db';
@@ -901,7 +916,7 @@ function plainEvents(p, from, to, outputs) {
             const at = secondOf(s, e.duration);
             return (name) => amount(name, at);
         };
-        const copies = (s, e) => (e.ratchets ? ratcheted(e, s, secondOf, amount) : [{ s, e }]);
+        const copies = (s, e, lap) => (e.ratchets ? ratcheted(e, s, lap, t.period, secondOf, amount) : [{ s, e }]);
         const line = result.cells.get(t.output.cell);
         const ties = !t.output.kit && !t.output.gate && (line?.tie ?? (lasting || (t.events.length > 0 && t.events.every((e) => e.words?.tie))));
         const leads = !!line?.lead || t.events.some((e) => e.words?.lead);
@@ -919,7 +934,7 @@ function plainEvents(p, from, to, outputs) {
                 const struck = [];
                 const seen = new Set();
                 for (const i of groups[g])
-                    for (const { s, e } of copies(base + lap * t.period + t.events[i].step, t.events[i])) {
+                    for (const { s, e } of copies(base + lap * t.period + t.events[i].step, t.events[i], lap)) {
                         const r = thrown(result, t, e, lap, readFor(s, e));
                         if (!r)
                             continue;
@@ -1098,7 +1113,7 @@ function plainEvents(p, from, to, outputs) {
         if (t.selects.length === 0) {
             for (let lap = Math.floor(w0 / t.period) - 1; lap * t.period < w1; lap++)
                 for (const [i, written] of t.events.entries())
-                    for (const { s, e } of copies(lap * t.period + written.step, written)) {
+                    for (const { s, e } of copies(lap * t.period + written.step, written, lap)) {
                         if (s < w0 - EPS || s >= w1 - EPS || !starts(s, e))
                             continue;
                         const r = thrown(result, t, e, lap, readFor(s, e));
@@ -1138,7 +1153,7 @@ function plainEvents(p, from, to, outputs) {
                             stepped(lap, written.step, base, 0, sB, sA);
                         continue;
                     }
-                    for (const { s, e } of copies(base + lap * t.period + written.step, written)) {
+                    for (const { s, e } of copies(base + lap * t.period + written.step, written, lap)) {
                         if (lap < 0 || s < lo - EPS || s >= hi - EPS || !starts(s, e))
                             continue;
                         const r = thrown(result, t, e, lap, readFor(s, e));

@@ -51,7 +51,17 @@ export function drawKeyOf(result) {
                 e.laps ? [e.laps.of, e.laps.is] : null,
                 e.chosen?.map((x) => [nine(x.at), x.of, x.is, x.lap]) ?? null,
                 ...(e.chanceReads ? [e.chanceReads.map((c) => [c.from.map((n) => keyOf(n, inner)), c.otherwise])] : []),
-                ...(e.ratchets ? [e.ratchets.map((r) => [keyOf(r.cell, inner), nine(r.offset), nine(r.share)])] : []),
+                ...(e.ratchets
+                    ? [
+                        e.ratchets.map((r) => [
+                            keyOf(r.cell, inner),
+                            nine(r.offset),
+                            nine(r.share),
+                            ...(r.within ? [r.within.of, r.within.is, r.within.picks.map((x) => [nine(x.at), x.of, x.is, x.lap])] : []),
+                            ...(r.lap ? [r.lap] : []),
+                        ]),
+                    ]
+                    : []),
             ]);
         }
         catch {

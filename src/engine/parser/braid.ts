@@ -55,7 +55,7 @@ export const STEP_SYNTAX: readonly Syntax[] = [
   syntax(
     'step',
     '[a|b|c] · [a b|c]',
-    'A choice: one of them, chosen afresh each time round (the same every time it is played). As in Strudel, what goes between the bars can be sequences, each spanning the step: [0 2|4] plays 0 2 or a 4.',
+    'A choice: one of them, chosen afresh each time round (the same every time it is played). As in Strudel, what goes between the bars can be sequences or cells, each spanning the step: [0 2|4] plays 0 2 or a 4, [&a|&b] the one or the other.',
     ['&tune step=2 0 [2|4|7] 4', '&tune step=2 0 [2 4|7] [5 ~ 4|2]'],
     'braid.md',
   ),
@@ -208,7 +208,7 @@ function parseAtom(s: LineScanner, depth: number): Atom {
     return { kind: 'rest', hold: true };
   }
   if (c === '[') {
-    if (isMixChord(s.text, s.i)) return parseMixChord(s);
+    if (isMixChord(s.text, s.i, depth > 0)) return parseMixChord(s);
     return parseBracket(s, depth);
   }
   if (c === '<') return parseAngle(s, depth);
@@ -231,7 +231,7 @@ function parseAtom(s: LineScanner, depth: number): Atom {
 
 /**
  * A bracket of steps, as Strudel's mini-notation reads it (decision 027): `[a b c]` a subsequence, the steps squeezed into
- * one; `[a, b, c]` a chord (plain numbers or names), `[a b, c]` a stack of subsequences; `[a|b|c]` a choice of numbers.
+ * one; `[a, b, c]` a chord (plain numbers or names), `[a b, c]` a stack of subsequences; `[a|b|c]` a choice.
  */
 function parseBracket(s: LineScanner, depth: number): Atom {
   const start = s.i;

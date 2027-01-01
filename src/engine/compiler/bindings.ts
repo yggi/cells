@@ -9,6 +9,7 @@ import type { Cells, Ctx } from './context';
 import { notesCells, type Typed } from './sorts';
 import { noSound } from './band';
 import { refsOf } from '../readers';
+import { leaves } from '../subseq';
 
 /**
  * A sound card's entry, named by the cells its term names (`&crackle * &vinyl * .04` is `crackle*vinyl`), a cell written in
@@ -31,8 +32,13 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
   const sinks = [...cells.values()].filter((c) => c.sink);
   for (const [name, d] of decls) {
     const c = cells.get(name);
-    if (c && !c.mix && !c.sum && !isMidiCard(c) && c.map?.kind !== 'role' && c.units.some((u) => u.atom.kind === 'mix'))
-      error(c.sink ? `A sound card's channels are all mixes: [left …] [right …], or &left &right` : `A mix is one chord of sounds: &${name} [&a * &v, &b * &w]`, d.span);
+    if (c && !c.mix && !c.sum && !isMidiCard(c) && c.map?.kind !== 'role' && c.units.some((u) => leaves(u.atom).some((a) => a.kind === 'mix')))
+      error(
+        c.sink
+          ? `A sound card's channels are all mixes: [left …] [right …], or &left &right`
+          : `A mix is one chord of sounds: &${name} [&a * &v, &b * &w]. In a line of steps a bracket holds steps: numbers, voices and lines by name ([&a 9], [&a, &b])`,
+        d.span,
+      );
   }
   type Gathered = {
     b: Binding;

@@ -73,7 +73,17 @@ export function drawKeyOf(result: CompileResult): (cell: string) => string {
         e.chosen?.map((x) => [nine(x.at), x.of, x.is, x.lap]) ?? null,
         // (a moving amount's cells, decision 143, read as their keys: written only where a step reads one, so no other key moves)
         ...(e.chanceReads ? [e.chanceReads.map((c) => [c.from.map((n) => keyOf(n, inner)), c.otherwise])] : []),
-        ...(e.ratchets ? [e.ratchets.map((r) => [keyOf(r.cell, inner), nine(r.offset), nine(r.share)])] : []),
+        ...(e.ratchets
+          ? [
+              e.ratchets.map((r) => [
+                keyOf(r.cell, inner),
+                nine(r.offset),
+                nine(r.share),
+                ...(r.within ? [r.within.of, r.within.is, r.within.picks.map((x) => [nine(x.at), x.of, x.is, x.lap])] : []),
+                ...(r.lap ? [r.lap] : []),
+              ]),
+            ]
+          : []),
       ]);
     } catch {
       // (a cell that doesn't flatten, past the limit: keyed on the rest)

@@ -16,7 +16,7 @@ export const STEP_SYNTAX = [
     syntax('step', '=', "In a cell with base=: the base's step here, as it is there (=@2: its pitch, held 2; =!n: n of them). A value in its place changes that step.", ['&answer base=&subject^$7 =!3 12@2'], 'braid.md'),
     syntax('step', '[a, b, c]', 'A chord: the numbers sound together, in one step, commas between them. Its notes can be names, pitches whatever the tables: [C, E, G].', ['&chords step=1 [0,2,4] [3, 5, 7]', '&chords step=1 [C, E, G] [F, A, C5]'], 'time.md'),
     syntax('step', '[a b c] · [a b, c]', "A subsequence, as in Strudel's mini-notation: its steps squeezed into the one step it takes, each as long as its modifiers say ([0 2@2]: a third, then two thirds), nested as deep as you like. A modifier on the bracket acts on all of it ([0 2]*2: twice in the step). Commas stack them, each spanning the step: [0 2, 4]. A cell spliced inside lasts its slot, its steps squeezed into it.", ['&tune step=1 0 [2 4] [5 [7 9]] [0 2@2]', '&tune step=1 [0 ~ 4]!2 [0 2]*2 [0 2, 7]', '&groove step=2 &bd [&hh &hh] &sd [&hh ~ &hh]'], 'cell.md'),
-    syntax('step', '[a|b|c] · [a b|c]', 'A choice: one of them, chosen afresh each time round (the same every time it is played). As in Strudel, what goes between the bars can be sequences, each spanning the step: [0 2|4] plays 0 2 or a 4.', ['&tune step=2 0 [2|4|7] 4', '&tune step=2 0 [2 4|7] [5 ~ 4|2]'], 'braid.md'),
+    syntax('step', '[a|b|c] · [a b|c]', 'A choice: one of them, chosen afresh each time round (the same every time it is played). As in Strudel, what goes between the bars can be sequences or cells, each spanning the step: [0 2|4] plays 0 2 or a 4, [&a|&b] the one or the other.', ['&tune step=2 0 [2|4|7] 4', '&tune step=2 0 [2 4|7] [5 ~ 4|2]'], 'braid.md'),
     syntax('step', '<a b c>', "An alternation, as Strudel's <…>: one of its steps each lap of the cell, in turn (<0 2 4> is Strudel's [0 2 4]/3: a step held @n lasts n laps). It nests with brackets, <0 [2 4]>, [0 <2 4>]; commas stack alternations, <0 2, 4 5 7>; modifiers work on it as on any step (<0 2>*2: both in one lap).", ['&tune step=2 0 <2 4 7> 4 <5 [7 9]>', '&tune step=2 <0 <2 4>> <0 2>!2 <0 2>*2'], 'cell.md'),
     syntax('step', '&x', "A cell, spliced in: its braid plays in this one's step (as long as its own steps). Picks, shifts and transposing are under References.", ['&theme step=2 &motif &motif^$7 0'], 'braid.md'),
     syntax('step', '&voice (stepped)', 'In a stepped braid of voices (and rests), each step plays its voice: a drum pattern by name. Chords of voices sound together, [&bd, &hh]; a subsequence squeezes them into one step, [&hh &hh]; modifiers work as on any step. Unstepped, a braid of voices is a kit, read by number.', ['&groove step=4 &bd ~ &hh [&bd, &sd] &hh*2 ~'], 'sound.md'),
@@ -132,7 +132,7 @@ function parseAtom(s, depth) {
         return { kind: 'rest', hold: true };
     }
     if (c === '[') {
-        if (isMixChord(s.text, s.i))
+        if (isMixChord(s.text, s.i, depth > 0))
             return parseMixChord(s);
         return parseBracket(s, depth);
     }

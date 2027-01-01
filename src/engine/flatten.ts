@@ -144,7 +144,7 @@ function octaveOf(result: CompileResult, table: string, tableShift: number, shif
 function voiced(result: CompileResult, events: readonly StepEvent[], voicing: readonly Voicing[], shifts: Shifts): StepEvent[] {
   const stacks = new Map<string, number[]>();
   events.forEach((e, i) => {
-    const key = `${Math.round(e.step * 1e9)}|${e.laps ? `${e.laps.of}/${e.laps.is}` : ''}|${e.chosen ? JSON.stringify(e.chosen) : ''}`;
+    const key = `${Math.round(e.step * 1e9)}|${e.laps ? `${e.laps.of}/${e.laps.is}` : ''}|${e.chosen ? JSON.stringify(e.chosen) : ''}|${e.ratchets?.some((r) => r.within) ? JSON.stringify(e.ratchets) : ''}`;
     const at = stacks.get(key);
     if (at) at.push(i);
     else stacks.set(key, [i]);
@@ -244,6 +244,8 @@ export function flatten(
           dur: e.duration * k,
           of: e.laps?.of ?? 1,
           is: e.laps?.is ?? 0,
+          // (the ratchets it is in where it is written, inside those of the step it is spliced into)
+          ...(e.ratchets ? { ratchets: e.ratchets } : {}),
           chances: [],
           picks: (e.chosen ?? []).map((c) => ({ ...c, at: at + c.at * k })),
         }));
@@ -269,7 +271,7 @@ export function flatten(
         const moving = chances.flatMap((c): MovingChance[] =>
           typeof c === 'string' ? [{ from: [c, ...line], otherwise: cell.chance }] : c === null && line.length ? [{ from: line, otherwise: cell.chance }] : [],
         );
-        const odds = {
+        const odds: { chance?: number; chanceReads?: MovingChance[]; level?: number } = {
           ...(!drop.length && !moving.length ? {} : { chance: drop.length === 1 ? drop[0] : 1 - drop.reduce((keep, c) => keep * (1 - c), 1) }),
           ...(moving.length ? { chanceReads: moving } : {}),
           // &x:0:g: its gain
@@ -300,7 +302,7 @@ export function flatten(
           // degree(…) / inverse(…): its values moved before its tables read them (accidentals mirrored with them)
           const m = ref.values;
           // (its laps and choices are the ones placed() worked out, through what holds it)
-          const { laps: _laps, chosen: _chosen, ...spliced } = e;
+          const { laps: _laps, chosen: _chosen, ratchets: _ratchets, ...spliced } = e;
           // (a note by name moved by degrees: the degree it sits on in the table it would read, then moved as a number
           // is, decision 092; where the table has no such degree it stays a pitch, and moves on the grid as it did)
           const degree = m && e.named ? degreeOf(result, e.named.table, e.named.tableShift, e.value, shifts) : null;
@@ -320,8 +322,10 @@ export function flatten(
             duration: dur,
             ...(laps ? { laps } : {}),
             ...(chosen ? { chosen } : {}),
-            // (the ratchets it is spliced in, outside its own)
-            ...(ratchets || e.ratchets ? { ratchets: [...(ratchets ?? []), ...(e.ratchets ?? [])] } : {}),
+            ...(ratchets ? { ratchets } : {}),
+            // (the step's chance beside its own: it sounds if neither drops it, #1329)
+            ...(odds.chance === undefined ? {} : { chance: e.chance === undefined ? odds.chance : 1 - (1 - e.chance) * (1 - odds.chance) }),
+            ...(moving.length ? { chanceReads: [...moving, ...(e.chanceReads ?? [])] } : {}),
             ...(up || e.transpose ? { transpose: (e.transpose ?? 0) + up } : {}),
             // (a splice at a gain, &fill:0:.5: every step of it at that gain too)
             ...(level !== undefined ? { level: (e.level ?? 1) * level } : {}),

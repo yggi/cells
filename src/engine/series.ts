@@ -8,6 +8,7 @@ import { entries, isPlayed, isStacks, resolveIn, resolvePitch, restsAt, semitone
 import { clocking, EPS, playing, shiftsAt } from './clocking';
 import { sectionTime } from './sectiontime';
 import { tapped, type StepEvent } from './flatten';
+import { soundsOnce } from './subseq';
 import type { Plan } from './realize';
 import type { CompileResult, Output, Pace } from './program';
 import type { Comparison, PlusTerms } from './ast';
@@ -600,7 +601,10 @@ function inForce(m: Series, c: number): StepEvent | null {
  * on its laps (`<0 4>` is no chord, each a lap's; `[0, <2 4>]` is 0 with 2, then 0 with 4).
  */
 const chordOf = (m: Series, e: StepEvent): StepEvent[] =>
-  m.events.filter((x) => Math.abs(x.step - e.step) < EPS && (!x.laps || !e.laps || (x.laps.of === e.laps.of && x.laps.is === e.laps.is)));
+  m.events.filter(
+    (x) =>
+      Math.abs(x.step - e.step) < EPS && (!x.laps || !e.laps || (x.laps.of === e.laps.of && x.laps.is === e.laps.is)) && JSON.stringify(x.ratchets) === JSON.stringify(e.ratchets),
+  );
 
 /** A chord's pick-th entry, wrapping (no pick: the step itself). */
 const entryOf = (m: Series, e: StepEvent, pick?: number): StepEvent => {
@@ -627,7 +631,7 @@ export function chordSizeAt(p: Plan, of: Series, when: number): number {
   if (!e) return 1;
   const on = [lap, lap - 1].find((l) => drawnOf(m, e, l));
   if (on === undefined) return chordOf(m, e).length;
-  return m.events.filter((x) => Math.abs(x.step - e.step) < EPS && (!x.laps || ((on % x.laps.of) + x.laps.of) % x.laps.of === x.laps.is)).length;
+  return m.events.filter((x) => Math.abs(x.step - e.step) < EPS && (!x.laps || ((on % x.laps.of) + x.laps.of) % x.laps.of === x.laps.is) && soundsOnce(x.ratchets, on)).length;
 }
 
 /**

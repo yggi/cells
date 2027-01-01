@@ -75,9 +75,12 @@ export const GATE_SYNTAX: readonly Syntax[] = [
  * A bracket holding cells (`[&theme * &lead, …]`, `[&bd, &sd]`) is a mix of sounds, not steps — unless one of its
  * comma-separated parts is several steps side by side, which makes it a subsequence or a stack of them (decision 027):
  * `[&a &b]`, `[&bd [&hh &hh]]`, `[&bd, &hh &hh]`. A part is a mix's term when it is one item, or its items are joined by
- * operators (`&a * &b`, `(&x + 12) * &v`).
+ * operators (`&a * &b`, `(&x + 12) * &v`). A choice (`[&a|&b]`), and a part no mix holds, a step with a chance, a repeat or
+ * a hold, an operation on a cell, a number or a rest beside the cells (`[&a?, &b]`, `[inverse(&a)]`, `[0, &a]`), are steps too;
+ * and `inside` another bracket of steps, where no mix can be, every bracket but one of bare names (which may be a chord of
+ * voices: `compiler/brackets.ts` says once the names are known, #1329).
  */
-export function isMixChord(text: string, at: number): boolean {
+export function isMixChord(text: string, at: number, inside = false): boolean {
   let depth = 0;
   let cells = false;
   // the bracket's top-level parts, each as its items (split at spaces outside brackets and parentheses)
@@ -94,7 +97,8 @@ export function isMixChord(text: string, at: number): boolean {
       if (depth++ === 0) continue;
     } else if (c === ']' || c === ')') {
       if (--depth === 0) break;
-    } else if (depth === 1 && c === ',') {
+    } else if (depth === 1 && c === '|') return false;
+    else if (depth === 1 && c === ',') {
       end();
       parts.push([]);
       continue;
@@ -107,8 +111,17 @@ export function isMixChord(text: string, at: number): boolean {
   end();
   if (!cells) return false;
   const operator = (x: string) => /^[*+(-]|[*+-]$/.test(x);
-  return !parts.some((p) => (p.length > 1 && !p.some(operator)) || (p.length === 1 && p[0].startsWith('[')));
+  if (inside && !parts.every((p) => p.length === 1 && BARE_NAME.test(p[0]))) return false;
+  const loose = parts.some((p) => p.some(operator) || p.some((x) => /^[^[]*\*/.test(x)));
+  return !parts.some(
+    (p) => (p.length > 1 && !p.some(operator)) || (p.length === 1 && (p[0].startsWith('[') || STEP_ALONE.test(p[0]) || (!loose && !p[0].startsWith('&') && !p[0].startsWith('(')))),
+  );
 }
+
+/** A cell by name as a part of a bracket, picked, moved or at a gain, with no modifier of a step. */
+const BARE_NAME = /^&[^\s!*@?/]+$/;
+/** A part that is a step and no term of a mix: a name with a chance, a repeat or a hold. */
+const STEP_ALONE = /^&[^\s*]*[!@?]/;
 
 export function parseMixChord(s: LineScanner): Atom {
   s.i++; // [
@@ -122,8 +135,6 @@ export function parseMixChord(s: LineScanner): Atom {
     }
     // (what was probably meant, when something else follows a term)
     const next = s.peek();
-    if (next === '|')
-      s.fail("',' or ']' in the mix: a mix lists its terms with commas ([&a, &b]); a choice [a|b] picks between numbers in a braid (&x [0|2]), not between cells", s.i, 1);
     if (next === '[' || next === '&')
       s.fail("',' or ']' in the mix: a mix lists its terms with commas ([&a, &b]); one term is a product or a sum, its parts joined by * or +", s.i, 1);
     s.expect(']', `',' or ']' in the mix`);
