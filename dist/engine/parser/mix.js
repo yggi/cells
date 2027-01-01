@@ -16,7 +16,7 @@ export const GATE_SYNTAX = [
     syntax('gate', 'level=&a*&b*n', 'How loud a gate plays: the product of its level cells and a gain (level=.4 a gain alone).', ['&leadOut play=&tune level=&accent*&duck*.4 &lead'], 'mix.md'),
     syntax('gate', '[&a, &b]', 'A gate plays a chord of voices all at once; several bare voices (&a &b) are a kit, its notes picking one.', ['&leadOut play=&tune [&lead, &bell]'], 'mix.md'),
 ];
-export function isMixChord(text, at) {
+export function isMixChord(text, at, inside = false) {
     let depth = 0;
     let cells = false;
     const parts = [[]];
@@ -38,6 +38,8 @@ export function isMixChord(text, at) {
             if (--depth === 0)
                 break;
         }
+        else if (depth === 1 && c === '|')
+            return false;
         else if (depth === 1 && c === ',') {
             end();
             parts.push([]);
@@ -53,8 +55,13 @@ export function isMixChord(text, at) {
     if (!cells)
         return false;
     const operator = (x) => /^[*+(-]|[*+-]$/.test(x);
-    return !parts.some((p) => (p.length > 1 && !p.some(operator)) || (p.length === 1 && p[0].startsWith('[')));
+    if (inside && !parts.every((p) => p.length === 1 && BARE_NAME.test(p[0])))
+        return false;
+    const loose = parts.some((p) => p.some(operator) || p.some((x) => /^[^[]*\*/.test(x)));
+    return !parts.some((p) => (p.length > 1 && !p.some(operator)) || (p.length === 1 && (p[0].startsWith('[') || STEP_ALONE.test(p[0]) || (!loose && !p[0].startsWith('&') && !p[0].startsWith('(')))));
 }
+const BARE_NAME = /^&[^\s!*@?/]+$/;
+const STEP_ALONE = /^&[^\s*]*[!@?]/;
 export function parseMixChord(s) {
     s.i++;
     const exprs = [];
@@ -66,8 +73,6 @@ export function parseMixChord(s) {
             continue;
         }
         const next = s.peek();
-        if (next === '|')
-            s.fail("',' or ']' in the mix: a mix lists its terms with commas ([&a, &b]); a choice [a|b] picks between numbers in a braid (&x [0|2]), not between cells", s.i, 1);
         if (next === '[' || next === '&')
             s.fail("',' or ']' in the mix: a mix lists its terms with commas ([&a, &b]); one term is a product or a sum, its parts joined by * or +", s.i, 1);
         s.expect(']', `',' or ']' in the mix`);

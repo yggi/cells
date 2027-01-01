@@ -8,12 +8,11 @@
  * so the line it hands on is the line a text of the number would have been. A generator's argument (decision 101,
  * `meters`) and `even`'s (093, `evens`) read the same way, through `builtNumber`.
  */
-import type { Atom, BuiltHole, BuiltLine, CellDecl, ParseResult, Ref, Span, Token } from '../ast';
+import type { BuiltHole, BuiltLine, CellDecl, ParseResult, Ref, Span } from '../ast';
 import { rereadLine } from '../parser';
 import { LineError } from '../parser/scanner';
 import { NUMBER_PLACES, type NumberPlace } from '../parser/numbers';
 import { constantOf, valueSumOf } from '../valuesum';
-import { innerSteps, lapsOf } from '../subseq';
 
 /** What a read says of a cell: its number, or why not, and where it is said (a name read that no cell declares, a fill not answered yet). */
 export type Read = { readonly value: number; readonly cell: CellDecl } | { readonly unknown: Ref } | { readonly blank: true } | { readonly problem: string; readonly at: Span };
@@ -67,14 +66,6 @@ export function placeProblem(place: NumberPlace, value: number): string | null {
  */
 function movesHere(h: BuiltHole, text: string): boolean {
   return !!FILLING.get(h.form)?.plays && (h.form !== NUMBER_PLACES.modifier.form || text[h.from - 1] === '*');
-}
-
-/** A step whose moving ratchet holds steps that alternate or choose (decision 143: their laps are not yet read through one), or null. */
-function movingOverLaps(d: CellDecl): Token | null {
-  if (d.braid.kind !== 'list') return null;
-  const all = d.braid.tokens.flatMap((t) => [t, ...innerSteps<Token>(t.atom)]);
-  const chooses = (a: Atom): boolean => a.kind === 'seq' && (a.mode === 'choose' || a.layers.some((l) => l.some((t) => chooses(t.atom))));
-  return all.find((t) => t.subdivideBy && (lapsOf(t.atom) > 1 || chooses(t.atom))) ?? null;
 }
 
 /** The places that fill cells, by the form each is written as. */
@@ -209,15 +200,6 @@ export function fillBuilt(parsed: ParseResult): ParseResult {
     const again = filledLine(b, texts, strikes, moving);
     if ('problem' in again) {
       diagnostics.push({ severity: 'error', message: again.problem, span: d.span });
-      continue;
-    }
-    const alternates = movingOverLaps(again.decl);
-    if (alternates) {
-      diagnostics.push({
-        severity: 'error',
-        message: `a moving ratchet (*&${alternates.subdivideBy}) over steps that alternate or choose (<a b>, x/n, [a|b]) is not yet a form: its count is read at each step, and their laps would be its copies' (write the count, or ratchet each step)`,
-        span: alternates.span,
-      });
       continue;
     }
     for (const l of b.lambdas) gone.add(l);

@@ -2,7 +2,6 @@ import { rereadLine } from "../parser/index.js";
 import { LineError } from "../parser/scanner.js";
 import { NUMBER_PLACES } from "../parser/numbers.js";
 import { constantOf, valueSumOf } from "../valuesum.js";
-import { innerSteps, lapsOf } from "../subseq.js";
 export function builtProblem(read, c) {
     return c.step
         ? `&${c.name} is read as ${read}: a stepped one is not yet a form; write one number (&${c.name} 3)`
@@ -36,13 +35,6 @@ export function placeProblem(place, value) {
 }
 function movesHere(h, text) {
     return !!FILLING.get(h.form)?.plays && (h.form !== NUMBER_PLACES.modifier.form || text[h.from - 1] === '*');
-}
-function movingOverLaps(d) {
-    if (d.braid.kind !== 'list')
-        return null;
-    const all = d.braid.tokens.flatMap((t) => [t, ...innerSteps(t.atom)]);
-    const chooses = (a) => a.kind === 'seq' && (a.mode === 'choose' || a.layers.some((l) => l.some((t) => chooses(t.atom))));
-    return all.find((t) => t.subdivideBy && (lapsOf(t.atom) > 1 || chooses(t.atom))) ?? null;
 }
 const FILLING = new Map(Object.values(NUMBER_PLACES).flatMap((p) => (p.fills ? [[p.form, p]] : [])));
 const numberText = (v) => String(Math.round(v * 1e9) / 1e9).replace(/^(-?)0\./, '$10.');
@@ -163,15 +155,6 @@ export function fillBuilt(parsed) {
         const again = filledLine(b, texts, strikes, moving);
         if ('problem' in again) {
             diagnostics.push({ severity: 'error', message: again.problem, span: d.span });
-            continue;
-        }
-        const alternates = movingOverLaps(again.decl);
-        if (alternates) {
-            diagnostics.push({
-                severity: 'error',
-                message: `a moving ratchet (*&${alternates.subdivideBy}) over steps that alternate or choose (<a b>, x/n, [a|b]) is not yet a form: its count is read at each step, and their laps would be its copies' (write the count, or ratchet each step)`,
-                span: alternates.span,
-            });
             continue;
         }
         for (const l of b.lambdas)

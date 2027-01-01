@@ -2,6 +2,7 @@ import { spoken } from "./spoken.js";
 import { parse } from "./parser/index.js";
 import { compile as compileIn } from "./compiler/index.js";
 import { fillBuilt } from "./compiler/built.js";
+import { readBrackets } from "./compiler/brackets.js";
 import { readSlots } from "./compiler/slots.js";
 import { clocking } from "./clocking.js";
 import { mainLength, pieceTime } from "./duration.js";
@@ -12,7 +13,7 @@ import { compileThrough, hasThrough } from "./through.js";
 import { splitComment } from "./edit.js";
 import { chordCell, readingLines } from "./reading.js";
 function compile(parsed, env = DEFAULT_ENV, used) {
-    const slotted = readSlots(fillBuilt(parsed));
+    const slotted = readBrackets(readSlots(fillBuilt(parsed)));
     const held = readStyles(slotted, null);
     const first = compileIn(held.parsed, env, used);
     if (!held.glides)

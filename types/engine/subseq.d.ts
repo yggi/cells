@@ -37,7 +37,24 @@ export interface Ratchet {
     readonly cell: string;
     readonly offset: number;
     readonly share: number;
+    /**
+     * Where what it holds alternates or chooses (#1329): the laps of its content the slot sounds on and the choices it is in
+     * there, each choice's `at` a share of a lap of that content. Count n plays content laps nL … nL + n − 1 on the frame's lap L.
+     */
+    readonly within?: {
+        readonly of: number;
+        readonly is: number;
+        readonly picks: readonly Chosen[];
+    };
+    /** Lap L of its frame from the lap around it, each `(lap · mul + add) / div` rounded down, the outermost first. */
+    readonly lap?: readonly LapStep[];
 }
+/** One step from a lap to the lap of what plays inside it: a slowing divides, a ratchet multiplies, a hit held over laps subtracts. */
+export type LapStep = readonly [mul: number, add: number, div: number];
+/** Whether a step in `ratchets` sounds on `lap` with each ratchet counted once: what a line read as a held value holds. */
+export declare function soundsOnce(ratchets: readonly Ratchet[] | undefined, lap: number): boolean;
+/** The lap of a ratchet's frame on a lap around it. */
+export declare const innerLap: (r: Ratchet, lap: number) => number;
 /** What a step holds at the bottom, in order (a subsequence's steps, layer by layer, nested ones opened). */
 export declare function leaves(a: Atom): Leaf[];
 /** Every step inside a subsequence, nested ones too, in order (none for any other atom). */

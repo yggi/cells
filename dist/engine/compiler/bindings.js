@@ -6,6 +6,7 @@ import { isPlace } from "../places.js";
 import { notesCells } from "./sorts.js";
 import { noSound } from "./band.js";
 import { refsOf } from "../readers.js";
+import { leaves } from "../subseq.js";
 const entryLabel = (b) => [...b.pitches.map((t) => t.ref.name), b.voice.name].filter((n) => !n.startsWith('λ')).join('*') || b.voice.name;
 export function bindVoices(ctx, decls, given, typed) {
     const isNotes = notesCells(ctx, decls);
@@ -19,8 +20,10 @@ export function bindVoices(ctx, decls, given, typed) {
     const sinks = [...cells.values()].filter((c) => c.sink);
     for (const [name, d] of decls) {
         const c = cells.get(name);
-        if (c && !c.mix && !c.sum && !isMidiCard(c) && c.map?.kind !== 'role' && c.units.some((u) => u.atom.kind === 'mix'))
-            error(c.sink ? `A sound card's channels are all mixes: [left …] [right …], or &left &right` : `A mix is one chord of sounds: &${name} [&a * &v, &b * &w]`, d.span);
+        if (c && !c.mix && !c.sum && !isMidiCard(c) && c.map?.kind !== 'role' && c.units.some((u) => leaves(u.atom).some((a) => a.kind === 'mix')))
+            error(c.sink
+                ? `A sound card's channels are all mixes: [left …] [right …], or &left &right`
+                : `A mix is one chord of sounds: &${name} [&a * &v, &b * &w]. In a line of steps a bracket holds steps: numbers, voices and lines by name ([&a 9], [&a, &b])`, d.span);
     }
     const reach = (g, steps) => {
         let [l, r] = [1, 1];

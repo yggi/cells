@@ -49,7 +49,7 @@ function octaveOf(result, table, tableShift, shifts) {
 function voiced(result, events, voicing, shifts) {
     const stacks = new Map();
     events.forEach((e, i) => {
-        const key = `${Math.round(e.step * 1e9)}|${e.laps ? `${e.laps.of}/${e.laps.is}` : ''}|${e.chosen ? JSON.stringify(e.chosen) : ''}`;
+        const key = `${Math.round(e.step * 1e9)}|${e.laps ? `${e.laps.of}/${e.laps.is}` : ''}|${e.chosen ? JSON.stringify(e.chosen) : ''}|${e.ratchets?.some((r) => r.within) ? JSON.stringify(e.ratchets) : ''}`;
         const at = stacks.get(key);
         if (at)
             at.push(i);
@@ -142,6 +142,7 @@ export function flatten(result, root, shifts, rootPick = null, silent = () => fa
                     dur: e.duration * k,
                     of: e.laps?.of ?? 1,
                     is: e.laps?.is ?? 0,
+                    ...(e.ratchets ? { ratchets: e.ratchets } : {}),
                     chances: [],
                     picks: (e.chosen ?? []).map((c) => ({ ...c, at: at + c.at * k })),
                 }));
@@ -188,7 +189,7 @@ export function flatten(result, root, shifts, rootPick = null, silent = () => fa
                     const { e, ref } = a;
                     const up = ref.transpose ?? 0;
                     const m = ref.values;
-                    const { laps: _laps, chosen: _chosen, ...spliced } = e;
+                    const { laps: _laps, chosen: _chosen, ratchets: _ratchets, ...spliced } = e;
                     const degree = m && e.named ? degreeOf(result, e.named.table, e.named.tableShift, e.value, shifts) : null;
                     const { named: _named, ...unnamed } = spliced;
                     const own = degree ? { ...unnamed, table: e.named.table, tableShift: e.named.tableShift, value: degree.value, alter: degree.alter } : spliced;
@@ -206,7 +207,9 @@ export function flatten(result, root, shifts, rootPick = null, silent = () => fa
                         duration: dur,
                         ...(laps ? { laps } : {}),
                         ...(chosen ? { chosen } : {}),
-                        ...(ratchets || e.ratchets ? { ratchets: [...(ratchets ?? []), ...(e.ratchets ?? [])] } : {}),
+                        ...(ratchets ? { ratchets } : {}),
+                        ...(odds.chance === undefined ? {} : { chance: e.chance === undefined ? odds.chance : 1 - (1 - e.chance) * (1 - odds.chance) }),
+                        ...(moving.length ? { chanceReads: [...moving, ...(e.chanceReads ?? [])] } : {}),
                         ...(up || e.transpose ? { transpose: (e.transpose ?? 0) + up } : {}),
                         ...(level !== undefined ? { level: (e.level ?? 1) * level } : {}),
                         ...(cell.on && !own.on && !result.cells.get(own.cell)?.on ? { on: cell.on } : {}),

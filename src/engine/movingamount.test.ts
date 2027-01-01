@@ -74,10 +74,6 @@ describe('what stays read as the piece is built', () => {
   it('x!&r, x@&r and x/&r shape the braid: a stepped cell there is still an error', () => {
     for (const op of ['!', '@', '/']) expect(errors(piece('&r step=4 2 1', `&t step=4 0${op}&r 2`)).join(' ')).toMatch(/stepped one is not yet a form/);
   });
-  it('a ratchet over steps that alternate or choose is not yet a form: their laps would be the copies’', () => {
-    expect(errors(piece('&r step=2 2 3', '&t step=2 <0 4>*&r 7')).join(' ')).toMatch(/moving ratchet/);
-    expect(errors(piece('&r step=2 2 3', '&t step=2 [0 2|4]*&r 7')).join(' ')).toMatch(/moving ratchet/);
-  });
 });
 
 describe('the core keeps a moving amount (decision 069)', () => {

@@ -4,6 +4,7 @@ import type { ParseResult } from './ast';
 import { parse } from './parser';
 import { compile as compileIn } from './compiler';
 import { fillBuilt } from './compiler/built';
+import { readBrackets } from './compiler/brackets';
 import { readSlots } from './compiler/slots';
 import { clocking } from './clocking';
 import { mainLength, pieceTime } from './duration';
@@ -18,7 +19,7 @@ import { chordCell, readingLines, type ReadingOption, type ReadingVoices } from 
 function compile(parsed: ParseResult, env: Env = DEFAULT_ENV, used?: ReadonlySet<string>): CompileResult {
   // a style a voice reads by axis (decision 063, styles.ts): its picks read first, then a cell for each
   // (a number read from a cell as the piece is built is written into its line first, decision 107)
-  const slotted = readSlots(fillBuilt(parsed));
+  const slotted = readBrackets(readSlots(fillBuilt(parsed)));
   const held = readStyles(slotted, null);
   const first = compileIn(held.parsed, env, used);
   if (!held.glides) return first;

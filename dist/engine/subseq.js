@@ -1,3 +1,18 @@
+export function soundsOnce(ratchets, lap) {
+    for (const r of ratchets ?? []) {
+        lap = innerLap(r, lap);
+        if (r.within && mod(lap, r.within.of) !== r.within.is)
+            return false;
+    }
+    return true;
+}
+export const innerLap = (r, lap) => (r.lap ?? []).reduce((l, [mul, add, div]) => Math.floor((l * mul + add) / div), lap);
+function roundRatchets(ratchets, step) {
+    if (!ratchets?.some((r) => r.within))
+        return ratchets ? { ratchets } : {};
+    const [first, ...rest] = ratchets;
+    return { ratchets: [{ ...first, lap: [step, ...(first.lap ?? [])] }, ...rest] };
+}
 export function leaves(a) {
     return a.kind === 'seq' ? a.layers.flatMap((l) => l.flatMap((t) => leaves(t.atom))) : [a];
 }
@@ -40,6 +55,7 @@ function slowed(hs, n, from, dur) {
         const of = h.of * n;
         return {
             ...h,
+            ...roundRatchets(h.ratchets, [1, n * h.is - lap, n]),
             at: from + Math.max(0, t - lap) * dur,
             dur: h.dur * n,
             of,
@@ -61,7 +77,14 @@ function struck(hs, e, from, dur) {
             const d = h.dur / dur;
             for (let m = 0; m < o + d; m++)
                 if (o <= m + p + EPS && m + p < o + d - EPS)
-                    out.push({ ...h, at: from + p * dur, dur: dur / e.n, is: mod(h.is + m, h.of), picks: h.picks.map((q) => ({ ...q, lap: q.lap - m })) });
+                    out.push({
+                        ...h,
+                        ...roundRatchets(h.ratchets, [1, -m, 1]),
+                        at: from + p * dur,
+                        dur: dur / e.n,
+                        is: mod(h.is + m, h.of),
+                        picks: h.picks.map((q) => ({ ...q, lap: q.lap - m })),
+                    });
         }
     }
     return out;
@@ -100,14 +123,19 @@ function place(u, at, foot, id, outer, leaf) {
     };
     const n = u.subdivideBy ? 1 : u.subdivide;
     const dur = foot / n;
-    const framed = (h, from) => u.subdivideBy ? { ...h, ratchets: [{ cell: u.subdivideBy, offset: (h.at - from) / dur, share: h.dur / dur }, ...(h.ratchets ?? [])] } : h;
+    const framed = (h, from) => {
+        if (!u.subdivideBy)
+            return h;
+        const within = h.of === 1 && !h.picks.length ? {} : { within: { of: h.of, is: h.is, picks: h.picks.map((p) => ({ ...p, at: (p.at - from) / dur })) } };
+        return { ...h, of: 1, is: 0, picks: [], ratchets: [{ cell: u.subdivideBy, offset: (h.at - from) / dur, share: h.dur / dur, ...within }, ...(h.ratchets ?? [])] };
+    };
     const out = [];
     for (let r = 0; r < u.repeat; r++)
         for (let j = 0; j < n; j++) {
             const from = at + r * foot + j * dur;
             for (const h of holds(u.atom, from, dur, id, ctx, leaf).map((x) => framed(x, from))) {
                 if (n === 1 || (h.of === 1 && !h.picks.length)) {
-                    out.push(h);
+                    out.push(n === 1 ? h : { ...h, ...roundRatchets(h.ratchets, [n, j, 1]) });
                     continue;
                 }
                 const g = gcd(n, h.of);
@@ -117,6 +145,7 @@ function place(u, at, foot, id, outer, leaf) {
                 const is = of === 1 ? 0 : mod(((h.is - j) / g) * inverse(n / g, of), of);
                 out.push({
                     ...h,
+                    ...roundRatchets(h.ratchets, [n, j, 1]),
                     of,
                     is,
                     picks: h.picks.map((p) => {

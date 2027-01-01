@@ -53,10 +53,11 @@ export function pieceTime(result, seen) {
     const onThePiece = (clock) => played.has(timeOf(clock));
     for (const t of p.tracks) {
         const lap = secondsOf(t.clock, t.period / t.rate);
-        const laps = t.events.reduce((m, e) => (e.laps ? Number((BigInt(m) * BigInt(e.laps.of)) / gcd(BigInt(m), BigInt(e.laps.of))) : m), 1);
+        const round = (e) => [e.laps?.of ?? 1, ...(e.ratchets ?? []).map((r) => (r.within?.of ?? 1) * (r.lap ?? []).reduce((d, [, , div]) => d * div, 1))];
+        const laps = t.events.flatMap(round).reduce((m, of) => Number((BigInt(m) * BigInt(of)) / gcd(BigInt(m), BigInt(of))), 1);
         if (lap)
             periods.push(lap * laps);
-        if (t.events.some((e) => e.chance !== undefined || e.options || e.chosen))
+        if (t.events.some((e) => e.chance !== undefined || e.options || e.chosen || e.ratchets?.some((r) => r.within?.picks.length)))
             chance = true;
         for (const m of [...t.mods.filter((m) => m.clock && onThePiece(m.clock)), ...t.levels, ...t.selects.map((x) => x.series)]) {
             const s = m.clock ? secondsOf(m.clock, m.period / m.rate) : null;

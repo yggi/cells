@@ -14,6 +14,7 @@ import { adsrOf, balance, codeShifts, CV_LAPS, DEFAULT_ENV, type CompileResult, 
 import { tableChain } from './helix';
 import { clocking, EPS, heldFrom, playedCells, readAmountsBy, tapeMotion, turnLap, varispeedOf } from './clocking';
 import { ExpansionLimit, flatten, stepsOf, type MovingChance, type StepEvent } from './flatten';
+import { innerLap, soundsOnce } from './subseq';
 import { cellId } from './ids';
 import { refsOf, stepsPerSecond } from './readers';
 import { both, inSection, joinedUp, laidRound, restartOf, windowsOf } from './sectiontime';
@@ -220,18 +221,40 @@ function ratchetCount(v: number | null): number {
  * its frame begins (`at(step, length)`, the second a step of the line falls on), copies its steps that many times within the
  * frame, as `x*n` would with that n. A step in none is itself. `s` is where it stands in the line, `e.step` in its lap.
  */
-function ratcheted(e: StepEvent, s: number, at: (step: number, length: number) => number, read: (cell: string, at: number) => number | null): { s: number; e: StepEvent }[] {
+function ratcheted(
+  e: StepEvent,
+  s: number,
+  lap: number,
+  per: number,
+  at: (step: number, length: number) => number,
+  read: (cell: string, at: number) => number | null,
+): { s: number; e: StepEvent }[] {
   const [r, ...inner] = e.ratchets ?? [];
   if (!r) return [{ s, e }];
   const frame = e.duration / r.share;
   const start = s - r.offset * frame;
   const n = ratchetCount(read(r.cell, at(start, frame)));
+  // (what it holds goes through n of its own laps, from n times the frame's, as `x*n` takes them)
+  const first = n * innerLap(r, lap);
   const out: { s: number; e: StepEvent }[] = [];
   for (let j = 0; j < n; j++) {
+    if (r.within && mod(first + j, r.within.of) !== r.within.is) continue;
     const moved = start + ((j + r.offset) * frame) / n - s;
     const { ratchets: _all, ...rest } = e;
-    const copy: StepEvent = { ...rest, step: e.step + moved, duration: e.duration / n, ...(inner.length ? { ratchets: inner } : {}) };
-    out.push(...ratcheted(copy, s + moved, at, read));
+    // (a choice inside is drawn where the lap of what it holds begins: laps of the line from this one, and the step there)
+    const chosen = (r.within?.picks ?? []).map((c) => {
+      const from = e.step - r.offset * frame + ((mod(j + c.lap, n) + c.at) * frame) / n;
+      const on = Math.floor((from + EPS) / per);
+      return { ...c, lap: Math.floor((j + c.lap) / n) + on, at: from - on * per };
+    });
+    const copy: StepEvent = {
+      ...rest,
+      ...(chosen.length ? { chosen: [...(e.chosen ?? []), ...chosen] } : {}),
+      step: e.step + moved,
+      duration: e.duration / n,
+      ...(inner.length ? { ratchets: inner } : {}),
+    };
+    out.push(...ratcheted(copy, s + moved, first + j, per, at, read));
   }
   return out;
 }
@@ -319,7 +342,7 @@ function thrownIn(result: CompileResult, cell: string, e: StepEvent, lap: number
 /** A step drawn on its lap: `<a b>`, `x?`, `[a|b]` (decision 031), null where it doesn't play; `read`, its moving chance's cells at the step. */
 function drawnIn(result: CompileResult, cell: string, e: StepEvent, lap: number, read?: Read): StepEvent | null {
   // <a b>, x/n: not its lap
-  if (e.laps && mod(lap, e.laps.of) !== e.laps.is) return null;
+  if ((e.laps && mod(lap, e.laps.of) !== e.laps.is) || !soundsOnce(e.ratchets, lap)) return null;
   if (e.chance === undefined && !e.options && !e.chosen) return e;
   // (keyed on what the cell plays, not its name or its spelling: a text renamed or respelled draws as it did, #481)
   const seed = drawSeedOf(result)(cell);
@@ -531,7 +554,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       return (name) => amountAt(name, at);
     };
     const drawn =
-      m.helix || events.some((e) => e.laps || e.chance !== undefined || e.options || e.chosen)
+      m.helix || events.some((e) => e.laps || e.ratchets?.some((r) => r.within) || e.chance !== undefined || e.options || e.chosen)
         ? (e: StepEvent, lap: number, base = 0) => thrownIn(result, cell, e, lap, readAt(e, lap, base))
         : undefined;
     const db = m.map?.kind === 'db';
@@ -1265,7 +1288,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       return (name) => amount(name, at);
     };
     // (a step as it plays: itself, or the copies its moving ratchets make, each where it stands in the line)
-    const copies = (s: number, e: StepEvent): { s: number; e: StepEvent }[] => (e.ratchets ? ratcheted(e, s, secondOf, amount) : [{ s, e }]);
+    const copies = (s: number, e: StepEvent, lap: number): { s: number; e: StepEvent }[] => (e.ratchets ? ratcheted(e, s, lap, t.period, secondOf, amount) : [{ s, e }]);
     // ---- tie, lead and each (#1244, #1243, #1245): the line read a step at a time, the notes that start together as one ----
     // chord: each built on every note its on= holds (each), placed an octave at a time nearest the chord before (lead), a
     // tone the step before sounds up to its start held on, not struck again (tie: by default on a line stepped by the keys
@@ -1292,7 +1315,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
         const struck: { e: StepEvent; semis: number }[] = [];
         const seen = new Set<string>();
         for (const i of groups[g]!)
-          for (const { s, e } of copies(base + lap * t.period + t.events[i]!.step, t.events[i]!)) {
+          for (const { s, e } of copies(base + lap * t.period + t.events[i]!.step, t.events[i]!, lap)) {
             const r = thrown(result, t, e, lap, readFor(s, e));
             if (!r) continue;
             const at = tm.q(s / t.rate, divisionOf(s, e.duration) / t.rate);
@@ -1483,7 +1506,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     if (t.selects.length === 0) {
       for (let lap = Math.floor(w0 / t.period) - 1; lap * t.period < w1; lap++)
         for (const [i, written] of t.events.entries())
-          for (const { s, e } of copies(lap * t.period + written.step, written)) {
+          for (const { s, e } of copies(lap * t.period + written.step, written, lap)) {
             if (s < w0 - EPS || s >= w1 - EPS || !starts(s, e)) continue;
             const r = thrown(result, t, e, lap, readFor(s, e));
             if (r) emit(s, r, s + e.duration, e === written ? i : -1, lap);
@@ -1528,7 +1551,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
               stepped(lap, written.step, base, 0, sB, sA);
             continue;
           }
-          for (const { s, e } of copies(base + lap * t.period + written.step, written)) {
+          for (const { s, e } of copies(base + lap * t.period + written.step, written, lap)) {
             if (lap < 0 || s < lo - EPS || s >= hi - EPS || !starts(s, e)) continue;
             const r = thrown(result, t, e, lap, readFor(s, e));
             if (r) emit(s, r, s + e.duration, e === written ? i : -1, lap, base, 0, sB, sA);
