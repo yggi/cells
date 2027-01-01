@@ -168,6 +168,122 @@ describe('a ratchet a cell counts opens wherever its line is read (#1330)', () =
   });
 });
 
+describe('a step’s count and its chance are read from a cell in a bracket as well, and however the line is spaced (#1344, #1345)', () => {
+  const R = '&r step=1m 2 3';
+  const written = (form: (n: number) => string) => {
+    for (const [i, n] of [2, 3, 2].entries())
+      expect(notes(piece(`&l step=4n ${form(0)}`.replace(/@R/g, '&r'), R), 2 * i, 2 * i + 2)).toEqual(notes(piece(`&l step=4n ${form(0)}`.replace(/@R/g, String(n))), 0, 2));
+  };
+  it.each(['7*@R 5', '[[7*@R] 5]', '<7*@R 5>', '<7*@R 5 >', '<2 0*@R>', '<2 0*@R >', '<2 <3 0*@R>>'])('%s: the count written in', (line) => {
+    // (an alternation is two or four laps of a beat, so a bar holds whole turns)
+    written(() => line);
+  });
+  it('a choice of one plays the count its option has', () => {
+    const own = (n: number) => notes(piece(`&l step=4n [7*${n}|4]`), 0, 2).length;
+    const moving = notes(piece('&l step=4n [7*&r|4]', '&r 3'), 0, 2);
+    expect(moving).toEqual(notes(piece('&l step=4n [7*3|4]'), 0, 2));
+    expect(own(3)).toBeGreaterThan(4);
+  });
+  it.each(['*', '/', '!', '@', '?'])('%s before > reads as before a space', (op) => {
+    for (const k of op === '?' ? ['.5'] : ['2', '3', '2 3'])
+      expect(notes(piece(`&l step=8n <2 0${op}&k>`, `&k ${k.includes(' ') ? 'step=cycle(&l) ' : ''}${k}`), 0, 8)).toEqual(
+        notes(piece(`&l step=8n <2 0${op}&k >`, `&k ${k.includes(' ') ? 'step=cycle(&l) ' : ''}${k}`), 0, 8),
+      );
+  });
+  it('a whole line in brackets with a product is a value, and says it starts no notes', () => {
+    for (const line of ['[7*&r]', '[&r + 2]']) {
+      const said = compileSource(piece(`&l step=4n ${line}`, '&r 2')).diagnostics.map((d) => d.message);
+      expect(said.join(' '), line).toContain('&l starts no notes on &v');
+    }
+    expect(errors(piece('&l step=4n [7*&r] 5', '&r 2'))).toContain('stands alone, 7*&r');
+  });
+  it('a count at a half is the same on every lap (#1348)', () => {
+    // (ramps under a line that reads each step of theirs at k places, half way between them among those)
+    let pairs = 0;
+    for (const step of [0.7, 1, 1.1, 1.3, 1.7])
+      for (const [braid, n] of [
+        ['1 2', 2],
+        ['1 2 4', 3],
+        ['2 3 1', 3],
+      ] as const)
+        for (const k of [2, 6]) {
+          pairs++;
+          const own = step * k;
+          const starts = events(['&v s=saw loop=C4', `&r ramp step=${step} ${braid}`, `&l step=${Number(own.toFixed(6))} 0*&r`, '&out map=sample [&l * &v]'].join('\n'), 0, 40).map(
+            (e) => e.at,
+          );
+          const all = Array.from({ length: Math.floor(40 * own) - 1 }, (_, i) => starts.filter((t) => t * own > i - 1e-6 && t * own < i + 1 - 1e-6).length);
+          expect(Math.max(...all)).toBeGreaterThan(1);
+          all.forEach((c, i) => expect(c, `${braid} at ${step} under ${own}, step ${i}`).toBe(all[i % (n * k)]));
+        }
+    expect(pairs).toBe(30);
+  });
+});
+
+describe('a line of chords whose ratchet a cell counts, read by another line (#1341)', () => {
+  // (the count moves each bar: two chords, each struck once or twice)
+  const CH = (n: string) => `&ch step=2n [[0,4,7] [5,9,12]]*${n}`;
+  it.each([
+    ['over=', (n: string) => [CH(n), '&l over=&ch step=8n 0 1 2 1']],
+    ['over= with gaps', (n: string) => [`&ch step=2n [[0,4,7] ~ [5,9,12]]*${n}`, '&l over=&ch gaps step=16n 0 1 2 1']],
+    ['on=', (n: string) => ['&key major', CH(n), '&l over=&key on=&ch step=8n [0,2,4]']],
+    ['a pitch sum', (n: string) => [`${CH(n)} hold`, '&l step=8n 0 12']],
+  ] as const)('%s: each bar as the count written in', (name, form) => {
+    const text = (n: string, ...more: string[]) => {
+      const t = piece(...form(n), ...more);
+      return name === 'a pitch sum' ? t.replace('[&l * &v]', '[(&l + &ch) * &v]') : t;
+    };
+    const moving = text('&q', '&q step=1m 1 2 3 1');
+    for (const [bar, n] of [1, 2, 3, 1, 1, 2].entries()) expect(notes(moving, 2 * bar, 2 * bar + 2), `bar ${bar}`).toEqual(notes(text(String(n)), 0, 2));
+  });
+});
+
+describe('a ramp through an alternation (#1347)', () => {
+  it.each([
+    ['<.4 .1 .2>', [0.4, 0.1, 0.2]],
+    ['<.4 .1>', [0.4, 0.1]],
+    ['<.4 .1 .2> .3', [0.4, 0.3, 0.1, 0.3, 0.2, 0.3]],
+    ['<.4 .1> <.2 .3 .5>', [0.4, 0.2, 0.1, 0.3, 0.4, 0.5, 0.1, 0.2, 0.4, 0.3, 0.1, 0.5]],
+    ['<.4 [.1 .2]>', [0.4, 0.1]],
+  ])('%s passes through the value of each step on each lap', (braid, each) => {
+    const text = `&v s=saw loop=C4\n&q ramp map=amp step=1 ${braid}\n&l step=1 0\n&out map=sample [&l * &v * &q]`;
+    const played = events(text, 0, 3 * each.length);
+    expect(played).toHaveLength(3 * each.length);
+    played.forEach((e, i) => {
+      expect(e.levels[0]!.level, `second ${i}`).toBeCloseTo(each[i % each.length]!, 9);
+      // (and it ends the second where the next begins)
+      expect(e.levels.at(-1)!.level, `second ${i}, its end`).toBeCloseTo(each[(i + 1) % each.length]!, 5);
+    });
+  });
+});
+
+describe('a part of a piece and what is held across its steps', () => {
+  const HEADS = '&v s=saw loop=C4\n&parts step=1 &ver &cho';
+  it('a level stepped by a section that starts again starts again under a held note (#1346)', () => {
+    const text = `${HEADS}\n&plan over=&parts restart=restart step=1 0 1\n&q map=amp step=&cho*4 .1 .2 .3 .4 .5 .6 .7\n&l step=.5 0\n&out map=sample [&l * &v * &q]`;
+    const held = events(text, 0, 4);
+    expect(held).toHaveLength(2);
+    held.forEach((e, k) => {
+      const at = (t: number) => e.levels.filter((l) => l.at <= e.at + t + 1e-6).at(-1)!.level;
+      expect([1.1, 1.3, 1.6, 1.8].map(at), `note ${k}`).toEqual([0.1, 0.2, 0.3, 0.4]);
+    });
+  });
+  it.each([
+    ['resume', '1 1 1 1 0', 2],
+    ['free', '1 1 1 1 0', 2],
+    ['restart', '1 1 1 1 0', 1],
+    ['resume', '1', 2],
+    ['free', '1', 2],
+  ])('restart=%s, plan %s: its first note is %s s long however far is asked for (#1349)', (word, plans, long) => {
+    const text = `${HEADS}\n&plan over=&parts restart=${word} step=1 ${plans}\n&l step=&cho*.5 0\n&out map=sample [&l * &v]`;
+    for (const to of [0.5, 0.9, 1.1, 3, 12]) expect(events(text, 0, to)[0]!.dur, `to ${to}`).toBeCloseTo(long, 9);
+    const whole = notes(text, 0, 12);
+    expect([...Array(24).keys()].flatMap((i) => events(text, i / 2, i / 2 + 0.5 + 1e-6).map((e) => `${e.at.toFixed(4)}+${e.dur.toFixed(4)}`)).sort()).toEqual(
+      whole.map((n) => n.split(':')[0]).sort(),
+    );
+  });
+});
+
 describe('a piece’s length counts a line of chords read over (#1335)', () => {
   it('two bars of changes under a line of one are two bars', () => {
     const t = [...HEAD, '&changes step=1m [0,4,7] [5,9,12]', '&l step=4n over=&changes 0 1 2 1', '&out map=sample [&l * &v]'].join('\n');

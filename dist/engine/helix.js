@@ -70,6 +70,7 @@ export const isStacks = (result, name) => {
     cache.set(name, stacks);
     return stacks;
 };
+const counted = (u) => !!u.subdivideBy || (u.atom.kind === 'seq' && u.atom.layers.some((l) => l.some(counted)));
 export const isPlayed = (result, name) => {
     let cache = playedCache.get(result);
     if (!cache)
@@ -77,7 +78,7 @@ export const isPlayed = (result, name) => {
     let played = cache.get(name);
     if (played === undefined) {
         const c = result.cells.get(name);
-        played = !!c && isStacks(result, name) && (!!c.lead || !!c.each || !!c.on || tableUnits(result, name).some((u) => u.atom.kind === 'ref'));
+        played = !!c && isStacks(result, name) && (!!c.lead || !!c.each || !!c.on || tableUnits(result, name).some((u) => u.atom.kind === 'ref') || c.units.some(counted));
         cache.set(name, played);
     }
     return played;

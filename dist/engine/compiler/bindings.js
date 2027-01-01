@@ -24,7 +24,7 @@ export function bindVoices(ctx, decls, given, typed) {
         if (c && !c.mix && !c.sum && !isMidiCard(c) && c.map?.kind !== 'role' && c.units.some((u) => leaves(u.atom).some((a) => a.kind === 'mix')))
             error(c.sink
                 ? `A sound card's channels are all mixes: [left …] [right …], or &left &right`
-                : `A mix is one chord of sounds: &${name} [&a * &v, &b * &w]. In a line of steps a bracket holds steps: numbers, voices and lines by name ([&a 9], [&a, &b])`, d.span);
+                : `A mix is one chord of sounds: &${name} [&a * &v, &b * &w]. In a line of steps a bracket holds steps: numbers, voices and lines by name ([&a 9], [&a, &b]); a step struck as often as a cell says stands alone, 7*&r`, d.span);
     }
     const reach = (g, steps) => {
         let [l, r] = [1, 1];

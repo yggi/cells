@@ -227,7 +227,17 @@ export function outputsOf(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, cells:
     // notes start on a pitch's steps; with none, on a volume stream's (a gate)
     let lead = pitches.filter((x) => articulates(x.c));
     const gate = lead.length === 0;
-    if (gate) lead = levels.filter((x) => articulates(x.c));
+    if (gate) {
+      // (a sum of values is read and strikes nothing, whatever its step=: said where it is all there is to start notes, #1344)
+      const struck = levels.filter((x) => articulates(x.c));
+      const read = struck.find((x) => x.c.sum);
+      lead = struck.some((x) => !x.c.sum) ? struck.filter((x) => !x.c.sum) : struck;
+      if (read && lead.includes(read))
+        warn(
+          `&${read.c.name} starts no notes on &${voice.name}: a sum in brackets ([7*&r], [&r + 2]) is a value that moves, not a step; a step struck as often as a cell says is written without the brackets, 7*&r`,
+          read.t.ref.span,
+        );
+    }
     // (a ramp is a moving value; a line whose steps start notes holds them, so a ramp there is lost, or a melody (a line
     // over a table) becomes a volume: said where it is read, once a line, #1030's refinement 4: the onsets stay the
     // line's, the glide is the voice's. A swell that gates a voice alone is a volume, as meant)

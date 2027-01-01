@@ -39,7 +39,7 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
       error(
         c.sink
           ? `A sound card's channels are all mixes: [left …] [right …], or &left &right`
-          : `A mix is one chord of sounds: &${name} [&a * &v, &b * &w]. In a line of steps a bracket holds steps: numbers, voices and lines by name ([&a 9], [&a, &b])`,
+          : `A mix is one chord of sounds: &${name} [&a * &v, &b * &w]. In a line of steps a bracket holds steps: numbers, voices and lines by name ([&a 9], [&a, &b]); a step struck as often as a cell says stands alone, 7*&r`,
         d.span,
       );
   }

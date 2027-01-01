@@ -38,6 +38,27 @@ export function windowsOf(p, sel, from, to) {
         }
     return out.sort((x, y) => x.a - y.a);
 }
+export function windowsOn(p, sel, from, to) {
+    const ws = joinedUp(windowsOf(p, sel, from, to));
+    const last = ws.at(-1);
+    const m = sel.series;
+    if (!last || last.b < to || !m.clock)
+        return ws;
+    const tm = clocking(p.result, p.statics).map(m.clock);
+    const on = m.events.filter((e) => mod(Math.round(e.value + e.alter), sel.entries) === sel.entry);
+    const start = tm.stepAt(last.b) * m.rate;
+    if (!Number.isFinite(start))
+        return ws;
+    let c = start;
+    while (c < start + m.period - EPS) {
+        const into = (e) => mod(c - e.step + EPS, m.period) - EPS;
+        const next = on.find((e) => into(e) < e.duration - EPS);
+        if (!next)
+            return c > start ? [...ws.slice(0, -1), { a: last.a, b: tm.q(c / m.rate) }] : ws;
+        c += next.duration - into(next);
+    }
+    return [...ws.slice(0, -1), { a: last.a, b: Infinity }];
+}
 export function comeRound(events, period, lap) {
     if (Math.abs(period - lap) < EPS)
         return { period, events: [...events] };

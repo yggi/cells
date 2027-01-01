@@ -187,8 +187,13 @@ export function outputsOf(ctx, decls, cells, clocks, { sinks, cards, bindings, s
         }
         let lead = pitches.filter((x) => articulates(x.c));
         const gate = lead.length === 0;
-        if (gate)
-            lead = levels.filter((x) => articulates(x.c));
+        if (gate) {
+            const struck = levels.filter((x) => articulates(x.c));
+            const read = struck.find((x) => x.c.sum);
+            lead = struck.some((x) => !x.c.sum) ? struck.filter((x) => !x.c.sum) : struck;
+            if (read && lead.includes(read))
+                warn(`&${read.c.name} starts no notes on &${voice.name}: a sum in brackets ([7*&r], [&r + 2]) is a value that moves, not a step; a step struck as often as a cell says is written without the brackets, 7*&r`, read.t.ref.span);
+        }
         for (const x of lead)
             if (x.c.map?.kind === 'lin' && (!gate || x.c.over) && !rampedLeads.has(x.c.name)) {
                 rampedLeads.add(x.c.name);

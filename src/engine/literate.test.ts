@@ -181,6 +181,7 @@ const LITERATE_EXAMPLES = new Set([
   'voice',
   'effects',
   'band-pass',
+  'equalizer',
   'compressor',
   'transpose',
   'twinkle',

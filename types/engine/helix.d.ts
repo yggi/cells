@@ -29,7 +29,7 @@ export declare function tableUnits(result: CompileResult, name: string): readonl
 export declare const isStacks: (result: CompileResult, name: string) => boolean;
 /**
  * Is a line of chords more than the numbers written in it (#1308): its stacks spliced (`&I &IV`, `invert(&b, 1)`), or
- * placed by a word (`lead`, `each`, `on=`)? What reads it reads what it plays (`chordline.ts`); any other table is read here.
+ * placed by a word (`lead`, `each`, `on=`), or struck as often as a cell says (`[[0,4,7] [5,9,12]]*&r`, #1341)? What reads it reads what it plays (`chordline.ts`); any other table is read here.
  */
 export declare const isPlayed: (result: CompileResult, name: string) => boolean;
 /**
