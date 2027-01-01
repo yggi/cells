@@ -10,6 +10,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.45.0 — 2027-01-01
+
+### Added
+
+- **`{lap}` is a label field** (yggi/cell-studio#29): how many times a cell has come round, from 0. A frontend that fills labels fills it too (`LABEL_FIELDS`); the warning on it is gone.
+- **`sectionTime` from `@yggi/cells/inspect`** (yggi/cell-studio#29), with its type `SectionTime`: where a moment is in the time of the section that steps a cell, for a frontend that draws a playhead. It was reached only by its module path.
+
+### Changed
+
+- **A chance on a named cell drops its notes** (#1329, decision 155): `&a?`, `&a?.3` and `&a?&p` throw for each note of `&a`, as `[0 4]?` does. The chance was ignored before, so a piece that wrote one sounds different: take the `?` out to keep every note. No example changes. An interpreter of its own (microcell) has to follow, here and for the brackets and ratchets below.
+
+- **Lanes carries a device's locks** (#1332): the Lanes processor (processors.md) has cutoff, resonance and send lines on its first lane's clock, a value or a rest a step, read by the voice every lane plays (`cc74=`, `cc71=`, `cc91=`), as the Sequencer's are; a rest sends nothing, so unlocked it sends no controller at all. Its vector `processor-lanes` moves; no example changes.
+
+### Fixed
+
+- **A named cell plays as a step wherever its notes written out would** (#1329, decision 155, law L36): alone in a bracket inside a bracket or an alternation (`[7 [&a]]`, `<7 [&a]>`), where it was left out in silence; beside other steps (`[&a] 9`, `[&a, &b] 9`, `[7, &a]`) and in a choice (`[&a|&b]`), which were errors. A mix among steps is an error at any depth.
+- **A ratchet that moves goes through laps** (#1329): `<0 4 7>*&r` and `[0 2|4]*&r` play as with the count written; they were "not yet a form".
+
+- **Chords written with `hold` change under a melody** (#1334): a line read over a table with `hold` (`&chords hold over=&key step=1m [0,2,4] [3,5,7]`, `&tune over=&chords`) follows its steps, as over one without the word, and a piece's length counts them. It stayed on the first step for good, so a piece that reads such a table sounds different: take the `step=` or `loop=` off the table to keep that. No example changes.
+
 ## v0.44.0 — 2027-01-01
 
 ### Added

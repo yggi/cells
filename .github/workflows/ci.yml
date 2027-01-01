@@ -25,7 +25,9 @@ jobs:
   verify:
     if: github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (!github.event.repository.private || vars.CI == 'on'))
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # (verify takes 6 to 10 min by the runner, 13,300 tests: on 2027-01-01 two runs passed within 11 s of a limit of 10 and
+    # #1339's was cancelled at it, every test passed so far; 20 leaves room for the suite to grow)
+    timeout-minutes: 20
     steps:
       # (the whole history, for the merge base tools/docs-only.sh reads)
       - uses: actions/checkout@v4
