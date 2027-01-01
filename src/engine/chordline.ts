@@ -8,6 +8,7 @@
  */
 import { clocking, EPS } from './clocking';
 import { voicedTones, type StepEvent } from './flatten';
+import { sectionTime } from './sectiontime';
 import { semitones, type Resolved } from './helix';
 import { leadTones } from './lead';
 import type { Plan } from './realize';
@@ -37,6 +38,8 @@ interface Strikes {
 
 /** How many of a line's chords are kept: a piece's harmony many times over; past it the oldest goes. */
 const KEPT = 4096;
+/** How many lines are kept laid out, one a section switches on again once for each time; past it the oldest goes. */
+const KEPT_LINES = 256;
 
 /** Where a line's written rests start: its silences in order, each cut as its rests are written (`~ ~` two, `~@2` one). */
 function restSteps(p: Plan, line: string, m: Series): number[] {
@@ -59,27 +62,31 @@ function restSteps(p: Plan, line: string, m: Series): number[] {
 }
 
 const linesOf = new WeakMap<Plan, Map<string, Strikes>>();
-function strikesOf(p: Plan, line: string, shift = 0): Strikes {
+/** A line laid out in its strikes, as the section that steps it, if one does, started it by `when`; and the second to read it at (#1321). */
+function strikesOf(p: Plan, line: string, when: number, shift = 0): { s: Strikes; at: number } {
+  const section = sectionTime(p.result, p.statics, line, when);
   let lines = linesOf.get(p);
   if (!lines) linesOf.set(p, (lines = new Map()));
-  const key = `${line}|${shift}`;
+  const key = `${line}|${shift}|${section?.base ?? ''}`;
   let s = lines.get(key);
   if (!s) {
-    const m = p.seriesOf(line, null, shift);
+    const own = p.seriesOf(line, null, shift);
+    const m = section ? { ...own, section: undefined, base: section.base * own.rate } : own;
     // (its steps, a rest written in it one too, as a table's turn counts them: `over=&c[>>1]` before a rest is the chord still)
     const starts = m.events.length ? [...m.events.map((e) => e.step), ...restSteps(p, line, m)] : [];
     const steps = starts.sort((a, b) => a - b).filter((x, i, all) => i === 0 || x - all[i - 1]! >= EPS);
     const lasts = steps.map((x) => Math.max(0, ...m.events.filter((e) => Math.abs(e.step - x) < EPS).map((e) => e.duration)));
+    if (lines.size >= KEPT_LINES) lines.delete(lines.keys().next().value!);
     lines.set(key, (s = { m, steps, lasts, struck: new Map() }));
   }
-  return s;
+  return { s, at: section?.at ?? when };
 }
 
 /** The turn of a line's step in force at `at`, and whether the line rests there. */
 function turnAt(p: Plan, { m, steps, lasts }: Strikes, at: number): { turn: number; rests: boolean } {
   if (!steps.length) return { turn: 0, rests: true };
   if (!m.clock) return { turn: 0, rests: false };
-  const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate;
+  const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate - (m.base ?? 0);
   if (!Number.isFinite(c)) return { turn: 0, rests: false };
   const lap = Math.floor((c + EPS) / m.period);
   const local = c - lap * m.period;
@@ -97,12 +104,12 @@ function written(p: Plan, { m, steps }: Strikes, turn: number): Struck {
   const at = m.clock
     ? clocking(p.result, p.statics)
         .map(m.clock)
-        .q(Math.max(0, lap * m.period + step) / (m.rate || 1))
+        .q(Math.max(0, (m.base ?? 0) + lap * m.period + step) / (m.rate || 1))
     : 0;
   const tones: Tone[] = [];
   for (const x of m.events) {
     if (Math.abs(x.step - step) >= EPS) continue;
-    const e = m.drawn ? m.drawn(x, lap) : x;
+    const e = m.drawn ? m.drawn(x, lap, m.base) : x;
     if (!e || !Number.isFinite(at)) continue;
     const k = chordsOn(p, e, at);
     for (let nth = 0; nth < k; nth++) {
@@ -171,8 +178,8 @@ function struckAt(p: Plan, line: string, s: Strikes, turn: number): Struck {
 
 /** The chord a line holds at `at`, `turns` chords on: the last struck where it rests (#1052), and whether it does. */
 export function chordAt(p: Plan, line: string, at: number, turns = 0, shift = 0): Struck & { readonly rests: boolean } {
-  const s = strikesOf(p, line, shift);
-  const now = turnAt(p, s, at);
+  const { s, at: when } = strikesOf(p, line, at, shift);
+  const now = turnAt(p, s, when);
   let struck: Struck = { turn: now.turn, at: 0, tones: [] };
   // (a step left out, by chance or its lap, holds the chord before)
   for (let back = 0; s.steps.length && back <= s.steps.length && !struck.tones.length; back++) struck = struckAt(p, line, s, now.turn + turns - back);
@@ -181,15 +188,25 @@ export function chordAt(p: Plan, line: string, at: number, turns = 0, shift = 0)
 
 /** When a line's chords change over (from, to): each strike's second. */
 export function strikesIn(p: Plan, line: string, from: number, to: number, shift = 0): number[] {
-  const s = strikesOf(p, line, shift);
   const out: number[] = [];
-  if (!s.m.clock || !s.steps.length) return out;
-  const tm = clocking(p.result, p.statics).map(s.m.clock);
-  for (let turn = turnAt(p, s, from).turn + 1; ; turn++) {
-    const lap = Math.floor(turn / s.steps.length);
-    const at = tm.q((lap * s.m.period + s.steps[turn - lap * s.steps.length]!) / s.m.rate);
-    if (!(at < to - EPS)) return out;
-    if (at > from + EPS) out.push(at);
+  // (window by window where a section steps it: each starts it again, and it strikes nothing while the section is off)
+  for (let t = from; ;) {
+    const section = sectionTime(p.result, p.statics, line, t);
+    const end = Math.min(to, section?.until ?? Infinity);
+    const { s } = strikesOf(p, line, t, shift);
+    if (!s.m.clock || !s.steps.length) return out;
+    if (!section || section.on) {
+      const tm = clocking(p.result, p.statics).map(s.m.clock);
+      if (t > from + EPS) out.push(t);
+      for (let turn = turnAt(p, s, t).turn + 1; ; turn++) {
+        const lap = Math.floor(turn / s.steps.length);
+        const at = tm.q(((s.m.base ?? 0) + lap * s.m.period + s.steps[turn - lap * s.steps.length]!) / s.m.rate);
+        if (!(at < end - EPS)) break;
+        if (at > t + EPS) out.push(at);
+      }
+    }
+    if (end >= to - EPS || end <= t) return out;
+    t = end;
   }
 }
 
@@ -199,8 +216,9 @@ export function chordEntry(p: Plan, line: string, at: number, x: number, turns: 
   if (!tones.length) return { root: line, position: NaN };
   const i = Math.floor(x);
   // (a turn past the braid's end is a lap up, as a table's is)
-  const n = strikesOf(p, line).steps.length;
-  const now = turnAt(p, strikesOf(p, line), at).turn;
+  const { s, at: when } = strikesOf(p, line, at);
+  const n = s.steps.length;
+  const now = turnAt(p, s, when).turn;
   const first = Math.floor(now / n) * n;
   const c = p.result.cells.get(line)!;
   const walked = Math.floor(i / tones.length);

@@ -2,6 +2,7 @@ import { isPicked, isRelativePick, period, shiftedUnits, tableUnits } from "./he
 import { footOf, leaves, slots } from "./subseq.js";
 import { beltWarp, onReset, warpOf } from "./physics.js";
 import { even, mod } from "../theory/modes.js";
+import { sectionTime } from "./sectiontime.js";
 import { inverse, value, valueAcross } from "./lap.js";
 import { bentSteps, stepsPerPulse, swingAt, swungKnots, swungPlace, swungSteps, writtenPlace } from "./meter.js";
 export const EPS = 1e-9;
@@ -159,6 +160,24 @@ export function heldFrom(seconds, f) {
     holding = was === null ? seconds : Math.min(was, seconds);
     try {
         return f();
+    }
+    finally {
+        holding = was;
+    }
+}
+const beside = new WeakMap();
+export function keptWithClocks(result, statics, key, make) {
+    clocking(result, statics);
+    const maps = built.get(result).get(statics);
+    let kept = beside.get(maps);
+    if (!kept)
+        beside.set(maps, (kept = new Map()));
+    const was = holding;
+    holding = null;
+    try {
+        const made = make(kept.get(key));
+        kept.set(key, made);
+        return made;
     }
     finally {
         holding = was;
@@ -665,7 +684,8 @@ export function shiftsAt(result, statics, seconds) {
         }
         if (!c || !c.step || !c.clock || result.clocks.has(name) || selects(result, name) || c.loops || (played.has(name) && !read.has(name)))
             return base;
-        let s = steps.get(c.clock);
+        const section = sectionTime(result, statics, name, Math.max(0, seconds));
+        let s = section ? clk.map(c.clock).stepAt(section.at) - section.base : steps.get(c.clock);
         if (s === undefined)
             steps.set(c.clock, (s = clk.stepOf(c.clock)));
         const { per, laps } = turnLap(result, c);

@@ -272,3 +272,91 @@ ${policy ? `&mel restart=${policy}\n` : ''}&song over=&sections step=4n laps=1 0
     }
   });
 });
+
+describe('all a section steps starts again with it, its notes or not (#1321)', () => {
+  // (a section on for a bar, off for one, on again for two in a row; each line read three steps long against a bar of four)
+  const piece = (lines: string, out: string, policy = 'restart') => `
+&bar meter("4/4") step=120bpm
+&major scale(major)
+&sections step=4n &on &other
+&on restart=${policy}
+&song over=&sections step=1m [0] [1] [0] [0]
+&a over=&major step=&on 0 2 4 5 7
+&b over=&major step=&other 7
+&v s=saw loop=C4
+&w s=sine loop=C4
+${lines}
+&out map=sample [${out}, &b * &w]
+`;
+  /** What a voice plays in a bar, from its bar line. */
+  const bar = (src: string, n: number) => {
+    const shift = (at: number) => +(at - 2 * n).toFixed(6);
+    return played(src, 2 * n, 2 * n + 2)
+      .filter((e) => e.voice === 'v')
+      .map((e) => ({
+        at: shift(e.at),
+        dur: +e.dur.toFixed(6),
+        freq: +e.freq.toFixed(4),
+        gains: e.gains,
+        bends: e.bends.map((x) => [shift(x.at), +x.cents.toFixed(4)]),
+        levels: e.levels.map((x) => [shift(x.at), +x.level.toFixed(6), !!x.ramp]),
+        params: Object.entries(e.params ?? {}).map(([k, t]) => [k, t.kind === 'points' ? t.points.map((x) => [shift(x.at), +x.value.toFixed(4), !!x.ramp]) : t]),
+      }));
+  };
+  const LINES: Record<string, [lines: string, out: string]> = {
+    'a level': ['&lev map=amp step=&on 1 .5 .25', '&a * &v * &lev'],
+    'a level finer than the notes': ['&lev map=amp step=&on*3 1 .5 .25 .1 .8 .6 .3', '&a * &v * &lev'],
+    'a ramped level': ['&lev ramp map=amp step=&on 1 .5 .25', '&a * &v * &lev'],
+    'a level by chance and by lap': ['&lev map=amp step=&on <1 .7> .5? .25', '&a * &v * &lev'],
+    'a sum of levels': ['&x step=&on .1 .2 .3\n&lev [.2 + &x]', '&a * &v * &lev'],
+    'a parameter': ['&cut step=&on 0 .5 1\n&v lpf=200..2000 * &cut', '&a * &v'],
+    'a legato': ['&len step=&on .2 .5 .9\n&a legato=&len', '&a * &v'],
+    'a pitch added': ['&up step=&on/2 0 5 7', '(&a + &up) * &v'],
+    'a chord added': ['&up step=&on/2 [0,4] [5,9] [7,11]', '(&a + &up) * &v'],
+    'a named sum of notes': ['&up step=&on/2 [0,4] [5,9] [7,11]\n&c [&a + &up]', '&c * &v'],
+    'a harmony of stacks': ['&h over=&major step=&on [0,2,4] [3,5,7] [4,6,8]\n&m over=&h step=&on 0 1 2 3 4', '&m * &v'],
+    'a harmony of names': ['&I [0,4,7]\n&IV [5,9,12]\n&V [7,11,14]\n&h step=&on &I &IV &V\n&m over=&h step=&on 0 1 2 3 4', '&m * &v'],
+    'a figure over a harmony': ['&h over=&major step=&on/2 [0,2,4] [3,5,7] [4,6,8]\n&m over=&h step=&on*2 up(1)', '&m * &v'],
+    'a line stepped by a line it steps': ['&a step=&on*2\n&lev map=amp step=&a 1 .5 .25', '&a * &v * &lev'],
+  };
+  // (the lines that name one of the piece's again say it on its own line)
+  const text = (name: string, policy?: string) => {
+    const [lines, out] = LINES[name]!;
+    const again = new Map<string, string>();
+    const rest = lines.split('\n').filter((l) => {
+      const m = /^&(a|v) (.*)$/.exec(l);
+      if (m) again.set(m[1]!, m[2]!);
+      return !m;
+    });
+    return piece(rest.join('\n'), out, policy)
+      .replace(/^&a (over=&major) (step=&on) (.*)$/m, (_, over, step, notes) => `&a ${over} ${/step=/.test(again.get('a') ?? '') ? '' : step} ${again.get('a') ?? ''} ${notes}`)
+      .replace(/^&v (.*)$/m, (_, v) => `&v ${v} ${again.get('v') ?? ''}`);
+  };
+  it.each(Object.keys(LINES))('%s', (name) => {
+    const src = text(name);
+    expect(compileSource(src).diagnostics.map((d) => d.message)).toEqual([]);
+    const first = bar(src, 0);
+    expect(first.length).toBeGreaterThan(1);
+    expect(bar(src, 2)).toEqual(first);
+    expect(bar(src, 3)).toEqual(first);
+    // (and the line is heard to move: on a clock left running it is elsewhere by then)
+    expect(bar(text(name, 'free'), 2)).not.toEqual(first);
+  });
+
+  const levels = (policy: string) => [0, 2, 3].map((n) => bar(text('a level', policy), n).map((e) => e.levels[0]![1]));
+  it('resume goes on from the level it stopped at, and free as if never switched', () => {
+    const at = (from: number) => [0, 1, 2, 3].map((i) => [1, 0.5, 0.25][(from + i) % 3]);
+    expect(levels('resume')).toEqual([at(0), at(4), at(8)]);
+    expect(levels('free')).toEqual([at(0), at(8), at(12)]);
+  });
+
+  it('read from outside the section, its line stands still while it is off', () => {
+    const src = piece('&lev map=amp step=&on 1 .5 .25 .125 .8', '&free * &v * &lev').replace('&v s=', '&free step=4n 0\n&v s=');
+    const heard = [0, 1, 2].map((n) => bar(src, n).map((e) => e.levels[0]![1]));
+    expect(heard).toEqual([
+      [1, 0.5, 0.25, 0.125],
+      [0.125, 0.125, 0.125, 0.125],
+      [1, 0.5, 0.25, 0.125],
+    ]);
+  });
+});

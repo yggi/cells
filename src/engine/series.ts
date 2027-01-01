@@ -6,6 +6,7 @@
 import { chordAt, chordEntry, strikesIn } from './chordline';
 import { entries, isPlayed, isStacks, resolveIn, resolvePitch, restsAt, semitones, struckTurn, type Resolved } from './helix';
 import { clocking, EPS, playing, shiftsAt } from './clocking';
+import { sectionTime } from './sectiontime';
 import { tapped, type StepEvent } from './flatten';
 import type { Plan } from './realize';
 import type { CompileResult, Output, Pace } from './program';
@@ -38,7 +39,11 @@ export interface Series {
    * A step as it is drawn on a lap (`<a b>`, `x?`, `[a|b]`: decision 031, keyed on the seed, the cell, the lap and the step,
    * as a melody's are), or null where it doesn't play; absent, each step as written.
    */
-  readonly drawn?: (e: StepEvent, lap: number) => StepEvent | null;
+  readonly drawn?: (e: StepEvent, lap: number, base?: number) => StepEvent | null;
+  /** The cell it is, where a section steps it: read in the section's own time (`sectiontime.ts`, #1321). */
+  readonly section?: string | undefined;
+  /** Read in a section's time: the step of its own its laps count from; absent, 0. */
+  readonly base?: number;
   /**
    * A sum of values (decision 079): its terms, each its factors' series multiplied by its weight, and a constant; read as
    * their sum. `share`: a range reads it, so it is held to 0…1 (decision 151).
@@ -74,7 +79,35 @@ export interface Point {
 }
 
 /** A series' step on a lap, as drawn (a step that doesn't play: null). */
-const drawnOf = (m: Series, e: StepEvent, lap: number): StepEvent | null => (m.drawn ? m.drawn(e, lap) : e);
+const drawnOf = (m: Series, e: StepEvent, lap: number): StepEvent | null => (m.drawn ? m.drawn(e, lap, m.base) : e);
+
+/** A series at a moment in its section's time, and the second to read it at there; itself, then, where no section steps it. */
+function inTime(p: Pick<Plan, 'result' | 'statics'>, m: Series, at: number): { m: Series; at: number } {
+  const s = m.section ? sectionTime(p.result, p.statics, m.section, at) : null;
+  return s ? { m: { ...m, section: undefined, base: s.base * m.rate }, at: s.at } : { m, at };
+}
+
+/** A series over [from, to) in its section's time: read anew in each window the section is on for, standing still between them. */
+function overSections(p: Plan, m: Series, from: number, to: number, read: (m: Series, from: number, to: number, still: boolean) => Point[]): Point[] {
+  const out: Point[] = [];
+  for (let t = from; ;) {
+    const s = sectionTime(p.result, p.statics, m.section!, t);
+    const own = { ...m, section: undefined, base: (s?.base ?? 0) * m.rate };
+    const end = Math.min(to, s?.until ?? Infinity);
+    out.push(
+      ...(s && !s.on
+        ? read(own, s.at, s.at, true)
+            .slice(0, 1)
+            .map((x) => ({ at: t, value: x.value }))
+        : read(own, t, end, false)),
+    );
+    if (end >= to - EPS || end <= t) return out;
+    t = end;
+  }
+}
+
+/** The step a series is at, its own counted from where its section started it. */
+const stepIn = (p: Pick<Plan, 'result' | 'statics'>, m: Series, at: number): number => clocking(p.result, p.statics).map(m.clock!).stepAt(Math.max(0, at)) * m.rate - (m.base ?? 0);
 
 export interface VoiceParam {
   readonly range: readonly [number, number] | null;
@@ -436,7 +469,8 @@ function figureIndex(p: Plan, e: StepEvent, reader: NonNullable<ReturnType<Plan[
     const rate = reader.rate || 1;
     step = Math.floor(tm.stepAt(Math.max(0, at)) * rate + EPS);
     // (a harmony struck anew at a load, the keys held: none of its steps before then counts, #1222)
-    const since = p.struck?.get(table) ?? -Infinity;
+    // (nor one before the section that steps it started it again, #1321)
+    const since = Math.max(p.struck?.get(table) ?? -Infinity, sectionTime(p.result, p.statics, table, at)?.since ?? -Infinity);
     const inChord = (back: number) => {
       if (step - back < 0) return false;
       const then = tm.q((step - back) / rate);
@@ -508,6 +542,7 @@ export function modulation(p: Plan, m: Series, from: number, to: number, pick?: 
     });
   }
   if (!m.clock) return [{ at: from, value: m.sign * pitchOf(p, entryOf(m, m.events[0], pick), from) }];
+  if (m.section) return overSections(p, m, from, to, (x, a, b) => modulation(p, x, a, b, pick));
   if (m.lin) return rampedSeries(p, m, from, to, (e, at) => m.sign * pitchOf(p, e, at));
   if (pick !== undefined) {
     // (one entry of each chord, the pick-th, wrapping where a chord has fewer: #978)
@@ -515,8 +550,8 @@ export function modulation(p: Plan, m: Series, from: number, to: number, pick?: 
     return modulation(p, { ...m, events: m.events.filter((e) => entryOf(m, e, pick) === e) }, from, to);
   }
   const tm = clocking(p.result, p.statics).map(m.clock);
-  let c0 = tm.stepAt(Math.max(0, from)) * m.rate;
-  let c1 = tm.stepAt(Math.max(0, to)) * m.rate;
+  let c0 = stepIn(p, m, from);
+  let c1 = stepIn(p, m, to);
   // (a clock gone wild: hold where it was — the series keeps its first value)
   if (!Number.isFinite(c0)) c0 = 0;
   if (!Number.isFinite(c1)) c1 = c0;
@@ -531,7 +566,7 @@ export function modulation(p: Plan, m: Series, from: number, to: number, pick?: 
       // (as drawn on its lap: a helix's span, decision 113; a step that doesn't play holds the one before)
       const d = drawnOf(m, e, lap);
       if (!d) continue;
-      const at = tm.q(s / m.rate);
+      const at = tm.q((s + (m.base ?? 0)) / m.rate);
       // (a reader that rests with its harmony, decision 120: a held note keeps its pitch through the rest)
       const value = m.sign * pitchOf(p, d, at);
       if (Number.isFinite(value)) out.push({ at, value });
@@ -579,12 +614,13 @@ const entryOf = (m: Series, e: StepEvent, pick?: number): StepEvent => {
  * voices each note once an entry, as Strudel's `add` does (`n("[0,4,7]").add("<0 12>")` plays the chord on each step).
  * A step alone, a ramped term (it reads a chord's first entry) and an empty one: 1.
  */
-export function chordSizeAt(p: Plan, m: Series, at: number): number {
+export function chordSizeAt(p: Plan, of: Series, when: number): number {
+  const { m, at } = inTime(p, of, when);
   if (m.lin) return 1;
   if (m.events.length === 0) return 1;
   if (m.words) return Math.max(1, chordAt(p, m.words.line, at, 0, m.words.shift).tones.length);
   if (!m.clock) return chordOf(m, m.events[0]!).length;
-  const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate;
+  const c = stepIn(p, m, at);
   const lap = lapOf(Number.isFinite(c) ? c : 0, m.period);
   const e = inForce(m, Number.isFinite(c) ? c : 0);
   // (the entries at its step that play on the lap it is in force on: this lap's, or the lap before's held into it)
@@ -598,10 +634,11 @@ export function chordSizeAt(p: Plan, m: Series, at: number): number {
  * A held series' step in force at a time (a kit read under the term that starts notes: the number that picks the
  * member, decision 029); a static one holds its first.
  */
-export function heldAt(p: Plan, m: Series, at: number): StepEvent | null {
+export function heldAt(p: Plan, of: Series, when: number): StepEvent | null {
+  const { m, at } = inTime(p, of, when);
   if (m.events.length === 0) return null;
   if (!m.clock) return m.events[0];
-  const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate;
+  const c = stepIn(p, m, at);
   return inForce(m, Number.isFinite(c) ? c : 0);
 }
 
@@ -609,10 +646,11 @@ export function heldAt(p: Plan, m: Series, at: number): StepEvent | null {
  * The step a series sounds at a time, as drawn on its lap: null where it rests there (decision 143: a moving amount read
  * at a step, where a rest sets nothing). A static one sounds its first.
  */
-export function soundingAt(p: Pick<Plan, 'result' | 'statics'>, m: Series, at: number): StepEvent | null {
+export function soundingAt(p: Pick<Plan, 'result' | 'statics'>, of: Series, when: number): StepEvent | null {
+  const { m, at } = inTime(p, of, when);
   if (m.events.length === 0) return null;
   if (!m.clock) return m.events[0];
-  const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate;
+  const c = stepIn(p, m, at);
   if (!Number.isFinite(c)) return null;
   const lap0 = lapOf(c, m.period);
   // (this lap's step under c, or a step of the lap before held into it)
@@ -679,7 +717,7 @@ function firstFrom(xs: Float64Array, x: number): number {
 function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e: StepEvent, at: number) => number): Point[] {
   const tm = clocking(p.result, p.statics).map(m.clock!);
   const { starts, startSteps } = stepIndex(m.events);
-  const at = (c: number) => tm.q(c / m.rate);
+  const at = (c: number) => tm.q((c + (m.base ?? 0)) / m.rate);
   // (a step as drawn on its lap; one that doesn't play is a rest, 0)
   const value = (e: StepEvent, lap: number, time: number) => {
     const d = drawnOf(m, e, lap);
@@ -706,8 +744,8 @@ function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e:
     const vb = value(b, into, at(into * m.period + b.step));
     return va + ((vb - va) * (local - aStep)) / Math.max(EPS, bStep - aStep);
   };
-  let c0 = tm.stepAt(Math.max(0, from)) * m.rate;
-  let c1 = tm.stepAt(Math.max(0, to)) * m.rate;
+  let c0 = stepIn(p, m, from);
+  let c1 = stepIn(p, m, to);
   // (a clock gone wild: hold where it was — the series keeps its first value)
   if (!Number.isFinite(c0)) c0 = 0;
   if (!Number.isFinite(c1)) c1 = c0;
@@ -772,13 +810,14 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
   };
   const none = signed ? -Infinity : -1;
   if (m.events.length === 0) return [{ at: from, value: 0 }];
+  if (m.section) return overSections(p, m, from, to, (x, a, b, still) => levelSeries(p, x, a, b, still ? undefined : written, signed, unset));
   // (a line that splices sums of values, decision 097: each step that reads one is that sum while it lasts)
   if (m.reads?.size) return readingSeries(p, m, from, to, written, val, signed, unset);
   if (!m.clock) return [{ at: from, value: val(m.events[0]) }];
   if (m.lin) return rampedSeries(p, m, from, to, (e) => val(e)).map((x) => ({ ...x, value: signed ? x.value : Math.max(0, x.value) }));
   const tm = clocking(p.result, p.statics).map(m.clock);
-  let c0 = tm.stepAt(Math.max(0, from)) * m.rate;
-  let c1 = tm.stepAt(Math.max(0, to)) * m.rate;
+  let c0 = stepIn(p, m, from);
+  let c1 = stepIn(p, m, to);
   // (a clock gone wild: hold where it was — the series keeps its first value)
   if (!Number.isFinite(c0)) c0 = 0;
   if (!Number.isFinite(c1)) c1 = c0;
@@ -800,7 +839,7 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
   };
   // (a note's level is read where it is written, before a swung meter's swing (#287): at the step of this line, as written,
   // that holds the note's written time; a level line on 16n under a lean gives a straight stroke its own level)
-  const w = written === undefined ? NaN : clocking(p.result, p.statics).written(m.clock).stepAt(Math.max(0, written)) * m.rate;
+  const w = written === undefined ? NaN : clocking(p.result, p.statics).written(m.clock).stepAt(Math.max(0, written)) * m.rate - (m.base ?? 0);
   const out: Point[] = [{ at: from, value: levelAt(Number.isFinite(w) ? w : c0) }];
   const edges = new Set<number>();
   for (let lap = Math.floor(c0 / m.period); lap * m.period < c1; lap++) {
@@ -813,7 +852,7 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
   }
   for (const s of [...edges].sort((a, b) => a - b)) {
     const value = levelAt(s + EPS * 10);
-    if (!Object.is(value, out[out.length - 1].value)) out.push({ at: tm.q(s / m.rate), value });
+    if (!Object.is(value, out[out.length - 1].value)) out.push({ at: tm.q((s + (m.base ?? 0)) / m.rate), value });
   }
   return out;
 }
@@ -827,7 +866,7 @@ function readingSeries(p: Plan, m: Series, from: number, to: number, written: nu
   const read = new Map([...m.reads!].map(([name, s]) => [name, levelSeries(p, s, from, to, written, signed)]));
   const none = signed ? -Infinity : -1;
   const tm = m.clock ? clocking(p.result, p.statics).map(m.clock) : null;
-  const stepAt = (t: number) => (tm ? tm.stepAt(Math.max(0, t)) * m.rate : 0);
+  const stepAt = (t: number) => (tm ? stepIn(p, m, t) : 0);
   // (the step sounding at a moment, as drawn on its lap: a chord's loudest, a step that reads a sum its sum's level)
   const levelAt = (t: number) => {
     const c = stepAt(t) + EPS * 10;
@@ -851,7 +890,8 @@ function readingSeries(p: Plan, m: Series, from: number, to: number, written: nu
     const c0 = stepAt(from);
     const c1 = stepAt(to);
     for (let lap = Math.floor(c0 / m.period); lap * m.period < c1; lap++)
-      for (const e of m.events) for (const s of [lap * m.period + e.step, lap * m.period + e.step + e.duration]) if (s > c0 + EPS && s < c1 - EPS) times.add(tm.q(s / m.rate));
+      for (const e of m.events)
+        for (const s of [lap * m.period + e.step, lap * m.period + e.step + e.duration]) if (s > c0 + EPS && s < c1 - EPS) times.add(tm.q((s + (m.base ?? 0)) / m.rate));
   }
   const out: Point[] = [];
   for (const at of [...times].sort((a, b) => a - b)) {

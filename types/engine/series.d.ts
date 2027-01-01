@@ -31,7 +31,11 @@ export interface Series {
      * A step as it is drawn on a lap (`<a b>`, `x?`, `[a|b]`: decision 031, keyed on the seed, the cell, the lap and the step,
      * as a melody's are), or null where it doesn't play; absent, each step as written.
      */
-    readonly drawn?: (e: StepEvent, lap: number) => StepEvent | null;
+    readonly drawn?: (e: StepEvent, lap: number, base?: number) => StepEvent | null;
+    /** The cell it is, where a section steps it: read in the section's own time (`sectiontime.ts`, #1321). */
+    readonly section?: string | undefined;
+    /** Read in a section's time: the step of its own its laps count from; absent, 0. */
+    readonly base?: number;
     /**
      * A sum of values (decision 079): its terms, each its factors' series multiplied by its weight, and a constant; read as
      * their sum. `share`: a range reads it, so it is held to 0…1 (decision 151).
@@ -154,17 +158,17 @@ export declare function modulation(p: Plan, m: Series, from: number, to: number,
  * voices each note once an entry, as Strudel's `add` does (`n("[0,4,7]").add("<0 12>")` plays the chord on each step).
  * A step alone, a ramped term (it reads a chord's first entry) and an empty one: 1.
  */
-export declare function chordSizeAt(p: Plan, m: Series, at: number): number;
+export declare function chordSizeAt(p: Plan, of: Series, when: number): number;
 /**
  * A held series' step in force at a time (a kit read under the term that starts notes: the number that picks the
  * member, decision 029); a static one holds its first.
  */
-export declare function heldAt(p: Plan, m: Series, at: number): StepEvent | null;
+export declare function heldAt(p: Plan, of: Series, when: number): StepEvent | null;
 /**
  * The step a series sounds at a time, as drawn on its lap: null where it rests there (decision 143: a moving amount read
  * at a step, where a rest sets nothing). A static one sounds its first.
  */
-export declare function soundingAt(p: Pick<Plan, 'result' | 'statics'>, m: Series, at: number): StepEvent | null;
+export declare function soundingAt(p: Pick<Plan, 'result' | 'statics'>, of: Series, when: number): StepEvent | null;
 /**
  * A volume stream over [from, to): its level at `from`, then each change.
  * Levels are the values as written (map=amp: 1 full, 0 silent); a rest is
