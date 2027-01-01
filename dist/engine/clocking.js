@@ -682,7 +682,7 @@ export function shiftsAt(result, statics, seconds) {
             const now = shiftedUnits(result, tonic.name, shiftOf(tonic.name))[0]?.atom;
             return now?.kind === 'note' ? base - c.shift + mod(now.value + now.alter, 12) : base;
         }
-        if (!c || !c.step || !c.clock || result.clocks.has(name) || selects(result, name) || c.loops || (played.has(name) && !read.has(name)))
+        if (!c || !c.step || !c.clock || result.clocks.has(name) || selects(result, name) || (c.loops && !c.held) || (played.has(name) && !read.has(name)))
             return base;
         const section = sectionTime(result, statics, name, Math.max(0, seconds));
         let s = section ? clk.map(c.clock).stepAt(section.at) - section.base : steps.get(c.clock);

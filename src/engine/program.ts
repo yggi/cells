@@ -106,6 +106,8 @@ export interface ResolvedCell {
   readonly laps: number | null;
   /** loop=: it turns its whole braid at its rate (an oscillation), rather than stepping. */
   readonly loops: boolean;
+  /** hold: its steps start no notes, and a line read over it finds the step in force, as over one without the word. */
+  readonly held?: true;
   /** What a bare x? means here: the probability it is dropped (½ unless chance= says). */
   readonly chance: number;
   /** chance=&p: a bare x?'s probability read from a stepped cell where the step begins, `chance` where it rests (decision 143). */
