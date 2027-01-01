@@ -8,7 +8,6 @@
  */
 import type { Pick } from './ast';
 import { type CompileResult, type MovedBy, type Output, type Shifts } from './program';
-import { type StepEvent } from './flatten';
 import { type ParamTrack, type Series, type VoiceParam } from './series';
 export { SILENT } from './silence';
 export interface Played {
@@ -209,26 +208,6 @@ export declare function returnGains(x: {
 export declare function outputSounds(result: CompileResult, o: Output, muted: ReadonlySet<string>): boolean;
 /** Does it play at all: heard (`outputSounds`), or sent on a MIDI card that is on (`outputSent`)? What the plan plays. */
 export declare function outputPlays(result: CompileResult, o: Output, muted: ReadonlySet<string>): boolean;
-/**
- * A line's events laid on a lap of `lap` steps, which it comes round at (#116, decision 040: a restart, `%nm`, on a tapped line
- * runs it n bars before it comes round): its braid begins again at each lap, a step past the lap is dropped (a note
- * that crosses it cut there), and a braid shorter than the lap repeats up to its end. Without one a tapped line walks
- * its own braid across the bar line, as a melody does.
- */
-export declare function comeRound(events: readonly StepEvent[], period: number, lap: number): {
-    period: number;
-    events: StepEvent[];
-};
-/**
- * A line's events where it comes round on another's strikes (`step=16n%&chords`, decision 121): its braid begins again at
- * each strike and lasts until the next, cut there (a note that crosses it cut too), repeating up to it where it is
- * shorter; the lap is the other's, in the line's steps. A strike after the lap's first is wrapped round its end, so
- * what plays before the first strike is the last one's.
- */
-export declare function strikeRound(events: readonly StepEvent[], period: number, strikes: readonly number[], lap: number): {
-    period: number;
-    events: StepEvent[];
-};
 /** What to play. A program with errors plays nothing: it may name cells it doesn't have. */
 export declare function plan(result: CompileResult, statics: Shifts, muted?: ReadonlySet<string>): Plan;
 /**

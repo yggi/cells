@@ -12,10 +12,11 @@ import { parse } from './parser';
 import { compile } from './compiler';
 import { adsrOf, balance, codeShifts, CV_LAPS, DEFAULT_ENV, type CompileResult, type MovedBy, type Output, type Shifts } from './program';
 import { tableChain } from './helix';
-import { clocking, EPS, heldFrom, playedCells, readAmountsBy, strikeRatio, tapeMotion, turnLap, varispeedOf } from './clocking';
+import { clocking, EPS, heldFrom, playedCells, readAmountsBy, tapeMotion, turnLap, varispeedOf } from './clocking';
 import { ExpansionLimit, flatten, stepsOf, type MovingChance, type StepEvent } from './flatten';
 import { cellId } from './ids';
 import { refsOf, stepsPerSecond } from './readers';
+import { both, inSection, joinedUp, laidRound, restartOf, windowsOf } from './sectiontime';
 import { LIVE_KNOBS, PARAMS, VOICE_PARAMS } from './attributes';
 import { drawSeedOf } from './drawkey';
 import { placedLate } from './chordline';
@@ -336,23 +337,6 @@ function drawnIn(result: CompileResult, cell: string, e: StepEvent, lap: number,
   return { ...e, value: o.value, alter: o.alter };
 }
 
-/**
- * What switching a part on does to its time (decision 032): the policy its section's line states, else its selector's; with
- * several selectors on one track, the first that names one other than restart. A performer a band's selector switches runs
- * on unless one says (`free`: decision 061), as a player who sits out comes back in time; a section's own default
- * (restart) wins over a band's.
- */
-function restartOf(result: CompileResult, select: Output['select']): 'restart' | 'resume' | 'free' {
-  // (restart, said on a selector or its part, or a section's own default: a band's free gives way to it)
-  let restart = false;
-  for (const x of select) {
-    const word = result.cells.get(x.part)?.params.restart ?? result.cells.get(x.cell)?.params.restart;
-    if (word === 'resume' || word === 'free') return word;
-    if (word === 'restart' || !x.performer) restart = true;
-  }
-  return restart ? 'restart' : 'free';
-}
-
 /** The entries a selector picks right now. */
 export function picksNow(result: CompileResult, statics: Shifts, name: string, seconds: number): Set<number> {
   const c = result.cells.get(name);
@@ -363,31 +347,6 @@ export function picksNow(result: CompileResult, statics: Shifts, name: string, s
   const out = new Set<number>();
   for (const e of flatten(result, name, statics, null)) if (local >= e.step - EPS && local < e.step + e.duration - EPS) out.add(mod(Math.round(e.value + e.alter), entries));
   return out;
-}
-
-/**
- * When a selector picks an entry, in [from, to): its windows, in seconds. Switching a
- * section restarts: each window is where the picked part starts again.
- */
-function windowsOf(p: Plan, sel: PlanTrack['selects'][number], from: number, to: number): { a: number; b: number }[] {
-  const m = sel.series;
-  if (!m.clock || m.events.length === 0) return [];
-  const tm = clocking(p.result, p.statics).map(m.clock);
-  let c0 = tm.stepAt(Math.max(0, from)) * m.rate;
-  let c1 = tm.stepAt(Math.max(0, to)) * m.rate;
-  // (a clock gone wild: hold where it was — the series keeps its first value)
-  if (!Number.isFinite(c0)) c0 = 0;
-  if (!Number.isFinite(c1)) c1 = c0;
-  const out: { a: number; b: number }[] = [];
-  for (let lap = Math.floor(c0 / m.period) - 1; lap * m.period < c1; lap++)
-    for (const e of m.events) {
-      if (mod(Math.round(e.value + e.alter), sel.entries) !== sel.entry) continue;
-      const s0 = lap * m.period + e.step;
-      const s1 = s0 + e.duration;
-      if (s1 <= c0 + EPS || s0 >= c1 - EPS) continue;
-      out.push({ a: tm.q(s0 / m.rate), b: tm.q(s1 / m.rate) });
-    }
-  return out.sort((x, y) => x.a - y.a);
 }
 
 export const chainMuted = (result: CompileResult, table: string, muted: ReadonlySet<string>) => tableChain(result, table).some((c) => muted.has(cellId(c)));
@@ -518,45 +477,6 @@ function outputOn(result: CompileResult, o: Output, muted: ReadonlySet<string>):
   return true;
 }
 
-/**
- * A line's events laid on a lap of `lap` steps, which it comes round at (#116, decision 040: a restart, `%nm`, on a tapped line
- * runs it n bars before it comes round): its braid begins again at each lap, a step past the lap is dropped (a note
- * that crosses it cut there), and a braid shorter than the lap repeats up to its end. Without one a tapped line walks
- * its own braid across the bar line, as a melody does.
- */
-export function comeRound(events: readonly StepEvent[], period: number, lap: number): { period: number; events: StepEvent[] } {
-  if (Math.abs(period - lap) < EPS) return { period, events: [...events] };
-  const out: StepEvent[] = [];
-  for (let k = 0; k * period < lap - EPS; k++)
-    for (const e of events) {
-      const step = e.step + k * period;
-      if (step >= lap - EPS) continue;
-      out.push({ ...e, step, duration: Math.min(e.duration, lap - step) });
-    }
-  return { period: lap, events: out };
-}
-
-/**
- * A line's events where it comes round on another's strikes (`step=16n%&chords`, decision 121): its braid begins again at
- * each strike and lasts until the next, cut there (a note that crosses it cut too), repeating up to it where it is
- * shorter; the lap is the other's, in the line's steps. A strike after the lap's first is wrapped round its end, so
- * what plays before the first strike is the last one's.
- */
-export function strikeRound(events: readonly StepEvent[], period: number, strikes: readonly number[], lap: number): { period: number; events: StepEvent[] } {
-  if (!strikes.length || !(lap > EPS) || !(period > EPS)) return { period, events: [...events] };
-  const out: StepEvent[] = [];
-  strikes.forEach((from, i) => {
-    const to = i + 1 < strikes.length ? strikes[i + 1]! : strikes[0]! + lap;
-    for (let k = 0; from + k * period < to - EPS; k++)
-      for (const e of events) {
-        const at = from + e.step + k * period;
-        if (at >= to - EPS) continue;
-        out.push({ ...e, step: at >= lap - EPS ? at - lap : at, duration: Math.min(e.duration, to - at) });
-      }
-  });
-  return { period: lap, events: out.sort((a, b) => a.step - b.step) };
-}
-
 /** What to play. A program with errors plays nothing: it may name cells it doesn't have. */
 export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<string> = new Set()): Plan {
   if (!result.ok)
@@ -576,18 +496,6 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
   const tracks: PlanTrack[] = [];
   const drones: DroneTrack[] = [];
   const voiceParams = new Map<string, Record<string, VoiceParam>>();
-  // (where a line strikes, in the steps of a line that comes round on them, and its lap so counted: decision 121)
-  const strikesOf = (name: string, line: NonNullable<ReturnType<typeof result.cells.get>>): { at: number[]; lap: number } | null => {
-    const c = result.cells.get(name);
-    const ratio = c ? strikeRatio(result.clocks, line, c) : null;
-    if (!c || ratio === null) return null;
-    const own = flatten(result, name, statics, null, (n) => muted.has(cellId(n)));
-    const p = Math.max(1, stepsOf(result, name, null));
-    const its = turnLap(result, c).per;
-    const laid = its ? comeRound(own, p, its) : { period: p, events: own };
-    const at = [...new Set(laid.events.map((e) => Math.round(e.step * ratio * 1e9) / 1e9))].sort((a, b) => a - b);
-    return { at, lap: laid.period * ratio };
-  };
   const series = (cell: string, pick: Pick | null, shift: number, sign: 1 | -1, climbs = true): Series => {
     const m = result.cells.get(cell)!;
     if (m.map?.kind === 'adsr') return { ...NO_SERIES, env: adsrOf(m)! };
@@ -615,26 +523,22 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       : flatten(result, cell, statics, pick, (n) => muted.has(cellId(n)), shift, undefined, climbs).filter((e) => !chainMuted(result, e.table, muted));
     // (its steps drawn on each lap as a melody's are, where any is left to a lap, to chance or to a choice; a moving
     // chance read where its step begins, decision 143)
-    const readAt = (e: StepEvent, lap: number): Read | undefined => {
+    const readAt = (e: StepEvent, lap: number, base: number): Read | undefined => {
       if (!e.chanceReads || !m.clock) return undefined;
       const at = clocking(result, statics)
         .map(m.clock)
-        .q((lap * laid.period + e.step) / (m.rate || 1));
+        .q((base + lap * laid.period + e.step) / (m.rate || 1));
       return (name) => amountAt(name, at);
     };
     const drawn =
       m.helix || events.some((e) => e.laps || e.chance !== undefined || e.options || e.chosen)
-        ? (e: StepEvent, lap: number) => thrownIn(result, cell, e, lap, readAt(e, lap))
+        ? (e: StepEvent, lap: number, base = 0) => thrownIn(result, cell, e, lap, readAt(e, lap, base))
         : undefined;
     const db = m.map?.kind === 'db';
     const period = Math.max(1, stepsOf(result, cell, pick));
     // (the sums of values its steps splice, each read while its step lasts: decision 097)
     const readNames = [...new Set(events.flatMap((e) => (e.reads ? [e.reads] : [])))];
-    // (a tapped line with a restart comes round with its tap, every n bars, #116: decision 040)
-    const lap = m.restartOn ? null : turnLap(result, m).per;
-    // (or where another line strikes, %&chords: decision 121)
-    const struck = m.restartOn ? strikesOf(m.restartOn, m) : null;
-    const laid = struck ? strikeRound(events, period, struck.at, struck.lap) : lap ? comeRound(events, period, lap) : { period, events };
+    const laid = laidRound(result, statics, m, events, period, muted);
     return {
       sign,
       lin: m.map?.kind === 'lin',
@@ -643,6 +547,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       clock: m.clock,
       rate: m.rate,
       ...laid,
+      ...(inSection(result, cell) ? { section: cell } : {}),
       ...(drawn ? { drawn } : {}),
       ...(readNames.length ? { reads: new Map(readNames.map((n) => [n, series(n, null, 0, 1)])) } : {}),
     };
@@ -749,7 +654,19 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       const pc = o.cell !== o.voice ? c.paramCells.pan : undefined;
       const place = pc ? movingOf(pc) : o.cell !== o.voice && typeof c.params.pan === 'number' ? c.params.pan : null;
       if (main.events.length)
-        tracks.push({ ...main, output: o, clock: c.clock!, mods, ...(picker ? { picker } : {}), levels, selects, end: endOf(result, statics, o), share, place });
+        tracks.push({
+          ...main,
+          section: undefined,
+          output: o,
+          clock: c.clock!,
+          mods,
+          ...(picker ? { picker } : {}),
+          levels,
+          selects,
+          end: endOf(result, statics, o),
+          share,
+          place,
+        });
     } catch (e) {
       if (!(e instanceof ExpansionLimit)) throw e;
     }
@@ -780,6 +697,20 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
   // clocks ask for; handed to them once the plan is whole (what was laid out before reads bar lines, which no share moves)
   // (and a bend's depth, at each line of its table's span)
   // (and a meter's rate, at each 64n: #1102)
+  // (on the clocks' own time: where a section is switched is itself read off the clocks these move)
+  const unswitched = (m: Series): Series => ({
+    ...m,
+    section: undefined,
+    ...(m.sum
+      ? {
+          sum: {
+            ...m.sum,
+            terms: m.sum.terms.map((t) => ({ ...t, factors: t.factors.map(unswitched), gates: t.gates.map((g) => ({ ...g, series: unswitched(g.series) })) })),
+          },
+        }
+      : {}),
+    ...(m.reads ? { reads: new Map([...m.reads].map(([n, x]) => [n, unswitched(x)])) } : {}),
+  });
   const amounts = { swing: new Map<string, VoiceParam>(), depth: new Map<string, VoiceParam>(), tempo: new Map<string, VoiceParam>() };
   // (and a line's own rate, at each of its steps, #1145: a line no meter reads as its tempo)
   const tempoCells = new Set([...result.cells.values()].flatMap((c) => (c.meter && c.step && !c.step.cycle ? [c.step.driver] : [])));
@@ -792,7 +723,8 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
     for (const [amount, mv] of moving) {
       if (!mv) continue;
       try {
-        amounts[amount].set(c.name, movingOf(mv));
+        const moved = movingOf(mv);
+        amounts[amount].set(c.name, { ...moved, series: moved.series.map(unswitched) });
       } catch (e) {
         if (!(e instanceof ExpansionLimit)) throw e;
       }
@@ -1562,31 +1494,18 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     // restart= (decision 032): from its beginning each time (restart), from where it stopped (resume), or on the clock
     // it was never stopped on (free); `base` is the step its lap 0 begins at, in the window
     const policy = restartOf(result, t.output.select);
-    // (windows that meet, one window: a part named again by the next step stays on)
-    const join = (ws: { a: number; b: number }[]) =>
-      ws.reduce<{ a: number; b: number }[]>((all, w) => {
-        const last = all[all.length - 1];
-        if (last && Math.abs(w.a - last.b) < EPS) all[all.length - 1] = { a: last.a, b: w.b };
-        else all.push(w);
-        return all;
-      }, []);
     // (a band's selector naming a performer at consecutive steps keeps it on, unless restart= is said there: decision 061)
     const of = (i: number, a: number) => {
       const x = t.output.select[i]!;
       const ws = windowsOf(p, t.selects[i]!, a, until);
       const said = result.cells.get(x.part)?.params.restart ?? result.cells.get(x.cell)?.params.restart;
-      return x.performer && said !== 'restart' ? join(ws) : ws;
+      return x.performer && said !== 'restart' ? joinedUp(ws) : ws;
     };
     const windowsFrom = (a: number): { a: number; b: number }[] => {
-      let ws = of(0, a);
-      for (const i of t.selects.keys()) {
-        if (i === 0) continue;
-        const other = of(i, a);
-        ws = ws.flatMap((w) => other.flatMap((x) => (Math.max(w.a, x.a) < Math.min(w.b, x.b) ? [{ a: Math.max(w.a, x.a), b: Math.min(w.b, x.b) }] : [])));
-      }
+      const ws = both([...t.selects.keys()].map((i) => of(i, a)));
       // (resume and free: a part named again by the selector's next step stays on, so a note held across the step
       // isn't cut there; restart starts it again, from its top, at each step that names it)
-      return policy === 'restart' ? ws : join(ws);
+      return policy === 'restart' ? ws : joinedUp(ws);
     };
     // (resume: the time it spent on before each window, so from the start of play)
     const windows = windowsFrom(policy === 'resume' ? 0 : from);

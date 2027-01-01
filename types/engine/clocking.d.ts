@@ -43,6 +43,7 @@ export declare const TEMPO_GRID = 64;
  * starts, as any note-start control is read (decision 127). A clock whose tempo doesn't move is as it is.
  */
 export declare function heldFrom<T>(seconds: number, f: () => T): T;
+export declare function keptWithClocks<T>(result: CompileResult, statics: Shifts, key: string, make: (had: T | undefined) => T): T;
 /**
  * Clocks that run on from a piece before (#1118): each one's seconds this far behind the piece's own, so a set that
  * leaves its rate alone leaves its phase alone (a vibrato in seconds, under a tempo moved). The player hands them a

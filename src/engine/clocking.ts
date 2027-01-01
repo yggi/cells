@@ -10,6 +10,7 @@ import { isPicked, isRelativePick, period, shiftedUnits, tableUnits } from './he
 import { footOf, leaves, slots, type Laps } from './subseq';
 import { beltWarp, onReset, warpOf, type Warp } from './physics';
 import { even, mod } from '../theory/modes';
+import { sectionTime } from './sectiontime';
 import { inverse, value, valueAcross } from './lap';
 import { bentSteps, stepsPerPulse, swingAt, swungKnots, swungPlace, swungSteps, writtenPlace, type Meter, type SwingLevel } from './meter';
 
@@ -253,6 +254,24 @@ export function heldFrom<T>(seconds: number, f: () => T): T {
   holding = was === null ? seconds : Math.min(was, seconds);
   try {
     return f();
+  } finally {
+    holding = was;
+  }
+}
+
+/** What is worked out of a program's clocks, kept as long as their maps are: forgotten with them, and made with no tempo held. */
+const beside = new WeakMap<Map<string, TimeMap>, Map<string, unknown>>();
+export function keptWithClocks<T>(result: CompileResult, statics: Shifts, key: string, make: (had: T | undefined) => T): T {
+  clocking(result, statics);
+  const maps = built.get(result)!.get(statics)!;
+  let kept = beside.get(maps);
+  if (!kept) beside.set(maps, (kept = new Map()));
+  const was = holding;
+  holding = null;
+  try {
+    const made = make(kept.get(key) as T | undefined);
+    kept.set(key, made);
+    return made;
   } finally {
     holding = was;
   }
@@ -833,7 +852,9 @@ export function shiftsAt(result: CompileResult, statics: Shifts, seconds: number
     // … and what loops (loop=) oscillates: it doesn't turn either
     // … and a played cell nothing reads through is a braid played, not a table turning (#203)
     if (!c || !c.step || !c.clock || result.clocks.has(name) || selects(result, name) || c.loops || (played.has(name) && !read.has(name))) return base;
-    let s = steps.get(c.clock);
+    // (stepped by a section: its steps since the section was switched on, #1321)
+    const section = sectionTime(result, statics, name, Math.max(0, seconds));
+    let s = section ? clk.map(c.clock).stepAt(section.at) - section.base : steps.get(c.clock);
     if (s === undefined) steps.set(c.clock, (s = clk.stepOf(c.clock)));
     // a turning table comes round after its own length (a key of 12 after 12, a scale after 7, a braid of chords after
     // its chords); a restart on its clock says where else (decision 113): step=cycle(&theme)%12 after twelve of its

@@ -3,10 +3,11 @@ import { parse } from "./parser/index.js";
 import { compile } from "./compiler/index.js";
 import { adsrOf, balance, codeShifts, CV_LAPS, DEFAULT_ENV } from "./program.js";
 import { tableChain } from "./helix.js";
-import { clocking, EPS, heldFrom, playedCells, readAmountsBy, strikeRatio, tapeMotion, turnLap, varispeedOf } from "./clocking.js";
+import { clocking, EPS, heldFrom, playedCells, readAmountsBy, tapeMotion, turnLap, varispeedOf } from "./clocking.js";
 import { ExpansionLimit, flatten, stepsOf } from "./flatten.js";
 import { cellId } from "./ids.js";
 import { refsOf, stepsPerSecond } from "./readers.js";
+import { both, inSection, joinedUp, laidRound, restartOf, windowsOf } from "./sectiontime.js";
 import { LIVE_KNOBS, PARAMS, VOICE_PARAMS } from "./attributes.js";
 import { drawSeedOf } from "./drawkey.js";
 import { placedLate } from "./chordline.js";
@@ -127,17 +128,6 @@ function drawnIn(result, cell, e, lap, read) {
     const o = e.options[Math.floor(chanceOf(`${key}|picks`) * e.options.length)];
     return { ...e, value: o.value, alter: o.alter };
 }
-function restartOf(result, select) {
-    let restart = false;
-    for (const x of select) {
-        const word = result.cells.get(x.part)?.params.restart ?? result.cells.get(x.cell)?.params.restart;
-        if (word === 'resume' || word === 'free')
-            return word;
-        if (word === 'restart' || !x.performer)
-            restart = true;
-    }
-    return restart ? 'restart' : 'free';
-}
 export function picksNow(result, statics, name, seconds) {
     const c = result.cells.get(name);
     const entries = result.cells.get(c?.over ?? '')?.units.length ?? 0;
@@ -150,30 +140,6 @@ export function picksNow(result, statics, name, seconds) {
         if (local >= e.step - EPS && local < e.step + e.duration - EPS)
             out.add(mod(Math.round(e.value + e.alter), entries));
     return out;
-}
-function windowsOf(p, sel, from, to) {
-    const m = sel.series;
-    if (!m.clock || m.events.length === 0)
-        return [];
-    const tm = clocking(p.result, p.statics).map(m.clock);
-    let c0 = tm.stepAt(Math.max(0, from)) * m.rate;
-    let c1 = tm.stepAt(Math.max(0, to)) * m.rate;
-    if (!Number.isFinite(c0))
-        c0 = 0;
-    if (!Number.isFinite(c1))
-        c1 = c0;
-    const out = [];
-    for (let lap = Math.floor(c0 / m.period) - 1; lap * m.period < c1; lap++)
-        for (const e of m.events) {
-            if (mod(Math.round(e.value + e.alter), sel.entries) !== sel.entry)
-                continue;
-            const s0 = lap * m.period + e.step;
-            const s1 = s0 + e.duration;
-            if (s1 <= c0 + EPS || s0 >= c1 - EPS)
-                continue;
-            out.push({ a: tm.q(s0 / m.rate), b: tm.q(s1 / m.rate) });
-        }
-    return out.sort((x, y) => x.a - y.a);
 }
 export const chainMuted = (result, table, muted) => tableChain(result, table).some((c) => muted.has(cellId(c)));
 const driverMuted = (result, name, muted) => {
@@ -270,35 +236,6 @@ function outputOn(result, o, muted) {
         return false;
     return true;
 }
-export function comeRound(events, period, lap) {
-    if (Math.abs(period - lap) < EPS)
-        return { period, events: [...events] };
-    const out = [];
-    for (let k = 0; k * period < lap - EPS; k++)
-        for (const e of events) {
-            const step = e.step + k * period;
-            if (step >= lap - EPS)
-                continue;
-            out.push({ ...e, step, duration: Math.min(e.duration, lap - step) });
-        }
-    return { period: lap, events: out };
-}
-export function strikeRound(events, period, strikes, lap) {
-    if (!strikes.length || !(lap > EPS) || !(period > EPS))
-        return { period, events: [...events] };
-    const out = [];
-    strikes.forEach((from, i) => {
-        const to = i + 1 < strikes.length ? strikes[i + 1] : strikes[0] + lap;
-        for (let k = 0; from + k * period < to - EPS; k++)
-            for (const e of events) {
-                const at = from + e.step + k * period;
-                if (at >= to - EPS)
-                    continue;
-                out.push({ ...e, step: at >= lap - EPS ? at - lap : at, duration: Math.min(e.duration, to - at) });
-            }
-    });
-    return { period: lap, events: out.sort((a, b) => a.step - b.step) };
-}
 export function plan(result, statics, muted = new Set()) {
     if (!result.ok)
         return {
@@ -317,18 +254,6 @@ export function plan(result, statics, muted = new Set()) {
     const tracks = [];
     const drones = [];
     const voiceParams = new Map();
-    const strikesOf = (name, line) => {
-        const c = result.cells.get(name);
-        const ratio = c ? strikeRatio(result.clocks, line, c) : null;
-        if (!c || ratio === null)
-            return null;
-        const own = flatten(result, name, statics, null, (n) => muted.has(cellId(n)));
-        const p = Math.max(1, stepsOf(result, name, null));
-        const its = turnLap(result, c).per;
-        const laid = its ? comeRound(own, p, its) : { period: p, events: own };
-        const at = [...new Set(laid.events.map((e) => Math.round(e.step * ratio * 1e9) / 1e9))].sort((a, b) => a - b);
-        return { at, lap: laid.period * ratio };
-    };
     const series = (cell, pick, shift, sign, climbs = true) => {
         const m = result.cells.get(cell);
         if (m.map?.kind === 'adsr')
@@ -354,23 +279,21 @@ export function plan(result, statics, muted = new Set()) {
         const events = muted.has(cellId(cell))
             ? []
             : flatten(result, cell, statics, pick, (n) => muted.has(cellId(n)), shift, undefined, climbs).filter((e) => !chainMuted(result, e.table, muted));
-        const readAt = (e, lap) => {
+        const readAt = (e, lap, base) => {
             if (!e.chanceReads || !m.clock)
                 return undefined;
             const at = clocking(result, statics)
                 .map(m.clock)
-                .q((lap * laid.period + e.step) / (m.rate || 1));
+                .q((base + lap * laid.period + e.step) / (m.rate || 1));
             return (name) => amountAt(name, at);
         };
         const drawn = m.helix || events.some((e) => e.laps || e.chance !== undefined || e.options || e.chosen)
-            ? (e, lap) => thrownIn(result, cell, e, lap, readAt(e, lap))
+            ? (e, lap, base = 0) => thrownIn(result, cell, e, lap, readAt(e, lap, base))
             : undefined;
         const db = m.map?.kind === 'db';
         const period = Math.max(1, stepsOf(result, cell, pick));
         const readNames = [...new Set(events.flatMap((e) => (e.reads ? [e.reads] : [])))];
-        const lap = m.restartOn ? null : turnLap(result, m).per;
-        const struck = m.restartOn ? strikesOf(m.restartOn, m) : null;
-        const laid = struck ? strikeRound(events, period, struck.at, struck.lap) : lap ? comeRound(events, period, lap) : { period, events };
+        const laid = laidRound(result, statics, m, events, period, muted);
         return {
             sign,
             lin: m.map?.kind === 'lin',
@@ -379,6 +302,7 @@ export function plan(result, statics, muted = new Set()) {
             clock: m.clock,
             rate: m.rate,
             ...laid,
+            ...(inSection(result, cell) ? { section: cell } : {}),
             ...(drawn ? { drawn } : {}),
             ...(readNames.length ? { reads: new Map(readNames.map((n) => [n, series(n, null, 0, 1)])) } : {}),
         };
@@ -482,7 +406,19 @@ export function plan(result, statics, muted = new Set()) {
             const pc = o.cell !== o.voice ? c.paramCells.pan : undefined;
             const place = pc ? movingOf(pc) : o.cell !== o.voice && typeof c.params.pan === 'number' ? c.params.pan : null;
             if (main.events.length)
-                tracks.push({ ...main, output: o, clock: c.clock, mods, ...(picker ? { picker } : {}), levels, selects, end: endOf(result, statics, o), share, place });
+                tracks.push({
+                    ...main,
+                    section: undefined,
+                    output: o,
+                    clock: c.clock,
+                    mods,
+                    ...(picker ? { picker } : {}),
+                    levels,
+                    selects,
+                    end: endOf(result, statics, o),
+                    share,
+                    place,
+                });
         }
         catch (e) {
             if (!(e instanceof ExpansionLimit))
@@ -511,6 +447,19 @@ export function plan(result, statics, muted = new Set()) {
         movingOf,
         amountAt,
     };
+    const unswitched = (m) => ({
+        ...m,
+        section: undefined,
+        ...(m.sum
+            ? {
+                sum: {
+                    ...m.sum,
+                    terms: m.sum.terms.map((t) => ({ ...t, factors: t.factors.map(unswitched), gates: t.gates.map((g) => ({ ...g, series: unswitched(g.series) })) })),
+                },
+            }
+            : {}),
+        ...(m.reads ? { reads: new Map([...m.reads].map(([n, x]) => [n, unswitched(x)])) } : {}),
+    });
     const amounts = { swing: new Map(), depth: new Map(), tempo: new Map() };
     const tempoCells = new Set([...result.cells.values()].flatMap((c) => (c.meter && c.step && !c.step.cycle ? [c.step.driver] : [])));
     for (const c of result.cells.values()) {
@@ -523,7 +472,8 @@ export function plan(result, statics, muted = new Set()) {
             if (!mv)
                 continue;
             try {
-                amounts[amount].set(c.name, movingOf(mv));
+                const moved = movingOf(mv);
+                amounts[amount].set(c.name, { ...moved, series: moved.series.map(unswitched) });
             }
             catch (e) {
                 if (!(e instanceof ExpansionLimit))
@@ -1158,29 +1108,15 @@ function plainEvents(p, from, to, outputs) {
             continue;
         }
         const policy = restartOf(result, t.output.select);
-        const join = (ws) => ws.reduce((all, w) => {
-            const last = all[all.length - 1];
-            if (last && Math.abs(w.a - last.b) < EPS)
-                all[all.length - 1] = { a: last.a, b: w.b };
-            else
-                all.push(w);
-            return all;
-        }, []);
         const of = (i, a) => {
             const x = t.output.select[i];
             const ws = windowsOf(p, t.selects[i], a, until);
             const said = result.cells.get(x.part)?.params.restart ?? result.cells.get(x.cell)?.params.restart;
-            return x.performer && said !== 'restart' ? join(ws) : ws;
+            return x.performer && said !== 'restart' ? joinedUp(ws) : ws;
         };
         const windowsFrom = (a) => {
-            let ws = of(0, a);
-            for (const i of t.selects.keys()) {
-                if (i === 0)
-                    continue;
-                const other = of(i, a);
-                ws = ws.flatMap((w) => other.flatMap((x) => (Math.max(w.a, x.a) < Math.min(w.b, x.b) ? [{ a: Math.max(w.a, x.a), b: Math.min(w.b, x.b) }] : [])));
-            }
-            return policy === 'restart' ? ws : join(ws);
+            const ws = both([...t.selects.keys()].map((i) => of(i, a)));
+            return policy === 'restart' ? ws : joinedUp(ws);
         };
         const windows = windowsFrom(policy === 'resume' ? 0 : from);
         let held = 0;
