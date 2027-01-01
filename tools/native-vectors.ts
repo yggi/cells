@@ -10,7 +10,7 @@
  * the snapshot's order), in plain JSON so a reader can diff them. An instrument's vector also says which voice was
  * pressed, and `<id>.f32` is its mono render: one key pressed at 0 and let go at `RELEASE`, `SECONDS` at `RATE`, as
  * little-endian float32, pressed into `pressedPiece` (the core with a card that rests, `press.load`) so that the key
- * sounds alone. `index.json` lists them with the bytecode's version and dictionary.
+ * sounds alone. `index.json` lists them with the bytecode's version.
  *
  * A processor of `docs/language/processors.md` (#1238) is played over the keys instead: `HELD_TIMELINE`, keys struck and
  * let go over 8 s, each change loaded into the live player at its time (`withHeldNotes(…, { into: 'in' })`, decision
@@ -26,7 +26,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { toCore } from '../src/engine/core';
-import { BYTECODE_VERSION, dictionaryHash, encode } from '../src/engine/core/bytecode';
+import { BYTECODE_VERSION, encode } from '../src/engine/core/bytecode';
 import { compileSource } from '../src/engine/compile';
 import { EXAMPLES } from '../src/engine/examples';
 import { parse } from '../src/engine/parser';
@@ -229,7 +229,6 @@ export function vectors(only?: ReadonlySet<string>): Map<string, string | Uint8A
       JSON.stringify(
         {
           bytecode: BYTECODE_VERSION,
-          dictionary: dictionaryHash().toString(16),
           events: EVENTS_SECONDS,
           render: { rate: RATE, seconds: SECONDS, release: RELEASE },
           vectors: index,

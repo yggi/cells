@@ -1,19 +1,18 @@
 import { type ParameterEntry } from '../parameters';
-/** The bytecode's version: a change to the layout or the opcodes, not to the dictionary (its hash says that). */
-export declare const BYTECODE_VERSION = 2;
-/** The dictionary: every word of the parser's tables, then the line words, each once, in order. */
+/** The bytecode's version: a change to the layout or the opcodes, the short words among them. A new word of the language is none. */
+export declare const BYTECODE_VERSION = 3;
+/** The words a core may write: every word of the parser's tables, then the line words, each once, in order. A reader's list of what it may meet; no bytecode refers to it. */
 export declare const DICTIONARY: readonly string[];
-/** FNV-1a over the dictionary's words, each ended by a zero: the header's check that writer and reader agree. */
-export declare function dictionaryHash(words?: readonly string[]): number;
 /**
  * The opcodes, in the low seven bits of a token's first byte; the eighth says a space follows it. 0 and 1 the layout, 2 to
- * 30 the marks, 31 to 39 the tokens with an operand, 40 to 44 a decimal of 1 to 5 fractional digits, 45 to 60 the whole
- * numbers 0 to 15, 61 to 84 the first 24 names, 85 to 126 the short words; 127 is no form, kept for a later version.
+ * 30 the marks, 31 to 38 the tokens with an operand, 39 to 43 a decimal of 1 to 5 fractional digits, 44 to 59 the whole
+ * numbers 0 to 15, 60 to 83 the first 24 names, 84 to 126 the short words; 127 is no form, kept for a later version.
  */
 export declare const OP: Record<string, number>;
 /**
- * The words and attributes a core writes most (counted over the examples' and the seed fragments' cores, 2026-12-18), each
- * an opcode of its own; the rest are `WORD` or `KEY` and an index into the dictionary.
+ * The words and attributes that save the most bytes as an opcode of their own, each a byte a use and its place in the
+ * pool, counted over the native vectors' cores (every example, seed instrument and processor, 2027-01-01); the rest are
+ * `WORD` or `KEY` and an index into the piece's own words. Recounting them is a new version, never a silent change.
  */
 export declare const SHORT_WORDS: readonly string[];
 /** Each opcode's form, as a reader names it when it refuses one. */
@@ -51,7 +50,6 @@ export type { ParameterEntry, ParameterKind } from '../parameters';
 /** What a bytecode says before its body. */
 export interface BytecodeHeader {
     readonly version: number;
-    readonly dictionary: number;
     readonly profile: number;
     readonly cells: string;
     readonly instruments: readonly InstrumentEntry[];

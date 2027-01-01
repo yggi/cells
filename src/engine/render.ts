@@ -822,6 +822,13 @@ class Reverb implements Return {
   }
 }
 
+/**
+ * The energy of each network's impulse, by its lines, time constant and rate. It is 7.5 s of reverb a channel to measure,
+ * most of what loading a piece with `room=` cost, and the same for every network built alike, so a worker measures it once.
+ * Lifted from yggi/microcell lib/microcell_core/src/microcell/cells/render.h @ ae8b9c8.
+ */
+const ENERGIES = new Map<string, number>();
+
 /** A feedback delay network: its lines, each fed the input and the Hadamard mix of all their outputs, each attenuated a pass. */
 class Network {
   private readonly lines: Float64Array[];
@@ -835,7 +842,14 @@ class Network {
     this.at = lengths.map(() => 0);
     this.gains = lengths.map((l) => Math.exp(-l / (tau * rate)));
     this.scale = 1;
-    // its own impulse's energy, measured once, then the scale that gives the convolver's (its tail past 30 τ is below 10⁻²⁶)
+    // (its impulse's energy, then the scale that gives the convolver's: measured once for these lines at this rate)
+    const known = `${ms.join(' ')}|${tau}|${rate}`;
+    let energy = ENERGIES.get(known);
+    if (energy === undefined) ENERGIES.set(known, (energy = this.energy(tau, rate)));
+    this.scale = Math.sqrt(wet / energy);
+  }
+  /** The energy of its answer to one click, its tail past 30 τ below 10⁻²⁶; its lines are left empty. */
+  private energy(tau: number, rate: number): number {
     let energy = 0;
     const frames = Math.ceil(30 * tau * rate);
     for (let f = 0; f < frames; f++) {
@@ -844,7 +858,7 @@ class Network {
     }
     for (const l of this.lines) l.fill(0);
     this.at.fill(0);
-    this.scale = Math.sqrt(wet / energy);
+    return energy;
   }
   step(x: number): number {
     const o = this.outs;

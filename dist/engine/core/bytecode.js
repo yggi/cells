@@ -7,7 +7,7 @@ import { BODIES } from "../program.js";
 import { controlsOf } from "../addresses.js";
 import { compileSource } from "../compile.js";
 import { parametersOf } from "../parameters.js";
-export const BYTECODE_VERSION = 2;
+export const BYTECODE_VERSION = 3;
 const LINE_WORDS = [
     'ramp',
     'edge',
@@ -86,15 +86,6 @@ export const DICTIONARY = [
         ...LINE_WORDS,
     ]),
 ];
-export function dictionaryHash(words = DICTIONARY) {
-    let h = 0x811c9dc5;
-    for (const w of words) {
-        for (let i = 0; i < w.length; i++)
-            h = Math.imul(h ^ w.charCodeAt(i), 0x01000193) >>> 0;
-        h = Math.imul(h ^ 0, 0x01000193) >>> 0;
-    }
-    return h >>> 0;
-}
 const MARKS = [
     ['^$', 'SHIFT_GRID'],
     ['..', 'RANGE'],
@@ -134,63 +125,63 @@ export const OP = {
     NAME: 32,
     WORD: 33,
     KEY: 34,
-    POOL_WORD: 35,
-    INT: 36,
-    NUMBER: 37,
-    TEXT: 38,
-    DOUBLE: 39,
-    DECIMAL: 40,
-    SMALL_INT: 45,
-    SHORT_NAME: 61,
-    SHORT_WORD: 85,
+    INT: 35,
+    NUMBER: 36,
+    TEXT: 37,
+    DOUBLE: 38,
+    DECIMAL: 39,
+    SMALL_INT: 44,
+    SHORT_NAME: 60,
+    SHORT_WORD: 84,
     RESERVED: 127,
 };
 const SMALL_INTS = 16;
 const SHORT_NAMES = 24;
 const DECIMALS = 5;
 export const SHORT_WORDS = [
-    'step=',
     'map=',
-    'adsr',
-    's=',
-    'env=',
+    'step=',
     'loop=',
-    'from',
-    'over=',
+    'adsr',
+    'env=',
     'pulse',
-    'style=',
-    'tags=',
-    'bite=',
-    'style',
-    'note=',
-    'sync=',
-    'harm=',
-    'sine',
-    'lpf=',
-    'hpf=',
-    'white',
-    'meter',
-    'seed=',
+    's=',
     'sample',
-    'postgain=',
+    'over=',
+    'meter',
+    'lpf=',
     'free',
-    'ramp',
-    'mood=',
-    'saw',
-    'pitch=',
-    'tri',
+    'sine',
     'unit=',
-    'bpm',
+    'white',
+    'note=',
+    'pitch=',
+    'delayfeedback=',
+    'hpf=',
+    'square',
+    'saw',
+    'from',
+    'seed=',
     'room=',
+    'bpm',
+    'tri',
+    'scale',
+    'tags=',
+    'ramp',
+    'delaytime=',
     'lpq=',
-    'amp',
+    'style=',
     'even',
     'gain=',
-    'scale',
-    'square',
-    'pan=',
-    'distort=',
     'range=',
+    'delay=',
+    'amp',
+    'oneshot=',
+    'cycle',
+    'distort=',
+    'bite=',
+    'style',
+    'harm=',
 ];
 const SPACED = 0x80;
 export const FORMS = {
@@ -198,9 +189,8 @@ export const FORMS = {
     [OP.LINE]: 'a line end',
     ...Object.fromEntries(MARKS.map(([mark, name]) => [OP[name], `\`${mark}\` (${name.toLowerCase().replace('_', ' ')})`])),
     [OP.NAME]: 'a cell’s name',
-    [OP.WORD]: 'a word of the dictionary',
+    [OP.WORD]: 'a word',
     [OP.KEY]: 'an attribute, its word and `=`',
-    [OP.POOL_WORD]: 'a word of the piece',
     [OP.INT]: 'a whole number',
     [OP.NUMBER]: 'a number as spelled',
     [OP.TEXT]: 'a text in quotes',
@@ -235,7 +225,6 @@ function midiOf(note) {
 function tokens(text) {
     const out = [];
     let i = 0;
-    const words = new Map(DICTIONARY.map((w, k) => [w, k]));
     while (i < text.length) {
         const c = text[i];
         const rest = text.slice(i);
@@ -278,8 +267,8 @@ function tokens(text) {
         }
         else if ((m = /^[A-Za-z_0-9][A-Za-z0-9_]*/.exec(rest))) {
             const w = m[0];
-            const key = text[i + w.length] === '=' && words.has(w);
-            out.push(words.has(w) ? { op: key ? OP.KEY : OP.WORD, arg: words.get(w) } : { op: OP.POOL_WORD, arg: w });
+            const key = text[i + w.length] === '=';
+            out.push({ op: key ? OP.KEY : OP.WORD, arg: w });
             i += w.length + (key ? 1 : 0);
         }
         else {
@@ -345,7 +334,7 @@ function profileWhy(ts) {
     let p = 0;
     let why;
     const marks = Object.fromEntries(Object.entries(OP).map(([k, v]) => [v, k]));
-    const word = (t) => (t && (t.op === OP.WORD || t.op === OP.KEY) ? DICTIONARY[t.arg] : undefined);
+    const word = (t) => (t && (t.op === OP.WORD || t.op === OP.KEY) ? t.arg : undefined);
     let signature = false;
     ts.forEach((t, i) => {
         if (t.op === OP.LINE)
@@ -355,9 +344,9 @@ function profileWhy(ts) {
         if (signature)
             return;
         if (t.op === OP.WORD || t.op === OP.KEY) {
-            const w = DICTIONARY[t.arg];
+            const w = t.arg;
             const before = ts[i - 1];
-            if (t.op === OP.WORD && before?.op === OP.KEY && DICTIONARY[before.arg] === VOICE_KEY)
+            if (t.op === OP.WORD && before?.op === OP.KEY && before.arg === VOICE_KEY)
                 return;
             for (const [level, re] of PROFILE_WORDS)
                 if (level > p && re.test(w)) {
@@ -464,13 +453,15 @@ class Reader {
     }
 }
 const MAGIC = [0x43, 0x45, 0x4c, 0x42];
-function pool(ts, op) {
-    return [...new Set(ts.filter((t) => t.op === op).map((t) => t.arg))];
+function pool(ts, ...ops) {
+    return [...new Set(ts.filter((t) => ops.includes(t.op)).map((t) => t.arg))];
 }
+const shortWords = new Map(SHORT_WORDS.map((s, k) => [s, k]));
+const spelled = (t) => `${t.arg}${t.op === OP.KEY ? '=' : ''}`;
 export function encode(core, options = {}) {
     const ts = tokens(core);
     const names = pool(ts, OP.NAME);
-    const words = pool(ts, OP.POOL_WORD);
+    const words = pool(ts.filter((t) => !shortWords.has(spelled(t))), OP.WORD, OP.KEY);
     const numbers = pool(ts, OP.NUMBER);
     const texts = pool(ts, OP.TEXT);
     const instruments = instrumentsOf(core);
@@ -480,7 +471,6 @@ export function encode(core, options = {}) {
     for (const b of MAGIC)
         w.byte(b);
     w.byte(BYTECODE_VERSION);
-    w.varint(dictionaryHash());
     w.byte(profileOf(ts));
     w.text(options.cells ?? '');
     for (const p of [names, words, numbers, texts]) {
@@ -489,7 +479,7 @@ export function encode(core, options = {}) {
             w.text(s);
     }
     const index = (p) => new Map(p.map((s, k) => [s, k]));
-    const at = { [OP.NAME]: index(names), [OP.POOL_WORD]: index(words), [OP.NUMBER]: index(numbers), [OP.TEXT]: index(texts) };
+    const at = { [OP.NAME]: index(names), [OP.WORD]: index(words), [OP.KEY]: index(words), [OP.NUMBER]: index(numbers), [OP.TEXT]: index(texts) };
     w.varint(instruments.length);
     for (const e of instruments) {
         w.varint(at[OP.NAME].get(e.name) ?? 0);
@@ -525,11 +515,10 @@ export function encode(core, options = {}) {
         else if (c.kind === 'text')
             w.text(c.text ?? '');
     }
-    const shortWords = new Map(SHORT_WORDS.map((s, k) => [s, k]));
     for (const t of ts) {
         const flag = t.spaced ? SPACED : 0;
         const k = t.op === OP.NAME ? at[OP.NAME].get(t.arg) : -1;
-        const short = t.op === OP.WORD || t.op === OP.KEY ? shortWords.get(DICTIONARY[t.arg] + (t.op === OP.KEY ? '=' : '')) : undefined;
+        const short = t.op === OP.WORD || t.op === OP.KEY ? shortWords.get(spelled(t)) : undefined;
         if (short !== undefined)
             w.byte((OP.SHORT_WORD + short) | flag);
         else if (t.op === OP.DOUBLE) {
@@ -548,7 +537,7 @@ export function encode(core, options = {}) {
             w.byte(t.op | flag);
             if (t.op === OP.NAME)
                 w.varint(k);
-            else if (t.op === OP.SPACES || t.op === OP.WORD || t.op === OP.KEY || t.op === OP.INT || t.op === OP.CHAR)
+            else if (t.op === OP.SPACES || t.op === OP.INT || t.op === OP.CHAR)
                 w.varint(t.arg);
             else if (t.arg !== undefined)
                 w.varint(at[t.op].get(t.arg));
@@ -567,9 +556,6 @@ function read(bytes) {
     const version = r.byte();
     if (version !== BYTECODE_VERSION)
         throw new Error(`bytecode: version ${version}, this reader reads ${BYTECODE_VERSION}`);
-    const dictionary = r.varint();
-    if (dictionary !== dictionaryHash())
-        throw new Error(`bytecode: its dictionary (${dictionary.toString(16)}) is another cells version's than this reader's (${dictionaryHash().toString(16)})`);
     const profile = r.byte();
     const cells = r.text();
     const pools = [];
@@ -628,7 +614,7 @@ function read(bytes) {
             ...(text !== undefined ? { text } : {}),
         });
     }
-    return { header: { version, dictionary, profile, cells, instruments, parameters, controls }, pools, body: r };
+    return { header: { version, profile, cells, instruments, parameters, controls }, pools, body: r };
 }
 export function decode(bytes) {
     const { pools, body: r } = read(bytes);
@@ -660,11 +646,9 @@ export function decode(bytes) {
         else if (op === OP.NAME)
             out += `&${names[r.varint()]}`;
         else if (op === OP.WORD)
-            out += DICTIONARY[r.varint()];
-        else if (op === OP.KEY)
-            out += `${DICTIONARY[r.varint()]}=`;
-        else if (op === OP.POOL_WORD)
             out += words[r.varint()];
+        else if (op === OP.KEY)
+            out += `${words[r.varint()]}=`;
         else if (op === OP.INT)
             out += String(r.varint());
         else if (op === OP.NUMBER)

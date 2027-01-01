@@ -339,6 +339,13 @@ describe('the reverb (decision 062 R2, #452)', () => {
     expect(Math.abs(lr) / Math.sqrt(energy(wet![0]) * energy(wet![1]))).toBeLessThan(0.1);
   });
 
+  it('sounds the same made again, whatever rate was made between: its level is measured once a rate', () => {
+    const first = room(RATE).wet!;
+    room(44100);
+    const again = room(RATE).wet!;
+    for (const ch of [0, 1] as const) expect(again[ch]).toEqual(first[ch]);
+  });
+
   it('a send is room=, fixed or moving; none, no reverb', () => {
     expect(room(RATE, '').stems).toEqual(['v']);
     const half = room(RATE, 'room=.5').wet!;

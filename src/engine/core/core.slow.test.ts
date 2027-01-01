@@ -46,11 +46,11 @@ describe('the core of every example (decision 069)', () => {
       expect(profileNeeds(`${a}\n${b}`).profile).toBe(Math.max(profileNeeds(a).profile, profileNeeds(b).profile));
     });
   });
-  // (0.58 on 2026-12-18)
-  it('is as bytecode at most 60% of its core text in the median (#1174)', () => {
+  // (0.61 on 2027-01-01; each piece spells its own words, decision 157)
+  it('is as bytecode at most 65% of its core text in the median (#1174, decision 157)', () => {
     const sorted = [...sizes].sort((a, b) => a - b);
     expect(sorted.length).toBe(Object.keys(EXAMPLES).length);
-    expect(sorted[Math.floor(sorted.length / 2)]).toBeLessThanOrEqual(0.6);
+    expect(sorted[Math.floor(sorted.length / 2)]).toBeLessThanOrEqual(0.65);
   });
 });
 

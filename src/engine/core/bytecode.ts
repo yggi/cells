@@ -4,9 +4,9 @@
  * is the core text, byte for byte. Pure.
  *
  * The layout (`docs/language/bytecode.md`):
- *  - a header: `CELB`, the bytecode version, the dictionary's hash, the profile the piece needs, the cells version;
- *  - four pools, each a count and its entries: the cells' names, the words the dictionary lacks, the numbers spelled as
- *    other than a whole number, the texts in quotes;
+ *  - a header: `CELB`, the bytecode version, the profile the piece needs, the cells version;
+ *  - four pools, each a count and its entries: the cells' names, the words and attributes with no opcode of their own
+ *    (decision 157), the numbers spelled as other than a whole number, the texts in quotes;
  *  - the instrument table (decision 123, and the owner's ruling of 2026-12-18 that `oneshot=` and `range=` belong to it):
  *    each instrument head's `range=` as two MIDI notes and its `oneshot=`;
  *  - the parameter table (decision 143): the signature's parameters, each with what it stands for, read from its default's
@@ -14,11 +14,11 @@
  *  - the control table (decision 143): every control as `controlsOf` gives it, its address, kind, default, range, unit, a
  *    choice's names and a braid's steps;
  *  - the body: the core's lines as tokens, each an opcode, one per form of the grammar (decision 068's *The core today*):
- *    a name, a word of the dictionary, a whole number, a number spelled, a text, and the punctuation of the forms
+ *    a name, a word, an attribute, a whole number, a number spelled, a text, and the punctuation of the forms
  *    (`@` dilate, `/` slow, `!` count, `^` shift, `^$` shift in grid steps, `<<` rotate, `?` maybe, `|` choose, …), with a
  *    space and a line end as tokens of their own, so the text comes back as it was.
- * The words of the dictionary are the parser's own tables, in their order (`DICTIONARY`): its hash is in the header, and a
- * reader at another hash refuses the bytecode. A reader refuses an opcode it lacks and names the form (`FORMS`).
+ * A piece carries its own words, so one in another cells version reads here as long as its words are known: a reader
+ * refuses a word it doesn't play, by name, and an opcode it lacks, naming the form (`FORMS`).
  */
 import { CORE, PARAMS } from '../attributes';
 import { DOUGH_SOURCES } from '../dough-params';
@@ -30,8 +30,8 @@ import { controlsOf } from '../addresses';
 import { compileSource } from '../compile';
 import { parametersOf, type ParameterEntry, type ParameterKind } from '../parameters';
 
-/** The bytecode's version: a change to the layout or the opcodes, not to the dictionary (its hash says that). */
-export const BYTECODE_VERSION = 2;
+/** The bytecode's version: a change to the layout or the opcodes, the short words among them. A new word of the language is none. */
+export const BYTECODE_VERSION = 3;
 
 /** The words a core writes that the parser's tables don't list, in a fixed order: flags, modes, note names' letters aside. */
 const LINE_WORDS = [
@@ -102,7 +102,7 @@ const LINE_WORDS = [
   'each',
 ];
 
-/** The dictionary: every word of the parser's tables, then the line words, each once, in order. */
+/** The words a core may write: every word of the parser's tables, then the line words, each once, in order. A reader's list of what it may meet; no bytecode refers to it. */
 export const DICTIONARY: readonly string[] = [
   ...new Set([
     ...Object.keys(CORE),
@@ -115,16 +115,6 @@ export const DICTIONARY: readonly string[] = [
     ...LINE_WORDS,
   ]),
 ];
-
-/** FNV-1a over the dictionary's words, each ended by a zero: the header's check that writer and reader agree. */
-export function dictionaryHash(words: readonly string[] = DICTIONARY): number {
-  let h = 0x811c9dc5;
-  for (const w of words) {
-    for (let i = 0; i < w.length; i++) h = Math.imul(h ^ w.charCodeAt(i), 0x01000193) >>> 0;
-    h = Math.imul(h ^ 0, 0x01000193) >>> 0;
-  }
-  return h >>> 0;
-}
 
 /** The punctuation of the core's forms, each an opcode, longest first where one starts another. */
 const MARKS = [
@@ -161,8 +151,8 @@ const MARKS = [
 
 /**
  * The opcodes, in the low seven bits of a token's first byte; the eighth says a space follows it. 0 and 1 the layout, 2 to
- * 30 the marks, 31 to 39 the tokens with an operand, 40 to 44 a decimal of 1 to 5 fractional digits, 45 to 60 the whole
- * numbers 0 to 15, 61 to 84 the first 24 names, 85 to 126 the short words; 127 is no form, kept for a later version.
+ * 30 the marks, 31 to 38 the tokens with an operand, 39 to 43 a decimal of 1 to 5 fractional digits, 44 to 59 the whole
+ * numbers 0 to 15, 60 to 83 the first 24 names, 84 to 126 the short words; 127 is no form, kept for a later version.
  */
 export const OP = {
   SPACES: 0,
@@ -172,15 +162,14 @@ export const OP = {
   NAME: 32,
   WORD: 33,
   KEY: 34,
-  POOL_WORD: 35,
-  INT: 36,
-  NUMBER: 37,
-  TEXT: 38,
-  DOUBLE: 39,
-  DECIMAL: 40,
-  SMALL_INT: 45,
-  SHORT_NAME: 61,
-  SHORT_WORD: 85,
+  INT: 35,
+  NUMBER: 36,
+  TEXT: 37,
+  DOUBLE: 38,
+  DECIMAL: 39,
+  SMALL_INT: 44,
+  SHORT_NAME: 60,
+  SHORT_WORD: 84,
   RESERVED: 127,
 } as Record<string, number>;
 /** How many whole numbers, names and fractional digits fit in an opcode of their own. */
@@ -188,52 +177,54 @@ const SMALL_INTS = 16;
 const SHORT_NAMES = 24;
 const DECIMALS = 5;
 /**
- * The words and attributes a core writes most (counted over the examples' and the seed fragments' cores, 2026-12-18), each
- * an opcode of its own; the rest are `WORD` or `KEY` and an index into the dictionary.
+ * The words and attributes that save the most bytes as an opcode of their own, each a byte a use and its place in the
+ * pool, counted over the native vectors' cores (every example, seed instrument and processor, 2027-01-01); the rest are
+ * `WORD` or `KEY` and an index into the piece's own words. Recounting them is a new version, never a silent change.
  */
 export const SHORT_WORDS: readonly string[] = [
-  'step=',
   'map=',
-  'adsr',
-  's=',
-  'env=',
+  'step=',
   'loop=',
-  'from',
-  'over=',
+  'adsr',
+  'env=',
   'pulse',
-  'style=',
-  'tags=',
-  'bite=',
-  'style',
-  'note=',
-  'sync=',
-  'harm=',
-  'sine',
-  'lpf=',
-  'hpf=',
-  'white',
-  'meter',
-  'seed=',
+  's=',
   'sample',
-  'postgain=',
+  'over=',
+  'meter',
+  'lpf=',
   'free',
-  'ramp',
-  'mood=',
-  'saw',
-  'pitch=',
-  'tri',
+  'sine',
   'unit=',
-  'bpm',
+  'white',
+  'note=',
+  'pitch=',
+  'delayfeedback=',
+  'hpf=',
+  'square',
+  'saw',
+  'from',
+  'seed=',
   'room=',
+  'bpm',
+  'tri',
+  'scale',
+  'tags=',
+  'ramp',
+  'delaytime=',
   'lpq=',
-  'amp',
+  'style=',
   'even',
   'gain=',
-  'scale',
-  'square',
-  'pan=',
-  'distort=',
   'range=',
+  'delay=',
+  'amp',
+  'oneshot=',
+  'cycle',
+  'distort=',
+  'bite=',
+  'style',
+  'harm=',
 ];
 /** The bit of a token's first byte that says a space follows it. */
 const SPACED = 0x80;
@@ -244,9 +235,8 @@ export const FORMS: Readonly<Record<number, string>> = {
   [OP.LINE!]: 'a line end',
   ...Object.fromEntries(MARKS.map(([mark, name]) => [OP[name]!, `\`${mark}\` (${name.toLowerCase().replace('_', ' ')})`])),
   [OP.NAME!]: 'a cell’s name',
-  [OP.WORD!]: 'a word of the dictionary',
+  [OP.WORD!]: 'a word',
   [OP.KEY!]: 'an attribute, its word and `=`',
-  [OP.POOL_WORD!]: 'a word of the piece',
   [OP.INT!]: 'a whole number',
   [OP.NUMBER!]: 'a number as spelled',
   [OP.TEXT!]: 'a text in quotes',
@@ -312,7 +302,6 @@ const PARAMETER_KINDS: readonly ParameterKind[] = ['meter', 'level', 'notes', 'h
 /** What a bytecode says before its body. */
 export interface BytecodeHeader {
   readonly version: number;
-  readonly dictionary: number;
   readonly profile: number;
   readonly cells: string;
   readonly instruments: readonly InstrumentEntry[];
@@ -340,7 +329,6 @@ function midiOf(note: string): number | null {
 function tokens(text: string): Token[] {
   const out: Token[] = [];
   let i = 0;
-  const words = new Map(DICTIONARY.map((w, k) => [w, k]));
   while (i < text.length) {
     const c = text[i]!;
     const rest = text.slice(i);
@@ -374,8 +362,8 @@ function tokens(text: string): Token[] {
     } else if ((m = /^[A-Za-z_0-9][A-Za-z0-9_]*/.exec(rest))) {
       const w = m[0];
       // (an attribute, its word and its `=`, is one token)
-      const key = text[i + w.length] === '=' && words.has(w);
-      out.push(words.has(w) ? { op: key ? OP.KEY! : OP.WORD!, arg: words.get(w)! } : { op: OP.POOL_WORD!, arg: w });
+      const key = text[i + w.length] === '=';
+      out.push({ op: key ? OP.KEY! : OP.WORD!, arg: w });
       i += w.length + (key ? 1 : 0);
     } else {
       const mark = MARKS.find(([s]) => rest.startsWith(s));
@@ -445,7 +433,7 @@ function profileWhy(ts: readonly Token[]): { profile: number; why?: string } {
   let p = 0;
   let why: string | undefined;
   const marks = Object.fromEntries(Object.entries(OP).map(([k, v]) => [v, k]));
-  const word = (t: Token | undefined) => (t && (t.op === OP.WORD || t.op === OP.KEY) ? DICTIONARY[t.arg as number] : undefined);
+  const word = (t: Token | undefined) => (t && (t.op === OP.WORD || t.op === OP.KEY) ? (t.arg as string) : undefined);
   let signature = false;
   ts.forEach((t, i) => {
     // (a signature, `from (&a, &b)` or `from style=…`, is the interface and its place in style space: nothing plays it)
@@ -453,9 +441,9 @@ function profileWhy(ts: readonly Token[]): { profile: number; why?: string } {
     if (word(t) === 'from' && t.op === OP.WORD && (ts[i + 1]?.op === OP.CALL_OPEN || (ts[i + 1]?.op === OP.KEY && word(ts[i + 1]) === 'style'))) signature = true;
     if (signature) return;
     if (t.op === OP.WORD || t.op === OP.KEY) {
-      const w = DICTIONARY[t.arg as number]!;
+      const w = t.arg as string;
       const before = ts[i - 1];
-      if (t.op === OP.WORD && before?.op === OP.KEY && DICTIONARY[before.arg as number] === VOICE_KEY) return;
+      if (t.op === OP.WORD && before?.op === OP.KEY && before.arg === VOICE_KEY) return;
       for (const [level, re] of PROFILE_WORDS)
         if (level > p && re.test(w)) {
           p = level;
@@ -561,15 +549,25 @@ class Reader {
 const MAGIC = [0x43, 0x45, 0x4c, 0x42]; // CELB
 
 /** A pool: each string once, by its first use. */
-function pool(ts: readonly Token[], op: number): string[] {
-  return [...new Set(ts.filter((t) => t.op === op).map((t) => t.arg as string))];
+function pool(ts: readonly Token[], ...ops: readonly number[]): string[] {
+  return [...new Set(ts.filter((t) => ops.includes(t.op)).map((t) => t.arg as string))];
 }
+
+/** The short words, each by its place: an opcode of its own. */
+const shortWords = new Map(SHORT_WORDS.map((s, k) => [s, k]));
+/** A word's or an attribute's spelling, its `=` with it. */
+const spelled = (t: Token) => `${t.arg}${t.op === OP.KEY ? '=' : ''}`;
 
 /** A core text as bytecode (decision 139). */
 export function encode(core: string, options: EncodeOptions = {}): Uint8Array {
   const ts = tokens(core);
   const names = pool(ts, OP.NAME!);
-  const words = pool(ts, OP.POOL_WORD!);
+  // (a word written only as its short opcode needs no place in the pool)
+  const words = pool(
+    ts.filter((t) => !shortWords.has(spelled(t))),
+    OP.WORD!,
+    OP.KEY!,
+  );
   const numbers = pool(ts, OP.NUMBER!);
   const texts = pool(ts, OP.TEXT!);
   const instruments = instrumentsOf(core);
@@ -578,7 +576,6 @@ export function encode(core: string, options: EncodeOptions = {}): Uint8Array {
   const w = new Writer();
   for (const b of MAGIC) w.byte(b);
   w.byte(BYTECODE_VERSION);
-  w.varint(dictionaryHash());
   w.byte(profileOf(ts));
   w.text(options.cells ?? '');
   for (const p of [names, words, numbers, texts]) {
@@ -586,7 +583,7 @@ export function encode(core: string, options: EncodeOptions = {}): Uint8Array {
     for (const s of p) w.text(s);
   }
   const index = (p: string[]) => new Map(p.map((s, k) => [s, k]));
-  const at = { [OP.NAME!]: index(names), [OP.POOL_WORD!]: index(words), [OP.NUMBER!]: index(numbers), [OP.TEXT!]: index(texts) };
+  const at = { [OP.NAME!]: index(names), [OP.WORD!]: index(words), [OP.KEY!]: index(words), [OP.NUMBER!]: index(numbers), [OP.TEXT!]: index(texts) };
   w.varint(instruments.length);
   for (const e of instruments) {
     w.varint(at[OP.NAME!]!.get(e.name) ?? 0);
@@ -617,11 +614,10 @@ export function encode(core: string, options: EncodeOptions = {}): Uint8Array {
     } else if (c.kind === 'braid') w.text(c.braid ?? '');
     else if (c.kind === 'text') w.text(c.text ?? '');
   }
-  const shortWords = new Map(SHORT_WORDS.map((s, k) => [s, k]));
   for (const t of ts) {
     const flag = t.spaced ? SPACED : 0;
     const k = t.op === OP.NAME ? at[OP.NAME!]!.get(t.arg as string)! : -1;
-    const short = t.op === OP.WORD || t.op === OP.KEY ? shortWords.get(DICTIONARY[t.arg as number]! + (t.op === OP.KEY ? '=' : '')) : undefined;
+    const short = t.op === OP.WORD || t.op === OP.KEY ? shortWords.get(spelled(t)) : undefined;
     if (short !== undefined) w.byte((OP.SHORT_WORD! + short) | flag);
     else if (t.op === OP.DOUBLE) {
       w.byte(t.op | flag);
@@ -634,7 +630,7 @@ export function encode(core: string, options: EncodeOptions = {}): Uint8Array {
     else {
       w.byte(t.op | flag);
       if (t.op === OP.NAME) w.varint(k);
-      else if (t.op === OP.SPACES || t.op === OP.WORD || t.op === OP.KEY || t.op === OP.INT || t.op === OP.CHAR) w.varint(t.arg as number);
+      else if (t.op === OP.SPACES || t.op === OP.INT || t.op === OP.CHAR) w.varint(t.arg as number);
       else if (t.arg !== undefined) w.varint(at[t.op]!.get(t.arg as string)!);
     }
   }
@@ -651,9 +647,6 @@ function read(bytes: Uint8Array): { header: BytecodeHeader; pools: string[][]; b
   for (const b of MAGIC) if (r.byte() !== b) throw new Error('bytecode: no CELB at its start');
   const version = r.byte();
   if (version !== BYTECODE_VERSION) throw new Error(`bytecode: version ${version}, this reader reads ${BYTECODE_VERSION}`);
-  const dictionary = r.varint();
-  if (dictionary !== dictionaryHash())
-    throw new Error(`bytecode: its dictionary (${dictionary.toString(16)}) is another cells version's than this reader's (${dictionaryHash().toString(16)})`);
   const profile = r.byte();
   const cells = r.text();
   const pools: string[][] = [];
@@ -707,7 +700,7 @@ function read(bytes: Uint8Array): { header: BytecodeHeader; pools: string[][]; b
       ...(text !== undefined ? { text } : {}),
     });
   }
-  return { header: { version, dictionary, profile, cells, instruments, parameters, controls }, pools, body: r };
+  return { header: { version, profile, cells, instruments, parameters, controls }, pools, body: r };
 }
 
 /** A bytecode as its core text (decision 139): `decode(encode(core)) === core`. An opcode this reader lacks is refused by its number. */
@@ -731,9 +724,8 @@ export function decode(bytes: Uint8Array): string {
     else if (op === OP.DOUBLE) out += String(r.double());
     else if (marks.has(op)) out += marks.get(op)!;
     else if (op === OP.NAME) out += `&${names[r.varint()]}`;
-    else if (op === OP.WORD) out += DICTIONARY[r.varint()];
-    else if (op === OP.KEY) out += `${DICTIONARY[r.varint()]}=`;
-    else if (op === OP.POOL_WORD) out += words[r.varint()];
+    else if (op === OP.WORD) out += words[r.varint()];
+    else if (op === OP.KEY) out += `${words[r.varint()]}=`;
     else if (op === OP.INT) out += String(r.varint());
     else if (op === OP.NUMBER) out += numbers[r.varint()];
     else if (op === OP.TEXT) out += `"${texts[r.varint()]}"`;

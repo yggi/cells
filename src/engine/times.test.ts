@@ -290,16 +290,15 @@ describe('a length follows a tempo cells move', () => {
 });
 
 describe('the core and its bytecode keep every time', () => {
-  it('each text plays as it did, decoded', () => {
+  // (a case a place: all in one took 23 s on a slow machine, past a test's 20, 2027-01-01)
+  it.each(Object.entries(PLACES))('each text plays as it did, decoded: %s', (place, text) => {
     const cored = (source: string) => play(decode(encode(toCore(source).source)));
-    for (const [place, text] of Object.entries(PLACES)) {
-      const plain = cored(BAR + text(rate(place) ? '2' : '.5'));
-      for (const way of ['8n/2', '&bar:4n', 'cycle(&two)', 'a rate alone', '120bpm']) {
-        const [at, lines] = WAYS[way]!;
-        const source = BAR + lines + text(at);
-        if ('error' in play(source)) continue;
-        expect(apart(plain, cored(source)), `${place} ${way}`).toBeLessThan(-60);
-      }
+    const plain = cored(BAR + text(rate(place) ? '2' : '.5'));
+    for (const way of ['8n/2', '&bar:4n', 'cycle(&two)', 'a rate alone', '120bpm']) {
+      const [at, lines] = WAYS[way]!;
+      const source = BAR + lines + text(at);
+      if ('error' in play(source)) continue;
+      expect(apart(plain, cored(source)), `${place} ${way}`).toBeLessThan(-60);
     }
   });
 });
