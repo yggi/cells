@@ -137,6 +137,8 @@ export interface ResolvedCell {
     readonly pitch: string | null;
     /** A sum of notes (decision 153): what it adds to each note of the line it is. */
     readonly plus?: PlusTerms;
+    /** A sum of notes whose line is a named sum's it names (`&d [&c + 12]`, #1319): that sum, among its `valueReads`, which the graph draws in the line's place. */
+    readonly lineOf?: string;
     /** `on=&in` (#1221): its degrees count from the table's degree nearest the lowest note `&in` holds in force. */
     readonly on?: string;
     /** `snap=n` (#1246): what its mix plays moved onto the table it reads (`over`): 0 nearest (a tie down), 1 down, 2 up, 3 off. */

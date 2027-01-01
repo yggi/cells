@@ -10,7 +10,7 @@
  */
 import type { Binding } from './ast';
 import type { CompileResult, ResolvedCell } from './program';
-import { cellId, edgeId } from './ids';
+import { cellId, clockTapId, edgeId } from './ids';
 
 /**
  * What a flow is:
@@ -74,7 +74,7 @@ export function flows(result: Wired): Flows {
     if (typeof p.play === 'string' && soundTapes.has(p.play)) add('play', p.play, c.name);
     // a body: a mix's sound drives it; coupled bodies ring into each other
     if (typeof p.excite === 'string') add('excite', p.excite, c.name);
-    if (typeof p.compressorkey === 'string') add('key', p.compressorkey, c.name);
+    if (typeof p.compressorkey === 'string') add('key', p.compressorkey, c.name, clockTapId(cellId(p.compressorkey), cellId(c.name), 'compressorkey'));
     if (typeof p.couple === 'string') {
       add('couple', c.name, p.couple);
       add('couple', p.couple, c.name, edgeId(cellId(c.name), cellId(p.couple)), { back: true });

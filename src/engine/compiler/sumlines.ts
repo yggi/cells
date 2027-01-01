@@ -13,8 +13,8 @@ import { inlineNumbers, valueSumOf } from '../valuesum';
 import type { Clock } from '../program';
 import type { Cells } from './context';
 
-/** One term of a sum of notes: a line, turned or not, added or taken away. */
-type Term = { readonly ref: Ref; readonly sign: 1 | -1 };
+/** One term of a sum of notes: a line, turned or not, added or taken away; `via`, the named sum the line names it through. */
+type Term = { readonly ref: Ref; readonly sign: 1 | -1; readonly via?: string };
 
 /** Its terms and its constant, a named sum among them its own terms; null where it is no sum of notes. */
 function termsOf(
@@ -40,7 +40,7 @@ function termsOf(
       const inner = termsOf(e.ref.name, decls, sounds, [...seen, name]);
       if (inner && !e.ref.shift) {
         constant += sign * inner.constant;
-        terms.push(...inner.terms.map((t) => ({ ref: t.ref, sign: (sign * t.sign) as 1 | -1 })));
+        terms.push(...inner.terms.map((t) => ({ ref: t.ref, sign: (sign * t.sign) as 1 | -1, via: e.ref.name })));
       } else if (!inner && c.braid.kind === 'list' && c.braid.tokens.some((t) => t.atom.kind === 'mix')) return false;
       else terms.push({ ref: e.ref, sign });
     }
@@ -75,6 +75,8 @@ export function readSumLines(parsed: ParseResult, sounds: (decls: ReadonlyMap<st
         lines: stepped.map((t) => t.ref.name),
         terms: sum.terms.filter((t) => t !== start).map((t) => ({ cell: t.ref.name, shift: t.ref.shift, sign: t.sign })),
         constant: sum.constant,
+        names: [...new Set(sum.terms.filter((t) => t !== start || t.via).map((t) => t.via ?? t.ref.name))],
+        ...(start.via ? { lineOf: start.via } : {}),
       },
     };
   });

@@ -165,13 +165,18 @@ describe('the header is the interface: every control and every stand-in (decisio
 
   it('covers every processor of the page', () => expect([...PROCESSORS.keys()]).toEqual(Object.keys(STANDINS)));
 
-  it.each(Object.keys(STANDINS))('%s: its stand-ins by what their lines are, and its controls as controlsOf’s (#1236, #1237)', (name) => {
-    const core = toCore(PROCESSORS.get(name)!, { ...O, interface: 'signature' }).source;
-    const h = header(encode(core));
-    expect(h.parameters).toEqual(STANDINS[name]);
-    expect(controlsSaid(core)).toEqual(controlsExpected(core));
-    expect(h.controls.length).toBeGreaterThan(0);
-  });
+  it.each(Object.keys(STANDINS))(
+    '%s: its stand-ins by what their lines are, and its controls as controlsOf’s (#1236, #1237)',
+    (name) => {
+      const core = toCore(PROCESSORS.get(name)!, { ...O, interface: 'signature' }).source;
+      const h = header(encode(core));
+      expect(h.parameters).toEqual(STANDINS[name]);
+      expect(controlsSaid(core)).toEqual(controlsExpected(core));
+      expect(h.controls.length).toBeGreaterThan(0);
+      // (coring Lanes' seventeen lanes takes 7 s alone, and over 20 s on a loaded runner)
+    },
+    60_000,
+  );
 
   it('reads what a stand-in is from its line, never its name: renamed, it is the same kind (I10)', () => {
     const core = toCore(PROCESSORS.get('Arpeggiator')!, O).source;

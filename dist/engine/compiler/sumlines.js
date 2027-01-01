@@ -26,7 +26,7 @@ function termsOf(name, decls, sounds, seen = []) {
             const inner = termsOf(e.ref.name, decls, sounds, [...seen, name]);
             if (inner && !e.ref.shift) {
                 constant += sign * inner.constant;
-                terms.push(...inner.terms.map((t) => ({ ref: t.ref, sign: (sign * t.sign) })));
+                terms.push(...inner.terms.map((t) => ({ ref: t.ref, sign: (sign * t.sign), via: e.ref.name })));
             }
             else if (!inner && c.braid.kind === 'list' && c.braid.tokens.some((t) => t.atom.kind === 'mix'))
                 return false;
@@ -63,6 +63,8 @@ export function readSumLines(parsed, sounds, starts) {
                 lines: stepped.map((t) => t.ref.name),
                 terms: sum.terms.filter((t) => t !== start).map((t) => ({ cell: t.ref.name, shift: t.ref.shift, sign: t.sign })),
                 constant: sum.constant,
+                names: [...new Set(sum.terms.filter((t) => t !== start || t.via).map((t) => t.via ?? t.ref.name))],
+                ...(start.via ? { lineOf: start.via } : {}),
             },
         };
     });

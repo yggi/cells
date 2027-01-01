@@ -16,12 +16,14 @@ const round = (notes: readonly Note[]) => notes.map((n) => ({ ...n, freq: +n.fre
 /** A processor that is not equivariant, and why: its key is the text's own, so a key moved by k is another degree. */
 const EXCEPTIONS: Readonly<Record<string, string>> = {
   Chords: 'its key is written in the text (`scale(…, free(C))`): a key moved is another degree of it',
+  Lanes: 'it stands on no key: its notes are written in the text, pitches from C4, and only the levels of the keys held reach it (#1322)',
   'Scale lock': 'its key is written in the text: a key moved onto it lands on another degree, or on none (#1246)',
 };
 
 // law L30
 describe('a processor commutes with transposition: the keys moved by k, its notes moved by k (decision 143)', () => {
-  it('has the six processors over the keys', () => expect([...cores.keys()].sort()).toEqual(['Arpeggiator', 'Chords', 'Euclid', 'Scale lock', 'Sequencer', 'Transpose']));
+  it('has the seven processors over the keys', () =>
+    expect([...cores.keys()].sort()).toEqual(['Arpeggiator', 'Chords', 'Euclid', 'Lanes', 'Scale lock', 'Sequencer', 'Transpose']));
   it.each([...cores.keys()])('%s', (name) => {
     const core = cores.get(name)!;
     const at = heldOf(core) as Note[];
