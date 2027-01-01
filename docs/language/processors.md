@@ -107,8 +107,11 @@ Seventeen copies of the seed's `lane`, each on a clock of its own (decision 143:
 &bar meter("4/4") step=120bpm swing=16n:free(.5, .5..1)
 &in step=1m [0,4,7] [-3,0,4] [-7,-3,0,5] [-5,-1,2]
 &inLevel map=amp step=1m 1 .6 .8 .6
-&kit loop=C4
+&kit loop=C4 cc74=&cutoff cc71=&resonance cc91=&send
 &c1 step=4n*free(4, .5..8) 0
+&cutoff step=&c1 free(~!16)
+&resonance step=&c1 free(~!16)
+&send step=&c1 free(~!16)
 &c2 step=4n*free(4, .5..8) 0
 &c3 step=4n*free(4, .5..8) 0
 &c4 step=4n*free(4, .5..8) 0
@@ -146,7 +149,7 @@ Seventeen copies of the seed's `lane`, each on a clock of its own (decision 143:
 &keys map=midi [&lanes * &inLevel]
 ```
 
-Each lane's steps are its copy's braids (`l1_notes/braid`, `_velocity`, `_gate`, `_chance`, `_ratchet`), each of a length of its own, its rate its clock's (`c1`, steps a beat, a half to eight). Alike, they are still seventeen: a slider left free is never merged with one written like it (#1322). It stands on no key: a lane's notes are pitches from C4, a drum's the note it plays in a kit (`-24` the GM kick, C1). A device writes its lanes in as it has them: fifth (yggi/microcell `brain/track_cells.h`) its track's steps the first, each Euclidean lane after it as its hits over its length, a hit's velocity, accent, gate, chance and ratchets, its notes (a chord, or the next of an arpeggio). Their drift at the lap is not here: that is the Euclid's `lap_walk`.
+Each lane's steps are its copy's braids (`l1_notes/braid`, `_velocity`, `_gate`, `_chance`, `_ratchet`), each of a length of its own, its rate its clock's (`c1`, steps a beat, a half to eight). The cutoff, resonance and send locks are lines on the first lane's clock (`cutoff/braid`), read by the voice every lane plays (`cc74=`, `cc71=`, `cc91=`), as the Sequencer's are: a device's locks are its track's steps', and its channel is one. A rest locks nothing and sends nothing (#1252), so a device writes a value at a locked step and its own where a lock ends, and the controls stay the performer's between. Alike, they are still seventeen: a slider left free is never merged with one written like it (#1322). It stands on no key: a lane's notes are pitches from C4, a drum's the note it plays in a kit (`-24` the GM kick, C1). A device writes its lanes in as it has them: fifth (yggi/microcell `brain/track_cells.h`) its track's steps the first, each Euclidean lane after it as its hits over its length, a hit's velocity, accent, gate, chance and ratchets, its notes (a chord, or the next of an arpeggio). Their drift at the lap is not here: that is the Euclid's `lap_walk`.
 
 ## Euclid
 
