@@ -6,10 +6,36 @@ import { tapped } from "./flatten.js";
 import { soundsOnce } from "./subseq.js";
 import { holdsGate } from "./valuesum.js";
 import { SENT_PARAMS } from "./attributes.js";
+import { along, curveOf } from "./knobs.js";
+function unrolled(p, m, from, to) {
+    if (!m.ratcheted || !m.clock)
+        return m;
+    const lapAt = (at) => {
+        const c = stepIn(p, m, at);
+        return Number.isFinite(c) ? Math.floor(c / m.period) : 0;
+    };
+    const first = lapAt(from) - 1;
+    const laps = Math.max(first + 1, lapAt(to)) - first + 2;
+    const events = [];
+    for (let k = 0; k < laps; k++)
+        for (const e of m.ratcheted(first + k, m.base)) {
+            const d = drawnOf(m, e, first + k);
+            if (!d)
+                continue;
+            const { laps: _laps, chosen: _chosen, chance: _chance, chanceReads: _reads, options: _options, ...rest } = d;
+            events.push({ ...rest, step: k * m.period + d.step });
+        }
+    const { ratcheted: _, drawn: _drawn, ...rest } = m;
+    return { ...rest, events: events.sort((a, b) => a.step - b.step), period: laps * m.period, base: (m.base ?? 0) + first * m.period };
+}
 const drawnOf = (m, e, lap) => (m.drawn ? m.drawn(e, lap, m.base) : e);
 function inTime(p, m, at) {
     const s = m.section ? sectionTime(p.result, p.statics, m.section, at) : null;
     return s ? { m: { ...m, section: undefined, base: s.base * m.rate }, at: s.at } : { m, at };
+}
+function playingAt(p, of, when) {
+    const { m, at } = inTime(p, of, when);
+    return { m: unrolled(p, m, at, at), at };
 }
 function overSections(p, m, from, to, read) {
     const out = [];
@@ -35,7 +61,27 @@ export function knobNumber(result, cell) {
     const a = c.units[0].atom;
     return a.kind === 'note' && typeof a.value === 'number' && Number.isFinite(a.value) && !a.alter ? a.value : null;
 }
-const envelopeIn = (m) => m.env ? m.env.attack + m.env.decay : Math.max(-1, ...(m.sum?.terms ?? []).flatMap((t) => t.factors.map(envelopeIn)), ...[...(m.reads?.values() ?? [])].map(envelopeIn));
+const envelopeIn = (p, m, at) => {
+    const inner = (x) => envelopeIn(p, x, at);
+    if (!m.env)
+        return Math.max(-1, ...(m.sum?.terms ?? []).flatMap((t) => t.factors.map(inner)), ...[...(m.reads?.values() ?? [])].map(inner));
+    const { attack, decay } = envelopeAt(p, m.envCell, m.env, at);
+    return attack + decay;
+};
+export function envelopeAt(p, cell, env, at) {
+    const slots = env && cell ? p.envParams.get(cell) : undefined;
+    if (!slots)
+        return env;
+    const out = { ...env };
+    for (const [k, prm] of Object.entries(slots)) {
+        const v = paramAt(p, prm, at);
+        if (k === 'attack' || k === 'decay' || k === 'release')
+            out[k] = Math.max(0, v);
+        else if (k === 'sustain')
+            out.sustain = Math.min(1, Math.max(0, v));
+    }
+    return out;
+}
 function shaped({ attack, decay, sustain, release }, from, to) {
     const held = Math.max(to, from + attack + decay + 0.003);
     return [
@@ -57,7 +103,7 @@ export function pointsOver(p, prm, from, to) {
     if (prm.length)
         return lengthOver(p, prm.length, from, to);
     const series = prm.series.map((m) => levelSeries(p, m, from, to, undefined, !!prm.signed, true));
-    return joined(prm.env ? [...series, shaped(prm.env, from, to)] : series, (xs) => laidOn(prm, product(xs)), from);
+    return joined(prm.env ? [...series, shaped(envelopeAt(p, prm.envCell, prm.env, from), from, to)] : series, (xs) => laidOn(prm, product(xs)), from);
 }
 const laidOn = ({ range }, x) => (range ? range[0] + (range[1] - range[0]) * x : x);
 export function paramTracks(p, voice, at, dur, sent = false) {
@@ -78,8 +124,8 @@ export function paramTracks(p, voice, at, dur, sent = false) {
         const track = (ones) => {
             const of = (xs) => laidOn(prm, xs.reduce((a, x, i) => (ones.has(i) ? a : a * x), 1));
             if (prm.env && prm.range)
-                return { kind: 'env', from: prm.range[0], peak: of(series.map((s) => valueThen(s, at))), ...prm.env };
-            const holds = Math.max(-1, ...prm.series.map(envelopeIn));
+                return { kind: 'env', from: prm.range[0], peak: of(series.map((s) => valueThen(s, at))), ...envelopeAt(p, prm.envCell, prm.env, at) };
+            const holds = Math.max(-1, ...prm.series.map((m) => envelopeIn(p, m, at)));
             return { kind: 'points', points: joined(series, of, at), ...(holds >= 0 ? { holds } : {}) };
         };
         out[key] = prm.zero?.length ? { ...track(new Set()), unit: track(new Set(prm.zero)) } : track(new Set());
@@ -339,6 +385,8 @@ export function modulation(p, m, from, to, pick) {
         return [{ at: from, value: m.sign * pitchOf(p, entryOf(m, m.events[0], pick), from) }];
     if (m.section)
         return overSections(p, m, from, to, (x, a, b) => modulation(p, x, a, b, pick));
+    if (m.ratcheted)
+        return modulation(p, unrolled(p, m, from, to), from, to, pick);
     if (m.lin)
         return rampedSeries(p, m, from, to, (e, at) => m.sign * pitchOf(p, e, at));
     if (pick !== undefined) {
@@ -394,7 +442,7 @@ const entryOf = (m, e, pick) => {
     return chord[pick % chord.length];
 };
 export function chordSizeAt(p, of, when) {
-    const { m, at } = inTime(p, of, when);
+    const { m, at } = playingAt(p, of, when);
     if (m.lin)
         return 1;
     if (m.events.length === 0)
@@ -414,7 +462,7 @@ export function chordSizeAt(p, of, when) {
     return m.events.filter((x) => Math.abs(x.step - e.step) < EPS && (!x.laps || ((on % x.laps.of) + x.laps.of) % x.laps.of === x.laps.is) && soundsOnce(x.ratchets, on)).length;
 }
 export function heldAt(p, of, when) {
-    const { m, at } = inTime(p, of, when);
+    const { m, at } = playingAt(p, of, when);
     if (m.events.length === 0)
         return null;
     if (!m.clock)
@@ -423,7 +471,7 @@ export function heldAt(p, of, when) {
     return inForce(m, Number.isFinite(c) ? c : 0);
 }
 export function soundingAt(p, of, when) {
-    const { m, at } = inTime(p, of, when);
+    const { m, at } = playingAt(p, of, when);
     if (m.events.length === 0)
         return null;
     if (!m.clock)
@@ -527,9 +575,50 @@ function throughTable(result, e) {
     const a = t.units[i].atom;
     return a.kind === 'note' ? a.value + a.alter : a.kind === 'chord' ? a.notes[0] + a.alters[0] : e.value + e.alter;
 }
+export function levelFor(m, tone) {
+    if (tone === undefined)
+        return m;
+    const made = tonesOf.get(m) ?? new Map();
+    tonesOf.set(m, made);
+    const known = made.get(tone);
+    if (known)
+        return known;
+    const mine = (es) => (es.some((e) => e.tone) ? es.filter((e) => !e.tone || e.tone.at === Math.min(tone, e.tone.of - 1)) : es);
+    const { sum, ratcheted } = m;
+    const one = {
+        ...m,
+        events: mine(m.events),
+        ...(ratcheted ? { ratcheted: (lap, base) => mine(ratcheted(lap, base)) } : {}),
+        ...(sum ? { sum: { ...sum, terms: sum.terms.map((t) => ({ ...t, factors: t.factors.map((f) => levelFor(f, tone)) })) } } : {}),
+    };
+    made.set(tone, one);
+    return one;
+}
+const tonesOf = new WeakMap();
+function throughCurve(points, curve, signed) {
+    const held = (x) => (Number.isNaN(x) ? x : signed ? along(curve, x) : Math.max(0, along(curve, x)));
+    const end = curve.length - 1;
+    return points.flatMap((x, i) => {
+        const was = points[i - 1];
+        const turns = [];
+        if (x.ramp && was && end > 0 && x.at > was.at) {
+            const [a, b] = [was.value * end, x.value * end];
+            for (let k = Math.ceil(Math.max(0, Math.min(a, b))); k <= Math.min(end, Math.max(a, b)); k++)
+                if (k !== a && k !== b)
+                    turns.push({ at: was.at + ((x.at - was.at) * (k - a)) / (b - a), value: held(k / end), ramp: true });
+            turns.sort((p, q) => p.at - q.at);
+        }
+        return [...turns, { ...x, value: held(x.value) }];
+    });
+}
 export function levelSeries(p, m, from, to, written, signed = false, unset = false) {
+    if (m.curve !== undefined) {
+        const { curve: table, ...read } = m;
+        const curve = curveOf(p.result, table);
+        return curve ? throughCurve(levelSeries(p, read, from, to, written, true, unset), curve, signed) : levelSeries(p, read, from, to, written, signed, unset);
+    }
     if (m.env)
-        return shaped(m.env, from, to);
+        return shaped(envelopeAt(p, m.envCell, m.env, from), from, to);
     if (m.sum) {
         const { terms, constant, share } = m.sum;
         const parts = terms.flatMap((t) => [...t.factors, ...t.gates.map((g) => g.series)].map((x) => levelSeries(p, x, from, to, written, true, true)));
@@ -562,6 +651,8 @@ export function levelSeries(p, m, from, to, written, signed = false, unset = fal
         return [{ at: from, value: 0 }];
     if (m.section)
         return overSections(p, m, from, to, (x, a, b, still) => levelSeries(p, x, a, b, still ? undefined : written, signed, unset));
+    if (m.ratcheted && m.clock)
+        return levelSeries(p, unrolled(p, m, Math.min(from, written ?? from), to), from, to, written, signed, unset);
     if (m.reads?.size)
         return readingSeries(p, m, from, to, written, val, signed, unset);
     if (!m.clock)

@@ -18,6 +18,7 @@ import { innerLap, soundsOnce } from './subseq';
 import { cellId } from './ids';
 import { refsOf, stepsPerSecond } from './readers';
 import { both, inSection, joinedUp, laidRound, restartOf, windowsOf } from './sectiontime';
+import { asWritten, knobsIn } from './knobs';
 import { LIVE_KNOBS, PARAMS, VOICE_PARAMS } from './attributes';
 import { drawSeedOf } from './drawkey';
 import { placedLate } from './chordline';
@@ -26,7 +27,8 @@ import {
   chordsOn,
   chordSizeAt,
   heldAt,
-  knobNumber,
+  envelopeAt,
+  levelFor,
   levelSeries,
   lockedPitch,
   modulation,
@@ -77,6 +79,8 @@ export interface Played {
    * each with its moving parameters over the note: a module after its voice, in series after the voice's own chain.
    */
   readonly through?: readonly { readonly instrument: string; readonly params?: Readonly<Record<string, ParamTrack>> }[];
+  /** The voice it is multiplied by, sample by sample (`&a * &b`, decision 156): its frequency over this one's, and its own moving parameters over the note. */
+  readonly ring?: { readonly voice: string; readonly ratio: number; readonly params?: Readonly<Record<string, ParamTrack>> };
   /** The value that started it (a resonator reads it as where it's struck). */
   readonly value?: number;
   /** Its envelope (map=adsr, seconds), or absent for the voice's own. */
@@ -486,7 +490,7 @@ const outputSent = (o: Output, muted: ReadonlySet<string>) => liveMidi(o, muted)
 
 /** Its notes can play: nothing they need (its cells, clocks, instruments, envelope, selectors) is switched off. */
 function outputOn(result: CompileResult, o: Output, muted: ReadonlySet<string>): boolean {
-  if (muted.has(cellId(o.voice)) || muted.has(cellId(o.cell))) return false;
+  if (muted.has(cellId(o.voice)) || muted.has(cellId(o.cell)) || (o.ring !== undefined && muted.has(cellId(o.ring)))) return false;
   // (a drone: nothing steps it, so no clock to need)
   if (o.drone) return !o.through.some((t) => muted.has(cellId(t))) && !(o.envelopeCell && muted.has(cellId(o.envelopeCell)));
   const c = result.cells.get(o.cell);
@@ -521,7 +525,12 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
   const voiceParams = new Map<string, Record<string, VoiceParam>>();
   const series = (cell: string, pick: Pick | null, shift: number, sign: 1 | -1, climbs = true): Series => {
     const m = result.cells.get(cell)!;
-    if (m.map?.kind === 'adsr') return { ...NO_SERIES, env: adsrOf(m)! };
+    if (m.map?.kind === 'adsr') return { ...NO_SERIES, env: adsrOf(m)!, envCell: cell };
+    if (m.map?.kind === 'table') return { ...read(cell, pick, shift, sign, climbs), curve: m.map.table };
+    return read(cell, pick, shift, sign, climbs);
+  };
+  const read = (cell: string, pick: Pick | null, shift: number, sign: 1 | -1, climbs: boolean): Series => {
+    const m = result.cells.get(cell)!;
     // (a sum of values, decision 079: its terms' series, read as their weighted sum by levelSeries)
     if (m.sum)
       return {
@@ -557,6 +566,17 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       m.helix || events.some((e) => e.laps || e.ratchets?.some((r) => r.within) || e.chance !== undefined || e.options || e.chosen)
         ? (e: StepEvent, lap: number, base = 0) => thrownIn(result, cell, e, lap, readAt(e, lap, base))
         : undefined;
+    // (the ratchets a stepped cell counts, opened where each begins, as a melody's are, #1330)
+    const ratcheting =
+      m.clock && events.some((e) => e.ratchets)
+        ? (lap: number, base = 0) => {
+            const at = (s: number) =>
+              clocking(result, statics)
+                .map(m.clock!)
+                .q((base + s) / (m.rate || 1));
+            return laid.events.flatMap((e) => ratcheted(e, lap * laid.period + e.step, lap, laid.period, at, amountAt).map((x) => x.e));
+          }
+        : undefined;
     const db = m.map?.kind === 'db';
     const period = Math.max(1, stepsOf(result, cell, pick));
     // (the sums of values its steps splice, each read while its step lasts: decision 097)
@@ -572,6 +592,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       ...laid,
       ...(inSection(result, cell) ? { section: cell } : {}),
       ...(drawn ? { drawn } : {}),
+      ...(ratcheting ? { ratcheted: ratcheting } : {}),
       ...(readNames.length ? { reads: new Map(readNames.map((n) => [n, series(n, null, 0, 1)])) } : {}),
     };
   };
@@ -608,6 +629,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
           return range && m.sum ? { ...m, sum: { ...m.sum, share: true as const } } : m;
         }),
       env: env ? adsrOf(env) : null,
+      ...(env ? { envCell: env.name } : {}),
     };
   };
   // the envelopes' moving slots (attack=.3..0.01 * &style[bite], #411): their cells, as series, read at each note's start
@@ -629,8 +651,8 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
       for (const [key, pc] of Object.entries(vc?.paramCells ?? {})) {
         const factors = pc.factors.filter((f) => result.cells.get(f)?.map?.kind !== 'adsr');
         // (a knob written 0 on a parameter a renderer moves: its notes carry their track at 1 beside, #1096)
-        const turnable = !!pc.range && LIVE_KNOBS.has(key);
-        const zero = turnable ? factors.flatMap((f, i) => (knobNumber(result, f) === 0 ? [i] : [])) : [];
+        const how = { signed: !!PARAMS[key]?.signed, share: !!pc.range };
+        const zero = LIVE_KNOBS.has(key) ? factors.flatMap((f, i) => (asWritten(result, f, how) === 0 && knobsIn(result, f).length ? [i] : [])) : [];
         out[key] = {
           ...movingOf(pc, !!PARAMS[key]?.signed),
           ...(zero.length ? { zero } : {}),
@@ -644,7 +666,7 @@ export function plan(result: CompileResult, statics: Shifts, muted: ReadonlySet<
     if (!outputPlays(result, o, muted)) continue;
     const c = result.cells.get(o.cell)!;
     try {
-      readParams([...(o.kit ? refsOf(result.cells.get(o.voice)) : [o.voice]), ...o.through]);
+      readParams([...(o.kit ? refsOf(result.cells.get(o.voice)) : [o.voice]), ...(o.ring === undefined ? [] : [o.ring]), ...o.through]);
       if (o.drone) {
         drones.push({
           output: o,
@@ -776,24 +798,6 @@ export function swingOfBar(p: Plan, meter: string, bar: number): readonly { read
       .swingOf(meter, bar)
       ?.map((l) => ({ level: l.level, share: l.share })) ?? null
   );
-}
-
-/** An envelope as a note starting at `at` plays it: its moving slots read then (#411), the rest as written. */
-function envelopeAt<E extends { readonly attack: number; readonly decay: number; readonly sustain: number; readonly release: number } | null>(
-  p: Plan,
-  cell: string | null | undefined,
-  env: E,
-  at: number,
-): E {
-  const slots = env && cell ? p.envParams.get(cell) : undefined;
-  if (!slots) return env;
-  const out = { ...env! } as { attack: number; decay: number; sustain: number; release: number };
-  for (const [k, prm] of Object.entries(slots)) {
-    const v = paramAt(p, prm, at);
-    if (k === 'attack' || k === 'decay' || k === 'release') out[k] = Math.max(0, v);
-    else if (k === 'sustain') out.sustain = Math.min(1, Math.max(0, v));
-  }
-  return out as E;
 }
 
 /**
@@ -1042,17 +1046,18 @@ export function eventsBetween(p: Plan, from: number, to: number, outputs = false
   return out.sort((a, b) => a.at - b.at);
 }
 
-/** A note's moving parameters and its instruments' (decision 067), their points on another clock (`at`: a tape's time map, the player's). */
-export const retimedParams = (e: Played, at: (x: number) => number): { params?: Played['params']; through?: Played['through'] } => ({
+/** A note's moving parameters, its instruments' (decision 067) and those of the voice it is multiplied by, their points on another clock (`at`: a tape's time map, the player's). */
+export const retimedParams = (e: Played, at: (x: number) => number): { params?: Played['params']; through?: Played['through']; ring?: Played['ring'] } => ({
   ...(e.params ? { params: retimed(e.params, at) } : {}),
   ...(e.through ? { through: e.through.map((x) => (x.params ? { ...x, params: retimed(x.params, at) } : x)) } : {}),
+  ...(e.ring?.params ? { ring: { ...e.ring, params: retimed(e.ring.params, at) } } : {}),
 });
 
 const retimed = (params: Readonly<Record<string, ParamTrack>>, at: (x: number) => number): Record<string, ParamTrack> =>
   Object.fromEntries(Object.entries(params).map(([key, tr]) => [key, tr.kind === 'points' ? { ...tr, points: tr.points.map((x) => ({ ...x, at: at(x.at) })) } : tr]));
 
-/** The instruments with sound parameters of their own a note plays through, the innermost first (decision 067). */
-function stagesOf(p: Plan, o: Output, at: number, dur: number): { through?: Played['through'] } {
+/** The instruments with sound parameters of their own a note plays through, the innermost first (decision 067), and the voice it is multiplied by. */
+function stagesOf(p: Plan, o: Output, at: number, dur: number): { through?: Played['through']; ring?: Played['ring'] } {
   const stages = [...o.through]
     .reverse()
     .filter((n) => {
@@ -1063,7 +1068,12 @@ function stagesOf(p: Plan, o: Output, at: number, dur: number): { through?: Play
       const params = paramTracks(p, instrument, at, dur);
       return { instrument, ...(params ? { params } : {}) };
     });
-  return stages.length ? { through: stages } : {};
+  const [a, b] = [p.result.cells.get(o.voice), o.ring === undefined ? undefined : p.result.cells.get(o.ring)];
+  const params = b && paramTracks(p, b.name, at, dur);
+  return {
+    ...(stages.length ? { through: stages } : {}),
+    ...(a && b ? { ring: { voice: b.name, ratio: a.freq > 0 && b.freq > 0 ? b.freq / a.freq : 1, ...(params ? { params } : {}) } } : {}),
+  };
 }
 
 /** A fraction near x (its denominator at most 10,000), as [numerator, denominator]. */
@@ -1238,7 +1248,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
       const base = (t.output.gate ? own : 1) * (e.level ?? 1);
       // (each read at the note's written time, before a swung meter's swing: #287)
       const written = clk.written(t.clock).q(s / t.rate);
-      const level = levelled([...t.levels.map((m) => levelSeries(p, m, at, at + dur, written)), ...gainOver(p, v.voice, at, dur)], at, base);
+      const level = levelled([...t.levels.map((m) => levelSeries(p, levelFor(m, e.tone?.at), at, at + dur, written)), ...gainOver(p, v.voice, at, dur)], at, base);
       const freq = v.freq * Math.pow(2, semis / 12);
       const params = paramTracks(p, v.voice, at, dur);
       const env = envelope;

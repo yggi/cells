@@ -29,7 +29,7 @@ A **plain value** has no sort of its own. It takes its operator's: semitones in 
 | pitch, pitch | a pitch: semitones add | the same: transposing twice adds |
 | volume, volume | — | a volume: they multiply |
 | pitch or volume, signal | — | the signal at that pitch and volume |
-| signal, signal | a mix | — |
+| signal, signal | a mix | the two multiplied, sample by sample (ring modulation) |
 
 `-` subtracts pitches only. Parentheses group, 32 deep at most. A dash (—) is an error that names the sorts.
 
@@ -41,6 +41,24 @@ A **plain value** has no sort of its own. It takes its operator's: semitones in 
 - `(p + q) * s = p * (q * s) = (p * q) * s` for pitches `p`, `q`: transposing twice adds.
 
 The law is about pitches, so it doesn't apply to `12` in `12 * &lead`, which is a gain. To transpose by a constant in a product, write the sum: `(&theme + 12) * &lead`.
+
+**Two voices multiplied** ([decision 156](https://github.com/yggi/cells/blob/main/docs/decisions/156-every-number-moves.md)) are ring modulation: `&a * &b` plays the sums and the differences of their frequencies and neither of them, so a sine at 400 Hz times one at 300 is 100 and 700 Hz.
+Both follow the note, and the order doesn't matter.
+Each is a wave, a noise or FM, with its `loop=`, `pitch=`, `fm=`, `ratio=` and `index=`; what acts on a sound (a filter, an envelope, grit, a send) goes on the mix they are in, or multiplies them.
+Two voices multiply, not three, and not a mix, a recording or a live input.
+A braid turning at an audio rate with no `s=` of its own multiplies another such; beside a voice that has one it is a pitch, as it was (waves, above).
+Each wave keeps its harmonics under a quarter of the sample rate, so no sum folds back.
+
+```cells
+&bar meter("4/4") step=&tempo
+&tempo step=100bpm
+&tune step=4n 0 3 7 5
+&strike map=adsr .001 .6 0 .3
+&a s=sine loop=C4
+&b s=sine loop=373
+&bell lpf=4000 [&strike * &a * &b, &strike * &a * .2]
+&out map=sample [&tune * &bell * .5]
+```
 
 **A kit read only selects** ([decision 029](https://github.com/yggi/cells/blob/main/docs/decisions/029-kits-pass-pitch.md)). A pattern read through a kit picks a member by its number and adds no pitch; the rest of the product acts on the member picked as on any voice: its pitch terms transpose it, its volumes scale it, a clock's varispeed bends it. With no other pitch term (plain drums) each member plays at its own pitch. Of the terms that step, the finest starts notes, as in any product: a melody over a slower kit read plays on the voice the read picks, held while it lasts (orchestration):
 

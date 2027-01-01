@@ -27,7 +27,7 @@ describe('the parameters a cell may move', () => {
   it('are what a voice does to its sound (decision 151), a recording’s ends, its place, and the 120 MIDI controllers', () => {
     expect(MOVING.filter((k) => !/^cc\d+$/.test(k)).sort()).toEqual(
       `begin bpf bpq compressor compressorAttack compressorKnee compressorRatio compressorRelease crush delay delayfeedback delaytime distort
-      end hard hpf hpq index lpf lpq pan ring room`.split(/\s+/),
+      end hard high highf hpf hpq index low lowf lpf lpq mid midf midq pan ring room`.split(/\s+/),
     );
     expect(MOVING.filter((k) => /^cc\d+$/.test(k))).toHaveLength(120);
   });

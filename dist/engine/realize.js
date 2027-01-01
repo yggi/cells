@@ -9,11 +9,12 @@ import { innerLap, soundsOnce } from "./subseq.js";
 import { cellId } from "./ids.js";
 import { refsOf, stepsPerSecond } from "./readers.js";
 import { both, inSection, joinedUp, laidRound, restartOf, windowsOf } from "./sectiontime.js";
+import { asWritten, knobsIn } from "./knobs.js";
 import { LIVE_KNOBS, PARAMS, VOICE_PARAMS } from "./attributes.js";
 import { drawSeedOf } from "./drawkey.js";
 import { placedLate } from "./chordline.js";
 import { leadTones } from "./lead.js";
-import { chordsOn, chordSizeAt, heldAt, knobNumber, levelSeries, lockedPitch, modulation, paramAt, paramTracks, pointsOver, pitchOf, joined, product, total, } from "./series.js";
+import { chordsOn, chordSizeAt, heldAt, envelopeAt, levelFor, levelSeries, lockedPitch, modulation, paramAt, paramTracks, pointsOver, pitchOf, joined, product, total, } from "./series.js";
 import { warpOf } from "./physics.js";
 import { tapShare } from "./meter.js";
 import { mod } from "../theory/modes.js";
@@ -236,7 +237,7 @@ function liveMidi(o, muted) {
 }
 const outputSent = (o, muted) => liveMidi(o, muted).length > 0;
 function outputOn(result, o, muted) {
-    if (muted.has(cellId(o.voice)) || muted.has(cellId(o.cell)))
+    if (muted.has(cellId(o.voice)) || muted.has(cellId(o.cell)) || (o.ring !== undefined && muted.has(cellId(o.ring))))
         return false;
     if (o.drone)
         return !o.through.some((t) => muted.has(cellId(t))) && !(o.envelopeCell && muted.has(cellId(o.envelopeCell)));
@@ -272,7 +273,13 @@ export function plan(result, statics, muted = new Set()) {
     const series = (cell, pick, shift, sign, climbs = true) => {
         const m = result.cells.get(cell);
         if (m.map?.kind === 'adsr')
-            return { ...NO_SERIES, env: adsrOf(m) };
+            return { ...NO_SERIES, env: adsrOf(m), envCell: cell };
+        if (m.map?.kind === 'table')
+            return { ...read(cell, pick, shift, sign, climbs), curve: m.map.table };
+        return read(cell, pick, shift, sign, climbs);
+    };
+    const read = (cell, pick, shift, sign, climbs) => {
+        const m = result.cells.get(cell);
         if (m.sum)
             return {
                 sign,
@@ -305,6 +312,14 @@ export function plan(result, statics, muted = new Set()) {
         const drawn = m.helix || events.some((e) => e.laps || e.ratchets?.some((r) => r.within) || e.chance !== undefined || e.options || e.chosen)
             ? (e, lap, base = 0) => thrownIn(result, cell, e, lap, readAt(e, lap, base))
             : undefined;
+        const ratcheting = m.clock && events.some((e) => e.ratchets)
+            ? (lap, base = 0) => {
+                const at = (s) => clocking(result, statics)
+                    .map(m.clock)
+                    .q((base + s) / (m.rate || 1));
+                return laid.events.flatMap((e) => ratcheted(e, lap * laid.period + e.step, lap, laid.period, at, amountAt).map((x) => x.e));
+            }
+            : undefined;
         const db = m.map?.kind === 'db';
         const period = Math.max(1, stepsOf(result, cell, pick));
         const readNames = [...new Set(events.flatMap((e) => (e.reads ? [e.reads] : [])))];
@@ -319,6 +334,7 @@ export function plan(result, statics, muted = new Set()) {
             ...laid,
             ...(inSection(result, cell) ? { section: cell } : {}),
             ...(drawn ? { drawn } : {}),
+            ...(ratcheting ? { ratcheted: ratcheting } : {}),
             ...(readNames.length ? { reads: new Map(readNames.map((n) => [n, series(n, null, 0, 1)])) } : {}),
         };
     };
@@ -352,6 +368,7 @@ export function plan(result, statics, muted = new Set()) {
                 return range && m.sum ? { ...m, sum: { ...m.sum, share: true } } : m;
             }),
             env: env ? adsrOf(env) : null,
+            ...(env ? { envCell: env.name } : {}),
         };
     };
     const envParams = new Map();
@@ -374,8 +391,8 @@ export function plan(result, statics, muted = new Set()) {
             const out = {};
             for (const [key, pc] of Object.entries(vc?.paramCells ?? {})) {
                 const factors = pc.factors.filter((f) => result.cells.get(f)?.map?.kind !== 'adsr');
-                const turnable = !!pc.range && LIVE_KNOBS.has(key);
-                const zero = turnable ? factors.flatMap((f, i) => (knobNumber(result, f) === 0 ? [i] : [])) : [];
+                const how = { signed: !!PARAMS[key]?.signed, share: !!pc.range };
+                const zero = LIVE_KNOBS.has(key) ? factors.flatMap((f, i) => (asWritten(result, f, how) === 0 && knobsIn(result, f).length ? [i] : [])) : [];
                 out[key] = {
                     ...movingOf(pc, !!PARAMS[key]?.signed),
                     ...(zero.length ? { zero } : {}),
@@ -391,7 +408,7 @@ export function plan(result, statics, muted = new Set()) {
             continue;
         const c = result.cells.get(o.cell);
         try {
-            readParams([...(o.kit ? refsOf(result.cells.get(o.voice)) : [o.voice]), ...o.through]);
+            readParams([...(o.kit ? refsOf(result.cells.get(o.voice)) : [o.voice]), ...(o.ring === undefined ? [] : [o.ring]), ...o.through]);
             if (o.drone) {
                 drones.push({
                     output: o,
@@ -512,20 +529,6 @@ export function swingOfBar(p, meter, bar) {
     return (clocking(p.result, p.statics)
         .swingOf(meter, bar)
         ?.map((l) => ({ level: l.level, share: l.share })) ?? null);
-}
-function envelopeAt(p, cell, env, at) {
-    const slots = env && cell ? p.envParams.get(cell) : undefined;
-    if (!slots)
-        return env;
-    const out = { ...env };
-    for (const [k, prm] of Object.entries(slots)) {
-        const v = paramAt(p, prm, at);
-        if (k === 'attack' || k === 'decay' || k === 'release')
-            out[k] = Math.max(0, v);
-        else if (k === 'sustain')
-            out.sustain = Math.min(1, Math.max(0, v));
-    }
-    return out;
 }
 function memberEnvelope(result, voice) {
     const name = result.cells.get(voice)?.env;
@@ -717,6 +720,7 @@ export function eventsBetween(p, from, to, outputs = false, held = {}) {
 export const retimedParams = (e, at) => ({
     ...(e.params ? { params: retimed(e.params, at) } : {}),
     ...(e.through ? { through: e.through.map((x) => (x.params ? { ...x, params: retimed(x.params, at) } : x)) } : {}),
+    ...(e.ring?.params ? { ring: { ...e.ring, params: retimed(e.ring.params, at) } } : {}),
 });
 const retimed = (params, at) => Object.fromEntries(Object.entries(params).map(([key, tr]) => [key, tr.kind === 'points' ? { ...tr, points: tr.points.map((x) => ({ ...x, at: at(x.at) })) } : tr]));
 function stagesOf(p, o, at, dur) {
@@ -730,7 +734,12 @@ function stagesOf(p, o, at, dur) {
         const params = paramTracks(p, instrument, at, dur);
         return { instrument, ...(params ? { params } : {}) };
     });
-    return stages.length ? { through: stages } : {};
+    const [a, b] = [p.result.cells.get(o.voice), o.ring === undefined ? undefined : p.result.cells.get(o.ring)];
+    const params = b && paramTracks(p, b.name, at, dur);
+    return {
+        ...(stages.length ? { through: stages } : {}),
+        ...(a && b ? { ring: { voice: b.name, ratio: a.freq > 0 && b.freq > 0 ? b.freq / a.freq : 1, ...(params ? { params } : {}) } } : {}),
+    };
 }
 function fraction(x) {
     let [h0, h1, k0, k1] = [0, 1, 1, 0];
@@ -869,7 +878,7 @@ function plainEvents(p, from, to, outputs) {
             const own = t.db ? Math.pow(10, (e.value + e.alter) / 20) : Math.max(0, e.value + e.alter);
             const base = (t.output.gate ? own : 1) * (e.level ?? 1);
             const written = clk.written(t.clock).q(s / t.rate);
-            const level = levelled([...t.levels.map((m) => levelSeries(p, m, at, at + dur, written)), ...gainOver(p, v.voice, at, dur)], at, base);
+            const level = levelled([...t.levels.map((m) => levelSeries(p, levelFor(m, e.tone?.at), at, at + dur, written)), ...gainOver(p, v.voice, at, dur)], at, base);
             const freq = v.freq * Math.pow(2, semis / 12);
             const params = paramTracks(p, v.voice, at, dur);
             const env = envelope;

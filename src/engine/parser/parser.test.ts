@@ -401,7 +401,7 @@ describe('euclid(k, n, shift): Bjorklund’s rhythms', () => {
   });
   it('a written braid like any other: steps to read through a kit, or to play', () => {
     expect(parse('&t step=4 euclid(3, 8)').diagnostics).toEqual([]);
-    expect(parse('&t euclid(9, 8)').diagnostics[0].message).toMatch(/euclid\(k, n\)/);
+    expect(parse('&t euclid(9, 0)').diagnostics[0].message).toMatch(/euclid\(k, n\)/);
   });
   it('even(k, n, p) is the places of its necklace, every 1 ≤ k ≤ n ≤ 16 and 0 ≤ p < k; euclid(k, n) strikes the same set, turned (decision 072)', () => {
     const key = (xs: readonly number[], n: number) => [...xs].map((x) => ((x % n) + n) % n).sort((a, b) => a - b);
@@ -447,9 +447,10 @@ describe('free(…) around a braid (#210): a braid left to the performer', () =>
     // (a number left free is as it was)
     expect(err('&b scan(1 1) step=free(90bpm, 60..120)')).toBe('');
   });
-  it('holds steps only: numbers, rests and chords; something to hold', () => {
+  it('holds steps only: numbers, rests, chords and choices of them; something to hold', () => {
     expect(err('&r free(&x 2)')).toMatch(/holds steps/);
-    expect(err('&r free(0 [2|4])')).toMatch(/holds steps/);
+    expect(err('&r free(0 [2|4])')).toBe('');
+    expect(err('&r free(0 [2|&x])')).toMatch(/holds steps/);
     expect(err('&r free()')).toMatch(/needs steps/);
     expect(err('&r free("0 2")')).toMatch(/is a text/);
   });

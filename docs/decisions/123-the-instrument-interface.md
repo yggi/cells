@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-08 · **Status:** accepted (the owner, 2026-12-08, on #1076: "keep the voices on their keys, as on a real instrument, but give an absolute (tuned) interface … it should just not be ugly"; on #1074: "let's try them live, without explicit free(). we can fall back to it if we run into problems"), built (items 1 to 6; 4 by #1085, 5 by #1086) · Issues: #1076, #1074, #1077, yggi/cell-universe#160
 
+*Amended by [156](156-every-number-moves.md): a knob is also live through a curve, a depth and an offset, in an envelope's time and as a level in an instrument's mix.*
+
 *Read with [122](122-controls-and-takes.md) (a played `free()` is a cell the host holds), [075](075-a-name-is-only-a-name.md) (an interface is declared, never inferred), [065](065-fragments-take-arguments.md) (a template's copy and its arguments) and [067](067-a-module-after-its-voices.md) (a module's knobs, shares from 0 to 1).*
 
 ## Context

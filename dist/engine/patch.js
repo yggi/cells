@@ -4,7 +4,7 @@ import { readFrom, topTokens } from "./parser/use.js";
 import { VOICE_MAKERS } from "./attributes.js";
 export class PatchError extends Error {
 }
-export const MOVING = ['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'room', 'delay', 'pan'];
+export const MOVING = ['lpf', 'lpq', 'hpf', 'hpq', 'bpf', 'bpq', 'low', 'lowf', 'mid', 'midf', 'midq', 'high', 'highf', 'room', 'delay', 'pan'];
 const VOICE_ONLY = new Set(['pan']);
 const CENTRE = '.5...5';
 const CELL = ['pitch', 'env', 'fm'];

@@ -5,6 +5,7 @@ import { isPositional, type Clock, type ResolvedCell } from '../program';
 import { SLOTS } from '../style';
 import { bareSwingLevel, noteValue, stepsPerPulse, swingAt, swingLevelProblem, swungSteps, tapPositions, type Meter } from '../meter';
 import type { Cells, Ctx } from './context';
+import { meterUnder } from '../clocking';
 import { perSecond as rateIn } from '../parser/units';
 
 /** How long a stepless line that steps another holds its one step (s): ten minutes, as long as a drone's note (`HELD`, realize.ts). */
@@ -322,6 +323,24 @@ export function clockCells(
     }
     return { clock: key, rate: ratio };
   };
+  // a line with a swing= of its own (decision 156), stepped by a tap or another line: a clock of its own, leaning its pairs
+  const leaned = (name: string, t: { clock: string; rate: number } | null): { clock: string; rate: number } | null => {
+    const d = decls.get(name);
+    const c = cells.get(name);
+    const share = d?.params.swing;
+    if (!t || !d || !c || clocks.has(name) || c.meter || c.voice || typeof share !== 'number') return t;
+    if (d.swing) {
+      warn(
+        `swing=${d.swing.map((l) => `${l.level}:${l.share}`).join(',')} leans levels of a meter, and &${name} is not one: write swing=${String(share).replace(/^0\./, '.')} (pairs of its steps)`,
+        d.paramSpans?.swing ?? d.span,
+      );
+      return t;
+    }
+    // (named as no cell is: the line turns what reads through it, as it does unleaned)
+    const key = `${name}:swing`;
+    clocks.set(key, { cell: name, perSecond: clocks.get(t.clock)!.perSecond * t.rate, positional: false, lean: { driver: t.clock, rate: t.rate, share } });
+    return { clock: key, rate: 1 };
+  };
   const timeOf = (name: string): { clock: string; rate: number } | null => {
     if (timing.has(name)) return timing.get(name)!;
     if (clocks.has(name)) {
@@ -331,7 +350,7 @@ export function clockCells(
     const st = decls.get(name)?.step;
     if (st?.kind === 'tap' && !cells.get(name)?.voice) {
       stepping.push(name);
-      const t = tapOf(name, st);
+      const t = leaned(name, tapOf(name, st));
       stepping.pop();
       timing.set(name, t);
       return t;
@@ -379,6 +398,7 @@ export function clockCells(
         }
       }
     }
+    result = leaned(name, result);
     timing.set(name, result);
     return result;
   };
@@ -416,7 +436,7 @@ export function clockCells(
     }
   /** Whether cells move the tempo a clock keeps: its own, its meter's, or one it is driven by. */
   function movesTempo(clock: string): boolean {
-    let c = cells.get(clocks.get(clock)?.tap?.meter ?? clock);
+    let c = cells.get(meterUnder(clocks, clock));
     for (let depth = 0; depth < 16 && c; depth++) {
       if (c.tempoMoves) return true;
       if (!c.step || c.step.cycle) return false;

@@ -11,7 +11,7 @@
  * The MIDI clock is a lossy grid: 96 ticks to a 4/4 bar carry a 16th (6 ticks) and a triplet 8th (8), but a quintuplet
  * 16th falls at 19.2. It counts time; what falls between ticks still plays where it is written (docs/ui/midi.md).
  */
-import { clocking, EPS } from './clocking';
+import { clocking, EPS, meterUnder } from './clocking';
 import type { CompileResult } from './program';
 import type { Plan } from './realize';
 
@@ -45,7 +45,7 @@ export function mainMeter(result: CompileResult): MainMeter | null {
   let found: MainMeter | null = null;
   const first = result.ok ? result.outputs.map((o) => result.cells.get(o.cell)?.clock).find((c) => !!c) : undefined;
   // (a tap, step=16n: a clock of its own, laid through its meter's map — the meter is the one to follow)
-  let name = first && result.clocks.get(first)?.tap ? result.clocks.get(first)!.tap!.meter : first;
+  let name = first ? meterUnder(result.clocks, first) : first;
   for (let guard = 0; name && guard < 16; guard++) {
     const driver = result.cells.get(name)?.step?.driver;
     if (!driver || !result.clocks.has(driver)) break;

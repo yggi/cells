@@ -1,5 +1,6 @@
 import { LIVE_KNOBS } from "./attributes.js";
 import { compileSource } from "./compile.js";
+import { asWritten, cellsIn } from "./knobs.js";
 import { knobNumber } from "./render.js";
 import { noteOf } from "./midi.js";
 import { noteFrequency } from "./program.js";
@@ -21,17 +22,49 @@ function engineOf(text, head) {
 const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const nameOf = (midi) => `${NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
 export function knobLive(result, cell) {
+    const not = (why) => ({ live: false, why });
     const w = knobNumber(result, cell);
     if (w === null)
-        return { live: false, why: 'it is no single number' };
-    const uses = [...result.cells.values()].flatMap((c) => Object.entries(c.paramCells ?? {}).flatMap(([k, pc]) => (pc.factors.includes(cell) ? [{ k, pc }] : [])));
-    if (!uses.length)
-        return { live: false, why: 'it multiplies no moving parameter: it is read as the piece is built, and a load moves it' };
-    const built = uses.find(({ k, pc }) => !LIVE_KNOBS.has(k) || !pc.range);
-    if (built)
-        return { live: false, why: `it moves ${built.k}=, which is read as the piece is built: a load moves it` };
-    return { live: true };
+        return not('it is no single number');
+    let moves = false;
+    for (const c of result.cells.values())
+        for (const [k, pc] of Object.entries(c.paramCells ?? {})) {
+            const mine = pc.factors.filter((f) => reads(result, f, cell));
+            if (!mine.length)
+                continue;
+            const envelope = c.map?.kind === 'adsr';
+            if (!envelope && !LIVE_KNOBS.has(k))
+                return not(`it moves ${k}=, which is read as the piece is built: a load moves it`);
+            const beside = (envelope ? pc.factors : mine).find((f) => asWritten(result, f) === null);
+            if (beside)
+                return not(`it moves ${k}= together with a line that moves (&${beside}), not as a number of its own: a load moves it`);
+            if (envelope && inSum(result, c.name))
+                return not(`it moves ${k}= of &${c.name}, an envelope read in a sum: a load moves it`);
+            moves = true;
+        }
+    const levels = [...result.cells.values()].filter((c) => c.mix && c.mix.some((b) => b.dials?.includes(cell)));
+    const added = [...result.cells.values()].some((c) => c.mix && c.units.some(({ atom }) => atom.kind === 'mix' && atom.exprs.some((e) => addedIn(e, cell))));
+    if (added)
+        return not('it is semitones added to the notes a mix plays, read as the piece is built: a load moves it');
+    if (levels.length) {
+        if (w === 0)
+            return not('it is a level written 0, which plays nothing to turn up: written a little above (.001), a renderer turns it');
+        if (result.outputs.some((o) => o.fixed?.includes(cell)))
+            return not('it is a level past a mix read by its name, or other on each way the sound goes: a load moves it');
+        if (!result.outputs.some((o) => o.dials?.some((d) => d.includes(cell))))
+            return not('it is the level of something no card plays');
+        moves = true;
+    }
+    return moves ? { live: true } : not('it reaches no parameter a renderer moves and no level: it is read as the piece is built, and a load moves it');
 }
+const reads = (result, name, cell, depth = 0) => {
+    if (name === cell)
+        return true;
+    const c = result.cells.get(name);
+    return !!c && depth <= 16 && c.units.flatMap(({ atom }) => cellsIn(atom)).some((n) => reads(result, n, cell, depth + 1));
+};
+const addedIn = (e, cell) => e.k === 'sum' ? e.items.some((it) => (it.e.k === 'ref' ? it.e.ref.name === cell : addedIn(it.e, cell))) : e.k === 'prod' && e.factors.some((f) => addedIn(f, cell));
+const inSum = (result, envelope) => [...result.cells.values()].some((c) => c.sum?.terms.some((t) => t.factors.some((f) => f.cell === envelope)));
 export function instrumentOf(text, options = {}) {
     const signature = signatureOf(text);
     const body = bodyOf(text);

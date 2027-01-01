@@ -366,9 +366,10 @@ describe('a list’s own swing= leans its pairs of steps', () => {
     ]);
     expect(played('&x step=2 swing=.5 0 1 2 3', 2)).toEqual(played('&x step=2 0 1 2 3', 2));
   });
-  it('on a tap it does nothing, and says so: a tap’s swing is its meter’s', () => {
+  it('on a tap it leans the tap’s own pairs (decision 156); with none, a tap’s swing is its meter’s', () => {
     const tapped = `&bar meter("4/4") step=60bpm\n&x step=8n swing=.6 0 1 2 3${VOICE}`;
-    expect(warnings(tapped)).toEqual(['swing= acts on a meter (step= a rate): on &x it does nothing']);
+    expect(warnings(tapped)).toEqual([]);
+    expect(played(tapped.replace(VOICE, ''), 2).map(([at]) => at)).toEqual([0, 0.6, 1, 1.6]);
     expect(onsets('meter("4/4")', '8n')).toEqual([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]);
   });
 });

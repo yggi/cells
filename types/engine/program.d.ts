@@ -365,6 +365,15 @@ export interface Clock {
         readonly driver: string;
         readonly rate: number;
     };
+    /**
+     * A bare swing= on a line stepped by a tap or another line (decision 156): it follows its driver at this ratio, and of each
+     * pair of its own steps the second starts `share` of the way through, whatever its meter swings.
+     */
+    readonly lean?: {
+        readonly driver: string;
+        readonly rate: number;
+        readonly share: number;
+    };
     /** A bare swing= on a clock that is not a meter (a list at a rate): of each pair of its steps, the second starts this far through. */
     readonly swing?: number;
     /**
@@ -406,6 +415,17 @@ export interface Output {
     /** Voice cell, or kit cell (numbers pick a voice). */
     readonly voice: string;
     readonly kit: boolean;
+    /** The voice it is multiplied by, sample by sample (`&a * &b`, decision 156): its notes at that voice's pitch too. */
+    readonly ring?: string;
+    /**
+     * The cells of one number its level multiplies (`&osc * &a`, decision 156), a renderer's knobs: those on its way to the
+     * first place it is summed in, then those from each place on.
+     */
+    readonly dials?: readonly (readonly string[])[];
+    /** Those a renderer can't turn: past a mix read by its name, or other on each way it goes. */
+    readonly fixed?: readonly string[];
+    /** For each instrument whose filters follow the note (`lpkey=`, decision 156): what a note's frequency over its voice's own is multiplied by to give that of the note the instrument is played at: its voice's own place in the mix taken off. */
+    readonly keyed?: Readonly<Record<string, number>>;
     /** The term that triggers notes. */
     readonly cell: string;
     readonly pick: Pick | null;

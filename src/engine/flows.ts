@@ -60,7 +60,7 @@ export function flows(result: Wired): Flows {
   const soundTapes = new Set(result.tapes.map((t) => t.name));
   for (const c of result.cells.values()) {
     // into a mix (a voice, an instrument, a head, a body, a mix)
-    for (const b of c.mix ?? []) add('mix', b.voice.name, c.name, undefined, { gain: b.gain });
+    for (const b of c.mix ?? []) for (const v of [b.voice, ...(b.ring ? [b.ring] : [])]) add('mix', v.name, c.name, undefined, { gain: b.gain });
     // a sound card's channels, named (&out &left &right)
     if (c.sink) for (const k of c.children.keys()) add('channel', k, c.name, edgeId(cellId(c.name), cellId(k)));
     // a MIDI card's entries, channel by channel: a product written on it (its voice in, as into a mix), a cell named

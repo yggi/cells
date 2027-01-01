@@ -395,6 +395,10 @@ export function writtenGraph(result, { card = false } = {}) {
         const flow = edgeId(voice, into);
         const terms = b.pitches.filter((t) => result.cells.has(t.ref.name));
         const gate = result.cells.get(b.voice.name);
+        if (b.ring && result.cells.has(b.ring.name)) {
+            const second = cellId(b.ring.name);
+            link({ id: edgeId(second, into), source: second, target: into, count: 1, transforms: gain, sound: b.ring.name, ...wire(port, band, second, into, width) });
+        }
         if (!terms.length && port === 'mix' && gate.gate) {
             through.add(flow);
             for (const r of gateVoices(result, gate.name)) {

@@ -12,7 +12,8 @@ export function flows(result) {
     const soundTapes = new Set(result.tapes.map((t) => t.name));
     for (const c of result.cells.values()) {
         for (const b of c.mix ?? [])
-            add('mix', b.voice.name, c.name, undefined, { gain: b.gain });
+            for (const v of [b.voice, ...(b.ring ? [b.ring] : [])])
+                add('mix', v.name, c.name, undefined, { gain: b.gain });
         if (c.sink)
             for (const k of c.children.keys())
                 add('channel', k, c.name, edgeId(cellId(c.name), cellId(k)));

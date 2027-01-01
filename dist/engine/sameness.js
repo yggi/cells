@@ -5,8 +5,9 @@ import { eventsBetween, outputPlays, plan, returnGains } from "./realize.js";
 import { SILENT } from "./silence.js";
 import { flatten } from "./flatten.js";
 import { pieceTime } from "./duration.js";
-import { CELL_PARAMS, NOT_HEARD, PROCESSORS } from "./attributes.js";
+import { CELL_PARAMS, NOT_HEARD, PARAMS, PROCESSORS } from "./attributes.js";
 import { channelTable, midiNote, router, routesOf } from "./midi.js";
+import { asWritten, laidAt } from "./knobs.js";
 import { knobNumber } from "./series.js";
 import { readersOf, readIn } from "./places.js";
 import { tapeSpeeds } from "./schedule.js";
@@ -134,11 +135,10 @@ function soundOf(r) {
 function knobHeld(r, voice) {
     const out = new Map();
     for (const [k, pc] of Object.entries(r.cells.get(voice)?.paramCells ?? {})) {
-        const held = pc.factors.map((f) => knobNumber(r, f));
+        const held = pc.factors.map((f) => asWritten(r, f, { signed: !!PARAMS[k]?.signed, share: !!pc.range }));
         if (!held.length || held.some((w) => w === null))
             continue;
-        const product = held.reduce((a, w) => a * w, 1);
-        out.set(k, pc.range ? pc.range[0] + (pc.range[1] - pc.range[0]) * product : product);
+        out.set(k, laidAt(pc.range, held));
     }
     return out;
 }
@@ -162,10 +162,12 @@ function eventParams(r, e, own, memo) {
                 left.push([at + k, t]);
     };
     take(e.voice, e.params, '');
+    if (e.ring)
+        take(e.ring.voice, e.ring.params, '*');
     (e.through ?? []).forEach((x, i) => take(x.instrument, x.params, own.has(x.instrument) ? '' : `${i}:`));
     return left.length ? Object.fromEntries(left.sort(([a], [b]) => a.localeCompare(b))) : null;
 }
-const UNWRITTEN = { lpq: 1, hpq: 1, bpq: 1, room: 0, delay: 0 };
+const UNWRITTEN = { lpq: 1, hpq: 1, bpq: 1, lpkey: 0, hpkey: 0, bpkey: 0, low: 0, mid: 0, high: 0, room: 0, delay: 0 };
 const ECHO = new Set(['delaytime', 'delayfeedback']);
 function hearBoth(a, b, until, reading, options = {}) {
     const ra = typeof a === 'string' ? compileSource(a, undefined, options) : a;
@@ -189,10 +191,11 @@ function hearBoth(a, b, until, reading, options = {}) {
         const known = new Map();
         const sound = (name, output) => {
             const o = output === undefined ? undefined : outputs.get(output);
+            const alone = o?.ring === undefined ? voice(name) : [...voice(name), voice(o.ring)];
             if (!o?.through.length)
-                return { sound: voice(name), own: new Set() };
+                return { sound: alone, own: new Set() };
             const key = `${name} ${output}`;
-            return known.get(key) ?? known.set(key, heardThrough(voice(name), o, stage)).get(key);
+            return known.get(key) ?? known.set(key, heardThrough(alone, o, stage)).get(key);
         };
         const params = events.map((e) => eventParams(r, e, sound(e.voice, e.output).own, memo));
         return { r, events, sent: events.map(sent), sound, params, heads: ringsHeard(r, p, to, stage) };
@@ -202,7 +205,8 @@ function hearBoth(a, b, until, reading, options = {}) {
     const sounds = [];
     const classOf = new Map();
     const voiceOf = (p, side) => (voice, output) => {
-        const key = `${side}${voice}${output && p.r.outputs.find((o) => o.id === output)?.through.length ? ` ${output}` : ''}`;
+        const made = p.r.outputs.find((o) => o.id === output);
+        const key = `${side}${voice}${made && (made.through.length || made.ring !== undefined) ? ` ${output}` : ''}`;
         let k = classOf.get(key);
         if (k === undefined) {
             const s = p.sound(voice, output).sound;

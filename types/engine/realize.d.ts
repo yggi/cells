@@ -45,6 +45,12 @@ export interface Played {
         readonly instrument: string;
         readonly params?: Readonly<Record<string, ParamTrack>>;
     }[];
+    /** The voice it is multiplied by, sample by sample (`&a * &b`, decision 156): its frequency over this one's, and its own moving parameters over the note. */
+    readonly ring?: {
+        readonly voice: string;
+        readonly ratio: number;
+        readonly params?: Readonly<Record<string, ParamTrack>>;
+    };
     /** The value that started it (a resonator reads it as where it's struck). */
     readonly value?: number;
     /** Its envelope (map=adsr, seconds), or absent for the voice's own. */
@@ -233,10 +239,11 @@ export declare function kitPickAt(p: Plan, o: Output, at: number): string | null
  * a note is only what sounds.
  */
 export declare function eventsBetween(p: Plan, from: number, to: number, outputs?: boolean, held?: Held): Played[];
-/** A note's moving parameters and its instruments' (decision 067), their points on another clock (`at`: a tape's time map, the player's). */
+/** A note's moving parameters, its instruments' (decision 067) and those of the voice it is multiplied by, their points on another clock (`at`: a tape's time map, the player's). */
 export declare const retimedParams: (e: Played, at: (x: number) => number) => {
     params?: Played["params"];
     through?: Played["through"];
+    ring?: Played["ring"];
 };
 /** What a key pressed into an instrument asks (decision 129): its cell, its key, how hard, from when. */
 export interface Press {

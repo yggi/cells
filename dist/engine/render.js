@@ -1,7 +1,7 @@
 import { DOUGH_SOURCES } from "./dough-params.js";
 import { Biquad } from "./biquad.js";
 import { inputOf, soundOf } from "./sounds.js";
-import { filterModel, LIVE_KNOBS } from "./attributes.js";
+import { filterModel, LIVE_KNOBS, PARAMS } from "./attributes.js";
 import { cellId } from "./ids.js";
 import { grainKeyOf, grainOffset, noise, NOISE_SECONDS } from "./noise.js";
 import { DEFAULT_FREQ, noteFrequency } from "./program.js";
@@ -10,6 +10,7 @@ import { readIn, readersOf } from "./places.js";
 import { DRIVE, isBody, Resonator } from "./resonator.js";
 import { SoundTape, STRIP_REACH } from "./tape.js";
 import { ringId } from "./schedule.js";
+import { asWritten, heldWith, knobbedSlots, knobsIn, laidAt } from "./knobs.js";
 import { knobNumber } from "./series.js";
 import { harmonics, waveform } from "./wave.js";
 export const DEFAULT_RATE = 48000;
@@ -26,12 +27,25 @@ const PLAIN = {
     compressorRelease: 0.25,
     delaytime: 0.375,
     delayfeedback: 0.35,
+    low: 0,
+    lowf: 200,
+    mid: 0,
+    midf: 1000,
+    midq: 0.8,
+    high: 0,
+    highf: 4000,
 };
 const FILTERS = [
-    { key: 'lpf', q: 'lpq', type: 'lowpass', from: 2000 },
-    { key: 'hpf', q: 'hpq', type: 'highpass', from: 200 },
-    { key: 'bpf', q: 'bpq', type: 'bandpass', from: 1000 },
+    { key: 'lpf', q: 'lpq', follows: 'lpkey', type: 'lowpass', from: 2000 },
+    { key: 'hpf', q: 'hpq', follows: 'hpkey', type: 'highpass', from: 200 },
+    { key: 'bpf', q: 'bpq', follows: 'bpkey', type: 'bandpass', from: 1000 },
 ];
+const BANDS = [
+    { key: 'low', hz: 'lowf', q: null, type: 'lowshelf' },
+    { key: 'mid', hz: 'midf', q: 'midq', type: 'peaking' },
+    { key: 'high', hz: 'highf', q: null, type: 'highshelf' },
+];
+const IN_HZ = new Set(['lpf', 'hpf', 'bpf', 'lowf', 'midf', 'highf']);
 const BLOCK = 32;
 const NOTE_PEAK = 0.35;
 const NOISE_PEAK = 2.8;
@@ -60,15 +74,15 @@ function readAt(x, pos, from, to) {
 }
 const NOTE_SLACK = 1e-6;
 class Auto {
-    initial;
+    written;
     own;
     events = [];
     j = -1;
     start;
-    constructor(initial, own = initial) {
-        this.initial = initial;
+    constructor(written, own = written) {
+        this.written = written;
         this.own = own;
-        this.start = initial;
+        this.start = written;
     }
     cancel(at) {
         this.cuts.push({ at, by: Auto.by });
@@ -78,7 +92,7 @@ class Auto {
             const e = this.events[k - 1];
             if ((n.kind === 'lin' || n.kind === 'exp') && n.at >= at) {
                 const t0 = e ? e.at : 0;
-                const v0 = e ? e.value : this.initial;
+                const v0 = e ? e.value : this.written;
                 const x = n.at > t0 ? Math.min(1, Math.max(0, (at - t0) / (n.at - t0))) : 1;
                 const v = n.kind === 'exp' && v0 > 0 && n.value > 0 ? v0 * Math.pow(n.value / v0, x) : v0 + (n.value - v0) * x;
                 this.events = [...this.events.slice(0, k), { at, value: v, kind: n.kind }];
@@ -142,7 +156,7 @@ class Auto {
     }
     peek(t) {
         const was = [this.j, this.start];
-        [this.j, this.start] = [-1, this.initial];
+        [this.j, this.start] = [-1, this.written];
         const v = this.at(t);
         [this.j, this.start] = was;
         return v;
@@ -165,7 +179,7 @@ class Auto {
     at(t) {
         while (this.j + 1 < this.events.length && this.events[this.j + 1].at <= t + Auto.slack) {
             const next = this.events[this.j + 1];
-            const before = this.j < 0 && next.kind !== 'set' ? this.initial : this.segment(next.at);
+            const before = this.j < 0 && next.kind !== 'set' ? this.written : this.segment(next.at);
             this.j++;
             this.start = next.kind === 'target' ? before : next.value;
         }
@@ -593,6 +607,16 @@ function stagesIn(c) {
     const ladder = model === 'ladder' && has.lpf;
     if (ladder)
         plain('drive');
+    const bands = new Set();
+    for (const { key, hz, q } of BANDS)
+        if (given(key)) {
+            bands.add(key);
+            plain(key, hz, ...(q ? [q] : []));
+        }
+    const follows = {};
+    for (const { key, follows: k } of FILTERS)
+        if (has[key] && typeof c.params[k] === 'number' && c.params[k] !== 0)
+            follows[key] = c.params[k];
     const grit = given('crush') || given('distort');
     if (grit)
         plain('crush', 'distort');
@@ -601,10 +625,34 @@ function stagesIn(c) {
         plain('compressor', 'compressorRatio', 'compressorKnee', 'compressorAttack', 'compressorRelease');
     if (given('delaytime'))
         plain('delaytime', 'delayfeedback');
-    return { has, autos, stages: model === '24db' ? 2 : 1, ladder, grit, compressor };
+    return { has, autos, bands, follows, stages: model === '24db' ? 2 : 1, ladder, grit, compressor };
 }
 const TAP = 'mix:';
 const stereo = () => [new Float64Array(BLOCK), new Float64Array(BLOCK)];
+const DIAL_TAU = 0.004;
+function readWave(table, phase) {
+    if (!table)
+        return 0;
+    const p = phase * TABLE;
+    const i = Math.floor(p);
+    const s0 = table[i % TABLE];
+    return s0 + (table[(i + 1) % TABLE] - s0) * (p - i);
+}
+function multipliedBy(n, k, t, rate) {
+    if (n.noise)
+        return n.noise[(n.grain + k) % n.noise.length];
+    let hz = n.freq;
+    if (n.semis)
+        hz *= Math.pow(2, n.semis.at(t) / 12);
+    if (n.fm)
+        hz += swing(n.fm, t, rate);
+    if (n.cents)
+        hz *= Math.pow(2, n.cents.at(t) / 1200);
+    const y = readWave(tableFor(n.wave, hz, rate / 2), n.phase);
+    n.phase += hz / rate;
+    n.phase -= Math.floor(n.phase);
+    return y;
+}
 const finite = (x) => Number.isFinite(x);
 function envelopeAt(n, t) {
     const { attack, decay, sustain } = n.env;
@@ -622,7 +670,7 @@ function envelopeAt(n, t) {
     return open(n.gateEnd - n.at) * Math.exp(-(t - n.gateEnd) / (Math.max(n.env.release, 0.005) / 3));
 }
 function schedule(auto, key, track, time, dur) {
-    const freq = key === 'lpf' || key === 'hpf' || key === 'bpf';
+    const freq = IN_HZ.has(key);
     const v = (x) => (freq ? Math.max(1, x) : x);
     const ramp = freq ? 'exp' : 'lin';
     auto.cancel(time);
@@ -647,6 +695,19 @@ function schedule(auto, key, track, time, dur) {
     auto.push({ at: held, value: v(hold), kind: 'set' });
     auto.push({ at: held + Math.max(0.005, release), value: v(from), kind: ramp });
 }
+const FOLLOWED = new WeakMap();
+function followed(auto, at, change) {
+    const f = FOLLOWED.get(auto) ?? { base: [{ at: -Infinity, value: auto.written }], by: [{ at: -Infinity, value: 1 }] };
+    FOLLOWED.set(auto, f);
+    const into = (xs, value) => value === undefined ? xs : [...xs.filter((x) => x.at < at).slice(-FOLLOWED_KEPT), { at, value }, ...xs.filter((x) => x.at > at)];
+    f.base = into(f.base, change.base);
+    f.by = into(f.by, change.by);
+    const then = (xs, t) => xs.reduce((v, x) => (x.at <= t ? x.value : v), xs[0].value);
+    auto.cancel(at);
+    for (const t of [...new Set([at, ...f.base.map((x) => x.at), ...f.by.map((x) => x.at)])].filter((x) => x >= at).sort((a, b) => a - b))
+        auto.push({ at: t, value: Math.max(1, then(f.base, t) * then(f.by, t)), kind: 'set' });
+}
+const FOLLOWED_KEPT = 64;
 function pitchShape(track, time, dur, a = new Auto(0)) {
     if (track.kind === 'points') {
         track.points.forEach((x, i) => {
@@ -678,6 +739,7 @@ function heardVoices(result, muted, silent = false) {
         .filter((o) => (silent || !o.silent) && outputSounds(result, o, muted))
         .flatMap((o) => (o.kit ? [o.voice, ...[...(result.cells.get(o.voice)?.children.keys() ?? [])].filter((m) => !off(m))] : [o.voice])));
 }
+const howRead = (key, range) => ({ signed: !!PARAMS[key]?.signed, share: !!range });
 function panned([l, r]) {
     const pan = l + r > 0 ? Math.min(1, Math.max(-1, (r - l) / (l + r))) : 0;
     const x = ((pan + 1) / 2) * (Math.PI / 2);
@@ -740,6 +802,7 @@ export function createRenderer(result, shifts, options = {}) {
         said.add(key);
         diagnostics.push({ voice, param, message });
     };
+    const turned = new Map();
     const voices = new Map();
     const voiceOf = (name) => {
         const known = voices.get(name);
@@ -786,7 +849,7 @@ export function createRenderer(result, shifts, options = {}) {
             for (const k of Object.keys(autos)) {
                 const at = standing(c, k);
                 if (at !== undefined)
-                    autos[k] = new Auto(k === 'lpf' || k === 'hpf' || k === 'bpf' ? Math.max(1, at) : at, autos[k].own);
+                    autos[k] = new Auto(IN_HZ.has(k) ? Math.max(1, at) : at, autos[k].own);
             }
             sends = sends.map((sd) => {
                 const at = standing(c, sd.key);
@@ -813,14 +876,8 @@ export function createRenderer(result, shifts, options = {}) {
         const pc = c.paramCells?.[k];
         if (!pc || !pc.factors.length)
             return undefined;
-        let product = 1;
-        for (const f of pc.factors) {
-            const w = knobNumber(result, f);
-            if (w === null)
-                return undefined;
-            product *= w;
-        }
-        return pc.range ? pc.range[0] + (pc.range[1] - pc.range[0]) * product : product;
+        const held = pc.factors.map((f) => asWritten(result, f, howRead(k, pc.range)));
+        return held.some((w) => w === null) ? undefined : laidAt(pc.range, held);
     };
     const fmOf = (of, carrier, depth, index, e, dur, open) => {
         const c = result.cells.get(of);
@@ -901,7 +958,7 @@ export function createRenderer(result, shifts, options = {}) {
             stages.set(name, (u = unitOf(c)));
             options.onBuild?.(name);
         }
-        return FILTERS.some(({ key }) => u.has[key]) || u.sends.length || u.grit || u.compressor ? u : null;
+        return FILTERS.some(({ key }) => u.has[key]) || u.sends.length || u.grit || u.bands.size || u.compressor ? u : null;
     };
     const unitsOf = (through) => [...through].reverse().flatMap((n) => stageOf(n) ?? []);
     const sums = new Map(prior?.sums());
@@ -914,10 +971,33 @@ export function createRenderer(result, shifts, options = {}) {
             hz: unit.autos[key],
             q: unit.autos[q],
         }))),
+        bands: BANDS.filter(({ key }) => unit.bands.has(key)).map(({ key, hz, q, type }, i) => ({
+            f: was?.bands[i]?.f ?? new Biquad(type),
+            gain: unit.autos[key],
+            hz: unit.autos[hz],
+            q: q && unit.autos[q],
+        })),
         compressor: unit.compressor ? (was?.compressor ?? new Compressor(settingsAt(unit.autos, -1), rate)) : null,
         level,
         key: unit.key === null ? null : sumOf(unit.key),
     });
+    const dials = new Map(prior?.dials());
+    const dialOf = (cell) => {
+        const w = knobNumber(result, cell);
+        const key = `${cell}\u0000${w}`;
+        let d = dials.get(key);
+        if (!d) {
+            dials.set(key, (d = { auto: new Auto(1), turned: false, x: new Float64Array(BLOCK), read: -1 }));
+            for (const x of turned.get(cell) ?? [])
+                turnDial(d, x.value / w, x.at, x.at * rate <= position);
+        }
+        return d;
+    };
+    const turnDial = (d, value, at, now = false) => {
+        d.turned = true;
+        d.auto.push(now ? { at, value, kind: 'set' } : { at, value, kind: 'target', tau: DIAL_TAU });
+    };
+    const dialsOf = (x, k) => ('voice' in x ? (x.dials?.[k] ?? []).filter((c) => knobNumber(result, c)) : []);
     const wayOn = (x, k, units, entry, carry) => {
         const at = x.places?.[k];
         const n = at ? units.findIndex((u) => u.name === at.mix) : -1;
@@ -925,10 +1005,10 @@ export function createRenderer(result, shifts, options = {}) {
         const reads = readIn({ mixes }, readers).map((m) => ({ sum: sumOf(m.mix), gains: m.gains }));
         if (at && n >= 0) {
             const to = placeOf(x, k, units.slice(n), entry, carry);
-            return { units: units.slice(0, n), place: { to, gains: at.gains }, out: outOf(entry), card: [0, 0], aside: to.way.aside, reads, mixes };
+            return { units: units.slice(0, n), place: { to, gains: at.gains }, out: outOf(entry), card: [0, 0], aside: to.way.aside, reads, mixes, dials: dialsOf(x, k) };
         }
         const card = cardOf(x, k, entry);
-        return { units, place: null, out: outOf(entry), card, aside: card, reads, mixes };
+        return { units, place: null, out: outOf(entry), card, aside: card, reads, mixes, dials: dialsOf(x, k) };
     };
     const cardOf = (x, after, entry) => {
         if ('silent' in x && x.silent)
@@ -938,7 +1018,7 @@ export function createRenderer(result, shifts, options = {}) {
             return (x.places ?? []).reduce((g, p) => [g[0] / (p.gains[0] || 1), g[1] / (p.gains[1] || 1)], heardGains(x, muted));
         return parts.filter((p) => entry === null || legOf(p) === entry).reduce((g, p) => plus(g, after ? (p.last ?? [0, 0]) : p.gains), [0, 0]);
     };
-    const settle = ({ units, place, out, card, aside, reads, mixes }, law, stem, from, was) => ({
+    const settle = ({ units, place, out, card, aside, reads, mixes, dials }, law, stem, from, was) => ({
         works: units.map((u, i) => work(u, 1, was?.works[i])),
         place: place && { to: place.to, gains: law(place.gains) },
         out,
@@ -949,13 +1029,22 @@ export function createRenderer(result, shifts, options = {}) {
         mixes: mixes.map((m) => ({ ...m, gains: law(m.gains) })),
         stem,
         level: null,
+        dials: dials.map(dialOf),
     });
+    const dialKeys = (ways) => ways.flatMap((w, i) => w.map((c) => `${i}:${c}:${knobNumber(result, c)}`));
     const places = new Map(prior?.places());
     const leaving = new Set(places.values());
     let meeting = null;
     function placeOf(x, k, units, entry, carry) {
         const ahead = (x.mixes ?? []).filter((m) => (m.after ?? 0) > k);
-        const key = JSON.stringify([entry, units.map((u) => u.name), x.places.slice(k + 1), cardOf(x, 1, entry), carry && ahead]);
+        const key = JSON.stringify([
+            entry,
+            units.map((u) => u.name),
+            x.places.slice(k + 1),
+            cardOf(x, 1, entry),
+            carry && ahead,
+            ...[dialKeys(('voice' in x ? (x.dials ?? []) : []).slice(k + 1).map((_, i) => dialsOf(x, k + 1 + i)))].filter((d) => d.length),
+        ]);
         let p = places.get(key);
         if (p && !p.units.every((u, i) => u === units[i])) {
             places.delete(key);
@@ -982,6 +1071,7 @@ export function createRenderer(result, shifts, options = {}) {
             exit.out,
             ...exit.reads.map((x) => `${x.sum.mix}:${x.gains.map((g) => +g.toPrecision(9)).join()}`),
             some(exit.card),
+            ...dialKeys([exit.dials]),
         ].join('\u0000');
         let ch = v.chains.find((x) => x.key === key && x.way.place?.to === exit.place?.to && exit.units.every((u, i) => x.way.works[i + 1].unit === u));
         if (!ch) {
@@ -1056,7 +1146,7 @@ export function createRenderer(result, shifts, options = {}) {
             const via = split ? [...new Set(sharesOfParts(x.parts).map((s) => s.key))] : [null];
             for (const [i, entry] of (via.length ? via : [NOWHERE]).entries()) {
                 const exit = wayOn(x, 0, unitsOf(x.through), entry, i === 0);
-                const key = JSON.stringify([entry, id, exit.units.map((u) => u.name), exit.place?.to.key]);
+                const key = JSON.stringify([entry, id, exit.units.map((u) => u.name), exit.place?.to.key, ...dialKeys([exit.dials])]);
                 const had = by.get(key)?.exit;
                 const all = !had
                     ? exit
@@ -1071,7 +1161,7 @@ export function createRenderer(result, shifts, options = {}) {
             }
         }
         return [...by].map(([key, { exit, stem, level }]) => {
-            const sig = JSON.stringify([key, exit.units.map((u) => [u.has, u.stages, u.ladder, u.compressor])]);
+            const sig = JSON.stringify([key, exit.units.map((u) => [u.has, u.stages, u.ladder, [...u.bands], u.compressor])]);
             return {
                 ...settle(exit, law, stem, from, was?.ways.find((w) => w.sig === sig)),
                 level,
@@ -1268,13 +1358,21 @@ export function createRenderer(result, shifts, options = {}) {
         else
             auto.close(me, since, e.at, Math.max(e.dur, min), dur, min, points);
     };
-    const lay = (e, v, c, dur, open) => {
+    const lay = (e, v, o, dur, open) => {
+        const own = (unit, name, params, key) => {
+            for (const [k, auto] of Object.entries(unit.autos)) {
+                const track = params[k];
+                const share = unit.follows[k];
+                const by = share ? key ** share : 1;
+                if (track)
+                    opened(open, auto, track, e, dur, () => scheduled(name, auto, k, track, e.at, dur, open, by));
+                else if (share)
+                    followed(auto, e.at, { by });
+            }
+        };
+        const key = e.freq / (result.cells.get(e.voice).freq || DEFAULT_FREQ);
+        own(v, e.voice, e.params ?? {}, key);
         const params = e.params ?? {};
-        for (const [k, auto] of Object.entries(v.autos)) {
-            const track = params[k];
-            if (track)
-                opened(open, auto, track, e, dur, () => scheduled(e.voice, auto, k, track, e.at, dur, open));
-        }
         for (const sd of v.sends)
             if (params[sd.key])
                 opened(open, sd.level, params[sd.key], e, dur, () => scheduled(e.voice, sd.level, sd.key, params[sd.key], e.at, dur, open));
@@ -1283,11 +1381,7 @@ export function createRenderer(result, shifts, options = {}) {
             const st = stageOf(x.instrument);
             if (!st)
                 continue;
-            for (const [k, auto] of Object.entries(st.autos)) {
-                const track = x.params?.[k];
-                if (track)
-                    opened(open, auto, track, e, dur, () => scheduled(x.instrument, auto, k, track, e.at, dur, open));
-            }
+            own(st, x.instrument, x.params ?? {}, key * (o?.keyed?.[x.instrument] ?? 1));
             for (const sd of st.sends)
                 if (x.params?.[sd.key])
                     opened(open, sd.level, x.params[sd.key], e, dur, () => scheduled(x.instrument, sd.level, sd.key, x.params[sd.key], e.at, dur, open));
@@ -1301,7 +1395,7 @@ export function createRenderer(result, shifts, options = {}) {
             if (some(gains) && some(share))
                 out.push({ chain: chainOf(v, stem, exit), gains, share });
         };
-        const to = (extra = {}) => ({ units, place: null, out: 0, card: [0, 0], aside: [0, 0], reads: [], mixes: [], ...extra });
+        const to = (extra = {}) => ({ units, place: null, out: 0, card: [0, 0], aside: [0, 0], reads: [], mixes: [], dials: o ? dialsOf(o, 0) : [], ...extra });
         const alone = (x) => ({ ...x, place: x.place && { ...x.place, gains: [1, 1] } });
         const h = o ? heardGains(o, muted) : [1, 1];
         const own = e.own ?? [h[0] ? e.gains[0] / h[0] : 1, h[1] ? e.gains[1] / h[1] : 1];
@@ -1363,7 +1457,7 @@ export function createRenderer(result, shifts, options = {}) {
             if (typeof c.params.body === 'string') {
                 const res = bodies.get(e.voice)?.res;
                 const frame = Math.ceil(e.at * rate - NOTE_SLACK);
-                lay(e, v, c, Math.max(0.02, e.held ? e.dur : e.dur * ARTICULATION), open);
+                lay(e, v, o, Math.max(0.02, e.held ? e.dur : e.dur * ARTICULATION), open);
                 if (res && frame >= position) {
                     res.strike(frame, res.nearest(e.freq), 0.5);
                     const [g0, g1] = e.gains;
@@ -1379,7 +1473,9 @@ export function createRenderer(result, shifts, options = {}) {
                 continue;
             }
             const size = Math.max(Math.abs(e.gains[0]), Math.abs(e.gains[1]));
-            const env = e.env ?? (v.sound || v.input ? SOUND_ENV : DEFAULT_ENV);
+            const given = e.env ?? (v.sound || v.input ? SOUND_ENV : DEFAULT_ENV);
+            const envCell = envelopeOf(e, o);
+            const env = envCell !== undefined && turned.size ? { ...given, ...slotsAt(envCell, e.at) } : given;
             const cut = v.sound && partOf(v.sound, e.params);
             const ratio = v.sound ? (e.freq / v.sound.root) * (v.sound.sound.rate / rate) : 1;
             const part = cut ? (cut.to - cut.from) / ratio / rate : Infinity;
@@ -1407,17 +1503,38 @@ export function createRenderer(result, shifts, options = {}) {
                 return a;
             };
             const params = e.params ?? {};
-            const semis = () => {
-                if (!params.pitch)
+            const semis = (pitch = params.pitch ?? null) => {
+                if (!pitch)
                     return null;
                 const a = new Auto(0);
-                opened(open, a, params.pitch, e, dur, () => pitchShape(params.pitch, e.at, dur, a));
+                opened(open, a, pitch, e, dur, () => pitchShape(pitch, e.at, dur, a));
                 return a;
             };
-            const first = params.s?.kind === 'points' ? params.s.points[0]?.value : undefined;
-            const shareOf = first !== undefined && Number.isNaN(first) ? 0 : first;
-            const blended = v.blend && shareOf !== undefined ? blendWave(v.blend.from, v.blend.to, shareOf) : undefined;
-            const goes = renditions(e, v, o, lay(e, v, c, dur, open));
+            const blendOf = ({ blend }, s) => {
+                const first = s?.kind === 'points' ? s.points[0]?.value : undefined;
+                const share = first !== undefined && Number.isNaN(first) ? 0 : first;
+                return blend && share !== undefined ? blendWave(blend.from, blend.to, share) : undefined;
+            };
+            const blended = blendOf(v, params.s);
+            const grainOf = (name) => Math.floor(grainOffset(grainKey(name).seed, grainKey(name).place, e.code ?? e.at, NOISE_SECONDS) * rate);
+            const other = e.ring && voiceOf(e.ring.voice);
+            const ring = () => {
+                if (!e.ring || !other || !(other.wave || other.noise))
+                    return undefined;
+                const freq = e.freq * e.ring.ratio;
+                const own = e.ring.params ?? {};
+                return {
+                    wave: blendOf(other, own.s) ?? other.wave,
+                    noise: other.noise,
+                    grain: other.noise ? grainOf(e.ring.voice) : 0,
+                    freq,
+                    semis: semis(own.pitch ?? null),
+                    cents: cents(),
+                    fm: other.noise ? null : fmOf(e.ring.voice, freq, 0, own.index, e, end - e.at, open),
+                    phase: 0,
+                };
+            };
+            const goes = renditions(e, v, o, lay(e, v, o, dur, open));
             if (!goes.length)
                 continue;
             if (options.onOnset) {
@@ -1442,23 +1559,25 @@ export function createRenderer(result, shifts, options = {}) {
                     ...(open ? { press: open.id } : {}),
                     end,
                     gateEnd,
-                    peak: (v.sound || v.input ? SOUND_PEAK : NOTE_PEAK) * level * (v.noise ? NOISE_PEAK : 1),
+                    peak: (v.sound || v.input ? SOUND_PEAK : NOTE_PEAK) * level * (v.noise ? NOISE_PEAK : 1) * (other?.noise ? NOISE_PEAK : 1),
                     left: Math.cos(x) * share[0],
                     right: Math.sin(x) * share[1],
                     pan,
                     share,
                     env,
+                    ...(envCell !== undefined ? { envCell } : {}),
                     ...(blended ? { wave: blended } : {}),
                     level: lvl(),
                     freq: e.freq,
                     semis: semis(),
                     cents: cents(),
-                    grain: v.noise ? Math.floor(grainOffset(grainKey(e.voice).seed, grainKey(e.voice).place, e.code ?? e.at, NOISE_SECONDS) * rate) : 0,
+                    grain: v.noise ? grainOf(e.voice) : 0,
                     fm: v.noise || v.sound || v.input ? null : fmOf(e.voice, e.freq, 0, params.index, e, end - e.at, open),
                     phase: 0,
                     pos: cut ? cut.from + (start - e.at * rate) * ratio : 0,
                     ...(cut ? { cut } : {}),
                     ratio,
+                    ...(other ? { ring: ring() } : {}),
                 };
                 let i = chain.notes.length;
                 while (i > 0 && chain.notes[i - 1].at > note.at)
@@ -1533,7 +1652,7 @@ export function createRenderer(result, shifts, options = {}) {
                         hz += swing(n.fm, t, rate);
                     if (n.cents)
                         hz *= Math.pow(2, n.cents.at(t) / 1200);
-                    const table = tableFor(n.wave ?? v.wave, hz, rate);
+                    const table = tableFor(n.wave ?? v.wave, hz, n.ring ? rate / 2 : rate);
                     if (table) {
                         const p = n.phase * TABLE;
                         const i = Math.floor(p);
@@ -1547,6 +1666,8 @@ export function createRenderer(result, shifts, options = {}) {
                     n.phase += hz / rate;
                     n.phase -= Math.floor(n.phase);
                 }
+                if (n.ring)
+                    s *= multipliedBy(n.ring, f - n.start, t, rate);
                 let amp = envelopeAt(n, t);
                 if (n.level)
                     amp *= n.level.at(t);
@@ -1584,7 +1705,7 @@ export function createRenderer(result, shifts, options = {}) {
     };
     const setWorks = (works, blockStart) => {
         const t = blockStart / rate;
-        for (const { unit, grit, filters, compressor } of works) {
+        for (const { unit, grit, filters, bands, compressor } of works) {
             const { autos } = unit;
             if (grit)
                 grit.set(autos.crush.at(t), autos.distort.at(t));
@@ -1593,6 +1714,8 @@ export function createRenderer(result, shifts, options = {}) {
                     f.push(autos.drive.at(t));
                 f.set(hz.at(t), q.at(t), rate);
             }
+            for (const { f, gain, hz, q } of bands)
+                f.set(hz.at(t), q ? q.at(t) : 1, rate, gain.at(t));
             if (compressor)
                 compressor.set(settingsAt(autos, t));
         }
@@ -1602,6 +1725,11 @@ export function createRenderer(result, shifts, options = {}) {
             w.grit?.run(l, a, b);
             w.grit?.run(r, a, b);
             for (const { f } of w.filters)
+                for (let i = a; i < b; i++) {
+                    l[i] = f.run(l[i], 0);
+                    r[i] = f.run(r[i], 1);
+                }
+            for (const { f } of w.bands)
                 for (let i = a; i < b; i++) {
                     l[i] = f.run(l[i], 0);
                     r[i] = f.run(r[i], 1);
@@ -1634,11 +1762,29 @@ export function createRenderer(result, shifts, options = {}) {
             for (let f = from; f < to; f++)
                 a[f - blockStart] = send.level.at(f / rate);
         };
-        const send = (way, x, own, from, to, blockStart, voice = '') => {
+        const send = (way, x, own, from, to, blockStart, voice = '', lines = 0) => {
             const [a, b] = [from - blockStart, to - blockStart];
             const at = from - position;
             const [l, r] = x;
-            run(way.works, x, a, b);
+            if (way.dials.some((d) => d.turned)) {
+                run(way.works.slice(0, lines), x, a, b);
+                for (const d of way.dials) {
+                    if (!d.turned)
+                        continue;
+                    if (d.read !== blockStart + a) {
+                        d.read = blockStart + a;
+                        for (let i = a; i < b; i++)
+                            d.x[i] = d.auto.at((blockStart + i) / rate);
+                    }
+                    for (let i = a; i < b; i++) {
+                        l[i] *= d.x[i];
+                        r[i] *= d.x[i];
+                    }
+                }
+                run(way.works.slice(lines), x, a, b);
+            }
+            else
+                run(way.works, x, a, b);
             if (way.level)
                 for (let i = a; i < b; i++) {
                     const g = way.level.at((blockStart + i) / rate);
@@ -1703,7 +1849,7 @@ export function createRenderer(result, shifts, options = {}) {
         };
         const voiceBlock = (v, name, own, from, to, blockStart) => {
             for (const ch of v.chains) {
-                if (!ch.notes.length && !ch.way.works.some((w) => w.filters.length || w.compressor))
+                if (!ch.notes.length && !ch.way.works.some((w) => w.filters.length || w.bands.length || w.compressor))
                     continue;
                 ready(ch.way.works, from, to, blockStart);
                 sound(v, ch, from, to, blockStart);
@@ -1756,7 +1902,7 @@ export function createRenderer(result, shifts, options = {}) {
                 for (const x of nodes) {
                     const own = !old.has(x);
                     if (!('res' in x)) {
-                        send(x.way, x.x, own, f, f + step, blockStart);
+                        send(x.way, x.x, own, f, f + step, blockStart, '', 1);
                         if (!own)
                             for (let j = i; j < i + step; j++)
                                 loud.set(x, Math.max(loud.get(x) ?? 0, Math.abs(x.x[0][j]), Math.abs(x.x[1][j])));
@@ -1887,7 +2033,9 @@ export function createRenderer(result, shifts, options = {}) {
             if (typeof c.params[k] !== 'number')
                 return;
             const filter = FILTERS.find(({ key, q }) => key === k || q === k);
-            const ok = filter ? typeof c.params[filter.key] === 'number' || !!c.paramCells?.[filter.key] : k === 'delay' || k === 'room';
+            const band = BANDS.find(({ key, hz, q }) => key === k || hz === k || q === k);
+            const has = (x) => typeof c.params[x] === 'number' || !!c.paramCells?.[x];
+            const ok = filter ? has(filter.key) : band ? has(band.key) : k === 'delay' || k === 'room';
             if (ok)
                 controls.set(i, { cell: name, param: k, lo: f.lo, hi: f.hi, voice: !!c.voice, written: `${f.value}\u0000${f.lo}\u0000${f.hi}` });
         });
@@ -1905,7 +2053,11 @@ export function createRenderer(result, shifts, options = {}) {
             return false;
         const v = Math.min(ctl.hi, Math.max(ctl.lo, value));
         const when = Math.max(at, position / rate);
-        auto.push({ at: when, value: ctl.param === 'lpf' || ctl.param === 'hpf' || ctl.param === 'bpf' ? Math.max(1, v) : v, kind: 'set' });
+        const hz = IN_HZ.has(ctl.param);
+        if (FOLLOWED.has(auto))
+            followed(auto, when, { base: v });
+        else
+            auto.push({ at: when, value: hz ? Math.max(1, v) : v, kind: 'set' });
         const last = sets.get(free);
         if (!last || when >= last.at)
             sets.set(free, { at: when, value: v });
@@ -1934,7 +2086,7 @@ export function createRenderer(result, shifts, options = {}) {
             return n > 0;
         };
         const voicesHeard = new Set();
-        for (const name of heard) {
+        for (const name of [...heard, ...result.outputs.flatMap((o) => (o.ring !== undefined && heard.has(o.voice) ? [o.ring] : []))]) {
             voicesHeard.add(name);
             for (let m = result.cells.get(name)?.params.fm, depth = 0; typeof m === 'string' && depth <= 5 && result.cells.get(m)?.voice; m = result.cells.get(m)?.params.fm, depth++)
                 voicesHeard.add(m);
@@ -1948,32 +2100,55 @@ export function createRenderer(result, shifts, options = {}) {
     }
     const knobWritten = new Map();
     const knobUses = new Map();
+    const used = (cell, use) => {
+        knobWritten.set(cell, knobNumber(result, cell));
+        knobUses.set(cell, [...(knobUses.get(cell) ?? []), use]);
+    };
     const knobbed = new Map();
     for (const c of result.cells.values())
         for (const [k, pc] of Object.entries(c.paramCells ?? {})) {
-            if (!pc.range || !LIVE_KNOBS.has(k))
+            if (!LIVE_KNOBS.has(k))
                 continue;
-            for (const f of pc.factors) {
-                const w = knobNumber(result, f);
-                if (w === null)
-                    continue;
-                knobWritten.set(f, w);
-                knobUses.set(f, [...(knobUses.get(f) ?? []), { target: c.name, voice: !!c.voice, key: k }]);
-                const unit = pc.factors.some((x) => knobNumber(result, x) === 0);
-                knobbed.set(`${c.name}\u0000${k}`, { lo: pc.range[0], factors: pc.factors, unit });
+            const how = howRead(k, pc.range);
+            const held = pc.factors.filter((f) => asWritten(result, f, how) !== null);
+            for (const f of new Set(held.flatMap((x) => knobsIn(result, x)))) {
+                used(f, { target: c.name, voice: !!c.voice, key: k });
+                const unit = held.some((x) => asWritten(result, x, how) === 0 && knobsIn(result, x).length > 0);
+                knobbed.set(`${c.name}\u0000${k}`, { lo: pc.range?.[0] ?? 0, how, factors: held, unit });
             }
         }
-    const turned = new Map();
+    for (const o of result.outputs)
+        for (const f of new Set((o.dials ?? []).flat()))
+            if (knobNumber(result, f) && !o.fixed?.includes(f))
+                used(f, { target: o.voice, voice: true, key: 'level' });
+    for (const c of result.cells.values())
+        for (const s of knobbedSlots(result, c.name))
+            for (const f of new Set(s.factors.flatMap((x) => knobsIn(result, x))))
+                used(f, { target: c.name, voice: false, key: 'slots' });
     const laidTracks = new Map();
     const ratioOf = (kb, t) => kb.factors.reduce((r, f) => {
-        const w = knobWritten.get(f);
-        if (w === undefined)
-            return r;
-        const then = [...(turned.get(f) ?? [])].reverse().find((x) => x.at <= t + 1e-9);
-        const value = then ? then.value : w;
-        const laid = kb.unit ? (w === 0 ? 1 : w) : w;
+        const w = asWritten(result, f, kb.how);
+        const value = heldWith(result, f, (k) => turnedAt(k, t), kb.how);
+        const laid = kb.unit && w === 0 ? 1 : w;
         return value === laid ? r : (r * value) / laid;
     }, 1);
+    const turnedAt = (knob, t) => turned.get(knob)?.reduce((v, x) => (x.at <= t + 1e-9 ? x.value : v), undefined) ?? knobNumber(result, knob);
+    const slotsAt = (cell, t) => Object.fromEntries(knobbedSlots(result, cell).map(({ slot, range, factors }) => {
+        const v = Math.max(0, laidAt(range, factors.map((f) => heldWith(result, f, (k) => turnedAt(k, t), { share: !!range }))));
+        return [slot, slot === 'sustain' ? Math.min(1, v) : v];
+    }));
+    const timedCells = new Set([...result.cells.keys()].filter((n) => knobbedSlots(result, n).length));
+    const timedBy = new Map(timedCells.size
+        ? [...result.cells.values()].flatMap((c) => Object.entries(c.paramCells ?? {}).flatMap(([k, pc]) => pc.factors.filter((f) => timedCells.has(f)).map((f) => [`${c.name}\u0000${k}`, f])))
+        : []);
+    const envelopeOf = (e, o) => {
+        const cell = e.env && (o?.envelope ? o.envelopeCell : result.cells.get(e.voice)?.env);
+        return cell && timedCells.has(cell) ? cell : undefined;
+    };
+    const timed = (k, track, at) => {
+        const cell = track.kind === 'env' && turned.size ? timedBy.get(k) : undefined;
+        return cell === undefined ? track : { ...track, ...slotsAt(cell, at) };
+    };
     const scaledBy = (given, kb, r) => {
         const lo = kb.lo;
         const track = kb.unit ? (given.unit ?? given) : given;
@@ -1985,28 +2160,39 @@ export function createRenderer(result, shifts, options = {}) {
                 ? { kind: 'points', points: track.points.map((x) => ({ ...x, value: lo + (x.value - lo) * r })) }
                 : { ...track, peak: lo + (track.peak - lo) * r };
     };
-    function scheduled(target, auto, key, track, at, dur, open) {
+    const followedBy = (track, by) => by === 1
+        ? track
+        : track.kind === 'points'
+            ? { ...track, points: track.points.map((x) => ({ ...x, value: x.value * by })) }
+            : { ...track, from: track.from * by, peak: track.peak * by };
+    function scheduled(target, auto, key, track, at, dur, open, by = 1) {
         const k = `${target}\u0000${key}`;
         const kb = knobbed.get(k);
-        if (!kb)
-            return schedule(auto, key, track, at, dur);
+        if (!kb && !timedBy.has(k))
+            return schedule(auto, key, followedBy(track, by), at, dur);
         const list = (laidTracks.get(k) ?? []).filter((x) => x.at + x.dur >= position / rate - 1 || x.at >= at);
-        const laid = { track, at, dur, ...(open ? { open } : {}) };
+        const laid = { track, at, dur, by, ...(open ? { open } : {}) };
         list.push(laid);
         open?.closers.push((d) => void (laid.dur = d));
         list.sort((a, b) => a.at - b.at);
         laidTracks.set(k, list);
-        schedule(auto, key, scaledBy(track, kb, ratioOf(kb, at)), at, dur);
+        schedule(auto, key, placedAt(k, laid), at, dur);
+        if (!kb)
+            return;
         const inside = [...new Set(kb.factors.flatMap((f) => (turned.get(f) ?? []).map((x) => x.at)))].filter((t) => t > at).sort((a, b) => a - b);
         for (const t of inside)
-            relayFrom(auto, key, kb, { track, at, dur }, t);
+            relayFrom(auto, key, kb, { track, at, dur, by }, t);
     }
+    const placedAt = (k, x) => {
+        const kb = knobbed.get(k);
+        return followedBy(timed(k, kb ? scaledBy(x.track, kb, ratioOf(kb, x.at)) : x.track, x.at), x.by);
+    };
     function relayFrom(auto, key, kb, note, when) {
         if (note.track.kind !== 'points')
             return;
         const cut = (t) => t.kind !== 'points' ? t : { kind: 'points', points: [{ at: when, value: valueAt(t.points, when) }, ...t.points.filter((x) => x.at > when)] };
         const track = { ...cut(note.track), ...(note.track.unit ? { unit: cut(note.track.unit) } : {}) };
-        schedule(auto, key, scaledBy(track, kb, ratioOf(kb, when)), when, Math.max(0, note.at + note.dur - when));
+        schedule(auto, key, followedBy(scaledBy(track, kb, ratioOf(kb, when)), note.by), when, Math.max(0, note.at + note.dur - when));
     }
     const valueAt = (points, t) => {
         let i = 0;
@@ -2036,12 +2222,24 @@ export function createRenderer(result, shifts, options = {}) {
                 turned.set(to[0], [{ at: position / rate, value: x.value }]);
         }
     }
+    for (const [cell, xs] of turned) {
+        const d = dials.get(`${cell}\u0000${knobWritten.get(cell)}`);
+        if (d && !d.turned)
+            turnDial(d, xs[0].value / knobWritten.get(cell), xs[0].at, true);
+    }
     const relay = (uses, when) => {
         for (const u of uses) {
-            const k = `${u.target}\u0000${u.key}`;
+            if (u.key === 'level')
+                continue;
+            if (u.key === 'slots') {
+                retimed(u.target, when);
+                continue;
+            }
+            const { key } = u;
+            const k = `${u.target}\u0000${key}`;
             const kb = knobbed.get(k);
             const t = u.voice ? voiceOf(u.target) : stageOf(u.target);
-            const auto = !t ? undefined : u.key === 'delay' || u.key === 'room' ? t.sends.find((sd) => sd.key === u.key)?.level : t.autos[u.key];
+            const auto = !t ? undefined : key === 'delay' || key === 'room' ? t.sends.find((sd) => sd.key === key)?.level : t.autos[key];
             const list = laidTracks.get(k);
             if (!auto || !list?.length)
                 continue;
@@ -2056,11 +2254,29 @@ export function createRenderer(result, shifts, options = {}) {
                 }
             };
             if (inForce)
-                as(inForce, () => relayFrom(auto, u.key, kb, inForce, when));
+                as(inForce, () => relayFrom(auto, key, kb, inForce, when));
             for (const x of list)
                 if (x.at > when)
-                    as(x, () => schedule(auto, u.key, scaledBy(x.track, kb, ratioOf(kb, x.at)), x.at, x.dur));
+                    as(x, () => schedule(auto, key, placedAt(k, x), x.at, x.dur));
         }
+    };
+    const retimed = (cell, when) => {
+        for (const v of voices.values())
+            for (const ch of v.chains)
+                ch.notes = ch.notes.map((n) => (n.envCell === cell && n.at >= when && !n.press ? inTime(n) : n));
+        for (const [k, list] of laidTracks) {
+            const [target, key] = k.split('\u0000');
+            const t = result.cells.get(target)?.voice ? voiceOf(target) : stageOf(target);
+            const auto = !t ? undefined : key === 'delay' || key === 'room' ? t.sends.find((sd) => sd.key === key)?.level : t.autos[key];
+            if (auto)
+                for (const x of list)
+                    if (x.at >= when && !x.open && timedBy.get(k) === cell)
+                        schedule(auto, key, placedAt(k, x), x.at, x.dur);
+        }
+    };
+    const inTime = (n) => {
+        const env = { ...n.env, ...slotsAt(n.envCell, n.at) };
+        return { ...n, env, end: n.gateEnd + env.release * 4 + 0.05 };
     };
     const knob = (cell, value, at) => {
         const uses = knobUses.get(cell);
@@ -2072,6 +2288,9 @@ export function createRenderer(result, shifts, options = {}) {
         for (const x of turns)
             if (x.at >= when)
                 relay(uses, x.at);
+        const w = knobWritten.get(cell);
+        if (uses.some((u) => u.key === 'level'))
+            turnDial(dialOf(cell), value / w, when, when === 0);
         return true;
     };
     const keys = new Map();
@@ -2260,6 +2479,7 @@ export function createRenderer(result, shifts, options = {}) {
         heads: () => heads,
         tapes: () => [...tapes.values()],
         tapped: () => [...tapped],
+        dials: () => dials,
         sendLevels: () => [...sendLevels],
         sendRead: () => [...sendRead],
         keys: () => [...keys],
@@ -2330,6 +2550,7 @@ export function struckAt(events, at) {
             levels: [{ at, level: l0 }, ...e.levels.filter((l) => l.at > at)],
             ...(e.params ? { params: params(e.params) } : {}),
             ...(e.through ? { through: e.through.map((x) => (x.params ? { ...x, params: params(x.params) } : x)) } : {}),
+            ...(e.ring?.params ? { ring: { ...e.ring, params: params(e.ring.params) } } : {}),
             ...(e.legato
                 ? {
                     legato: {

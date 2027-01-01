@@ -105,19 +105,20 @@ describe.each(BRAID)('%s reads a cell as it reads the number (decision 107)', (_
 
 describe('a place refuses what it can’t take, said where the line is read again', () => {
   const t = (line: string, ...defs: string[]) => lines('&bar meter("4/4") step=100bpm', '&v s=saw loop=C4', ...defs, line, '&out map=sample [&t * &v]');
-  it('a count of 0, a probability above 1, a k over its n: the reason, the line as filled', () => {
+  it('a count of 0, a probability above 1, a k below none: the reason, the line as filled', () => {
     expect(errors(t('&t step=4 0!&k 2', '&k 0'))).toEqual(['&k is read as a count: it takes 1 to 4096, not 0 (x!n · x@n · x*n · x/n)']);
     expect(errors(t('&t step=4 0?&k 2', '&k 2'))).toEqual(['&k is read as x?p: it takes 0 to 1, not 2 (x?p)']);
-    expect(errors(t('&t step=1 0(&k,8)', '&k 9'))[0]).toMatch(/^&t step=1 0\(&k,8\), filled as &t step=1 0\(9,8\): /);
+    expect(errors(t('&t step=1 0(&k,8)', '&k 9'))).toEqual([]);
   });
 
   it('a cell that is a table or a sound is no number, in a braid as in an attribute', () => {
     expect(errors(t('&t step=4 0!&k 2', '&k 1 2'))).toEqual(['&k is read as a count: a cell that is one number, filled as the piece is built (&k 3)']);
   });
 
-  it('where the first reading fails on the placeholder alone, the line is read again with the number, k over n', () => {
+  it('where the first reading fails on the placeholder alone, the line is read again with the number', () => {
     expect(errors(t('&t step=1 0(3,&k)', '&k 8'))).toEqual([]);
-    expect(errors(t('&t step=1 0(3,&k)', '&k 2'))[0]).toMatch(/filled as &t step=1 0\(3,2\)/);
+    // (k over n: every part, decision 156)
+    expect(errors(t('&t step=1 0(3,&k)', '&k 2'))).toEqual([]);
   });
 
   it('spans stay where the line was written: a free() after a cell read as built points at its own text', () => {

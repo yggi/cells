@@ -19,22 +19,26 @@ function swungMap(swung, inner, ofBar) {
     const back = (x) => inverse(steps(Math.floor(x / k)), x, k);
     return { beats: inner.beats, q: (s) => inner.q(S(s)), stepAt: (t) => back(inner.stepAt(t)), ...(inner.speed ? { speed: inner.speed } : {}) };
 }
-function plainMap(result, clock, shifts, spans) {
-    if (!clock.positional && clock.swing !== undefined) {
-        const sw = Math.min(0.95, Math.max(0.05, clock.swing));
-        const ps = clock.perSecond;
-        const q = (s) => {
+function leaning(share) {
+    const sw = Math.min(0.95, Math.max(0.05, share));
+    return {
+        to: (s) => {
             const pair = Math.floor(s / 2);
             const f = s / 2 - pair;
-            return (2 * pair + 2 * (f < 0.5 ? (f / 0.5) * sw : sw + ((f - 0.5) / 0.5) * (1 - sw))) / ps;
-        };
-        const stepAt = (t) => {
-            const x = (t * ps) / 2;
-            const pair = Math.floor(x);
-            const f = x - pair;
+            return 2 * pair + 2 * (f < 0.5 ? (f / 0.5) * sw : sw + ((f - 0.5) / 0.5) * (1 - sw));
+        },
+        from: (x) => {
+            const pair = Math.floor(x / 2);
+            const f = x / 2 - pair;
             return 2 * (pair + (f < sw ? (f / sw) * 0.5 : 0.5 + ((f - sw) / (1 - sw)) * 0.5));
-        };
-        return { beats: 1, q, stepAt };
+        },
+    };
+}
+function plainMap(result, clock, shifts, spans) {
+    if (!clock.positional && clock.swing !== undefined) {
+        const ps = clock.perSecond;
+        const pairs = leaning(clock.swing);
+        return { beats: 1, q: (s) => pairs.to(s) / ps, stepAt: (t) => pairs.from(t * ps) };
     }
     if (!clock.positional)
         return { beats: 1, q: (s) => s / clock.perSecond, stepAt: (t) => t * clock.perSecond };
@@ -544,7 +548,13 @@ export function clocking(result, statics, seconds = 0) {
         if (!m) {
             const info = result.clocks.get(clock);
             const moving = ofBar(info.tap?.meter ?? clock);
-            if (info.tap && moving) {
+            if (info.lean) {
+                const { driver, rate, share } = info.lean;
+                const on = written(driver);
+                const pairs = leaning(share);
+                m = { beats: 1, q: (s) => on.q(pairs.to(s) / rate), stepAt: (t) => pairs.from(on.stepAt(t) * rate), ...(on.speed ? { speed: on.speed } : {}) };
+            }
+            else if (info.tap && moving) {
                 const meter = result.cells.get(info.tap.meter).meter;
                 const per = stepsPerPulse(meter);
                 const K = Math.max(1, meter.levels.length);
@@ -614,10 +624,18 @@ export function clocking(result, statics, seconds = 0) {
         return m;
     };
     const written = (clock) => {
+        const lean = result.clocks.get(clock)?.lean;
+        let m = maps.get(`${clock}\0written`);
+        if (lean) {
+            if (!m) {
+                const on = written(lean.driver);
+                maps.set(`${clock}\0written`, (m = { beats: 1, q: (s) => on.q(s / lean.rate), stepAt: (t) => on.stepAt(t) * lean.rate }));
+            }
+            return m;
+        }
         const tap = result.clocks.get(clock)?.tap;
         if (!tap?.written)
             return map(clock);
-        let m = maps.get(`${clock}\0written`);
         if (!m)
             maps.set(`${clock}\0written`, (m = tapMap({ ...tap, positions: tap.written }, base(tap.meter))));
         return m;
@@ -640,8 +658,8 @@ export function clocking(result, statics, seconds = 0) {
     };
     const code = (clock, t) => {
         if (!reader)
-            return t - (behind?.get(result.clocks.get(clock)?.tap?.meter ?? clock) ?? 0);
-        const meter = result.clocks.get(clock)?.tap?.meter ?? clock;
+            return t - (behind?.get(meterUnder(result.clocks, clock)) ?? 0);
+        const meter = meterUnder(result.clocks, clock);
         map(clock);
         const tempo = tempos.get(meter) ?? ledBy(meter);
         return tempo ? tempo.code(t) : t - (behind?.get(meter) ?? 0);
@@ -649,7 +667,7 @@ export function clocking(result, statics, seconds = 0) {
     const leading = (clock) => {
         if (!reader)
             return null;
-        const meter = result.clocks.get(clock)?.tap?.meter ?? clock;
+        const meter = meterUnder(result.clocks, clock);
         map(clock);
         const by = [...result.cells.values()].find((m) => m.meter && m.tempoMoves && m.step?.driver === meter && !m.step.cycle);
         if (by)
@@ -746,7 +764,10 @@ export const playing = (now, statics, cell) => (name) => name === cell ? statics
 export function turnLap(result, c) {
     if (c.restart === null)
         return { per: null, laps: 1 };
-    const tap = c.step?.tap && c.clock ? result.clocks.get(c.clock)?.tap : undefined;
+    const own = c.clock ? result.clocks.get(c.clock) : undefined;
+    const tap = c.step?.tap ? (own?.lean ? result.clocks.get(own.lean.driver) : own)?.tap : undefined;
+    if (tap && own?.lean)
+        return { per: Math.max(1, Math.round(tap.positions.length * own.lean.rate)), laps: 0 };
     if (tap)
         return { per: Math.max(1, Math.round(tap.positions.length * c.rate)), laps: 0 };
     return { per: c.restart, laps: 0 };
@@ -756,11 +777,27 @@ export function strikeRatio(clocks, line, on) {
         return null;
     if (line.clock === on.clock)
         return line.rate / on.rate;
-    const a = clocks.get(line.clock)?.tap;
-    const b = clocks.get(on.clock)?.tap;
-    if (!a || !b || a.meter !== b.meter || !(a.lap > 0) || !(b.lap > 0) || !b.positions.length)
+    const under = (clock, rate) => {
+        let info = clocks.get(clock);
+        while (info?.lean) {
+            rate *= info.lean.rate;
+            info = clocks.get((clock = info.lean.driver));
+        }
+        return { clock, rate, tap: info?.tap };
+    };
+    const a = under(line.clock, line.rate);
+    const b = under(on.clock, on.rate);
+    if (a.clock === b.clock)
+        return a.rate / b.rate;
+    if (!a.tap || !b.tap || a.tap.meter !== b.tap.meter || !(a.tap.lap > 0) || !(b.tap.lap > 0) || !b.tap.positions.length)
         return null;
-    return ((a.positions.length / a.lap) * line.rate) / ((b.positions.length / b.lap) * on.rate);
+    return ((a.tap.positions.length / a.tap.lap) * a.rate) / ((b.tap.positions.length / b.tap.lap) * b.rate);
+}
+export function meterUnder(clocks, clock) {
+    let info = clocks.get(clock);
+    while (info?.lean)
+        info = clocks.get((clock = info.lean.driver));
+    return info?.tap?.meter ?? clock;
 }
 export const ownLength = (result, name) => {
     const c = result.cells.get(name);

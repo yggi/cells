@@ -825,8 +825,8 @@ function parseFreeBraid(s) {
             break;
         const at = inner.i;
         const t = parseToken(inner);
-        if (leaves(t.atom).some((a) => a.kind !== 'note' && a.kind !== 'rest' && a.kind !== 'chord'))
-            inner.fail('A braid left free holds steps: numbers, rests (~), chords ([0,4]) and subsequences of them ([0 2]), held (@n) or repeated (!n)', at, inner.i - at);
+        if (leaves(t.atom).some((a) => a.kind !== 'note' && a.kind !== 'rest' && a.kind !== 'chord' && a.kind !== 'choice'))
+            inner.fail('A braid left free holds steps: numbers, rests (~), chords ([0,4]), choices ([0|4]) and subsequences of them ([0 2]), held (@n) or repeated (!n)', at, inner.i - at);
         pushStep(inner, tokens, t);
     }
     if (!tokens.length)

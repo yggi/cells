@@ -34,7 +34,10 @@ export interface Instrument {
      */
     readonly engine: string | null;
 }
-/** Whether a renderer moves a knob's cell live (decision 123), and if not, why not. */
+/**
+ * Whether a renderer moves a knob's cell live (decisions 123, 156), and if not, why not: every place it reaches, through
+ * sums, curves and other cells of numbers alone, has to be one a renderer moves.
+ */
 export declare function knobLive(result: CompileResult, cell: string): {
     live: boolean;
     why?: string;

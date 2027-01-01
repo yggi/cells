@@ -130,6 +130,8 @@ export declare function turnLap(result: CompileResult, c: ResolvedCell): {
  * that aren't one (two meters, a cycle(…)'s steps), said as an error.
  */
 export declare function strikeRatio(clocks: ReadonlyMap<string, Clock>, line: ResolvedCell, on: ResolvedCell): number | null;
+/** The clock that keeps a clock's time: the meter a tap reads, through any lines that lean it (decision 156); else itself. */
+export declare function meterUnder(clocks: ReadonlyMap<string, Clock>, clock: string): string;
 /** Where a turning table comes round by itself: its braid's own length in steps (a key of 12 after 12, `[0,2,4]@3 [5,7,9]` after 4). */
 export declare const ownLength: (result: CompileResult, name: string) => number;
 /** Is it a selector (a cell reading a table of sections: decision 016)? */

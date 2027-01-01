@@ -107,7 +107,7 @@ function sweeps(result, cell) {
     const c = result.cells.get(cell);
     return !!c && (c.loops || c.map?.kind === 'lin' || c.map?.kind === 'adsr');
 }
-const lineOf = (o) => JSON.stringify([o.voice, o.cell, o.pick, o.shift, o.sign, o.offset, o.mods, o.levels, o.locks]);
+const lineOf = (o) => JSON.stringify([o.voice, o.ring, o.cell, o.pick, o.shift, o.sign, o.offset, o.mods, o.levels, o.locks]);
 const brief = (n, digits) => String(+n.toFixed(digits));
 function notesOf(result, outputs, meter, a4, before) {
     const seen = new Set();

@@ -16,6 +16,8 @@ import type { FreeSpec } from './ast';
 import { clocking, ownLength, selects, turnLap } from './clocking';
 import { plan } from './realize';
 import type { StepEvent } from './flatten';
+import { isPlayed } from './helix';
+import type { Series } from './series';
 
 export interface PieceTime {
   /** It ends: after this many seconds (laps=). */
@@ -65,7 +67,9 @@ export function pieceTime(result: CompileResult, seen?: number[]): PieceTime {
   const secondsOf = (clock: string | null, steps: number) => {
     if (!clock) return null;
     const tm = clk.map(clock);
-    const s = tm.q(steps) - tm.q(0);
+    // (a line's own swing keeps each pair of its steps: a part of one is its mean, decision 156)
+    const pairs = result.clocks.get(clock)?.lean ? 2 : 1;
+    const s = (tm.q(pairs * steps) - tm.q(0)) / pairs;
     return Number.isFinite(s) && s > 1e-6 ? s : null;
   };
   const periods: number[] = [];
@@ -73,35 +77,38 @@ export function pieceTime(result: CompileResult, seen?: number[]): PieceTime {
   // (a clock and the meter it taps, or the driver a belt follows, are one time)
   const timeOf = (clock: string): string => {
     const info = result.clocks.get(clock);
-    const under = info?.tap?.meter ?? info?.belt?.driver;
+    const under = info?.tap?.meter ?? info?.lean?.driver ?? info?.belt?.driver;
     return under && under !== clock ? timeOf(under) : clock;
   };
   const played = new Set(p.tracks.map((t) => timeOf(t.clock)));
   const onThePiece = (clock: string) => played.has(timeOf(clock));
-  for (const t of p.tracks) {
-    const lap = secondsOf(t.clock, t.period / t.rate);
-    // (<a b>, x/n: its laps come round after as many as they alternate over)
-    // (and a moving ratchet's content, as many times over as what it is in divides its laps)
-    const round = (e: StepEvent) => [e.laps?.of ?? 1, ...(e.ratchets ?? []).map((r) => (r.within?.of ?? 1) * (r.lap ?? []).reduce((d, [, , div]) => d * div, 1))];
-    const laps = t.events.flatMap(round).reduce((m, of) => Number((BigInt(m) * BigInt(of)) / gcd(BigInt(m), BigInt(of))), 1);
+  const thrown = (events: readonly StepEvent[]) => events.some((e) => e.chance !== undefined || e.options || e.chosen || e.ratchets?.some((r) => r.within?.picks.length));
+  // (<a b>, x/n: its laps come round after as many as they alternate over)
+  // (and a moving ratchet's content, as many times over as what it is in divides its laps)
+  const round = (e: StepEvent) => [e.laps?.of ?? 1, ...(e.ratchets ?? []).map((r) => (r.within?.of ?? 1) * (r.lap ?? []).reduce((d, [, , div]) => d * div, 1))];
+  const amounts = new Set<string>();
+  const period = (m: Series): void => {
+    const lap = secondsOf(m.clock, m.period / m.rate);
+    const laps = m.events.flatMap(round).reduce((n, of) => Number((BigInt(n) * BigInt(of)) / gcd(BigInt(n), BigInt(of))), 1);
     if (lap) periods.push(lap * laps);
-    if (t.events.some((e) => e.chance !== undefined || e.options || e.chosen || e.ratchets?.some((r) => r.within?.picks.length))) chance = true;
-    for (const m of [...t.mods.filter((m) => m.clock && onThePiece(m.clock)), ...t.levels, ...t.selects.map((x) => x.series)]) {
-      const s = m.clock ? secondsOf(m.clock, m.period / m.rate) : null;
-      if (s) periods.push(s);
-    }
+    if (thrown(m.events)) chance = true;
+    for (const e of m.events) for (const n of [...(e.ratchets ?? []).map((r) => r.cell), ...(e.chanceReads ?? []).flatMap((c) => c.from)]) amounts.add(n);
+    for (const t of m.sum?.terms ?? []) for (const f of [...t.factors, ...t.gates.map((g) => g.series)]) period(f);
+  };
+  for (const t of p.tracks) {
+    period(t);
+    for (const m of [...t.mods.filter((m) => m.clock && onThePiece(m.clock)), ...t.levels, ...t.selects.map((x) => x.series)]) period(m);
   }
-  for (const params of p.voiceParams.values())
-    for (const prm of Object.values(params))
-      for (const m of prm.series) {
-        const s = m.clock && onThePiece(m.clock) ? secondsOf(m.clock, m.period / m.rate) : null;
-        if (s) periods.push(s);
-      }
+  for (const params of p.voiceParams.values()) for (const prm of Object.values(params)) for (const m of prm.series) if (m.clock && onThePiece(m.clock)) period(m);
   // tables that turn (stride=, a restart): back where they began after length / gcd(length, stride) turns, or the restart
   // (only what something reads as a table turns, played too, #167: a selector steps, it doesn't)
   const read = new Set([...result.cells.values()].flatMap((c) => (c.over ? [c.over] : [])));
+  // a line of chords read as it plays (its stacks spliced, led, built on another's notes: #1308) comes round as a line does (#1335)
+  const lines = new Set([...read, ...[...result.cells.values()].flatMap((c) => (c.on ? [c.on] : []))].filter((n) => isPlayed(result, n)));
+  // (and so do the amounts a step reads where it begins, `x*&r`, `chance=&p`)
+  for (const n of [...lines, ...amounts]) period(p.seriesOf(n));
   for (const c of result.cells.values()) {
-    if (!read.has(c.name) || !c.step || !c.clock || (c.loops && !c.held) || result.clocks.has(c.name) || !c.cycle) continue;
+    if (!read.has(c.name) || lines.has(c.name) || !c.step || !c.clock || (c.loops && !c.held) || result.clocks.has(c.name) || !c.cycle) continue;
     const turn = secondsOf(c.clock, 1 / c.rate);
     if (!turn) continue;
     const stride = Math.max(1, Math.abs(Math.round(c.stride || 1)));

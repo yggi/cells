@@ -1,4 +1,4 @@
-import { clocking, EPS } from "./clocking.js";
+import { clocking, EPS, meterUnder } from "./clocking.js";
 export const PPQN = 24;
 const meters = new WeakMap();
 export function mainMeter(result) {
@@ -6,7 +6,7 @@ export function mainMeter(result) {
         return meters.get(result);
     let found = null;
     const first = result.ok ? result.outputs.map((o) => result.cells.get(o.cell)?.clock).find((c) => !!c) : undefined;
-    let name = first && result.clocks.get(first)?.tap ? result.clocks.get(first).tap.meter : first;
+    let name = first ? meterUnder(result.clocks, first) : first;
     for (let guard = 0; name && guard < 16; guard++) {
         const driver = result.cells.get(name)?.step?.driver;
         if (!driver || !result.clocks.has(driver))

@@ -39,6 +39,16 @@ const WRITTEN_PARAMS = {
     hpq: sound('high-pass resonance', { moves: true }),
     bpf: sound('band-pass centre, Hz (decision 074)', { moves: true, hz: true }),
     bpq: sound('band-pass Q: the centre over the bandwidth, 1 unless given (decision 074)', { moves: true }),
+    lpkey: sound('how far the low-pass follows the note: 0, the default, not at all; 1, its cutoff, written for the voice’s own pitch (its loop=), doubles an octave up and halves an octave down (decision 156)'),
+    hpkey: sound('how far the high-pass follows the note, as lpkey= (decision 156)'),
+    bpkey: sound('how far the band-pass follows the note, as lpkey= (decision 156)'),
+    low: sound('an equalizer’s low shelf: what is below lowf= raised or cut by so many dB (0 as it was; an EQ’s ±15)', { moves: true, signed: true }),
+    lowf: sound('where the equalizer’s low shelf turns, Hz (200)', { moves: true, hz: true }),
+    mid: sound('an equalizer’s peak: what is round midf= raised or cut by so many dB', { moves: true, signed: true }),
+    midf: sound('the centre of the equalizer’s peak, Hz (1000)', { moves: true, hz: true }),
+    midq: sound('the equalizer’s peak’s Q: its centre over its width (.8)', { moves: true }),
+    high: sound('an equalizer’s high shelf: what is above highf= raised or cut by so many dB', { moves: true, signed: true }),
+    highf: sound('where the equalizer’s high shelf turns, Hz (4000)', { moves: true, hz: true }),
     ftype: sound("its filters' model (decision 074): 12db (the default, one biquad each), 24db (two in series), ladder (its low-pass a ladder, lpq= its resonance, drive= its drive); or superdough's numbers 0, 2, 1", {
         value: 'word',
     }),
@@ -107,10 +117,10 @@ const WRITTEN_PARAMS = {
         on: ['clock', 'driven'],
     },
     swing: {
-        help: 'on a meter: a level of its bar leans, named by note value — of each pair of its eighths (swing=8n:.67), the second comes this far through their beat (.5 straight, .67 triplet swing), its pairs lean, a group of three straight (decision 071); every beat and bar line stays. Bare (swing=.6), on a list at a rate: pairs of its steps (on a meter, an error that names the level)',
+        help: 'on a meter: a level of its bar leans, named by note value — of each pair of its eighths (swing=8n:.67), the second comes this far through their beat (.5 straight, .67 triplet swing), its pairs lean, a group of three straight (decision 071); every beat and bar line stays. Bare (swing=.6), on any other line: pairs of its own steps, whatever its meter swings (on a meter, an error that names the level)',
         doc: 'time.md',
         value: 'number',
-        on: ['clock'],
+        on: ['clock', 'driven'],
         form: 'swing=8n:r · swing=8n:r,16n:r · swing=8n:free(r, lo..hi) · swing=r',
     },
     bend: {
@@ -245,7 +255,7 @@ export const PARAM_ALIASES = {
     clip: 'legato',
 };
 export const canonicalParam = (key) => PARAM_ALIASES[key] ?? key;
-export const PROCESSORS = new Set('lpf lpq hpf hpq bpf bpq ftype drive distort crush compressor compressorRatio compressorKnee compressorAttack compressorRelease compressorkey room delay delaytime delayfeedback pan'.split(' '));
+export const PROCESSORS = new Set('lpf lpq hpf hpq bpf bpq lpkey hpkey bpkey low lowf mid midf midq high highf ftype drive distort crush compressor compressorRatio compressorKnee compressorAttack compressorRelease compressorkey room delay delaytime delayfeedback pan'.split(' '));
 export const NOTE_TAPE_IGNORES = ['tone', 'drive', 'hiss', 'print', 'printgap', 'dropout'];
 export const LAST_CC = 119;
 const MIDI_PARAMS = {
@@ -296,6 +306,8 @@ export function stillBecause(key) {
     if (!a || a.moves || a.value !== 'number')
         return null;
     const on = (r) => !!a.on?.includes(r);
+    if (key === 'lpkey' || key === 'hpkey' || key === 'bpkey')
+        return 'it says how the notes move the cutoff; the cutoff itself moves';
     if (key === 'ratio')
         return 'a modulator plays no notes of its own to read it at; move its depth, index= on the voice it modulates';
     if (on('card'))
