@@ -432,6 +432,7 @@ class Reverb {
         }
     }
 }
+const ENERGIES = new Map();
 class Network {
     lines;
     at;
@@ -444,6 +445,13 @@ class Network {
         this.at = lengths.map(() => 0);
         this.gains = lengths.map((l) => Math.exp(-l / (tau * rate)));
         this.scale = 1;
+        const known = `${ms.join(' ')}|${tau}|${rate}`;
+        let energy = ENERGIES.get(known);
+        if (energy === undefined)
+            ENERGIES.set(known, (energy = this.energy(tau, rate)));
+        this.scale = Math.sqrt(wet / energy);
+    }
+    energy(tau, rate) {
         let energy = 0;
         const frames = Math.ceil(30 * tau * rate);
         for (let f = 0; f < frames; f++) {
@@ -453,7 +461,7 @@ class Network {
         for (const l of this.lines)
             l.fill(0);
         this.at.fill(0);
-        this.scale = Math.sqrt(wet / energy);
+        return energy;
     }
     step(x) {
         const o = this.outs;

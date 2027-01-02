@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BYTECODE_VERSION, DICTIONARY, FORMS, OP, SHORT_WORDS, decode, dictionaryHash, encode, header, profileNeeds, type ControlEntry } from './bytecode';
+import { BYTECODE_VERSION, DICTIONARY, FORMS, OP, SHORT_WORDS, decode, encode, header, profileNeeds, type ControlEntry } from './bytecode';
 import { toCore } from '.';
 import { controlsOf } from '../addresses';
 import { compileSource } from '../compile';
@@ -46,13 +46,13 @@ describe('the core as bytecode (decision 139)', () => {
 
   it('is shorter than its text', () => {
     const size = (core: string) => encode(core).length / new TextEncoder().encode(core).length;
-    expect(size(ECHOTAPE)).toBeLessThan(0.6);
+    expect(size(ECHOTAPE)).toBeLessThan(0.7);
     expect(size(BASS)).toBeLessThan(0.7);
   });
 
-  it('says in its header what a reader needs before the body: version, dictionary, profile, cells version', () => {
+  it('says in its header what a reader needs before the body: version, profile, cells version', () => {
     const h = header(encode(ECHOTAPE, { cells: '0.37.1' }));
-    expect(h).toMatchObject({ version: BYTECODE_VERSION, dictionary: dictionaryHash(), cells: '0.37.1' });
+    expect(h).toMatchObject({ version: BYTECODE_VERSION, cells: '0.37.1' });
     // (the tape needs profile 4, a body's; a bare pattern profile 0)
     expect(h.profile).toBe(4);
     expect(header(encode('&a 0 2 4')).profile).toBe(0);
@@ -84,15 +84,12 @@ describe('the core as bytecode (decision 139)', () => {
     expect(header(encode('&a free(')).controls).toEqual([]);
   });
 
-  it('refuses an opcode it lacks, naming it, and another dictionary or version', () => {
+  it('refuses an opcode it lacks, naming it, and another version', () => {
     const b = encode('&a 0');
     expect(() => decode(Uint8Array.from([...b, OP.RESERVED!]))).toThrow(/opcode 127 at byte \d+ is no form this reader knows/);
     const version = Uint8Array.from(b);
     version[4] = 9;
     expect(() => decode(version)).toThrow(/version 9/);
-    const dictionary = Uint8Array.from(b);
-    dictionary[5] = dictionary[5]! ^ 1;
-    expect(() => decode(dictionary)).toThrow(/dictionary/);
     expect(() => decode(Uint8Array.from([0, 1, 2, 3]))).toThrow(/CELB/);
   });
 
@@ -107,14 +104,24 @@ describe('the core as bytecode (decision 139)', () => {
     expect(OP.SHORT_WORD! + SHORT_WORDS.length).toBe(OP.RESERVED);
   });
 
-  // A form added to the parser's tables changes the dictionary, so the bytecode's version must be thought about: this
-  // snapshot fails until it is (decision 139).
-  it('has the dictionary it was written for', () => {
-    expect({ version: BYTECODE_VERSION, words: DICTIONARY.length, hash: dictionaryHash().toString(16) }).toMatchInlineSnapshot(`
+  // (decision 157: no word is a place in a list a reader must share, so a word of a later cells reads in this one)
+  it('carries its own words: one no table here lists reads back, and so do its neighbours', () => {
+    const core = '&v s=saw laterword=3 lpf=900 wave=later\n&a step=4 0 later(2) 4';
+    expect(DICTIONARY).not.toContain('laterword');
+    const bytes = encode(core);
+    expect(decode(bytes)).toBe(core);
+    const text = new TextDecoder('latin1').decode(bytes);
+    expect(text).toContain('laterword');
+    // (a word with an opcode of its own isn't written out)
+    expect(text).not.toContain('saw');
+  });
+
+  // The short words are opcodes: another list is another version (decision 157). This fails until the version is thought about.
+  it('has the short words its version was written with', () => {
+    expect({ version: BYTECODE_VERSION, words: SHORT_WORDS.join(' ') }).toMatchInlineSnapshot(`
       {
-        "hash": "ac0551a7",
-        "version": 2,
-        "words": 336,
+        "version": 3,
+        "words": "map= step= loop= adsr env= pulse s= sample over= meter lpf= free sine unit= white note= pitch= delayfeedback= hpf= square saw from seed= room= bpm tri scale tags= ramp delaytime= lpq= style= even gain= range= delay= amp oneshot= cycle distort= bite= style harm=",
       }
     `);
   });
