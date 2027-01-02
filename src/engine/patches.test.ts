@@ -165,6 +165,20 @@ describe('two voices multiplied (&a * &b)', () => {
       expect(alike(rendered(two('&a * &b', a, b), 1, [], [1, 31, 777]), rendered(two('&a * &b', a, b)))).toBe(true);
     }
   });
+  it('the lower voice carries the note, in whatever order the lines and the product are written (L19)', () => {
+    const heard = (lines: readonly string[]) => {
+      const r = compiled(text(...lines, '&n step=1 12'));
+      return eventsBetween(plan(r, codeShifts(r)), 0, 0.9).map((e) => [e.voice, +e.freq.toFixed(3), e.ring?.voice, +e.ring!.ratio.toFixed(6)]);
+    };
+    const [a, b] = ['&a s=sine loop=400hz', '&b s=sine loop=300hz'];
+    for (const lines of [
+      [a, b, '&x [&a * &b]'],
+      [b, a, '&x [&a * &b]'],
+      [a, b, '&x [&b * &a]'],
+      [b, a, '&x [&b * &a]'],
+    ])
+      expect(heard(lines)).toEqual([['b', 600, 'a', 1.333333]]);
+  });
   it('both follow the note', () => {
     const x = rendered(two('&a * &b', undefined, undefined, '12'));
     expect(db(level(x, 1400), level(x, 200))).toBeCloseTo(0, 1);

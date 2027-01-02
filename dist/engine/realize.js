@@ -8,7 +8,7 @@ import { ExpansionLimit, flatten, stepsOf } from "./flatten.js";
 import { innerLap, soundsOnce } from "./subseq.js";
 import { cellId } from "./ids.js";
 import { refsOf, stepsPerSecond } from "./readers.js";
-import { both, inSection, joinedUp, laidRound, restartOf, windowsOf } from "./sectiontime.js";
+import { both, inSection, joinedUp, laidRound, restartOf, windowsOf, windowsOn } from "./sectiontime.js";
 import { asWritten, knobsIn } from "./knobs.js";
 import { LIVE_KNOBS, PARAMS, VOICE_PARAMS } from "./attributes.js";
 import { drawSeedOf } from "./drawkey.js";
@@ -32,8 +32,9 @@ function movingChance(c, read) {
     }
     return c.otherwise;
 }
+const HALF = 1e-9;
 function ratchetCount(v) {
-    return v === null || !Number.isFinite(v) ? 1 : Math.min(MAX_REPS, Math.max(1, Math.round(v)));
+    return v === null || !Number.isFinite(v) ? 1 : Math.min(MAX_REPS, Math.max(1, Math.round(v + HALF)));
 }
 function ratcheted(e, s, lap, per, at, read) {
     const [r, ...inner] = e.ratchets ?? [];
@@ -1134,9 +1135,8 @@ function plainEvents(p, from, to, outputs) {
         const policy = restartOf(result, t.output.select);
         const of = (i, a) => {
             const x = t.output.select[i];
-            const ws = windowsOf(p, t.selects[i], a, until);
             const said = result.cells.get(x.part)?.params.restart ?? result.cells.get(x.cell)?.params.restart;
-            return x.performer && said !== 'restart' ? joinedUp(ws) : ws;
+            return (policy !== 'restart' || (x.performer && said !== 'restart') ? windowsOn : windowsOf)(p, t.selects[i], a, until);
         };
         const windowsFrom = (a) => {
             const ws = both([...t.selects.keys()].map((i) => of(i, a)));
@@ -1146,7 +1146,7 @@ function plainEvents(p, from, to, outputs) {
         let held = 0;
         for (const w of windows) {
             const sA = tm.stepAt(w.a) * t.rate;
-            const sB = tm.stepAt(w.b) * t.rate;
+            const sB = w.b === Infinity ? Infinity : tm.stepAt(w.b) * t.rate;
             const base = policy === 'free' ? 0 : policy === 'resume' ? sA - held : sA;
             held += sB - sA;
             const lo = Math.max(w0, sA);

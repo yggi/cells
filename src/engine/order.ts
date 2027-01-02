@@ -11,6 +11,7 @@ export const ORDER = [
   'voice',
   'effects',
   'band-pass',
+  'equalizer',
   'compressor',
   'transpose',
   'twinkle',

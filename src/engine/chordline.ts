@@ -31,9 +31,18 @@ export interface Struck {
 /** A line laid out in its strikes, and what has been worked out of it: each step's notes by its turn. */
 interface Strikes {
   readonly m: Series;
+  /** Each lap's strikes: one and the same, or, where a cell counts a ratchet in the line (#1341), each as it opens there. */
+  readonly lap: (n: number) => Lap;
+  /** The lap a turn is in. */
+  readonly lapOf: (turn: number) => number;
+  readonly struck: Map<number, Struck>;
+}
+/** A lap's strikes: the turn of its first, where each starts and how long it lasts, and the notes they play. */
+interface Lap {
+  readonly first: number;
   readonly steps: readonly number[];
   readonly lasts: readonly number[];
-  readonly struck: Map<number, Struck>;
+  readonly events: readonly StepEvent[];
 }
 
 /** How many of a line's chords are kept: a piece's harmony many times over; past it the oldest goes. */
@@ -61,6 +70,50 @@ function restSteps(p: Plan, line: string, m: Series): number[] {
   return out;
 }
 
+/** Laps that are all one. */
+function alike(one: Lap): Pick<Strikes, 'lap' | 'lapOf'> {
+  const n = one.steps.length;
+  return { lap: (k) => ({ ...one, first: k * n }), lapOf: (turn) => Math.floor(turn / n) };
+}
+
+/** Laps each of as many strikes as its ratchets open to: counted from the line's start, on and back, as they are asked for. */
+function counted(
+  ratcheted: NonNullable<Series['ratcheted']>,
+  base: number | undefined,
+  laid: (events: readonly StepEvent[], first: number) => Lap,
+): Pick<Strikes, 'lap' | 'lapOf'> {
+  const [on, back]: [Lap[], Lap[]] = [[], []];
+  const lap = (k: number): Lap => {
+    while (k >= on.length) {
+      const last = on.at(-1);
+      on.push(laid(ratcheted(on.length, base), last ? last.first + last.steps.length : 0));
+    }
+    while (-k > back.length) {
+      const one = laid(ratcheted(-back.length - 1, base), 0);
+      back.push({ ...one, first: (back.at(-1)?.first ?? 0) - one.steps.length });
+    }
+    return k < 0 ? back[-k - 1]! : on[k]!;
+  };
+  return {
+    lap,
+    lapOf: (turn) => {
+      if (turn < 0) {
+        let k = -1;
+        while (lap(k).first > turn) k--;
+        return k;
+      }
+      while (!on.length || on.at(-1)!.first + on.at(-1)!.steps.length <= turn) lap(on.length);
+      let [lo, hi] = [0, on.length - 1];
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >>> 1;
+        if (on[mid]!.first <= turn) lo = mid;
+        else hi = mid - 1;
+      }
+      return lo;
+    },
+  };
+}
+
 const linesOf = new WeakMap<Plan, Map<string, Strikes>>();
 /** A line laid out in its strikes, as the section that steps it, if one does, started it by `when`; and the second to read it at (#1321). */
 function strikesOf(p: Plan, line: string, when: number, shift = 0): { s: Strikes; at: number } {
@@ -73,41 +126,46 @@ function strikesOf(p: Plan, line: string, when: number, shift = 0): { s: Strikes
     const own = p.seriesOf(line, null, shift);
     const m = section ? { ...own, section: undefined, base: section.base * own.rate } : own;
     // (its steps, a rest written in it one too, as a table's turn counts them: `over=&c[>>1]` before a rest is the chord still)
-    const starts = m.events.length ? [...m.events.map((e) => e.step), ...restSteps(p, line, m)] : [];
-    const steps = starts.sort((a, b) => a - b).filter((x, i, all) => i === 0 || x - all[i - 1]! >= EPS);
-    const lasts = steps.map((x) => Math.max(0, ...m.events.filter((e) => Math.abs(e.step - x) < EPS).map((e) => e.duration)));
+    const laid = (events: readonly StepEvent[], first: number): Lap => {
+      const starts = events.length ? [...events.map((e) => e.step), ...restSteps(p, line, { ...m, events })] : [];
+      const steps = starts.sort((a, b) => a - b).filter((x, i, all) => i === 0 || x - all[i - 1]! >= EPS);
+      return { first, steps, events, lasts: steps.map((x) => Math.max(0, ...events.filter((e) => Math.abs(e.step - x) < EPS).map((e) => e.duration))) };
+    };
     if (lines.size >= KEPT_LINES) lines.delete(lines.keys().next().value!);
-    lines.set(key, (s = { m, steps, lasts, struck: new Map() }));
+    lines.set(key, (s = { m, ...(m.ratcheted ? counted(m.ratcheted, m.base, laid) : alike(laid(m.events, 0))), struck: new Map() }));
   }
   return { s, at: section?.at ?? when };
 }
 
 /** The turn of a line's step in force at `at`, and whether the line rests there. */
-function turnAt(p: Plan, { m, steps, lasts }: Strikes, at: number): { turn: number; rests: boolean } {
-  if (!steps.length) return { turn: 0, rests: true };
+function turnAt(p: Plan, { m, lap: lapAt }: Strikes, at: number): { turn: number; rests: boolean } {
+  if (!m.events.length) return { turn: 0, rests: true };
   if (!m.clock) return { turn: 0, rests: false };
   const c = clocking(p.result, p.statics).map(m.clock).stepAt(Math.max(0, at)) * m.rate - (m.base ?? 0);
   if (!Number.isFinite(c)) return { turn: 0, rests: false };
   const lap = Math.floor((c + EPS) / m.period);
   const local = c - lap * m.period;
+  const { first, steps, lasts } = lapAt(lap);
   let g = steps.length - 1;
   while (g >= 0 && steps[g]! > local + EPS) g--;
   // (before the lap's first strike: the last of the lap before, held or resting)
-  const since = g < 0 ? local + m.period - steps.at(-1)! : local - steps[g]!;
-  return { turn: lap * steps.length + g, rests: since >= lasts[g < 0 ? lasts.length - 1 : g]! - EPS };
+  const on = g < 0 ? lapAt(lap - 1) : null;
+  const since = on ? local + m.period - on.steps.at(-1)! : local - steps[g]!;
+  return { turn: first + g, rests: since >= (on ? on.lasts.at(-1)! : lasts[g]!) - EPS };
 }
 
 /** The notes of a line's step at `turn`, before any leading: none where chance or its lap leaves it out. */
-function written(p: Plan, { m, steps }: Strikes, turn: number): Struck {
-  const lap = Math.floor(turn / steps.length);
-  const step = steps[turn - lap * steps.length]!;
+function written(p: Plan, { m, lap: lapAt, lapOf }: Strikes, turn: number): Struck {
+  const lap = lapOf(turn);
+  const { first, steps, events } = lapAt(lap);
+  const step = steps[turn - first]!;
   const at = m.clock
     ? clocking(p.result, p.statics)
         .map(m.clock)
         .q(Math.max(0, (m.base ?? 0) + lap * m.period + step) / (m.rate || 1))
     : 0;
   const tones: Tone[] = [];
-  for (const x of m.events) {
+  for (const x of events) {
     if (Math.abs(x.step - step) >= EPS) continue;
     const e = m.drawn ? m.drawn(x, lap, m.base) : x;
     if (!e || !Number.isFinite(at)) continue;
@@ -182,7 +240,8 @@ export function chordAt(p: Plan, line: string, at: number, turns = 0, shift = 0)
   const now = turnAt(p, s, when);
   let struck: Struck = { turn: now.turn, at: 0, tones: [] };
   // (a step left out, by chance or its lap, holds the chord before)
-  for (let back = 0; s.steps.length && back <= s.steps.length && !struck.tones.length; back++) struck = struckAt(p, line, s, now.turn + turns - back);
+  const most = s.m.events.length ? s.lap(s.lapOf(now.turn)).steps.length : -1;
+  for (let back = 0; back <= most && !struck.tones.length; back++) struck = struckAt(p, line, s, now.turn + turns - back);
   return { ...struck, rests: now.rests };
 }
 
@@ -194,13 +253,14 @@ export function strikesIn(p: Plan, line: string, from: number, to: number, shift
     const section = sectionTime(p.result, p.statics, line, t);
     const end = Math.min(to, section?.until ?? Infinity);
     const { s } = strikesOf(p, line, t, shift);
-    if (!s.m.clock || !s.steps.length) return out;
+    if (!s.m.clock || !s.m.events.length) return out;
     if (!section || section.on) {
       const tm = clocking(p.result, p.statics).map(s.m.clock);
       if (t > from + EPS) out.push(t);
       for (let turn = turnAt(p, s, t).turn + 1; ; turn++) {
-        const lap = Math.floor(turn / s.steps.length);
-        const at = tm.q(((s.m.base ?? 0) + lap * s.m.period + s.steps[turn - lap * s.steps.length]!) / s.m.rate);
+        const k = s.lapOf(turn);
+        const { first, steps } = s.lap(k);
+        const at = tm.q(((s.m.base ?? 0) + k * s.m.period + steps[turn - first]!) / s.m.rate);
         if (!(at < end - EPS)) break;
         if (at > t + EPS) out.push(at);
       }
@@ -217,14 +277,13 @@ export function chordEntry(p: Plan, line: string, at: number, x: number, turns: 
   const i = Math.floor(x);
   // (a turn past the braid's end is a lap up, as a table's is)
   const { s, at: when } = strikesOf(p, line, at);
-  const n = s.steps.length;
   const now = turnAt(p, s, when).turn;
-  const first = Math.floor(now / n) * n;
+  const from = s.lapOf(now);
   const c = p.result.cells.get(line)!;
   const walked = Math.floor(i / tones.length);
   const lap =
     (c.bound === null ? walked : c.bound === 0 ? 0 : walked - Math.floor(walked / c.bound) * c.bound) +
-    (now - first + turns >= 0 ? Math.max(0, Math.floor((turn - first) / n)) : Math.floor((turn - first) / n));
+    (now - s.lap(from).first + turns >= 0 ? Math.max(0, s.lapOf(turn) - from) : s.lapOf(turn) - from);
   const { e, nth, semis } = tones[c.bound === 0 ? 0 : i - walked * tones.length]!;
   const up = lap * (p.result.cells.get(e.table)?.cycle ?? 12) + alter;
   const own = ownNote(p, e, struck, nth);

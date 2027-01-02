@@ -24,6 +24,15 @@ export declare function windowsOf(p: Pick<Plan, 'result' | 'statics'>, sel: Sele
     b: number;
 }[];
 /**
+ * The same windows where a part named again by the next step stays on (`resume`, `free`): each joined to the one it
+ * meets, and the last followed past `to` to where the part is switched off, so a note that starts before `to` is as long
+ * however little is asked for (#1349); one on all through the plan is never switched off, and its window has no end.
+ */
+export declare function windowsOn(p: Pick<Plan, 'result' | 'statics'>, sel: Selecting, from: number, to: number): {
+    a: number;
+    b: number;
+}[];
+/**
  * A line's events laid on a lap of `lap` steps, which it comes round at (#116, decision 040: a restart, `%nm`, on a tapped line
  * runs it n bars before it comes round): its braid begins again at each lap, a step past the lap is dropped (a note
  * that crosses it cut there), and a braid shorter than the lap repeats up to its end. Without one a tapped line walks

@@ -751,8 +751,11 @@ interface StepIndex {
   readonly steps: Float64Array;
   /** The longest event, in steps: an event sounding at a step starts at most this far before it. */
   readonly longest: number;
-  /** A ramp's points: the last event written at each step (as a map keeps the last), in step order, and their steps. */
-  readonly starts: readonly StepEvent[];
+  /**
+   * A ramp's points, in step order, and their steps: the events written at each, the last first (as a map keeps the last),
+   * an alternation's or a choice's options all there, each for the laps it plays on (#1347).
+   */
+  readonly starts: readonly (readonly StepEvent[])[];
   readonly startSteps: Float64Array;
 }
 const INDEXES = new WeakMap<readonly StepEvent[], StepIndex>();
@@ -760,13 +763,18 @@ function stepIndex(events: readonly StepEvent[]): StepIndex {
   const known = INDEXES.get(events);
   if (known) return known;
   const byStep = [...events].sort((a, b) => a.step - b.step);
-  const starts = [...new Map(events.map((e) => [e.step, e])).values()].sort((a, b) => a.step - b.step);
+  const starts: StepEvent[][] = [];
+  for (const e of byStep) {
+    const at = starts.at(-1);
+    if (at && e.step - at[0]!.step < EPS) at.unshift(e);
+    else starts.push([e]);
+  }
   const index: StepIndex = {
     byStep,
     steps: Float64Array.from(byStep, (e) => e.step),
     longest: byStep.reduce((a, e) => Math.max(a, e.duration), 0),
     starts,
-    startSteps: Float64Array.from(starts, (e) => e.step),
+    startSteps: Float64Array.from(starts, (es) => es[0]!.step),
   };
   INDEXES.set(events, index);
   return index;
@@ -785,33 +793,45 @@ function firstFrom(xs: Float64Array, x: number): number {
 
 function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e: StepEvent, at: number) => number): Point[] {
   const tm = clocking(p.result, p.statics).map(m.clock!);
-  const { starts, startSteps } = stepIndex(m.events);
+  const { byStep, steps, longest, starts, startSteps } = stepIndex(m.events);
   const at = (c: number) => tm.q((c + (m.base ?? 0)) / m.rate);
-  // (a step as drawn on its lap; one that doesn't play is a rest, 0)
-  const value = (e: StepEvent, lap: number, time: number) => {
-    const d = drawnOf(m, e, lap);
-    return d ? valueOf(d, time) : 0;
+  // (what starts at a place on a lap: its step as drawn there; a place no step starts at while one before it still sounds
+  // (`<.4 [.1 .2]>` halfway through .4) is none of the ramp's points, `undefined`; where nothing sounds it is a rest, null)
+  const startAt = (k: number, lap: number): StepEvent | null | undefined => {
+    const es = starts[k]!;
+    for (const e of es) {
+      const d = drawnOf(m, e, lap);
+      if (d) return d;
+    }
+    if (!es.every((e) => e.laps || e.chosen)) return null;
+    const c = startSteps[k]!;
+    for (let i = firstFrom(steps, c - longest - EPS); i < byStep.length && steps[i]! < c - EPS; i++)
+      if (steps[i]! + byStep[i]!.duration > c + EPS && drawnOf(m, byStep[i]!, lap)) return undefined;
+    return null;
+  };
+  const value = (e: StepEvent | null, time: number) => (e ? valueOf(e, time) : 0);
+  // (the nearest place that is a point, from the kth of a lap on, a lap's end to the next's start: every lap has one)
+  const point = (k: number, lap: number, by: 1 | -1) => {
+    for (let n = 0; ; n++) {
+      if (k < 0) [k, lap] = [starts.length - 1, lap - 1];
+      if (k >= starts.length) [k, lap] = [0, lap + 1];
+      const e = startAt(k, lap);
+      if (e !== undefined || n > 2 * starts.length) return { k, c: lap * m.period + startSteps[k]!, lap, e: e ?? null };
+      k += by;
+    }
   };
   // the value at step c: between the step before and the step after (laps wrap)
   const valueAt = (c: number) => {
     const lap = lapOf(c, m.period);
-    const local = c - lap * m.period;
-    // (the last start at or before it, or the last of all where none is: by search, #929)
-    let after = firstFrom(startSteps, local + EPS);
-    while (after < starts.length && starts[after]!.step <= local + EPS) after++;
-    const i = after === 0 ? starts.length - 1 : after - 1;
-    const a = starts[i];
-    const aStep = a.step > local + EPS ? a.step - m.period : a.step;
-    const va = value(a, aStep < 0 ? lap - 1 : lap, at(lap * m.period + aStep));
+    // (the last start at or before it: by search, #929)
+    const k = firstFrom(startSteps, c - lap * m.period + EPS);
+    const a = point(k - 1, lap, -1);
+    const va = value(a.e, at(a.c));
+    const b = point(a.k + 1, a.lap, 1);
     // a ramp comes round (#1030): its last step ramps to the next lap's first as that lap draws it; with edge, the last
     // value holds, and starting again is a step
-    const last = i === starts.length - 1 || aStep < 0;
-    if (last && m.edge) return va;
-    const into = last ? (aStep < 0 ? lap : lap + 1) : lap;
-    const b = last ? starts[0]! : starts[i + 1]!;
-    const bStep = last && aStep >= 0 ? b.step + m.period : b.step;
-    const vb = value(b, into, at(into * m.period + b.step));
-    return va + ((vb - va) * (local - aStep)) / Math.max(EPS, bStep - aStep);
+    if (b.lap > a.lap && m.edge) return va;
+    return va + ((value(b.e, at(b.c)) - va) * (c - a.c)) / Math.max(EPS, b.c - a.c);
   };
   let c0 = stepIn(p, m, from);
   let c1 = stepIn(p, m, to);
@@ -822,10 +842,10 @@ function rampedSeries(p: Plan, m: Series, from: number, to: number, valueOf: (e:
   for (let lap = Math.floor(c0 / m.period); lap * m.period < c1; lap++) {
     const base = lap * m.period;
     // (the starts inside the window on this lap, by search, #929)
-    for (let k = firstFrom(startSteps, c0 - base); k < starts.length && starts[k]!.step + base < c1; k++) {
-      const e = starts[k]!;
-      const c = base + e.step;
-      if (c > c0 + EPS && c < c1 - EPS) out.push({ at: at(c), value: value(e, lap, at(c)), ramp: !m.edge || e !== starts[0] });
+    for (let k = firstFrom(startSteps, c0 - base); k < starts.length && startSteps[k]! + base < c1; k++) {
+      const c = base + startSteps[k]!;
+      const e = c > c0 + EPS && c < c1 - EPS ? startAt(k, lap) : undefined;
+      if (e !== undefined) out.push({ at: at(c), value: value(e, at(c)), ramp: !m.edge || k > 0 });
     }
   }
   out.push({ at: to, value: valueAt(c1 - 1e-6), ramp: true }); // just before the end, not the next pass's start
@@ -925,7 +945,8 @@ export function levelSeries(p: Plan, m: Series, from: number, to: number, writte
   };
   const none = signed ? -Infinity : -1;
   if (m.events.length === 0) return [{ at: from, value: 0 }];
-  if (m.section) return overSections(p, m, from, to, (x, a, b, still) => levelSeries(p, x, a, b, still ? undefined : written, signed, unset));
+  // (where the note was written says its first level alone: a section that starts again under it starts its levels again, #1346)
+  if (m.section) return overSections(p, m, from, to, (x, a, b, still) => levelSeries(p, x, a, b, still || a !== from ? undefined : written, signed, unset));
   if (m.ratcheted && m.clock) return levelSeries(p, unrolled(p, m, Math.min(from, written ?? from), to), from, to, written, signed, unset);
   // (a line that splices sums of values, decision 097: each step that reads one is that sum while it lasts)
   if (m.reads?.size) return readingSeries(p, m, from, to, written, val, signed, unset);

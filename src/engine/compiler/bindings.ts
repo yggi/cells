@@ -39,7 +39,7 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
       error(
         c.sink
           ? `A sound card's channels are all mixes: [left …] [right …], or &left &right`
-          : `A mix is one chord of sounds: &${name} [&a * &v, &b * &w]. In a line of steps a bracket holds steps: numbers, voices and lines by name ([&a 9], [&a, &b])`,
+          : `A mix is one chord of sounds: &${name} [&a * &v, &b * &w]. In a line of steps a bracket holds steps: numbers, voices and lines by name ([&a 9], [&a, &b]); a step struck as often as a cell says stands alone, 7*&r`,
         d.span,
       );
   }
@@ -120,7 +120,7 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
    */
   const expand = (b: Binding, steps: readonly Step[] = []): { b: Binding; steps: readonly Step[]; through: readonly string[] }[] => {
     const v = cells.get(b.voice.name);
-    // (a product of two voices is one whichever is written first: the first declared carries the note, decision 156)
+    // (a product of two voices is one whichever is written or declared first: the lower carries the note, decision 156)
     if (b.ring) {
       const mixed = [b.voice, b.ring].find((r) => cells.get(r.name)?.mix || cells.get(r.name)?.kit || throughKit(r.name));
       if (mixed) {
@@ -130,9 +130,13 @@ export function bindVoices(ctx: Ctx, decls: ReadonlyMap<string, CellDecl>, given
         );
         return [];
       }
+      // (at one pitch, by what each is, and at last by its place: the two sound alike then, L19)
+      const key = (n: string): string => `${cells.get(n)?.voice ?? ''} ${JSON.stringify(cells.get(n)?.params ?? {})}`;
       const place = (n: string) => decls.get(n)?.span ?? b.voice.span;
-      const [p, q] = [place(b.voice.name), place(b.ring.name)];
-      if (q.line < p.line || (q.line === p.line && q.col < p.col)) return [{ b: { ...b, voice: b.ring, ring: b.voice }, steps, through: steps.map((x) => x.mix) }];
+      const [n, m] = [b.voice.name, b.ring.name];
+      const first =
+        (cells.get(m)?.freq ?? 0) - (cells.get(n)?.freq ?? 0) || (key(m) < key(n) ? -1 : key(m) > key(n) ? 1 : 0) || place(m).line - place(n).line || place(m).col - place(n).col;
+      if (first < 0) return [{ b: { ...b, voice: b.ring, ring: b.voice }, steps, through: steps.map((x) => x.mix) }];
     }
     if (!v?.mix || v.sink) return [{ b, steps, through: steps.map((x) => x.mix) }];
     if (steps.some((x) => x.mix === v.name) || steps.length > 16) {

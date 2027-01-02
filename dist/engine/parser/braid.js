@@ -181,7 +181,7 @@ function parseBracket(s, depth) {
     s.i++;
     if (!layers[layers.length - 1].length)
         s.fail(sep === null ? 'Empty brackets: [0 2] is a subsequence, [0, 2] a chord' : sep === ',' ? 'A step after the comma: [0, 4]' : 'A step after the bar: [0|4] · [0 2|4]', start, s.i - start);
-    const plain = (t) => t.repeat === 1 && t.subdivide === 1 && t.elongate === 1 && t.chance === undefined;
+    const plain = (t) => t.repeat === 1 && t.subdivide === 1 && t.elongate === 1 && t.chance === undefined && t.subdivideBy === undefined;
     const single = layers.every((l) => l.length === 1 && plain(l[0]) && l[0].atom.kind === 'note');
     const notes = layers.map((l) => l[0].atom);
     if (sep === '|') {

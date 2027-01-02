@@ -383,7 +383,8 @@ describe('mix expressions: typing and articulation (rule 2)', () => {
     expect(msgs('&mix_ [&a * &vib]')).toMatch(/&a \* &vib has no voice.*&vib loops at 5 Hz, below hearing: a pitch/);
     // two sounds multiply (ring modulation, decision 156), three don't
     expect(msgs('&mix_ [&a * &x * &y]')).toBe('');
-    expect(r('&mix_ [&a * &x * &y]').outputs.map((o) => [o.voice, o.ring])).toEqual([['x', 'y']]);
+    // (the lower of the two carries the note)
+    expect(r('&mix_ [&a * &x * &y]').outputs.map((o) => [o.voice, o.ring])).toEqual([['y', 'x']]);
     expect(msgs('&mix_ [&a * &(s=sine) * &(s=tri) * &(s=saw)]')).toMatch(/Two sounds multiply, not three/);
     // (beside a sound, a braid at audio rate with no sound of its own is a pitch, in a product as in a sum)
     expect(r('&mix_ [&a * &x * &(s=saw loop=220)]').outputs.map((o) => o.ring)).toEqual([undefined]);

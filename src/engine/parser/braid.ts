@@ -261,7 +261,7 @@ function parseBracket(s: LineScanner, depth: number): Atom {
       start,
       s.i - start,
     );
-  const plain = (t: Token) => t.repeat === 1 && t.subdivide === 1 && t.elongate === 1 && t.chance === undefined;
+  const plain = (t: Token) => t.repeat === 1 && t.subdivide === 1 && t.elongate === 1 && t.chance === undefined && t.subdivideBy === undefined;
   const single = layers.every((l) => l.length === 1 && plain(l[0]) && l[0].atom.kind === 'note');
   const notes = layers.map((l) => l[0].atom as Extract<Atom, { kind: 'note' }>);
   // [a|b|c]: one of them, each time round; [0 2|4]: a choice of sequences, one of them each time round (Strudel's `|`)
