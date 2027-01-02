@@ -63,6 +63,30 @@ export function windowsOf(p: Pick<Plan, 'result' | 'statics'>, sel: Selecting, f
 }
 
 /**
+ * The same windows where a part named again by the next step stays on (`resume`, `free`): each joined to the one it
+ * meets, and the last followed past `to` to where the part is switched off, so a note that starts before `to` is as long
+ * however little is asked for (#1349); one on all through the plan is never switched off, and its window has no end.
+ */
+export function windowsOn(p: Pick<Plan, 'result' | 'statics'>, sel: Selecting, from: number, to: number): { a: number; b: number }[] {
+  const ws = joinedUp(windowsOf(p, sel, from, to));
+  const last = ws.at(-1);
+  const m = sel.series;
+  if (!last || last.b < to || !m.clock) return ws;
+  const tm = clocking(p.result, p.statics).map(m.clock);
+  const on = m.events.filter((e) => mod(Math.round(e.value + e.alter), sel.entries) === sel.entry);
+  const start = tm.stepAt(last.b) * m.rate;
+  if (!Number.isFinite(start)) return ws;
+  let c = start;
+  while (c < start + m.period - EPS) {
+    const into = (e: StepEvent) => mod(c - e.step + EPS, m.period) - EPS;
+    const next = on.find((e) => into(e) < e.duration - EPS);
+    if (!next) return c > start ? [...ws.slice(0, -1), { a: last.a, b: tm.q(c / m.rate) }] : ws;
+    c += next.duration - into(next);
+  }
+  return [...ws.slice(0, -1), { a: last.a, b: Infinity }];
+}
+
+/**
  * A line's events laid on a lap of `lap` steps, which it comes round at (#116, decision 040: a restart, `%nm`, on a tapped line
  * runs it n bars before it comes round): its braid begins again at each lap, a step past the lap is dropped (a note
  * that crosses it cut there), and a braid shorter than the lap repeats up to its end. Without one a tapped line walks

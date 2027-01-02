@@ -147,7 +147,7 @@ export class LineScanner {
     builtHole(place) {
         if (!place.fills || this.peek() !== '&')
             return null;
-        const follows = place === NUMBER_PLACES.pick ? /^&([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_[^<>$.*/(])/ : /^&([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_[:^<>$.*/(])/;
+        const follows = place === NUMBER_PLACES.pick ? /^&([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_[^<$.*/(])/ : /^&([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_[:^<$.*/(])/;
         const m = follows.exec(this.text.slice(this.i));
         if (!m)
             return null;

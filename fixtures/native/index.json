@@ -48,6 +48,10 @@
    "kind": "example"
   },
   {
+   "id": "equalizer",
+   "kind": "example"
+  },
+  {
    "id": "compressor",
    "kind": "example"
   },

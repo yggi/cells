@@ -1,6 +1,6 @@
 # 156 · Every number moves
 
-**Date:** 2027-01-01 · **Status:** proposed (built on the owner's "cover all of them for the next release, ideally in the context of a meaningful next step"; the spellings are this record's, his to overrule) · Issues: #1315, #1316, #1330, #1332, #1335, #1340, and item 2 of #1231
+**Date:** 2027-01-01 · **Status:** accepted (#1343) · Issues: #1315, #1316, #1330, #1332, #1335, #1340, and item 2 of #1231
 
 *Extends [143](143-processors-as-templates-of-lanes.md)'s point 3 (a generator's number moves at its lap) to every number that shapes a line; amends [081](081-swing-moved-at-the-bar-line.md) (a tap's swing is its meter's alone) and [123](123-the-instrument-interface.md) (a knob is live where it multiplies); completes [151](151-a-value-is-a-value.md).*
 
@@ -55,5 +55,4 @@ No example and no seed instrument plays differently.
 - **A scan's intervals** stay as built: they are a grid, not a line's length.
 - **A knob beside a line that moves in one sum** (`[&lfo * .5 + &k]`) is not live: the panel says so, and a load moves it.
 - **A filter before the product:** `(&a filtered) * &b` is refused. A mix in a product would need a voice of its own.
-- **A ratchet counted by a cell in a line of chords,** read by another line's `over=`, is not yet opened there.
 - **The depth of a macro over several knobs** (#1133) and #1231's items 1 and 3 stay open.

@@ -17,7 +17,7 @@ import { ExpansionLimit, flatten, stepsOf, type MovingChance, type StepEvent } f
 import { innerLap, soundsOnce } from './subseq';
 import { cellId } from './ids';
 import { refsOf, stepsPerSecond } from './readers';
-import { both, inSection, joinedUp, laidRound, restartOf, windowsOf } from './sectiontime';
+import { both, inSection, joinedUp, laidRound, restartOf, windowsOf, windowsOn } from './sectiontime';
 import { asWritten, knobsIn } from './knobs';
 import { LIVE_KNOBS, PARAMS, VOICE_PARAMS } from './attributes';
 import { drawSeedOf } from './drawkey';
@@ -215,9 +215,13 @@ function movingChance(c: MovingChance, read: Read | undefined): number {
   return c.otherwise;
 }
 
-/** A ratchet's count read from a stepped cell (decision 143): a whole count from 1, as `x*n` takes; a rest reads 1, the step as written. */
+/**
+ * A ratchet's count read from a stepped cell (decision 143): a whole count from 1, as `x*n` takes; a rest reads 1, the step
+ * as written. A half rounds up, and one a float's width under it is a half: a ramp reads alike on every lap (#1348).
+ */
+const HALF = 1e-9;
 function ratchetCount(v: number | null): number {
-  return v === null || !Number.isFinite(v) ? 1 : Math.min(MAX_REPS, Math.max(1, Math.round(v)));
+  return v === null || !Number.isFinite(v) ? 1 : Math.min(MAX_REPS, Math.max(1, Math.round(v + HALF)));
 }
 
 /**
@@ -1530,9 +1534,8 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     // (a band's selector naming a performer at consecutive steps keeps it on, unless restart= is said there: decision 061)
     const of = (i: number, a: number) => {
       const x = t.output.select[i]!;
-      const ws = windowsOf(p, t.selects[i]!, a, until);
       const said = result.cells.get(x.part)?.params.restart ?? result.cells.get(x.cell)?.params.restart;
-      return x.performer && said !== 'restart' ? joinedUp(ws) : ws;
+      return (policy !== 'restart' || (x.performer && said !== 'restart') ? windowsOn : windowsOf)(p, t.selects[i]!, a, until);
     };
     const windowsFrom = (a: number): { a: number; b: number }[] => {
       const ws = both([...t.selects.keys()].map((i) => of(i, a)));
@@ -1545,7 +1548,7 @@ function plainEvents(p: Plan, from: number, to: number, outputs: boolean): Playe
     let held = 0;
     for (const w of windows) {
       const sA = tm.stepAt(w.a) * t.rate;
-      const sB = tm.stepAt(w.b) * t.rate;
+      const sB = w.b === Infinity ? Infinity : tm.stepAt(w.b) * t.rate;
       const base = policy === 'free' ? 0 : policy === 'resume' ? sA - held : sA;
       held += sB - sA;
       const lo = Math.max(w0, sA);

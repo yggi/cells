@@ -51,4 +51,4 @@ Try `bpq=1` and `bpq=12`.
 Try `loop=&bar/2` on `&sweep`: one sweep over two beats, so each note of the tune catches the band somewhere else.
 Try `lpf=` in place of `bpf=` on `&wah` (and take its `bpq=` away): the lows stay, and the pedal is a synth's filter instead.
 Filters that glide rather than step, or open afresh on every note, are in tier 6, [Moving parameters](moving.md).
-Next, [A compressor](compressor.md) evens out how loud a voice is.
+Next, [Filters that follow, and an equalizer](equalizer.md) moves a filter with the note.

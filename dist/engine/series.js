@@ -498,13 +498,20 @@ function stepIndex(events) {
     if (known)
         return known;
     const byStep = [...events].sort((a, b) => a.step - b.step);
-    const starts = [...new Map(events.map((e) => [e.step, e])).values()].sort((a, b) => a.step - b.step);
+    const starts = [];
+    for (const e of byStep) {
+        const at = starts.at(-1);
+        if (at && e.step - at[0].step < EPS)
+            at.unshift(e);
+        else
+            starts.push([e]);
+    }
     const index = {
         byStep,
         steps: Float64Array.from(byStep, (e) => e.step),
         longest: byStep.reduce((a, e) => Math.max(a, e.duration), 0),
         starts,
-        startSteps: Float64Array.from(starts, (e) => e.step),
+        startSteps: Float64Array.from(starts, (es) => es[0].step),
     };
     INDEXES.set(events, index);
     return index;
@@ -523,30 +530,45 @@ function firstFrom(xs, x) {
 }
 function rampedSeries(p, m, from, to, valueOf) {
     const tm = clocking(p.result, p.statics).map(m.clock);
-    const { starts, startSteps } = stepIndex(m.events);
+    const { byStep, steps, longest, starts, startSteps } = stepIndex(m.events);
     const at = (c) => tm.q((c + (m.base ?? 0)) / m.rate);
-    const value = (e, lap, time) => {
-        const d = drawnOf(m, e, lap);
-        return d ? valueOf(d, time) : 0;
+    const startAt = (k, lap) => {
+        const es = starts[k];
+        for (const e of es) {
+            const d = drawnOf(m, e, lap);
+            if (d)
+                return d;
+        }
+        if (!es.every((e) => e.laps || e.chosen))
+            return null;
+        const c = startSteps[k];
+        for (let i = firstFrom(steps, c - longest - EPS); i < byStep.length && steps[i] < c - EPS; i++)
+            if (steps[i] + byStep[i].duration > c + EPS && drawnOf(m, byStep[i], lap))
+                return undefined;
+        return null;
+    };
+    const value = (e, time) => (e ? valueOf(e, time) : 0);
+    const point = (k, lap, by) => {
+        for (let n = 0;; n++) {
+            if (k < 0)
+                [k, lap] = [starts.length - 1, lap - 1];
+            if (k >= starts.length)
+                [k, lap] = [0, lap + 1];
+            const e = startAt(k, lap);
+            if (e !== undefined || n > 2 * starts.length)
+                return { k, c: lap * m.period + startSteps[k], lap, e: e ?? null };
+            k += by;
+        }
     };
     const valueAt = (c) => {
         const lap = lapOf(c, m.period);
-        const local = c - lap * m.period;
-        let after = firstFrom(startSteps, local + EPS);
-        while (after < starts.length && starts[after].step <= local + EPS)
-            after++;
-        const i = after === 0 ? starts.length - 1 : after - 1;
-        const a = starts[i];
-        const aStep = a.step > local + EPS ? a.step - m.period : a.step;
-        const va = value(a, aStep < 0 ? lap - 1 : lap, at(lap * m.period + aStep));
-        const last = i === starts.length - 1 || aStep < 0;
-        if (last && m.edge)
+        const k = firstFrom(startSteps, c - lap * m.period + EPS);
+        const a = point(k - 1, lap, -1);
+        const va = value(a.e, at(a.c));
+        const b = point(a.k + 1, a.lap, 1);
+        if (b.lap > a.lap && m.edge)
             return va;
-        const into = last ? (aStep < 0 ? lap : lap + 1) : lap;
-        const b = last ? starts[0] : starts[i + 1];
-        const bStep = last && aStep >= 0 ? b.step + m.period : b.step;
-        const vb = value(b, into, at(into * m.period + b.step));
-        return va + ((vb - va) * (local - aStep)) / Math.max(EPS, bStep - aStep);
+        return va + ((value(b.e, at(b.c)) - va) * (c - a.c)) / Math.max(EPS, b.c - a.c);
     };
     let c0 = stepIn(p, m, from);
     let c1 = stepIn(p, m, to);
@@ -557,11 +579,11 @@ function rampedSeries(p, m, from, to, valueOf) {
     const out = [{ at: from, value: valueAt(c0), ramp: false }];
     for (let lap = Math.floor(c0 / m.period); lap * m.period < c1; lap++) {
         const base = lap * m.period;
-        for (let k = firstFrom(startSteps, c0 - base); k < starts.length && starts[k].step + base < c1; k++) {
-            const e = starts[k];
-            const c = base + e.step;
-            if (c > c0 + EPS && c < c1 - EPS)
-                out.push({ at: at(c), value: value(e, lap, at(c)), ramp: !m.edge || e !== starts[0] });
+        for (let k = firstFrom(startSteps, c0 - base); k < starts.length && startSteps[k] + base < c1; k++) {
+            const c = base + startSteps[k];
+            const e = c > c0 + EPS && c < c1 - EPS ? startAt(k, lap) : undefined;
+            if (e !== undefined)
+                out.push({ at: at(c), value: value(e, at(c)), ramp: !m.edge || k > 0 });
         }
     }
     out.push({ at: to, value: valueAt(c1 - 1e-6), ramp: true });
@@ -650,7 +672,7 @@ export function levelSeries(p, m, from, to, written, signed = false, unset = fal
     if (m.events.length === 0)
         return [{ at: from, value: 0 }];
     if (m.section)
-        return overSections(p, m, from, to, (x, a, b, still) => levelSeries(p, x, a, b, still ? undefined : written, signed, unset));
+        return overSections(p, m, from, to, (x, a, b, still) => levelSeries(p, x, a, b, still || a !== from ? undefined : written, signed, unset));
     if (m.ratcheted && m.clock)
         return levelSeries(p, unrolled(p, m, Math.min(from, written ?? from), to), from, to, written, signed, unset);
     if (m.reads?.size)

@@ -24,7 +24,7 @@ export function bindVoices(ctx, decls, given, typed) {
         if (c && !c.mix && !c.sum && !isMidiCard(c) && c.map?.kind !== 'role' && c.units.some((u) => leaves(u.atom).some((a) => a.kind === 'mix')))
             error(c.sink
                 ? `A sound card's channels are all mixes: [left …] [right …], or &left &right`
-                : `A mix is one chord of sounds: &${name} [&a * &v, &b * &w]. In a line of steps a bracket holds steps: numbers, voices and lines by name ([&a 9], [&a, &b])`, d.span);
+                : `A mix is one chord of sounds: &${name} [&a * &v, &b * &w]. In a line of steps a bracket holds steps: numbers, voices and lines by name ([&a 9], [&a, &b]); a step struck as often as a cell says stands alone, 7*&r`, d.span);
     }
     const reach = (g, steps) => {
         let [l, r] = [1, 1];
@@ -63,9 +63,11 @@ export function bindVoices(ctx, decls, given, typed) {
                 error(`&${b.voice.name} * &${b.ring.name} multiplies two voices, and &${mixed.name} is ${cells.get(mixed.name)?.mix ? 'a mix' : 'a kit'}: multiply the voices in it`, mixed.span);
                 return [];
             }
+            const key = (n) => `${cells.get(n)?.voice ?? ''} ${JSON.stringify(cells.get(n)?.params ?? {})}`;
             const place = (n) => decls.get(n)?.span ?? b.voice.span;
-            const [p, q] = [place(b.voice.name), place(b.ring.name)];
-            if (q.line < p.line || (q.line === p.line && q.col < p.col))
+            const [n, m] = [b.voice.name, b.ring.name];
+            const first = (cells.get(m)?.freq ?? 0) - (cells.get(n)?.freq ?? 0) || (key(m) < key(n) ? -1 : key(m) > key(n) ? 1 : 0) || place(m).line - place(n).line || place(m).col - place(n).col;
+            if (first < 0)
                 return [{ b: { ...b, voice: b.ring, ring: b.voice }, steps, through: steps.map((x) => x.mix) }];
         }
         if (!v?.mix || v.sink)

@@ -2,7 +2,7 @@
  * Helix arithmetic: pure functions of a compiled program and the shifts — a cell's entries as
  * turned, a number resolved through its tables down to a grid, positions as pitches and colours.
  */
-import type { Pick } from './ast';
+import type { Atom, Pick } from './ast';
 import type { CompileResult, ResolvedCell, Shifts, Unit } from './program';
 import { ROOT, codeShifts } from './program';
 import { midiOf, mod } from '../theory/modes';
@@ -96,9 +96,12 @@ export const isStacks = (result: CompileResult, name: string): boolean => {
   return stacks;
 };
 
+/** Is a ratchet a cell counts in a step, or in a bracket of it? */
+const counted = (u: { atom: Atom; subdivideBy?: unknown }): boolean => !!u.subdivideBy || (u.atom.kind === 'seq' && u.atom.layers.some((l: readonly Unit[]) => l.some(counted)));
+
 /**
  * Is a line of chords more than the numbers written in it (#1308): its stacks spliced (`&I &IV`, `invert(&b, 1)`), or
- * placed by a word (`lead`, `each`, `on=`)? What reads it reads what it plays (`chordline.ts`); any other table is read here.
+ * placed by a word (`lead`, `each`, `on=`), or struck as often as a cell says (`[[0,4,7] [5,9,12]]*&r`, #1341)? What reads it reads what it plays (`chordline.ts`); any other table is read here.
  */
 export const isPlayed = (result: CompileResult, name: string): boolean => {
   let cache = playedCache.get(result);
@@ -106,7 +109,7 @@ export const isPlayed = (result: CompileResult, name: string): boolean => {
   let played = cache.get(name);
   if (played === undefined) {
     const c = result.cells.get(name);
-    played = !!c && isStacks(result, name) && (!!c.lead || !!c.each || !!c.on || tableUnits(result, name).some((u) => u.atom.kind === 'ref'));
+    played = !!c && isStacks(result, name) && (!!c.lead || !!c.each || !!c.on || tableUnits(result, name).some((u) => u.atom.kind === 'ref') || c.units.some(counted));
     cache.set(name, played);
   }
   return played;
