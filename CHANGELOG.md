@@ -10,6 +10,47 @@ Format: [Keep a Changelog](https://keepachangelog.com/), as Cell studio's (lifte
 
 Entries not yet released are in [`changes/`](changes/), one file each; a release gathers them here (`npm run changelog -- gather`).
 
+## v0.46.0 — 2027-01-02
+
+### Added
+
+- **A tutorial piece, *Filters that follow, and an equalizer*** (`equalizer`, tier 2, #1342): `lpkey=` and its siblings, the three bands, and two voices multiplied.
+
+- **A number that shapes a line moves at its lap** (#1316, #1332, decision 156, law L37): a count `x!&n`, a length `x@&n`, a step's euclid `x(&k,&n,&r)`, a turn, a slice `&x[&r:]`, a generator's argument, its length included (`euclid(5, &n)`), each a cell stepped at the line's lap or a sum of such cells and numbers (`[16 + &wander * &drift]`). Each lap is as long as its numbers make it. An interpreter of its own (microcell) has to follow: a line whose laps differ in length comes as one list with `laps`, the steps in each.
+- **A line swings by itself** (#1332): `swing=r` on a line or a clock that taps a meter or steps on another leans the pairs of its own steps, in place of the meter's swing. A clock's `lean` says so to a frontend that places steps. It did nothing before, and warned: take it off to keep the line as it played.
+- **A chord of levels is a level a note** (#1332): `[1,.5,.3]` in a `map=amp` line over `[0,4,7]`. A `StepEvent` says which of its chord's notes it is (`tone`).
+- **A braid left free holds a choice** (#1332): `free([0|4|7] ~)`.
+- **The seed's `lane` has a bias** (#1315): one number over every step's chance, 0 as written; the Sequencer passes it as a control, `track_bias`.
+- **Filters follow the note** (#1340): `lpkey=`, `hpkey=`, `bpkey=`, 0 to 1, on a voice or an instrument.
+- **Two voices multiply** (#1340): `&a * &b` is ring modulation, `Played.ring` on its notes and `Output.ring` on its output. It was an error.
+- **A three-band equalizer** (#1340, #1231): `low=` `lowf=` `mid=` `midf=` `midq=` `high=` `highf=`, on a voice or an instrument.
+- **`map=&curve` on a value a parameter reads** (#1340) looks it up in a table of numbers, 0 the first and 1 the last.
+
+### Changed
+
+- **Knobs are live in more places** (#1340, amends decision 123): through a curve, a depth and an offset, as a level in an instrument's mix, and in an envelope's times (from the next note). The panel's reason for one that isn't is worded anew. `Output` carries `dials`, `fixed` and `keyed` for a renderer of its own.
+- **`euclid(9, 8)` and `x(9,8)` strike every step** (#1316): more hits than steps were an error.
+- **The Lanes processor swings by its lanes' clocks** (#1332), a slider each, and its meter's swing slider is gone: a device that set `bar` swing sets each lane's (`c1` to `c17`). The Euclid processor's steps are a slider with a drift of their own. Their vectors `processor-lanes`, `processor-euclid` and `processor-sequencer` move.
+- **The bytecode's dictionary has ten new words** (#1340), the parameters above.
+- **The bytecode is version 3: a piece carries its own words** (decision 157, yggi/microcell#61). A device refuses a piece only where it uses a word the device lacks; until now any word added to cells made it refuse every new piece. A reader of version 2 refuses version 3, so each device needs new firmware once, and pieces kept on it have to be sent again. `BytecodeHeader.dictionary` and `dictionaryHash` are gone, as is the `dictionary` of `fixtures/native/index.json`, and the opcodes past 34 move.
+
+### Fixed
+
+- **A count read from a cell plays alone in its brackets** (#1344): `[[7*&r] 5]` and `[7*&r|4]` strike 7 as often as `&r` says; they struck it once, so a piece that writes one sounds different: take the `*&r` off to keep that. A whole line in brackets, `&l step=4 [7*&r]`, is a value (7 times `&r`) and starts no notes: a warning says so now, where it was silent without one. An interpreter of its own (microcell) has to follow.
+- **`<2 0*&r>` reads as `<2 0*&r >`** (#1345), and so do `/`, `!`, `@` and `?` before a `>`. It was an error.
+- **A count read at a half rounds up on every lap** (#1348): a ramp from 1 to 2 read half way gave 1 or 2 by a float's last digit. Such a piece may strike differently; an interpreter of its own rounds `v + 1e-9`.
+- **A ratchet a cell counts opens in a line of chords read through** (#1341): `over=&ch`, `on=&ch` and a chord held in a sum follow `&ch [[0,4,7] [5,9,12]]*&r` at each bar's count, where they read the chords as struck once.
+- **A level under a section that starts again starts again under a note held across it** (#1346): the first level of each section after the note's own was the one before it. An interpreter of its own has to follow.
+- **A ramp passes through an alternation's values** (#1347): `ramp step=1 <.4 .1 .2>` read 0 on each lap but the one its last option plays on. **A piece that writes one sounds different**: write 0 in the options that were silent to keep that. An interpreter of its own has to follow.
+- **A note held across a plan's step is as long however far is asked for** (#1349): under `restart=resume` and `restart=free`, a window ending inside the plan's step cut the note at that step's end. A live player, which asks for a little at a time, played it cut.
+- **Of two voices multiplied, the lower carries the note** (#1340), in whatever order their lines and the product are written. The sound is the same; a `Played`'s `voice` and `ring` may be the other way round, and so a MIDI card's note.
+
+- **A level line's moving ratchet opens** (#1330): `[1 .5]*&r` in a `map=amp` line plays as with the count written. It played its bracket once whatever `&r` said, so a piece that writes one sounds different: take the `*&r` off to keep that.
+- **A piece's length counts a line of chords read over** (#1335), and the cells a step reads its chance or its ratchet from.
+- **A filter envelope's moving times are read** (#1340): `lpf=200..4000 * &e` with `&e map=adsr attack=0..2 * &a` kept the attack as first written. A piece that writes one sounds different: write the time as a number to keep that.
+
+- **A piece with `room=` loads faster:** the reverb's level is measured once a worker, not on every load and edit. Over 13 examples, the median load went from 81 ms to 11 ms, every sample the same.
+
 ## v0.45.0 — 2027-01-01
 
 ### Added
